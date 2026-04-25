@@ -1,4 +1,5 @@
 """Adaptive Lighting coordinator for one config entry."""
+
 # pyright: reportMissingImports=false
 from __future__ import annotations
 
@@ -8,7 +9,6 @@ from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 from astral.sun import sun
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON
 from homeassistant.core import Event, HomeAssistant, State, callback
@@ -23,17 +23,6 @@ from .adaptation_engine import AdaptationDecision, AdaptationEngine
 from .capability_checker import CapabilityChecker, LightCapabilities
 from .const import (
     AL_CONTEXT_ID_PREFIX,
-    DEFAULT_ADAPT_MODE,
-    DEFAULT_INTERVAL,
-    DEFAULT_MAX_BRIGHTNESS,
-    DEFAULT_MAX_COLOR_TEMP,
-    DEFAULT_MIN_BRIGHTNESS,
-    DEFAULT_MIN_COLOR_TEMP,
-    DEFAULT_SLEEP_BRIGHTNESS,
-    DEFAULT_SLEEP_COLOR_TEMP,
-    DEFAULT_SUNRISE_OFFSET,
-    DEFAULT_SUNSET_OFFSET,
-    DEFAULT_TRANSITION,
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_INTERVAL,
@@ -47,13 +36,24 @@ from .const import (
     CONF_OVERRIDE_MAX_COLOR_TEMP,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_OVERRIDE_MIN_COLOR_TEMP,
+    CONF_PROFILE_NAME,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET,
     CONF_SUNSET_OFFSET,
     CONF_TRANSITION,
     CONF_WORKAROUND,
-    CONF_PROFILE_NAME,
+    DEFAULT_ADAPT_MODE,
+    DEFAULT_INTERVAL,
+    DEFAULT_MAX_BRIGHTNESS,
+    DEFAULT_MAX_COLOR_TEMP,
+    DEFAULT_MIN_BRIGHTNESS,
+    DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_SLEEP_BRIGHTNESS,
+    DEFAULT_SLEEP_COLOR_TEMP,
+    DEFAULT_SUNRISE_OFFSET,
+    DEFAULT_SUNSET_OFFSET,
+    DEFAULT_TRANSITION,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
@@ -110,16 +110,14 @@ class AdaptiveLightingCoordinator:
                 continue
             await self.async_add_light(subentry, refresh=False)
 
-        interval_seconds = int(
-            self.entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)
-        )
+        interval_seconds = int(self.entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         self._interval_unsubscriber = async_track_time_interval(
             self.hass,
             self._async_handle_interval,
             timedelta(seconds=interval_seconds),
         )
 
-        from .services import async_setup_services  # noqa: PLC0415
+        from .services import async_setup_services
 
         await async_setup_services(self.hass, self)
 
@@ -133,7 +131,7 @@ class AdaptiveLightingCoordinator:
             unsub()
         self._state_unsubscribers.clear()
 
-        from .services import _async_remove_coordinator, async_unload_services  # noqa: PLC0415
+        from .services import _async_remove_coordinator, async_unload_services
 
         if _async_remove_coordinator(self.hass, self):
             await async_unload_services(self.hass)
@@ -180,9 +178,7 @@ class AdaptiveLightingCoordinator:
         self._lights[entity_id] = dict(subentry.data)
         self._sleep_modes.setdefault(entity_id, False)
 
-        workaround = WorkaroundType(
-            self._lights[entity_id].get(CONF_WORKAROUND, WorkaroundType.NONE)
-        )
+        workaround = WorkaroundType(self._lights[entity_id].get(CONF_WORKAROUND, WorkaroundType.NONE))
         self.light_controller.set_workaround(entity_id, workaround)
 
         if entity_id in self._state_unsubscribers:
@@ -211,9 +207,7 @@ class AdaptiveLightingCoordinator:
         self.capability_checker.remove(entity_id)
         self.light_controller.remove_workaround(entity_id)
 
-    async def async_set_manual_control(
-        self, entity_ids: list[str], manual_control: bool
-    ) -> None:
+    async def async_set_manual_control(self, entity_ids: list[str], manual_control: bool) -> None:
         """Set or clear manual control flags for target lights."""
         for entity_id in entity_ids:
             if entity_id not in self._lights:
@@ -258,7 +252,7 @@ class AdaptiveLightingCoordinator:
                 ),
                 dusk=dt_util.as_utc(solar["dusk"]),
             )
-        except Exception:  # noqa: BLE001
+        except Exception:
             _LOGGER.exception("Failed to compute solar events for %s", self.entry_id)
             return None
 
@@ -291,21 +285,11 @@ class AdaptiveLightingCoordinator:
                     options.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS),
                 )
             ),
-            sleep_color_temp=int(
-                options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)
-            ),
-            sleep_brightness=int(
-                options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)
-            ),
-            sunrise_offset_minutes=int(
-                options.get(CONF_SUNRISE_OFFSET, DEFAULT_SUNRISE_OFFSET)
-            ),
-            sunset_offset_minutes=int(
-                options.get(CONF_SUNSET_OFFSET, DEFAULT_SUNSET_OFFSET)
-            ),
-            brightness_mode=_coerce_brightness_mode(
-                options.get(CONF_BRIGHTNESS_MODE, BrightnessMode.DEFAULT)
-            ),
+            sleep_color_temp=int(options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
+            sleep_brightness=int(options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
+            sunrise_offset_minutes=int(options.get(CONF_SUNRISE_OFFSET, DEFAULT_SUNRISE_OFFSET)),
+            sunset_offset_minutes=int(options.get(CONF_SUNSET_OFFSET, DEFAULT_SUNSET_OFFSET)),
+            brightness_mode=_coerce_brightness_mode(options.get(CONF_BRIGHTNESS_MODE, BrightnessMode.DEFAULT)),
         )
 
     def _get_adapt_mode(self, entity_id: str) -> AdaptMode:
@@ -315,9 +299,7 @@ class AdaptiveLightingCoordinator:
             return AdaptMode(override)
         return AdaptMode(self.entry.options.get(CONF_ADAPT_MODE, DEFAULT_ADAPT_MODE))
 
-    async def _get_capabilities(
-        self, entity_id: str, state: State
-    ) -> LightCapabilities | None:
+    async def _get_capabilities(self, entity_id: str, state: State) -> LightCapabilities | None:
         """Get cached or fetched light capabilities."""
         capabilities = self.capability_checker.get_cached(entity_id)
         if capabilities is not None:
@@ -343,12 +325,8 @@ class AdaptiveLightingCoordinator:
             manual_tracker=self.manual_tracker,
             adapt_mode=self._get_adapt_mode(entity_id),
             sleep_mode=self._sleep_modes.get(entity_id, False),
-            sleep_brightness_pct=int(
-                self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)
-            ),
-            sleep_color_temp=int(
-                self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)
-            ),
+            sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
+            sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
         ).with_transition(transition)
 
     def _make_service_data_info(self, state: State) -> ServiceCallInfo:
@@ -393,15 +371,15 @@ class AdaptiveLightingCoordinator:
         if not info.context_id.startswith(AL_CONTEXT_ID_PREFIX):
             self._record_manual_change(entity_id, info)
 
-        if new_state.state == STATE_ON and (
-            old_state is None or old_state.state != STATE_ON
-        ):
+        if new_state.state == STATE_ON and (old_state is None or old_state.state != STATE_ON):
             self.hass.async_create_task(self.async_refresh([entity_id]))
 
     @property
     def profile_name(self) -> str:
         """Return the display name for logging/debugging."""
         return str(self.entry.data.get(CONF_PROFILE_NAME, self.entry.title or self.entry_id))
+
+
 def _coerce_brightness_mode(value: Any) -> Literal["default", "linear", "tanh"]:
     """Normalize the configured brightness mode to the SunConfig literal type."""
     raw = value.value if isinstance(value, BrightnessMode) else str(value)

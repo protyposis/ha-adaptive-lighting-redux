@@ -1,10 +1,10 @@
 """Unit tests for workaround plugins — uses simple async mocks, no HA needed."""
+
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
 from adaptive_lighting.const import WorkaroundType
 from adaptive_lighting.workarounds import (
     DeconzIkeaWorkaround,

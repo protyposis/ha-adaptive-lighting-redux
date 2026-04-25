@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.adaptive_lighting.const import (
+    CONF_ADAPT_MODE,
+    CONF_BRIGHTNESS_MODE,
+    CONF_INTERVAL,
+    CONF_MAX_BRIGHTNESS,
+    CONF_MAX_COLOR_TEMP,
+    CONF_MIN_BRIGHTNESS,
+    CONF_MIN_COLOR_TEMP,
+    CONF_PROFILE_NAME,
+    CONF_SLEEP_BRIGHTNESS,
+    CONF_SLEEP_COLOR_TEMP,
+    CONF_SUNRISE_OFFSET,
+    CONF_SUNSET_OFFSET,
+    CONF_TRANSITION,
+    DEFAULT_INTERVAL,
+    DEFAULT_MAX_BRIGHTNESS,
+    DEFAULT_MAX_COLOR_TEMP,
+    DEFAULT_MIN_BRIGHTNESS,
+    DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_SLEEP_BRIGHTNESS,
+    DEFAULT_SLEEP_COLOR_TEMP,
+    DEFAULT_SUNRISE_OFFSET,
+    DEFAULT_SUNSET_OFFSET,
+    DEFAULT_TRANSITION,
+    DOMAIN,
+    AdaptMode,
+    BrightnessMode,
+)
+
+PROFILE_OPTIONS = {
+    CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+    CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+    CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+    CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+    CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
+    CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
+    CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+    CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
+    CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+    CONF_TRANSITION: DEFAULT_TRANSITION,
+    CONF_INTERVAL: DEFAULT_INTERVAL,
+    CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+}
+
+
+@pytest.fixture
+def profile_entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Test Profile",
+        data={CONF_PROFILE_NAME: "Test Profile"},
+        options=PROFILE_OPTIONS,
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_entry_loads_successfully(hass: HomeAssistant, profile_entry: MockConfigEntry) -> None:
+    with patch("homeassistant.helpers.sun.get_astral_location"):
+        await hass.config_entries.async_setup(profile_entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert profile_entry.state == ConfigEntryState.LOADED
+
+
+async def test_entry_unloads_successfully(hass: HomeAssistant, profile_entry: MockConfigEntry) -> None:
+    with patch("homeassistant.helpers.sun.get_astral_location"):
+        await hass.config_entries.async_setup(profile_entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert await hass.config_entries.async_unload(profile_entry.entry_id)
+    assert profile_entry.state == ConfigEntryState.NOT_LOADED
+
+
+async def test_domain_data_registered(hass: HomeAssistant, profile_entry: MockConfigEntry) -> None:
+    with patch("homeassistant.helpers.sun.get_astral_location"):
+        await hass.config_entries.async_setup(profile_entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert DOMAIN in hass.data
+    assert "coordinators" in hass.data[DOMAIN]
+    assert profile_entry.entry_id in hass.data[DOMAIN]["coordinators"]

@@ -4,6 +4,7 @@ LightController: sends adapted light.turn_on calls to lights.
 This is the only module that makes actual hass.services.async_call calls
 for light control. Everything else is pure computation.
 """
+
 from __future__ import annotations
 
 import logging
@@ -63,7 +64,7 @@ class LightController:
 
         workaround = self._workarounds.get(entity_id)
         if workaround is None:
-            from .workarounds import NoWorkaround  # noqa: PLC0415
+            from .workarounds import NoWorkaround
 
             workaround = NoWorkaround()
 

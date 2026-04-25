@@ -4,6 +4,7 @@ CapabilityChecker: detects what a light entity can do.
 Pure data model (LightCapabilities) is HA-free and unit-testable.
 The HA-dependent check() method is thin and easily mockable.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -45,7 +46,7 @@ class LightCapabilities:
     supported_color_modes: frozenset[str] = field(default_factory=frozenset)
 
     @classmethod
-    def from_state_attributes(cls, entity_id: str, attributes: dict) -> "LightCapabilities":
+    def from_state_attributes(cls, entity_id: str, attributes: dict) -> LightCapabilities:
         """
         Build from HA state attributes dict.
 
@@ -126,7 +127,7 @@ class CapabilityChecker:
         """Remove entity from cache (e.g. when subentry is deleted)."""
         self._cache.pop(entity_id, None)
 
-    async def async_fetch(self, hass: "HomeAssistant", entity_id: str) -> LightCapabilities | None:
+    async def async_fetch(self, hass: HomeAssistant, entity_id: str) -> LightCapabilities | None:
         """
         Fetch capabilities directly from HA state.
 

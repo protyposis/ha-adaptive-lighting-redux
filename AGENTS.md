@@ -1,0 +1,91 @@
+# Agent Instructions — Adaptive Lighting Redux
+
+## Project Overview
+
+Home Assistant custom integration (`custom_components/adaptive_lighting`).  
+Python ≥ 3.14.2 · uv · ruff · pyright · pytest
+
+## Repository Layout
+
+```
+custom_components/adaptive_lighting/   # Integration source
+tests/                                 # Unit tests (no HA instance needed)
+tests/integration/                     # Integration tests (requires devcontainer)
+config/                                # HA dev config (not committed except configuration.yaml)
+scripts/setup                          # Creates venv + installs deps
+scripts/develop                        # Launches HA dev instance
+```
+
+## Environment Setup
+
+```bash
+scripts/setup          # creates .venv, installs requirements_dev.txt via uv
+source .venv/bin/activate
+```
+
+Use `python3` (not `python`). The interpreter is Python 3.14.2.
+
+## Definition of Done
+
+A task is **not complete** until ALL four checks pass with zero errors:
+
+```bash
+# 1. Lint
+python3 -m ruff check custom_components/ tests/
+
+# 2. Type check
+python3 -m pyright custom_components/ tests/ --pythonversion 3.14
+
+# 3. Format (check only — do not suppress failures)
+python3 -m ruff format --check custom_components/ tests/
+
+# 4. Unit tests
+python3 -m pytest tests/ --ignore=tests/integration -q
+```
+
+Run all four before declaring work finished. Fix every error; do not suppress with `# noqa`, `# type: ignore`, or `# pyright: ignore` unless the suppression is for a known HA metaclass pattern (see below).
+
+## Code Conventions
+
+- Follow existing patterns in the file you are editing.
+- `ruff format` is the single source of truth for style — do not hand-format.
+- Imports sorted by `ruff` (isort-compatible). Never add a `# noqa: I001`.
+- Type annotations required on all public functions and methods.
+- No `Any` annotations. No `# type: ignore`. No `@ts-ignore` equivalents.
+- No bare `except:` or empty `except Exception: pass`.
+
+## Known Pyright Suppressions (Approved)
+
+These two inline suppressions are intentional and must not be removed:
+
+| Location | Suppression | Reason |
+|---|---|---|
+| `config_flow.py:155` | `# pyright: ignore[reportGeneralTypeIssues, reportCallIssue]` | HA `ConfigFlow(domain=DOMAIN)` uses a metaclass `__init_subclass__` pattern pyright cannot see through |
+
+Every file in `custom_components/` and `tests/` carries a `# pyright: ...` header line suppressing rules that fire due to missing HA stubs. **Do not add new rules to those lines** — if pyright fires a new error, fix the code instead.
+
+## Integration Tests
+
+Integration tests in `tests/integration/` require a real HA instance. Run them inside the devcontainer:
+
+```bash
+python3 -m pytest tests/integration/ -q
+```
+
+Do not run integration tests in CI or outside the devcontainer — they will be skipped or fail without HA.
+
+## Services
+
+| Service | Description |
+|---|---|
+| `adaptive_lighting.apply` | Force-apply current adaptive values to one or more lights |
+| `adaptive_lighting.set_manual_control` | Enable/disable manual-control lock for specific lights |
+
+## Configuration Architecture
+
+- **Level 1 — Profile** (`ConfigEntry`): global settings (temperature range, brightness range, curve, offsets, sleep mode, intervals).
+- **Level 2 — Light** (`ConfigSubentry`): per-bulb overrides and device workarounds.
+
+## Dependency Policy
+
+No new `requirements` entries in `manifest.json`. All runtime dependencies must already be bundled with Home Assistant (`homeassistant`, `astral`, `voluptuous`). Dev-only packages go in `requirements_dev.txt`.

@@ -1,4 +1,5 @@
 """Unit tests for CapabilityChecker and LightCapabilities — no HA needed."""
+
 from __future__ import annotations
 
 from adaptive_lighting.capability_checker import (
@@ -108,9 +109,7 @@ def test_checker_cache_miss_returns_none() -> None:
 
 def test_checker_update_and_retrieve() -> None:
     checker = CapabilityChecker()
-    caps_result = checker.update_from_attributes(
-        "light.living_room", {"supported_color_modes": [CM_COLOR_TEMP]}
-    )
+    caps_result = checker.update_from_attributes("light.living_room", {"supported_color_modes": [CM_COLOR_TEMP]})
     assert caps_result.supports_color_temp
     cached = checker.get_cached("light.living_room")
     assert cached is not None

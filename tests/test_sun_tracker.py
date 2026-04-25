@@ -1,28 +1,24 @@
 """Unit tests for SunTracker — no HA imports, no mocking."""
+
 from __future__ import annotations
 
-import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
-
 from adaptive_lighting.sun_tracker import (
     AdaptiveValues,
     SolarEvents,
     SunConfig,
     SunTracker,
     _parabola,
-    _ts,
 )
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 
-def make_events(
-    dawn_h=4, sunrise_h=5, noon_h=12, sunset_h=20, dusk_h=21
-) -> SolarEvents:
+def make_events(dawn_h=4, sunrise_h=5, noon_h=12, sunset_h=20, dusk_h=21) -> SolarEvents:
     """Create solar events for a summer day at UTC."""
-    base = datetime(2024, 6, 21, tzinfo=timezone.utc)
+    base = datetime(2024, 6, 21, tzinfo=UTC)
     return SolarEvents(
         dawn=base.replace(hour=dawn_h),
         sunrise=base.replace(hour=sunrise_h),
@@ -54,7 +50,7 @@ def make_tracker(**config_overrides) -> SunTracker:
 
 def at_hour(h: float) -> datetime:
     """Datetime at given hour (float) on the test day."""
-    base = datetime(2024, 6, 21, tzinfo=timezone.utc)
+    base = datetime(2024, 6, 21, tzinfo=UTC)
     return base.replace(hour=int(h), minute=int((h % 1) * 60))
 
 
@@ -67,7 +63,7 @@ def test_solar_events_valid():
 
 
 def test_solar_events_invalid_order_raises():
-    base = datetime(2024, 6, 21, tzinfo=timezone.utc)
+    base = datetime(2024, 6, 21, tzinfo=UTC)
     with pytest.raises(ValueError, match="ordered"):
         SolarEvents(
             dawn=base.replace(hour=5),
@@ -158,9 +154,7 @@ def test_brightness_at_noon_is_max():
 
 
 def test_brightness_at_night_is_min_in_default_mode():
-    tracker = make_tracker(
-        min_brightness=10, max_brightness=100, brightness_mode="default"
-    )
+    tracker = make_tracker(min_brightness=10, max_brightness=100, brightness_mode="default")
     events = make_events()
     # Midnight (hour 0) is the nadir of the night arc → sun_pos ≈ -1 → min brightness
     result = tracker.compute(at_hour(0), events)

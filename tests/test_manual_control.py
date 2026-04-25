@@ -1,9 +1,10 @@
 """Unit tests for ManualControlTracker — no HA imports."""
+
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from adaptive_lighting.const import AdaptMode, AL_CONTEXT_ID_PREFIX
+from adaptive_lighting.const import AL_CONTEXT_ID_PREFIX, AdaptMode
 from adaptive_lighting.manual_control import (
     ManualControlTracker,
     ManualState,
@@ -156,7 +157,7 @@ def test_auto_reset_expired():
     tracker.mark("light.test", brightness=True)
     state = tracker.get_state("light.test")
     # Manually backdate the timestamp
-    state.last_manual_at = datetime.now(tz=timezone.utc) - timedelta(seconds=120)
+    state.last_manual_at = datetime.now(tz=UTC) - timedelta(seconds=120)
     reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=60)
     assert reset
     assert not state.any_manual
@@ -174,6 +175,6 @@ def test_auto_reset_zero_disabled():
     tracker = ManualControlTracker()
     tracker.mark("light.test", brightness=True)
     state = tracker.get_state("light.test")
-    state.last_manual_at = datetime.now(tz=timezone.utc) - timedelta(seconds=9999)
+    state.last_manual_at = datetime.now(tz=UTC) - timedelta(seconds=9999)
     reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=0)
     assert not reset  # autoreset disabled

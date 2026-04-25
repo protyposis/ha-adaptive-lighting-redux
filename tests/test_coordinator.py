@@ -1,8 +1,9 @@
 """Unit tests for AdaptiveLightingCoordinator."""
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportAny=false, reportPrivateUsage=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false
+
+# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportPrivateUsage=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -61,7 +62,7 @@ def make_state(entity_id: str, state: str, attributes: dict | None = None) -> Si
 
 def make_solar_events() -> SolarEvents:
     """Create deterministic solar events."""
-    base = datetime(2024, 6, 21, tzinfo=timezone.utc)
+    base = datetime(2024, 6, 21, tzinfo=UTC)
     return SolarEvents(
         dawn=base.replace(hour=3, minute=30),
         sunrise=base.replace(hour=4, minute=0),

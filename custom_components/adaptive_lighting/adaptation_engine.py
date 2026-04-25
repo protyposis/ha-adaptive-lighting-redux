@@ -6,6 +6,7 @@ and produces a ServiceData dict (or None if nothing to adapt).
 
 No HA imports. The coordinator calls this and passes results to LightController.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -25,6 +26,7 @@ class AdaptationDecision:
     Contains the service_data dict to pass to light.turn_on,
     or is empty if nothing should be adapted.
     """
+
     entity_id: str
     service_data: dict[str, Any]
 
@@ -32,7 +34,7 @@ class AdaptationDecision:
     def has_changes(self) -> bool:
         return bool(self.service_data)
 
-    def with_transition(self, transition_seconds: int) -> "AdaptationDecision":
+    def with_transition(self, transition_seconds: int) -> AdaptationDecision:
         """Return a copy with transition added to service_data."""
         if transition_seconds > 0 and self.service_data:
             return AdaptationDecision(
@@ -92,15 +94,13 @@ class AdaptationEngine:
             color_temp_k = adaptive_values.color_temp_kelvin
 
         # ── Brightness ────────────────────────────────────────────────────────
-        if capabilities.supports_brightness:
-            if manual_tracker.should_adapt_brightness(entity_id, adapt_mode):
-                # Convert percent to HA brightness (0-255)
-                service_data["brightness"] = _pct_to_brightness(brightness_pct)
+        if capabilities.supports_brightness and manual_tracker.should_adapt_brightness(entity_id, adapt_mode):
+            # Convert percent to HA brightness (0-255)
+            service_data["brightness"] = _pct_to_brightness(brightness_pct)
 
         # ── Color temperature ─────────────────────────────────────────────────
-        if capabilities.supports_color_temp:
-            if manual_tracker.should_adapt_color(entity_id, adapt_mode):
-                service_data["color_temp_kelvin"] = color_temp_k
+        if capabilities.supports_color_temp and manual_tracker.should_adapt_color(entity_id, adapt_mode):
+            service_data["color_temp_kelvin"] = color_temp_k
 
         # ── Unsupported capabilities: skip silently ───────────────────────────
         # (color/HS not adapted by default — color_temp is preferred for circadian)
@@ -140,6 +140,7 @@ class AdaptationEngine:
 
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
+
 
 def _pct_to_brightness(pct: int) -> int:
     """Convert brightness percent (1-100) to HA brightness (1-255)."""

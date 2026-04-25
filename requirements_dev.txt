@@ -1,0 +1,6 @@
+pytest-homeassistant-custom-component
+colorlog>=6
+ruff>=0.9
+pyright>=1.1
+pytest>=8
+pytest-asyncio>=0.24

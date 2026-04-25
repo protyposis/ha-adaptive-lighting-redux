@@ -1,8 +1,8 @@
 """Unit tests for AdaptationEngine — no HA imports."""
+
 from __future__ import annotations
 
 import pytest
-
 from adaptive_lighting.adaptation_engine import (
     AdaptationDecision,
     AdaptationEngine,
@@ -14,8 +14,8 @@ from adaptive_lighting.const import AdaptMode
 from adaptive_lighting.manual_control import ManualControlTracker
 from adaptive_lighting.sun_tracker import AdaptiveValues
 
-
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def make_caps(color_temp=True, brightness=True, color=False, entity_id="light.test"):
     modes = set()
@@ -44,6 +44,7 @@ ENGINE = AdaptationEngine()
 
 
 # ── Basic adaptation ──────────────────────────────────────────────────────────
+
 
 def test_adapts_brightness_and_color_temp():
     dec = ENGINE.compute(
@@ -83,6 +84,7 @@ def test_adapt_none_produces_no_changes():
 
 
 # ── Manual state interaction ──────────────────────────────────────────────────
+
 
 def test_adapt_unspecified_skips_manually_set_brightness():
     tracker = fresh_tracker()
@@ -128,6 +130,7 @@ def test_adapt_all_ignores_manual_flags():
 
 # ── Sleep mode ────────────────────────────────────────────────────────────────
 
+
 def test_sleep_mode_uses_sleep_values():
     dec = ENGINE.compute(
         entity_id="light.test",
@@ -161,6 +164,7 @@ def test_sleep_toggle_always_adapts():
 
 # ── Transition ────────────────────────────────────────────────────────────────
 
+
 def test_with_transition_adds_key():
     dec = AdaptationDecision(
         entity_id="light.test",
@@ -179,6 +183,7 @@ def test_with_transition_zero_no_change():
 
 
 # ── Brightness conversion ─────────────────────────────────────────────────────
+
 
 def test_pct_to_brightness_100():
     assert _pct_to_brightness(100) == 255

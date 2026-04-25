@@ -1,5 +1,6 @@
 """Adaptive Lighting Redux integration setup."""
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportAny=false, reportExplicitAny=false, reportUnusedParameter=false
+
+# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 from __future__ import annotations
 
 import logging
@@ -21,7 +22,7 @@ type AdaptiveLightingConfigEntry = ConfigEntry  # typed alias, coordinator set l
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Adaptive Lighting Redux from a config entry."""
     # Coordinator is imported here to avoid circular imports
-    from .coordinator import AdaptiveLightingCoordinator  # noqa: PLC0415
+    from .coordinator import AdaptiveLightingCoordinator
 
     coordinator = AdaptiveLightingCoordinator(hass, entry)
     entry.runtime_data = coordinator

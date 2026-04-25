@@ -1,14 +1,14 @@
 """Pytest configuration and shared fixtures for Adaptive Lighting Redux tests."""
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingParameterType=false, reportMissingTypeArgument=false, reportAttributeAccessIssue=false, reportUnannotatedClassAttribute=false, reportUnknownLambdaType=false, reportUnusedParameter=false, reportUntypedFunctionDecorator=false
+
+# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingParameterType=false, reportMissingTypeArgument=false, reportAttributeAccessIssue=false, reportUnknownLambdaType=false, reportUntypedFunctionDecorator=false
 from __future__ import annotations
 
 import sys
 import types
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 for path in (PROJECT_ROOT, PROJECT_ROOT / "custom_components"):
@@ -18,8 +18,12 @@ for path in (PROJECT_ROOT, PROJECT_ROOT / "custom_components"):
 
 
 def _install_homeassistant_stubs() -> None:
-    if "homeassistant" in sys.modules:
+    try:
+        import homeassistant
+
         return
+    except ImportError:
+        pass
 
     homeassistant = types.ModuleType("homeassistant")
     config_entries = types.ModuleType("homeassistant.config_entries")
@@ -80,14 +84,14 @@ def _install_homeassistant_stubs() -> None:
     core.ServiceCall = ServiceCall
     core.State = State
     core.callback = callback
-    helpers_event.async_track_state_change_event = lambda *args, **kwargs: (lambda: None)
-    helpers_event.async_track_time_interval = lambda *args, **kwargs: (lambda: None)
+    helpers_event.async_track_state_change_event = lambda *args, **kwargs: lambda: None
+    helpers_event.async_track_time_interval = lambda *args, **kwargs: lambda: None
     helpers_sun.get_astral_location = lambda hass: (_ for _ in ()).throw(NotImplementedError)
     helpers_cv.ensure_list = ensure_list
     helpers_cv.entity_id = str
     helpers_cv.boolean = bool
     util_dt.as_utc = lambda dt: dt
-    util_dt.utcnow = lambda: datetime.now(tz=timezone.utc)
+    util_dt.utcnow = lambda: datetime.now(tz=UTC)
 
     sys.modules["homeassistant"] = homeassistant
     sys.modules["homeassistant.config_entries"] = config_entries
@@ -117,10 +121,11 @@ _install_homeassistant_stubs()
 @pytest.fixture
 def mock_solar_events():
     """Return a fixed set of solar events for deterministic testing."""
-    from datetime import datetime, timezone
+    from datetime import datetime
+
     from adaptive_lighting.sun_tracker import SolarEvents
 
-    base = datetime(2024, 6, 21, tzinfo=timezone.utc)
+    base = datetime(2024, 6, 21, tzinfo=UTC)
     return SolarEvents(
         dawn=base.replace(hour=3, minute=30),
         sunrise=base.replace(hour=4, minute=0),

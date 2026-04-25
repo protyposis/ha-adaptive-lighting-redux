@@ -5,6 +5,7 @@ Each workaround implements the WorkaroundPlugin protocol.
 The LightController selects the appropriate plugin per light based on
 the subentry's WorkaroundType config.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -89,17 +90,13 @@ class TradfriWorkaround:
         brightness_data = {k: v for k, v in service_data.items() if k in BRIGHTNESS_KEYS}
         color_data = {k: v for k, v in service_data.items() if k in COLOR_KEYS}
         # Pass-through keys (transition, effect, flash) go in both if present
-        passthrough = {
-            k: v for k, v in service_data.items() if k not in BRIGHTNESS_KEYS and k not in COLOR_KEYS
-        }
+        passthrough = {k: v for k, v in service_data.items() if k not in BRIGHTNESS_KEYS and k not in COLOR_KEYS}
 
         base = {"entity_id": entity_id, **passthrough}
 
         if brightness_data and color_data:
             # Send brightness first
-            await hass.services.async_call(
-                "light", "turn_on", {**base, **brightness_data}, blocking=False
-            )
+            await hass.services.async_call("light", "turn_on", {**base, **brightness_data}, blocking=False)
             if self._split_delay_ms > 0:
                 await asyncio.sleep(self._split_delay_ms / 1000)
             # Then color/temp

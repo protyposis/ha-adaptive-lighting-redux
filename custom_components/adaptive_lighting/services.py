@@ -1,4 +1,5 @@
 """Service handlers for Adaptive Lighting."""
+
 # pyright: reportMissingImports=false
 from __future__ import annotations
 
@@ -6,7 +7,6 @@ from collections.abc import Iterable
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 
@@ -90,17 +90,13 @@ def _async_remove_coordinator(hass: HomeAssistant, coordinator: Any) -> bool:
     return not coordinators
 
 
-def _group_entity_ids(
-    coordinators: Iterable[Any], entity_ids: list[str]
-) -> list[tuple[Any, list[str]]]:
+def _group_entity_ids(coordinators: Iterable[Any], entity_ids: list[str]) -> list[tuple[Any, list[str]]]:
     """Map entity IDs to the coordinators that manage them."""
     grouped: list[tuple[Any, list[str]]] = []
     wanted = set(entity_ids)
     for coordinator in coordinators:
         coordinator_entity_ids = [
-            entity_id
-            for entity_id in coordinator.managed_entity_ids
-            if not wanted or entity_id in wanted
+            entity_id for entity_id in coordinator.managed_entity_ids if not wanted or entity_id in wanted
         ]
         if coordinator_entity_ids:
             grouped.append((coordinator, coordinator_entity_ids))

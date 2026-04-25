@@ -14,13 +14,13 @@ Core design:
 This module is pure Python — no HA imports. The coordinator handles HA subscriptions
 and calls into this tracker.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from .const import AdaptMode, AL_CONTEXT_ID_PREFIX
-
+from .const import AL_CONTEXT_ID_PREFIX, AdaptMode
 
 # ── Data classes ──────────────────────────────────────────────────────────────
 
@@ -53,7 +53,7 @@ class ManualState:
         if color:
             self.color_manual = True
         if brightness or color:
-            self.last_manual_at = datetime.now(tz=timezone.utc)
+            self.last_manual_at = datetime.now(tz=UTC)
 
 
 @dataclass
@@ -162,9 +162,7 @@ class ManualControlTracker:
             return True
         return not self.get_state(entity_id).color_manual
 
-    def auto_reset_if_expired(
-        self, entity_id: str, autoreset_seconds: int, now: datetime | None = None
-    ) -> bool:
+    def auto_reset_if_expired(self, entity_id: str, autoreset_seconds: int, now: datetime | None = None) -> bool:
         """
         Reset manual state if it's older than autoreset_seconds.
 
@@ -176,7 +174,7 @@ class ManualControlTracker:
         if state.last_manual_at is None:
             return False
         if now is None:
-            now = datetime.now(tz=timezone.utc)
+            now = datetime.now(tz=UTC)
         elapsed = (now - state.last_manual_at).total_seconds()
         if elapsed >= autoreset_seconds:
             state.reset()

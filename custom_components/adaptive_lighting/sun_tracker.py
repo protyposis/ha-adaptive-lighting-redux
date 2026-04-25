@@ -4,15 +4,16 @@ SunTracker: pure Python circadian curve computation.
 Zero Home Assistant imports — fully unit-testable without mocking.
 The coordinator fetches SolarEvents from HA and passes them in.
 """
+
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Literal
 
-
 # ── Data classes ──────────────────────────────────────────────────────────────
+
 
 @dataclass(frozen=True)
 class SolarEvents:
@@ -124,7 +125,6 @@ class SunTracker:
         sunrise = _ts(events.sunrise)
         noon = _ts(events.noon)
         sunset = _ts(events.sunset)
-        dusk = _ts(events.dusk)
 
         # --- Daytime: sunrise → sunset ---
         if sunrise <= t <= sunset:
@@ -137,17 +137,7 @@ class SunTracker:
                 return _parabola(t, x=sunset, h=noon, k=1.0)
 
         # --- Nighttime: sunset → next sunrise (use symmetric around midnight) ---
-        # Treat midnight as midpoint between sunset and dawn
-        # For simplicity: map t to [-1, 0] between sunset and sunrise
-        # The nadir (-1) is at the midpoint of (sunset, dawn)
-        mid_night = (
-            (dusk + (dawn - dusk + 86400) % 86400)
-            if dusk > dawn
-            else (dusk + dawn) / 2
-        )
-
-        # Re-derive midnight as midpoint between dusk and dawn (possibly next day)
-        # Use a simpler approach: linear negative arc from 0 at sunset to -1 at midnight to 0 at sunrise
+        # Use a parabolic arc from 0 at sunset to -1 at midnight to 0 at sunrise
         if t > sunset:
             # Between sunset and end of day (or dusk)
             # Normalize: 0 at sunset, -1 at midpoint toward dawn
@@ -167,11 +157,7 @@ class SunTracker:
         bmax = cfg.max_brightness
 
         if cfg.brightness_mode == "default":
-            if sun_pos >= 0:
-                raw = bmax
-            else:
-                # Linear: bmin at sun_pos=-1, bmax at sun_pos=0
-                raw = bmin + (bmax - bmin) * (1.0 + sun_pos)
+            raw = bmax if sun_pos >= 0 else bmin + (bmax - bmin) * (1.0 + sun_pos)
 
         elif cfg.brightness_mode == "linear":
             # Full linear: bmin at sun_pos=-1, bmax at sun_pos=+1
@@ -192,12 +178,7 @@ class SunTracker:
         tmin = cfg.min_color_temp  # warmest (low K)
         tmax = cfg.max_color_temp  # coolest (high K)
 
-        if sun_pos >= 0:
-            # Daytime: warm at sunrise/sunset (pos≈0), cool at noon (pos=1)
-            raw = tmin + (tmax - tmin) * sun_pos
-        else:
-            # Nighttime: stays at warmest (or sleep temp, handled by caller)
-            raw = tmin
+        raw = tmin + (tmax - tmin) * sun_pos if sun_pos >= 0 else tmin
 
         # Round to nearest 50K for clean values
         rounded = round(raw / 50) * 50
