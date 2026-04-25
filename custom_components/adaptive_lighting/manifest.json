@@ -1,0 +1,12 @@
+{
+  "domain": "adaptive_lighting",
+  "name": "Adaptive Lighting Redux",
+  "config_flow": true,
+  "documentation": "https://github.com/home-assistant-community/adaptive-lighting-redux",
+  "issue_tracker": "https://github.com/home-assistant-community/adaptive-lighting-redux/issues",
+  "iot_class": "local_push",
+  "version": "0.1.0",
+  "requirements": [],
+  "dependencies": ["sun"],
+  "codeowners": []
+}

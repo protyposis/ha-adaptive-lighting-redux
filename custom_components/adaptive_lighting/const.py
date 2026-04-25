@@ -1,0 +1,86 @@
+"""Constants for Adaptive Lighting Redux."""
+from __future__ import annotations
+
+from enum import StrEnum
+
+DOMAIN = "adaptive_lighting"
+VERSION = "0.1.0"
+
+# ── Config entry keys ────────────────────────────────────────────────────────
+# Profile-level (stored in ConfigEntry.data)
+CONF_PROFILE_NAME = "name"
+
+# Light cycle (profile-level options)
+CONF_MIN_COLOR_TEMP = "min_color_temp"        # int, Kelvin, warmest (e.g. 2700)
+CONF_MAX_COLOR_TEMP = "max_color_temp"        # int, Kelvin, coolest (e.g. 6500)
+CONF_MIN_BRIGHTNESS = "min_brightness"        # int, percent 1-100
+CONF_MAX_BRIGHTNESS = "max_brightness"        # int, percent 1-100
+CONF_BRIGHTNESS_MODE = "brightness_mode"      # BrightnessMode enum
+CONF_SUNRISE_OFFSET = "sunrise_offset"        # int, minutes
+CONF_SUNSET_OFFSET = "sunset_offset"          # int, minutes
+CONF_SUNRISE_TIME = "sunrise_time"            # str | None, "HH:MM:SS"
+CONF_SUNSET_TIME = "sunset_time"              # str | None, "HH:MM:SS"
+CONF_SLEEP_COLOR_TEMP = "sleep_color_temp"    # int, Kelvin
+CONF_SLEEP_BRIGHTNESS = "sleep_brightness"    # int, percent 1-100
+CONF_TRANSITION = "transition"                # int, seconds
+CONF_INTERVAL = "interval"                    # int, seconds
+
+# Manual control detection (profile-level)
+CONF_ADAPT_MODE = "adapt_mode"               # AdaptMode enum, default ADAPT_UNSPECIFIED
+
+# Per-light subentry (stored in ConfigSubentry.data)
+CONF_LIGHT_ENTITY_ID = "light_entity_id"
+CONF_WORKAROUND = "workaround"                # WorkaroundType enum
+# Overrides (all optional, None = use profile value)
+CONF_OVERRIDE_MIN_COLOR_TEMP = "override_min_color_temp"
+CONF_OVERRIDE_MAX_COLOR_TEMP = "override_max_color_temp"
+CONF_OVERRIDE_MIN_BRIGHTNESS = "override_min_brightness"
+CONF_OVERRIDE_MAX_BRIGHTNESS = "override_max_brightness"
+CONF_OVERRIDE_ADAPT_MODE = "override_adapt_mode"
+
+# ── Defaults ─────────────────────────────────────────────────────────────────
+DEFAULT_MIN_COLOR_TEMP = 2700
+DEFAULT_MAX_COLOR_TEMP = 6500
+DEFAULT_MIN_BRIGHTNESS = 1
+DEFAULT_MAX_BRIGHTNESS = 100
+DEFAULT_SLEEP_COLOR_TEMP = 1000
+DEFAULT_SLEEP_BRIGHTNESS = 1
+DEFAULT_TRANSITION = 45
+DEFAULT_INTERVAL = 90
+DEFAULT_SUNRISE_OFFSET = 0
+DEFAULT_SUNSET_OFFSET = 0
+
+# ── Enums ─────────────────────────────────────────────────────────────────────
+
+class AdaptMode(StrEnum):
+    """How AL handles lights that already have brightness/color set."""
+    ADAPT_ALL = "adapt_all"               # Always adapt brightness and color
+    ADAPT_UNSPECIFIED = "adapt_unspecified"  # Adapt only attrs not manually set
+    ADAPT_NONE = "adapt_none"             # Never adapt (useful for overrides)
+
+
+DEFAULT_ADAPT_MODE = AdaptMode.ADAPT_UNSPECIFIED
+
+
+class BrightnessMode(StrEnum):
+    """Shape of the brightness curve."""
+    DEFAULT = "default"   # Flat max during day, linear at night
+    LINEAR = "linear"     # Linear interpolation throughout
+    TANH = "tanh"         # Smooth S-curve
+
+
+class WorkaroundType(StrEnum):
+    """Device-specific workarounds."""
+    NONE = "none"
+    TRADFRI = "tradfri"       # Send brightness and color as separate commands
+    DECONZ_IKEA = "deconz_ikea"  # Add transition_time=0 for IKEA via deCONZ
+
+
+# ── Service names ─────────────────────────────────────────────────────────────
+SERVICE_APPLY = "apply"
+SERVICE_SET_MANUAL_CONTROL = "set_manual_control"
+SERVICE_TURN_ON = "turn_on"
+
+# ── Misc ──────────────────────────────────────────────────────────────────────
+AL_CONTEXT_ID_PREFIX = "adaptive_lighting_"  # Prefix for HA context IDs we create
+SUBENTRY_TYPE_LIGHT = "light"

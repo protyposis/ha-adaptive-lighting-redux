@@ -1,0 +1,31 @@
+apply:
+  name: Apply
+  description: Manually apply adaptive settings to lights. This updates the brightness and color temperature based on the current sun position or sleep mode status.
+  fields:
+    entity_id:
+      name: Entity ID
+      description: The light entities to apply settings to. If omitted, all lights managed by Adaptive Lighting Redux will be updated.
+      required: false
+      selector:
+        entity:
+          domain: light
+          multiple: true
+
+set_manual_control:
+  name: Set Manual Control
+  description: Mark a light as being under manual control or return it to automatic adaptive control.
+  fields:
+    entity_id:
+      name: Entity ID
+      description: The light entities to modify manual control status for.
+      required: true
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    manual_control:
+      name: Manual Control
+      description: Whether the light should be in manual control mode (true) or automatic adaptive mode (false).
+      required: true
+      selector:
+        boolean:

@@ -1,0 +1,179 @@
+"""Unit tests for ManualControlTracker — no HA imports."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from adaptive_lighting.const import AdaptMode, AL_CONTEXT_ID_PREFIX
+from adaptive_lighting.manual_control import (
+    ManualControlTracker,
+    ManualState,
+    ServiceCallInfo,
+)
+
+
+def al_ctx() -> str:
+    return f"{AL_CONTEXT_ID_PREFIX}12345"
+
+
+def user_ctx() -> str:
+    return "user_context_99"
+
+
+def make_call(
+    entity_id="light.test",
+    context_id=None,
+    has_brightness=False,
+    has_color=False,
+    light_was_on=True,
+) -> ServiceCallInfo:
+    return ServiceCallInfo(
+        context_id=context_id or user_ctx(),
+        entity_id=entity_id,
+        has_brightness=has_brightness,
+        has_color=has_color,
+        light_was_on=light_was_on,
+    )
+
+
+# ── ManualState ───────────────────────────────────────────────────────────────
+
+
+def test_manual_state_initial():
+    s = ManualState()
+    assert not s.brightness_manual
+    assert not s.color_manual
+    assert not s.any_manual
+    assert not s.all_manual
+
+
+def test_manual_state_mark_brightness():
+    s = ManualState()
+    s.mark(brightness=True)
+    assert s.brightness_manual
+    assert not s.color_manual
+    assert s.any_manual
+    assert not s.all_manual
+
+
+def test_manual_state_mark_both():
+    s = ManualState()
+    s.mark(brightness=True, color=True)
+    assert s.all_manual
+
+
+def test_manual_state_reset():
+    s = ManualState()
+    s.mark(brightness=True, color=True)
+    s.reset()
+    assert not s.any_manual
+    assert s.last_manual_at is None
+
+
+# ── ManualControlTracker: context detection ───────────────────────────────────
+
+
+def test_al_context_recognized():
+    tracker = ManualControlTracker()
+    assert tracker.is_al_context(al_ctx())
+    assert not tracker.is_al_context(user_ctx())
+
+
+# ── ManualControlTracker: service call processing ─────────────────────────────
+
+
+def test_al_call_resets_manual_state():
+    tracker = ManualControlTracker()
+    tracker.mark("light.test", brightness=True, color=True)
+    call = make_call(context_id=al_ctx(), has_brightness=True, has_color=True)
+    tracker.process_service_call(call, AdaptMode.ADAPT_UNSPECIFIED)
+    state = tracker.get_state("light.test")
+    assert not state.any_manual
+
+
+def test_user_call_on_on_light_marks_brightness():
+    tracker = ManualControlTracker()
+    call = make_call(has_brightness=True, has_color=False, light_was_on=True)
+    tracker.process_service_call(call, AdaptMode.ADAPT_UNSPECIFIED)
+    state = tracker.get_state("light.test")
+    assert state.brightness_manual
+    assert not state.color_manual
+
+
+def test_user_call_on_on_light_marks_color():
+    tracker = ManualControlTracker()
+    call = make_call(has_brightness=False, has_color=True, light_was_on=True)
+    tracker.process_service_call(call, AdaptMode.ADAPT_UNSPECIFIED)
+    state = tracker.get_state("light.test")
+    assert not state.brightness_manual
+    assert state.color_manual
+
+
+def test_adapt_all_never_marks_manual_on_turn_on():
+    tracker = ManualControlTracker()
+    call = make_call(has_brightness=True, has_color=True, light_was_on=False)
+    tracker.process_service_call(call, AdaptMode.ADAPT_ALL)
+    state = tracker.get_state("light.test")
+    assert not state.any_manual  # ADAPT_ALL: AL will override anyway
+
+
+def test_adapt_none_marks_all_on_bare_turn_on():
+    tracker = ManualControlTracker()
+    call = make_call(has_brightness=False, has_color=False, light_was_on=False)
+    tracker.process_service_call(call, AdaptMode.ADAPT_NONE)
+    state = tracker.get_state("light.test")
+    assert state.brightness_manual
+    assert state.color_manual
+
+
+# ── Adaptation decisions ──────────────────────────────────────────────────────
+
+
+def test_adapt_all_always_adapts():
+    tracker = ManualControlTracker()
+    tracker.mark("light.test", brightness=True, color=True)
+    assert tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_ALL)
+    assert tracker.should_adapt_color("light.test", AdaptMode.ADAPT_ALL)
+
+
+def test_adapt_none_never_adapts():
+    tracker = ManualControlTracker()
+    assert not tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_NONE)
+    assert not tracker.should_adapt_color("light.test", AdaptMode.ADAPT_NONE)
+
+
+def test_adapt_unspecified_respects_manual_flags():
+    tracker = ManualControlTracker()
+    tracker.mark("light.test", brightness=True)
+    assert not tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_UNSPECIFIED)
+    assert tracker.should_adapt_color("light.test", AdaptMode.ADAPT_UNSPECIFIED)
+
+
+# ── Auto-reset ────────────────────────────────────────────────────────────────
+
+
+def test_auto_reset_expired():
+    tracker = ManualControlTracker()
+    tracker.mark("light.test", brightness=True)
+    state = tracker.get_state("light.test")
+    # Manually backdate the timestamp
+    state.last_manual_at = datetime.now(tz=timezone.utc) - timedelta(seconds=120)
+    reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=60)
+    assert reset
+    assert not state.any_manual
+
+
+def test_auto_reset_not_expired():
+    tracker = ManualControlTracker()
+    tracker.mark("light.test", color=True)
+    reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=300)
+    assert not reset
+    assert tracker.get_state("light.test").color_manual
+
+
+def test_auto_reset_zero_disabled():
+    tracker = ManualControlTracker()
+    tracker.mark("light.test", brightness=True)
+    state = tracker.get_state("light.test")
+    state.last_manual_at = datetime.now(tz=timezone.utc) - timedelta(seconds=9999)
+    reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=0)
+    assert not reset  # autoreset disabled

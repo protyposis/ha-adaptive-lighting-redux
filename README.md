@@ -1,0 +1,119 @@
+# Adaptive Lighting Redux
+
+Adaptive Lighting Redux is a Home Assistant custom integration that automatically adjusts the brightness and color temperature of your lights throughout the day. It mimics the natural cycle of the sun to provide cool, bright light during the day and warm, dim light at night, helping to maintain your circadian rhythm.
+
+## Features
+
+- Automatic adjustment of light color temperature (Kelvin) and brightness (percentage).
+- Multiple profiles allowing different settings for different areas of your home.
+- Flexible brightness curves (Default, Linear, Tanh).
+- Manual control detection to prevent the integration from fighting against your manual adjustments.
+- Sleep mode for ultra-low brightness and extra-warm colors during the night.
+- Device-specific workarounds for common hardware issues (IKEA Tradfri, deCONZ).
+
+## Installation
+
+### HACS (Recommended)
+
+1. Open HACS in your Home Assistant instance.
+2. Go to Integrations.
+3. Click the three dots in the top right corner and select Custom repositories.
+4. Add `https://github.com/home-assistant-community/adaptive-lighting-redux` with the category `Integration`.
+5. Search for "Adaptive Lighting Redux" and click Download.
+6. Restart Home Assistant.
+
+### Manual
+
+1. Download the `adaptive_lighting` folder from the `custom_components` directory in this repository.
+2. Copy the folder into your Home Assistant's `custom_components` directory.
+3. Restart Home Assistant.
+
+## Configuration
+
+Adaptive Lighting Redux uses a two-level configuration architecture.
+
+### 1. Profile Level
+
+A profile defines the global behavior for a group of lights. You create a profile via the Home Assistant UI (Settings -> Devices & Services -> Add Integration -> Adaptive Lighting Redux).
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| Profile name | string | | Unique name for this profile. |
+| Warmest color temperature | int | 2700 | Color temperature in Kelvin used at night. |
+| Coolest color temperature | int | 6500 | Color temperature in Kelvin used at solar noon. |
+| Minimum brightness | int | 1 | Minimum brightness percentage (1-100). |
+| Maximum brightness | int | 100 | Maximum brightness percentage (1-100). |
+| Brightness curve | enum | default | Shape of the curve: `default`, `linear`, or `tanh`. |
+| Sunrise offset | int | 0 | Minutes to shift the calculated sunrise. |
+| Sunset offset | int | 0 | Minutes to shift the calculated sunset. |
+| Fixed sunrise time | string | None | Optional fixed time (HH:MM:SS) to override sun calculation. |
+| Fixed sunset time | string | None | Optional fixed time (HH:MM:SS) to override sun calculation. |
+| Sleep color temperature | int | 1000 | Kelvin used when Sleep Mode is active. |
+| Sleep brightness | int | 1 | Brightness percentage used when Sleep Mode is active. |
+| Transition time | int | 45 | Duration in seconds for light changes. |
+| Update interval | int | 90 | Seconds between automatic updates. |
+| Manual control detection | enum | adapt_unspecified | How to handle manual changes (see below). |
+
+### 2. Light Level (Subentries)
+
+After creating a profile, you can attach individual lights to it. Each light can have its own specific workarounds or overrides that take precedence over profile settings.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| Device workaround | enum | none | Select `tradfri` or `deconz_ikea` if needed. |
+| Override warmest temp | int | None | Use a specific warmest Kelvin for this bulb. |
+| Override coolest temp | int | None | Use a specific coolest Kelvin for this bulb. |
+| Override min brightness | int | None | Use a specific minimum brightness for this bulb. |
+| Override max brightness | int | None | Use a specific maximum brightness for this bulb. |
+| Override manual control | enum | None | Specific detection mode for this bulb. |
+
+## Manual Control Modes
+
+The `adapt_mode` setting determines how Adaptive Lighting Redux behaves when it detects that a light has been manually adjusted (either through the UI, a physical switch, or another automation).
+
+- **adapt_all**: Always apply adaptive settings. Any manual change will be overwritten by the next update interval.
+- **adapt_unspecified**: Only adapt attributes that haven't been manually set. If you manually change the brightness, the color temperature will still adapt, but the brightness will remain at your manual setting.
+- **adapt_none**: Stop all adaptive updates for the light until manual control is reset.
+
+## Sleep Mode
+
+Sleep mode is a special state that can be activated for a profile. When active, it forces the lights to the `sleep_color_temp` and `sleep_brightness` values. This is typically used for nighttime or when you need minimal, non-disruptive lighting.
+
+## Services
+
+### adaptive_lighting.apply
+Apply current adaptive settings to one or more lights immediately.
+
+```yaml
+service: adaptive_lighting.apply
+data:
+  entity_id: light.living_room
+```
+
+### adaptive_lighting.set_manual_control
+Enable or disable manual control for specific lights.
+
+```yaml
+service: adaptive_lighting.set_manual_control
+data:
+  entity_id: light.living_room
+  manual_control: true
+```
+
+## Device Workarounds
+
+Some lighting hardware requires special handling:
+
+- **IKEA Tradfri**: These bulbs often fail when receiving brightness and color temperature in a single command. This workaround sends them as separate sequential commands.
+- **deCONZ IKEA**: Resolves issues where IKEA bulbs via deCONZ don't transition smoothly or ignore commands by forcing a zero transition time for certain updates.
+
+## FAQ / Troubleshooting
+
+### My lights are flickering or changing abruptly.
+Check your `update_interval` and `transition_time`. If the interval is shorter than the transition, commands may overlap. Try increasing the interval or decreasing the transition.
+
+### Manual control is not being detected.
+Ensure your lights support reporting their state back to Home Assistant. If the state doesn't update in HA when you use a physical switch, Adaptive Lighting cannot detect the change.
+
+### How do I reset manual control?
+You can use the `adaptive_lighting.set_manual_control` service with `manual_control: false`, or simply toggle the light off and on.

@@ -1,0 +1,150 @@
+"""
+Bulb workaround plugins for Adaptive Lighting Redux.
+
+Each workaround implements the WorkaroundPlugin protocol.
+The LightController selects the appropriate plugin per light based on
+the subentry's WorkaroundType config.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any, Protocol, runtime_checkable
+
+from .const import WorkaroundType
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@runtime_checkable
+class WorkaroundPlugin(Protocol):
+    """Protocol that all workaround plugins must implement."""
+
+    workaround_type: WorkaroundType
+
+    async def async_apply(
+        self,
+        hass: Any,  # homeassistant.core.HomeAssistant — Any to avoid import at module level
+        entity_id: str,
+        service_data: dict[str, Any],
+    ) -> None:
+        """
+        Apply the turn_on call with workaround.
+
+        Implementations call hass.services.async_call() as needed.
+        """
+
+
+class NoWorkaround:
+    """Default: send a single light.turn_on call."""
+
+    workaround_type = WorkaroundType.NONE
+
+    async def async_apply(
+        self,
+        hass: Any,
+        entity_id: str,
+        service_data: dict[str, Any],
+    ) -> None:
+        data = {"entity_id": entity_id, **service_data}
+        await hass.services.async_call("light", "turn_on", data, blocking=False)
+
+
+class TradfriWorkaround:
+    """
+    IKEA Tradfri workaround: send brightness and color/temp as separate sequential calls.
+
+    Some Tradfri bulbs don't support combining brightness + color temperature
+    in a single command (can_combine_commands=False at the gateway level).
+    Sending them separately ensures both are applied reliably.
+    """
+
+    workaround_type = WorkaroundType.TRADFRI
+
+    def __init__(self, split_delay_ms: int = 50) -> None:
+        """
+        Args:
+            split_delay_ms: Delay in milliseconds between brightness and color commands.
+        """
+        self._split_delay_ms = split_delay_ms
+
+    async def async_apply(
+        self,
+        hass: Any,
+        entity_id: str,
+        service_data: dict[str, Any],
+    ) -> None:
+        """Send brightness first, then color/temp, with a small delay between."""
+        BRIGHTNESS_KEYS = {"brightness", "brightness_pct"}
+        COLOR_KEYS = {
+            "color_temp_kelvin",
+            "color_temp",
+            "hs_color",
+            "rgb_color",
+            "rgbw_color",
+            "rgbww_color",
+            "xy_color",
+        }
+
+        brightness_data = {k: v for k, v in service_data.items() if k in BRIGHTNESS_KEYS}
+        color_data = {k: v for k, v in service_data.items() if k in COLOR_KEYS}
+        # Pass-through keys (transition, effect, flash) go in both if present
+        passthrough = {
+            k: v for k, v in service_data.items() if k not in BRIGHTNESS_KEYS and k not in COLOR_KEYS
+        }
+
+        base = {"entity_id": entity_id, **passthrough}
+
+        if brightness_data and color_data:
+            # Send brightness first
+            await hass.services.async_call(
+                "light", "turn_on", {**base, **brightness_data}, blocking=False
+            )
+            if self._split_delay_ms > 0:
+                await asyncio.sleep(self._split_delay_ms / 1000)
+            # Then color/temp
+            await hass.services.async_call("light", "turn_on", {**base, **color_data}, blocking=False)
+        else:
+            # No split needed — single combined call
+            await hass.services.async_call("light", "turn_on", {**base, **service_data}, blocking=False)
+
+
+class DeconzIkeaWorkaround:
+    """
+    deCONZ IKEA workaround: inject transition_time=0 for IKEA bulbs via deCONZ.
+
+    Some IKEA bulbs via deCONZ need transition_time=0 to accept color changes.
+    """
+
+    workaround_type = WorkaroundType.DECONZ_IKEA
+
+    async def async_apply(
+        self,
+        hass: Any,
+        entity_id: str,
+        service_data: dict[str, Any],
+    ) -> None:
+        # Inject transition=0 if not already set
+        data = {"entity_id": entity_id, "transition": 0, **service_data}
+        await hass.services.async_call("light", "turn_on", data, blocking=False)
+
+
+# ── Registry ──────────────────────────────────────────────────────────────────
+
+_WORKAROUND_REGISTRY: dict[WorkaroundType, type] = {
+    WorkaroundType.NONE: NoWorkaround,
+    WorkaroundType.TRADFRI: TradfriWorkaround,
+    WorkaroundType.DECONZ_IKEA: DeconzIkeaWorkaround,
+}
+
+
+def get_workaround(workaround_type: WorkaroundType, **kwargs) -> WorkaroundPlugin:
+    """
+    Instantiate the appropriate workaround plugin.
+
+    Args:
+        workaround_type: Which workaround to use.
+        **kwargs: Passed to the plugin constructor (e.g. split_delay_ms for Tradfri).
+    """
+    cls = _WORKAROUND_REGISTRY.get(workaround_type, NoWorkaround)
+    return cls(**kwargs) if kwargs and cls is not NoWorkaround else cls()

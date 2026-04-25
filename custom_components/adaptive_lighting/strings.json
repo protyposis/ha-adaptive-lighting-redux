@@ -1,0 +1,134 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Create Adaptive Lighting Profile",
+        "description": "Set up a new adaptive lighting profile. You can attach individual lights after creation.",
+        "data": {
+          "name": "Profile name",
+          "min_color_temp": "Warmest color temperature",
+          "max_color_temp": "Coolest color temperature",
+          "min_brightness": "Minimum brightness",
+          "max_brightness": "Maximum brightness",
+          "brightness_mode": "Brightness curve",
+          "sunrise_offset": "Sunrise offset (minutes)",
+          "sunset_offset": "Sunset offset (minutes)",
+          "sunrise_time": "Fixed sunrise time (optional)",
+          "sunset_time": "Fixed sunset time (optional)",
+          "sleep_color_temp": "Sleep color temperature",
+          "sleep_brightness": "Sleep brightness",
+          "transition": "Transition time",
+          "interval": "Update interval",
+          "adapt_mode": "Manual control detection"
+        },
+        "data_description": {
+          "adapt_mode": "How AL responds when you manually set brightness or color on a light",
+          "brightness_mode": "Shape of the brightness curve across the day",
+          "min_color_temp": "Warmest (most orange) light at night",
+          "max_color_temp": "Coolest (most white/blue) light at solar noon"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "A profile with this name already exists."
+    },
+    "error": {
+      "name_required": "Profile name cannot be empty."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Edit Profile",
+        "data": {
+          "min_color_temp": "Warmest color temperature",
+          "max_color_temp": "Coolest color temperature",
+          "min_brightness": "Minimum brightness",
+          "max_brightness": "Maximum brightness",
+          "brightness_mode": "Brightness curve",
+          "sunrise_offset": "Sunrise offset (minutes)",
+          "sunset_offset": "Sunset offset (minutes)",
+          "sunrise_time": "Fixed sunrise time (optional)",
+          "sunset_time": "Fixed sunset time (optional)",
+          "sleep_color_temp": "Sleep color temperature",
+          "sleep_brightness": "Sleep brightness",
+          "transition": "Transition time",
+          "interval": "Update interval",
+          "adapt_mode": "Manual control detection"
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "light": {
+      "initiate_flow": {
+        "user": "Add light"
+      },
+      "step": {
+        "user": {
+          "title": "Attach light to profile",
+          "description": "Select a light entity to control with this profile. Each light can only belong to one profile.",
+          "data": {
+            "light_entity_id": "Light",
+            "workaround": "Device workaround",
+            "override_min_color_temp": "Override warmest color temperature",
+            "override_max_color_temp": "Override coolest color temperature",
+            "override_min_brightness": "Override minimum brightness",
+            "override_max_brightness": "Override maximum brightness",
+            "override_adapt_mode": "Override manual control detection"
+          },
+          "data_description": {
+            "workaround": "Select a workaround if this bulb has known compatibility issues",
+            "override_adapt_mode": "Leave empty to use the profile setting"
+          }
+        },
+        "reconfigure": {
+          "title": "Edit light settings",
+          "data": {
+            "light_entity_id": "Light",
+            "workaround": "Device workaround",
+            "override_min_color_temp": "Override warmest color temperature",
+            "override_max_color_temp": "Override coolest color temperature",
+            "override_min_brightness": "Override minimum brightness",
+            "override_max_brightness": "Override maximum brightness",
+            "override_adapt_mode": "Override manual control detection"
+          }
+        }
+      },
+      "error": {
+        "light_already_attached": "This light is already attached to another Adaptive Lighting profile."
+      }
+    }
+  },
+  "selector": {
+    "adapt_mode": {
+      "options": {
+        "adapt_all": "Always adapt (override manual changes)",
+        "adapt_unspecified": "Adapt only unset attributes (recommended)",
+        "adapt_none": "Never adapt"
+      }
+    },
+    "adapt_mode_optional": {
+      "options": {
+        "": "Use profile setting",
+        "adapt_all": "Always adapt (override manual changes)",
+        "adapt_unspecified": "Adapt only unset attributes",
+        "adapt_none": "Never adapt"
+      }
+    },
+    "brightness_mode": {
+      "options": {
+        "default": "Default (flat day, gradual night)",
+        "linear": "Linear",
+        "tanh": "Smooth S-curve"
+      }
+    },
+    "workaround": {
+      "options": {
+        "none": "None",
+        "tradfri": "IKEA Tradfri (separate brightness/color commands)",
+        "deconz_ikea": "deCONZ IKEA (transition_time=0)"
+      }
+    }
+  }
+}

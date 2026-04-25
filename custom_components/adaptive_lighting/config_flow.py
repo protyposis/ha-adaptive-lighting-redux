@@ -1,0 +1,267 @@
+"""Config flow for Adaptive Lighting Redux.
+
+Two-level architecture:
+  Level 1: Profile config entry — light cycle settings, manual control mode.
+  Level 2: Per-light subentry (ConfigSubentry) — target light + per-light overrides.
+
+A light entity can only belong to ONE profile (enforced by checking all existing subentries).
+"""
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigSubentryFlow,
+    SubentryFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import selector
+
+from .const import (
+    DOMAIN,
+    AdaptMode,
+    BrightnessMode,
+    WorkaroundType,
+    CONF_PROFILE_NAME,
+    CONF_MIN_COLOR_TEMP,
+    CONF_MAX_COLOR_TEMP,
+    CONF_MIN_BRIGHTNESS,
+    CONF_MAX_BRIGHTNESS,
+    CONF_BRIGHTNESS_MODE,
+    CONF_SUNRISE_OFFSET,
+    CONF_SUNSET_OFFSET,
+    CONF_SUNRISE_TIME,
+    CONF_SUNSET_TIME,
+    CONF_SLEEP_COLOR_TEMP,
+    CONF_SLEEP_BRIGHTNESS,
+    CONF_TRANSITION,
+    CONF_INTERVAL,
+    CONF_ADAPT_MODE,
+    CONF_LIGHT_ENTITY_ID,
+    CONF_WORKAROUND,
+    CONF_OVERRIDE_MIN_COLOR_TEMP,
+    CONF_OVERRIDE_MAX_COLOR_TEMP,
+    CONF_OVERRIDE_MIN_BRIGHTNESS,
+    CONF_OVERRIDE_MAX_BRIGHTNESS,
+    CONF_OVERRIDE_ADAPT_MODE,
+    DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_MAX_COLOR_TEMP,
+    DEFAULT_MIN_BRIGHTNESS,
+    DEFAULT_MAX_BRIGHTNESS,
+    DEFAULT_SLEEP_COLOR_TEMP,
+    DEFAULT_SLEEP_BRIGHTNESS,
+    DEFAULT_TRANSITION,
+    DEFAULT_INTERVAL,
+    DEFAULT_SUNRISE_OFFSET,
+    DEFAULT_SUNSET_OFFSET,
+    SUBENTRY_TYPE_LIGHT,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _profile_schema(defaults: dict | None = None) -> vol.Schema:
+    """Schema for profile-level configuration."""
+    d = defaults or {}
+    return vol.Schema({
+        vol.Required(CONF_PROFILE_NAME, default=d.get(CONF_PROFILE_NAME, "")): selector.TextSelector(),
+        vol.Required(CONF_MIN_COLOR_TEMP, default=d.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX)),
+        vol.Required(CONF_MAX_COLOR_TEMP, default=d.get(CONF_MAX_COLOR_TEMP, DEFAULT_MAX_COLOR_TEMP)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX)),
+        vol.Required(CONF_MIN_BRIGHTNESS, default=d.get(CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER)),
+        vol.Required(CONF_MAX_BRIGHTNESS, default=d.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER)),
+        vol.Required(CONF_BRIGHTNESS_MODE, default=d.get(CONF_BRIGHTNESS_MODE, BrightnessMode.DEFAULT)):
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[e.value for e in BrightnessMode],
+                translation_key="brightness_mode",
+            )),
+        vol.Optional(CONF_SUNRISE_OFFSET, default=d.get(CONF_SUNRISE_OFFSET, DEFAULT_SUNRISE_OFFSET)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=-120, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX)),
+        vol.Optional(CONF_SUNSET_OFFSET, default=d.get(CONF_SUNSET_OFFSET, DEFAULT_SUNSET_OFFSET)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=-120, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX)),
+        vol.Optional(CONF_SUNRISE_TIME, default=d.get(CONF_SUNRISE_TIME)): selector.TimeSelector(),
+        vol.Optional(CONF_SUNSET_TIME, default=d.get(CONF_SUNSET_TIME)): selector.TimeSelector(),
+        vol.Required(CONF_SLEEP_COLOR_TEMP, default=d.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=500, max=5000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX)),
+        vol.Required(CONF_SLEEP_BRIGHTNESS, default=d.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER)),
+        vol.Required(CONF_TRANSITION, default=d.get(CONF_TRANSITION, DEFAULT_TRANSITION)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=0, max=300, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX)),
+        vol.Required(CONF_INTERVAL, default=d.get(CONF_INTERVAL, DEFAULT_INTERVAL)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=10, max=3600, step=10, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX)),
+        vol.Required(CONF_ADAPT_MODE, default=d.get(CONF_ADAPT_MODE, AdaptMode.ADAPT_UNSPECIFIED)):
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[e.value for e in AdaptMode],
+                translation_key="adapt_mode",
+            )),
+    })
+
+
+def _light_subentry_schema(
+    hass: HomeAssistant,
+    defaults: dict | None = None,
+    exclude_entity_ids: list[str] | None = None,
+) -> vol.Schema:
+    """Schema for per-light subentry configuration."""
+    d = defaults or {}
+    return vol.Schema({
+        vol.Required(CONF_LIGHT_ENTITY_ID, default=d.get(CONF_LIGHT_ENTITY_ID, vol.UNDEFINED)):
+            selector.EntitySelector(selector.EntitySelectorConfig(domain=LIGHT_DOMAIN)),
+        vol.Optional(CONF_WORKAROUND, default=d.get(CONF_WORKAROUND, WorkaroundType.NONE)):
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[e.value for e in WorkaroundType],
+                translation_key="workaround",
+            )),
+        vol.Optional(CONF_OVERRIDE_MIN_COLOR_TEMP, default=d.get(CONF_OVERRIDE_MIN_COLOR_TEMP)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX)),
+        vol.Optional(CONF_OVERRIDE_MAX_COLOR_TEMP, default=d.get(CONF_OVERRIDE_MAX_COLOR_TEMP)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX)),
+        vol.Optional(CONF_OVERRIDE_MIN_BRIGHTNESS, default=d.get(CONF_OVERRIDE_MIN_BRIGHTNESS)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER)),
+        vol.Optional(CONF_OVERRIDE_MAX_BRIGHTNESS, default=d.get(CONF_OVERRIDE_MAX_BRIGHTNESS)):
+            selector.NumberSelector(selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER)),
+        vol.Optional(CONF_OVERRIDE_ADAPT_MODE, default=d.get(CONF_OVERRIDE_ADAPT_MODE)):
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[""] + [e.value for e in AdaptMode],
+                translation_key="adapt_mode_optional",
+            )),
+    })
+
+
+def _get_all_attached_light_ids(hass: HomeAssistant, exclude_entry_id: str | None = None) -> set[str]:
+    """Return all light entity IDs already attached to any AL profile subentry."""
+    attached: set[str] = set()
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.entry_id == exclude_entry_id:
+            continue
+        for subentry in entry.subentries.values():
+            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
+                light_id = subentry.data.get(CONF_LIGHT_ENTITY_ID)
+                if light_id:
+                    attached.add(light_id)
+    return attached
+
+
+class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Config flow for creating a new Adaptive Lighting profile."""
+
+    VERSION = 1
+    MINOR_VERSION = 0
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            name = user_input.get(CONF_PROFILE_NAME, "").strip()
+            if not name:
+                errors[CONF_PROFILE_NAME] = "name_required"
+            else:
+                # Check for duplicate profile name
+                await self.async_set_unique_id(f"al_profile_{name}")
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=name,
+                    data={CONF_PROFILE_NAME: name},
+                    options=_options_from_input(user_input),
+                )
+
+        return self.async_show_form(
+            step_id="user",
+            data_schema=_profile_schema(user_input),
+            errors=errors,
+        )
+
+    @staticmethod
+    def async_get_options_flow(config_entry: ConfigEntry) -> AdaptiveLightingOptionsFlow:
+        return AdaptiveLightingOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
+        """Return supported subentry flow types."""
+        return {SUBENTRY_TYPE_LIGHT: LightSubentryFlow}
+
+
+class AdaptiveLightingOptionsFlow(OptionsFlow):
+    """Options flow for editing an existing profile."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            return self.config_entry.async_create_options_entry(options=_options_from_input(user_input))
+
+        current = dict(self.config_entry.options)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=_profile_schema(current),
+            errors=errors,
+        )
+
+
+class LightSubentryFlow(ConfigSubentryFlow):
+    """Subentry flow for attaching a light to an AL profile."""
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            entity_id = user_input.get(CONF_LIGHT_ENTITY_ID, "")
+            # Enforce one-profile-per-light rule
+            attached = _get_all_attached_light_ids(self.hass)
+            if entity_id in attached:
+                errors[CONF_LIGHT_ENTITY_ID] = "light_already_attached"
+            else:
+                return self.async_create_entry(
+                    title=entity_id,
+                    data=user_input,
+                )
+
+        return self.async_show_form(
+            step_id="user",
+            data_schema=_light_subentry_schema(self.hass, user_input),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Reconfigure (edit) an existing light subentry."""
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            return self.async_update_and_abort(
+                self._get_reconfigure_entry(),
+                data=user_input,
+            )
+
+        current = dict(self._get_reconfigure_entry().data)
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_light_subentry_schema(self.hass, current),
+            errors=errors,
+        )
+
+
+def _options_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Extract option keys from user input (everything except profile name)."""
+    skip = {CONF_PROFILE_NAME}
+    return {k: v for k, v in user_input.items() if k not in skip and v is not None}
