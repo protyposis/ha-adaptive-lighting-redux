@@ -7,7 +7,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.adaptive_lighting.const import (
+from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_INTERVAL,

@@ -151,7 +151,7 @@ template:
             data:
               value: "{{ color_temp }}"
 
-adaptive_lighting:
+adaptive_lighting_redux:
   - name: Profile 1
     min_color_temp: 2700
     max_color_temp: 6500

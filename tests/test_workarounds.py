@@ -5,8 +5,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from adaptive_lighting.const import WorkaroundType
-from adaptive_lighting.workarounds import (
+from adaptive_lighting_redux.const import WorkaroundType
+from adaptive_lighting_redux.workarounds import (
     NoWorkaround,
     TradfriWorkaround,
     get_workaround,

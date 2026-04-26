@@ -3,7 +3,7 @@ from __future__ import annotations
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 
-from custom_components.adaptive_lighting.const import (
+from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_INTERVAL,

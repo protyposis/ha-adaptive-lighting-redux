@@ -10,16 +10,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.const import STATE_ON
 
-from custom_components.adaptive_lighting.adaptation_engine import AdaptationDecision
-from custom_components.adaptive_lighting.capability_checker import LightCapabilities
-from custom_components.adaptive_lighting.const import (
+from custom_components.adaptive_lighting_redux.adaptation_engine import AdaptationDecision
+from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
+from custom_components.adaptive_lighting_redux.const import (
     CONF_LIGHT_ENTITY_ID,
     SUBENTRY_TYPE_LIGHT,
     WorkaroundType,
 )
-from custom_components.adaptive_lighting.coordinator import AdaptiveLightingCoordinator
-from custom_components.adaptive_lighting.manual_control import ManualState
-from custom_components.adaptive_lighting.sun_tracker import SolarEvents
+from custom_components.adaptive_lighting_redux.coordinator import AdaptiveLightingCoordinator
+from custom_components.adaptive_lighting_redux.manual_control import ManualState
+from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
 
 
 def make_hass() -> MagicMock:
@@ -87,11 +87,11 @@ async def test_async_setup_loads_subentries() -> None:
 
     with (
         patch(
-            "custom_components.adaptive_lighting.coordinator.async_track_time_interval",
+            "custom_components.adaptive_lighting_redux.coordinator.async_track_time_interval",
             return_value=MagicMock(),
         ),
         patch(
-            "custom_components.adaptive_lighting.services.async_setup_services",
+            "custom_components.adaptive_lighting_redux.services.async_setup_services",
             new=AsyncMock(),
         ),
     ):

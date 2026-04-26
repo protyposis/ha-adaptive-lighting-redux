@@ -24,7 +24,7 @@ Adaptive Lighting Redux is a Home Assistant custom integration that automaticall
 
 ### Manual
 
-1. Download the `adaptive_lighting` folder from the `custom_components` directory in this repository.
+1. Download the `adaptive_lighting_redux` folder from the `custom_components` directory in this repository.
 2. Copy the folder into your Home Assistant's `custom_components` directory.
 3. Restart Home Assistant.
 
@@ -81,20 +81,20 @@ Sleep mode is a special state that can be activated for a profile. When active, 
 
 ## Services
 
-### adaptive_lighting.apply
+### adaptive_lighting_redux.apply
 Apply current adaptive settings to one or more lights immediately.
 
 ```yaml
-service: adaptive_lighting.apply
+service: adaptive_lighting_redux.apply
 data:
   entity_id: light.living_room
 ```
 
-### adaptive_lighting.set_manual_control
+### adaptive_lighting_redux.set_manual_control
 Enable or disable manual control for specific lights.
 
 ```yaml
-service: adaptive_lighting.set_manual_control
+service: adaptive_lighting_redux.set_manual_control
 data:
   entity_id: light.living_room
   manual_control: true
@@ -115,4 +115,4 @@ Check your `update_interval` and `transition_time`. If the interval is shorter t
 Ensure your lights support reporting their state back to Home Assistant. If the state doesn't update in HA when you use a physical switch, Adaptive Lighting cannot detect the change.
 
 ### How do I reset manual control?
-You can use the `adaptive_lighting.set_manual_control` service with `manual_control: false`, or simply toggle the light off and on.
+You can use the `adaptive_lighting_redux.set_manual_control` service with `manual_control: false`, or simply toggle the light off and on.

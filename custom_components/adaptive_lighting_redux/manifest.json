@@ -1,5 +1,5 @@
 {
-  "domain": "adaptive_lighting",
+  "domain": "adaptive_lighting_redux",
   "name": "Adaptive Lighting Redux",
   "config_flow": true,
   "documentation": "https://github.com/home-assistant-community/adaptive-lighting-redux",

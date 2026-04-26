@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from adaptive_lighting.sun_tracker import (
+from adaptive_lighting_redux.sun_tracker import (
     AdaptiveValues,
     SolarEvents,
     SunConfig,

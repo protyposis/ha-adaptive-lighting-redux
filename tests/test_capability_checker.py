@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from adaptive_lighting.capability_checker import (
+from adaptive_lighting_redux.capability_checker import (
     CM_BRIGHTNESS,
     CM_COLOR_TEMP,
     CM_HS,

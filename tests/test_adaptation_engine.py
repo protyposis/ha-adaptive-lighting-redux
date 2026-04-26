@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import pytest
-from adaptive_lighting.adaptation_engine import (
+from adaptive_lighting_redux.adaptation_engine import (
     AdaptationDecision,
     AdaptationEngine,
     _brightness_to_pct,
     _pct_to_brightness,
 )
-from adaptive_lighting.capability_checker import LightCapabilities
-from adaptive_lighting.const import AdaptMode
-from adaptive_lighting.manual_control import ManualControlTracker
-from adaptive_lighting.sun_tracker import AdaptiveValues
+from adaptive_lighting_redux.capability_checker import LightCapabilities
+from adaptive_lighting_redux.const import AdaptMode
+from adaptive_lighting_redux.manual_control import ManualControlTracker
+from adaptive_lighting_redux.sun_tracker import AdaptiveValues
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from adaptive_lighting.const import AL_CONTEXT_ID_PREFIX, AdaptMode
-from adaptive_lighting.manual_control import (
+from adaptive_lighting_redux.const import AL_CONTEXT_ID_PREFIX, AdaptMode
+from adaptive_lighting_redux.manual_control import (
     ManualControlTracker,
     ManualState,
     ServiceCallInfo,

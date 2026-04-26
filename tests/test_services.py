@@ -8,12 +8,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from custom_components.adaptive_lighting.const import (
+from custom_components.adaptive_lighting_redux.const import (
     DOMAIN,
     SERVICE_APPLY,
     SERVICE_SET_MANUAL_CONTROL,
 )
-from custom_components.adaptive_lighting.services import async_setup_services
+from custom_components.adaptive_lighting_redux.services import async_setup_services
 
 
 class FakeServiceRegistry:

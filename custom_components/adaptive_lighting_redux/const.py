@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-DOMAIN = "adaptive_lighting"
+DOMAIN = "adaptive_lighting_redux"
 VERSION = "0.1.0"
 
 # ── Config entry keys ────────────────────────────────────────────────────────
@@ -87,5 +87,5 @@ SERVICE_SET_MANUAL_CONTROL = "set_manual_control"
 SERVICE_TURN_ON = "turn_on"
 
 # ── Misc ──────────────────────────────────────────────────────────────────────
-AL_CONTEXT_ID_PREFIX = "adaptive_lighting_"  # Prefix for HA context IDs we create
+AL_CONTEXT_ID_PREFIX = "adaptive_lighting_redux_"  # Prefix for HA context IDs we create
 SUBENTRY_TYPE_LIGHT = "light"

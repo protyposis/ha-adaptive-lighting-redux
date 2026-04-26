@@ -2,13 +2,13 @@
 
 ## Project Overview
 
-Home Assistant custom integration (`custom_components/adaptive_lighting`).  
+Home Assistant custom integration (`custom_components/adaptive_lighting_redux`).  
 Python ≥ 3.14.2 · uv · ruff · pyright · pytest
 
 ## Repository Layout
 
 ```
-custom_components/adaptive_lighting/   # Integration source
+custom_components/adaptive_lighting_redux/   # Integration source
 tests/                                 # Unit tests (no HA instance needed)
 tests/integration/                     # Integration tests (runnable locally via scripts/test-integration)
 config/                                # HA dev config (config/* gitignored except configuration.yaml)
@@ -85,8 +85,8 @@ The script creates `.venv-integration/` (Python 3.13, isolated from the dev venv
 
 | Service | Description |
 |---|---|
-| `adaptive_lighting.apply` | Force-apply current adaptive values to one or more lights |
-| `adaptive_lighting.set_manual_control` | Enable/disable manual-control lock for specific lights |
+| `adaptive_lighting_redux.apply` | Force-apply current adaptive values to one or more lights |
+| `adaptive_lighting_redux.set_manual_control` | Enable/disable manual-control lock for specific lights |
 
 ## Configuration Architecture
 

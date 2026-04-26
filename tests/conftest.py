@@ -136,7 +136,7 @@ def mock_solar_events():
     """Return a fixed set of solar events for deterministic testing."""
     from datetime import datetime
 
-    from adaptive_lighting.sun_tracker import SolarEvents
+    from adaptive_lighting_redux.sun_tracker import SolarEvents
 
     base = datetime(2024, 6, 21, tzinfo=UTC)
     return SolarEvents(
@@ -151,7 +151,7 @@ def mock_solar_events():
 @pytest.fixture
 def default_sun_config():
     """Return a default SunConfig for testing."""
-    from adaptive_lighting.sun_tracker import SunConfig
+    from adaptive_lighting_redux.sun_tracker import SunConfig
 
     return SunConfig(
         min_color_temp=2700,
