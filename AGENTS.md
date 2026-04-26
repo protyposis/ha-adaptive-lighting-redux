@@ -11,9 +11,10 @@ Python ≥ 3.14.2 · uv · ruff · pyright · pytest
 custom_components/adaptive_lighting/   # Integration source
 tests/                                 # Unit tests (no HA instance needed)
 tests/integration/                     # Integration tests (runnable locally via scripts/test-integration)
-config/                                # HA dev config (not committed except configuration.yaml)
+config/                                # HA dev config (config/* gitignored except configuration.yaml)
+config/configuration.yaml             # Pre-configured dev instance: 4 template lights + 2 AL profiles
 scripts/setup                          # Creates .venv + installs requirements_dev.txt via uv
-scripts/develop                        # Launches HA dev instance
+scripts/develop                        # Launches HA dev instance against config/
 scripts/test-integration               # Creates .venv-integration + runs integration tests
 ```
 

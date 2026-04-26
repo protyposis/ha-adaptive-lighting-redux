@@ -1,14 +1,33 @@
 #!/usr/bin/env bash
+# Launch a Home Assistant dev instance against config/.
 
-set -e
+set -euo pipefail
 
-cd "$(dirname "$0")/.."
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VENV="$REPO_ROOT/.venv-integration"
+PLUGIN_VERSION="0.13.316"   # mirrors homeassistant==2026.2.3
 
-if [[ ! -d "${PWD}/config" ]]; then
-    mkdir -p "${PWD}/config"
-    hass --config "${PWD}/config" --script ensure_config
+cd "$REPO_ROOT"
+
+if ! command -v uv &>/dev/null; then
+    pip install --quiet uv
 fi
 
-export PYTHONPATH="${PYTHONPATH}:${PWD}/custom_components"
+if [ ! -f "$VENV/bin/python3" ]; then
+    echo "==> Creating integration venv at .venv-integration"
+    uv venv "$VENV" --python 3.13
+    echo "==> Installing pytest-homeassistant-custom-component==$PLUGIN_VERSION"
+    uv pip install --python "$VENV/bin/python3" \
+        "pytest-homeassistant-custom-component==$PLUGIN_VERSION"
+fi
 
-hass --config "${PWD}/config" --debug
+mkdir -p "$REPO_ROOT/config"
+
+echo ""
+echo "==> Starting Home Assistant on http://localhost:8123"
+echo "    First run: complete the onboarding wizard to create a user."
+echo "    Press Ctrl-C to stop."
+echo ""
+
+export PYTHONPATH="$REPO_ROOT"
+exec "$VENV/bin/hass" --config "$REPO_ROOT/config" --debug

@@ -19,7 +19,7 @@ for path in (PROJECT_ROOT, PROJECT_ROOT / "custom_components"):
 
 def _install_homeassistant_stubs() -> None:
     try:
-        import homeassistant
+        from homeassistant.config_entries import ConfigEntry
 
         return
     except ImportError:
@@ -33,10 +33,17 @@ def _install_homeassistant_stubs() -> None:
     helpers_event = types.ModuleType("homeassistant.helpers.event")
     helpers_sun = types.ModuleType("homeassistant.helpers.sun")
     helpers_cv = types.ModuleType("homeassistant.helpers.config_validation")
+    helpers_typing = types.ModuleType("homeassistant.helpers.typing")
     util = types.ModuleType("homeassistant.util")
     util_dt = types.ModuleType("homeassistant.util.dt")
 
+    SOURCE_IMPORT = "import"
+
     class ConfigEntry:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    class ConfigSubentry:
         def __init__(self, **kwargs):
             self.__dict__.update(kwargs)
 
@@ -77,6 +84,8 @@ def _install_homeassistant_stubs() -> None:
         return value if isinstance(value, list) else [value]
 
     config_entries.ConfigEntry = ConfigEntry
+    config_entries.ConfigSubentry = ConfigSubentry
+    config_entries.SOURCE_IMPORT = SOURCE_IMPORT
     const.STATE_ON = "on"
     core.Context = Context
     core.Event = Event
@@ -90,6 +99,8 @@ def _install_homeassistant_stubs() -> None:
     helpers_cv.ensure_list = ensure_list
     helpers_cv.entity_id = str
     helpers_cv.boolean = bool
+    helpers_cv.string = str
+    helpers_typing.ConfigType = dict
     util_dt.as_utc = lambda dt: dt
     util_dt.utcnow = lambda: datetime.now(tz=UTC)
 
@@ -101,6 +112,7 @@ def _install_homeassistant_stubs() -> None:
     sys.modules["homeassistant.helpers.event"] = helpers_event
     sys.modules["homeassistant.helpers.sun"] = helpers_sun
     sys.modules["homeassistant.helpers.config_validation"] = helpers_cv
+    sys.modules["homeassistant.helpers.typing"] = helpers_typing
     sys.modules["homeassistant.util"] = util
     sys.modules["homeassistant.util.dt"] = util_dt
 
@@ -112,6 +124,7 @@ def _install_homeassistant_stubs() -> None:
     helpers.event = helpers_event
     helpers.sun = helpers_sun
     helpers.config_validation = helpers_cv
+    helpers.typing = helpers_typing
     util.dt = util_dt
 
 

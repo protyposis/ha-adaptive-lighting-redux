@@ -4,54 +4,195 @@
 from __future__ import annotations
 
 import logging
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import ConfigEntry
+import voluptuous as vol
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT
+from .const import (
+    CONF_ADAPT_MODE,
+    CONF_BRIGHTNESS_MODE,
+    CONF_INTERVAL,
+    CONF_LIGHT_ENTITY_ID,
+    CONF_LIGHTS,
+    CONF_MAX_BRIGHTNESS,
+    CONF_MAX_COLOR_TEMP,
+    CONF_MIN_BRIGHTNESS,
+    CONF_MIN_COLOR_TEMP,
+    CONF_OVERRIDE_ADAPT_MODE,
+    CONF_OVERRIDE_MAX_BRIGHTNESS,
+    CONF_OVERRIDE_MAX_COLOR_TEMP,
+    CONF_OVERRIDE_MIN_BRIGHTNESS,
+    CONF_OVERRIDE_MIN_COLOR_TEMP,
+    CONF_PROFILE_NAME,
+    CONF_SLEEP_BRIGHTNESS,
+    CONF_SLEEP_COLOR_TEMP,
+    CONF_SUNRISE_OFFSET,
+    CONF_SUNRISE_TIME,
+    CONF_SUNSET_OFFSET,
+    CONF_SUNSET_TIME,
+    CONF_TRANSITION,
+    CONF_WORKAROUND,
+    DEFAULT_ADAPT_MODE,
+    DEFAULT_INTERVAL,
+    DEFAULT_MAX_BRIGHTNESS,
+    DEFAULT_MAX_COLOR_TEMP,
+    DEFAULT_MIN_BRIGHTNESS,
+    DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_SLEEP_BRIGHTNESS,
+    DEFAULT_SLEEP_COLOR_TEMP,
+    DEFAULT_SUNRISE_OFFSET,
+    DEFAULT_SUNSET_OFFSET,
+    DEFAULT_TRANSITION,
+    DOMAIN,
+    SUBENTRY_TYPE_LIGHT,
+    AdaptMode,
+    BrightnessMode,
+    WorkaroundType,
+)
 
 if TYPE_CHECKING:
     pass
 
 _LOGGER = logging.getLogger(__name__)
 
-type AdaptiveLightingConfigEntry = ConfigEntry  # typed alias, coordinator set later
+type AdaptiveLightingConfigEntry = ConfigEntry
+
+_LIGHT_YAML_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_LIGHT_ENTITY_ID): cv.entity_id,
+        vol.Optional(CONF_WORKAROUND, default=WorkaroundType.NONE): vol.In([e.value for e in WorkaroundType]),
+        vol.Optional(CONF_OVERRIDE_MIN_COLOR_TEMP): vol.All(vol.Coerce(int), vol.Range(min=1000, max=10000)),
+        vol.Optional(CONF_OVERRIDE_MAX_COLOR_TEMP): vol.All(vol.Coerce(int), vol.Range(min=1000, max=10000)),
+        vol.Optional(CONF_OVERRIDE_MIN_BRIGHTNESS): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Optional(CONF_OVERRIDE_MAX_BRIGHTNESS): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Optional(CONF_OVERRIDE_ADAPT_MODE): vol.In([e.value for e in AdaptMode]),
+    }
+)
+
+_PROFILE_YAML_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_PROFILE_NAME): cv.string,
+        vol.Optional(CONF_MIN_COLOR_TEMP, default=DEFAULT_MIN_COLOR_TEMP): vol.All(
+            vol.Coerce(int), vol.Range(min=1000, max=10000)
+        ),
+        vol.Optional(CONF_MAX_COLOR_TEMP, default=DEFAULT_MAX_COLOR_TEMP): vol.All(
+            vol.Coerce(int), vol.Range(min=1000, max=10000)
+        ),
+        vol.Optional(CONF_MIN_BRIGHTNESS, default=DEFAULT_MIN_BRIGHTNESS): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=100)
+        ),
+        vol.Optional(CONF_MAX_BRIGHTNESS, default=DEFAULT_MAX_BRIGHTNESS): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=100)
+        ),
+        vol.Optional(CONF_BRIGHTNESS_MODE, default=BrightnessMode.DEFAULT): vol.In([e.value for e in BrightnessMode]),
+        vol.Optional(CONF_SUNRISE_OFFSET, default=DEFAULT_SUNRISE_OFFSET): vol.All(
+            vol.Coerce(int), vol.Range(min=-120, max=120)
+        ),
+        vol.Optional(CONF_SUNSET_OFFSET, default=DEFAULT_SUNSET_OFFSET): vol.All(
+            vol.Coerce(int), vol.Range(min=-120, max=120)
+        ),
+        vol.Optional(CONF_SUNRISE_TIME): cv.string,
+        vol.Optional(CONF_SUNSET_TIME): cv.string,
+        vol.Optional(CONF_SLEEP_COLOR_TEMP, default=DEFAULT_SLEEP_COLOR_TEMP): vol.All(
+            vol.Coerce(int), vol.Range(min=500, max=5000)
+        ),
+        vol.Optional(CONF_SLEEP_BRIGHTNESS, default=DEFAULT_SLEEP_BRIGHTNESS): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=100)
+        ),
+        vol.Optional(CONF_TRANSITION, default=DEFAULT_TRANSITION): vol.All(vol.Coerce(int), vol.Range(min=0, max=300)),
+        vol.Optional(CONF_INTERVAL, default=DEFAULT_INTERVAL): vol.All(vol.Coerce(int), vol.Range(min=10, max=3600)),
+        vol.Optional(CONF_ADAPT_MODE, default=DEFAULT_ADAPT_MODE): vol.In([e.value for e in AdaptMode]),
+        vol.Optional(CONF_LIGHTS, default=list): vol.All(cv.ensure_list, [_LIGHT_YAML_SCHEMA]),
+    }
+)
+
+CONFIG_SCHEMA = vol.Schema(
+    {DOMAIN: vol.All(cv.ensure_list, [_PROFILE_YAML_SCHEMA])},
+    extra=vol.ALLOW_EXTRA,
+)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    for profile in config.get(DOMAIN, []):
+        hass.async_create_task(
+            hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_IMPORT},
+                data=dict(profile),
+            )
+        )
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Adaptive Lighting Redux from a config entry."""
-    # Coordinator is imported here to avoid circular imports
     from .coordinator import AdaptiveLightingCoordinator
 
     coordinator = AdaptiveLightingCoordinator(hass, entry)
     entry.runtime_data = coordinator
     await coordinator.async_setup()
     entry.async_on_unload(entry.add_update_listener(async_update_listener))
+
+    yaml_lights: list[dict[str, Any]] = list(entry.data.get(CONF_LIGHTS, []))
+    if yaml_lights:
+        hass.async_create_task(_async_reconcile_yaml_lights(hass, entry, yaml_lights))
+
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
     coordinator = entry.runtime_data
     await coordinator.async_unload()
     return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Clean up runtime data when the config entry is removed."""
     if hasattr(entry, "runtime_data"):
         await entry.runtime_data.async_unload()
 
 
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Sync runtime-managed lights when config entry data changes."""
     coordinator = entry.runtime_data
     await _async_sync_light_subentries(coordinator, entry)
 
 
+async def _async_reconcile_yaml_lights(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    yaml_lights: list[dict[str, Any]],
+) -> None:
+    yaml_by_id = {light[CONF_LIGHT_ENTITY_ID]: light for light in yaml_lights}
+
+    existing_by_id: dict[str, Any] = {}
+    for subentry in entry.subentries.values():
+        if subentry.subentry_type != SUBENTRY_TYPE_LIGHT:
+            continue
+        eid = subentry.data.get(CONF_LIGHT_ENTITY_ID)
+        if eid:
+            existing_by_id[eid] = subentry
+
+    for eid, light_cfg in yaml_by_id.items():
+        if eid not in existing_by_id:
+            hass.config_entries.async_add_subentry(
+                entry,
+                ConfigSubentry(
+                    data=MappingProxyType(light_cfg),
+                    subentry_type=SUBENTRY_TYPE_LIGHT,
+                    title=eid,
+                    unique_id=None,
+                ),
+            )
+
+    for eid, subentry in existing_by_id.items():
+        if eid not in yaml_by_id:
+            hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
+
+
 async def _async_sync_light_subentries(coordinator: Any, entry: ConfigEntry) -> None:
-    """Diff current subentries against coordinator-managed lights."""
     current_subentries: dict[str, Any] = {}
     for subentry in entry.subentries.values():
         if getattr(subentry, "subentry_type", None) != SUBENTRY_TYPE_LIGHT:

@@ -15,6 +15,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
 from homeassistant.config_entries import (
+    SOURCE_IMPORT,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
@@ -30,6 +31,7 @@ from .const import (
     CONF_BRIGHTNESS_MODE,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
+    CONF_LIGHTS,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
@@ -263,6 +265,23 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             step_id="user",
             data_schema=_profile_schema(user_input),
             errors=errors,
+        )
+
+    async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
+        name = import_data[CONF_PROFILE_NAME]
+        lights = import_data.get(CONF_LIGHTS, [])
+        options = {k: v for k, v in import_data.items() if k not in {CONF_PROFILE_NAME, CONF_LIGHTS} and v is not None}
+        await self.async_set_unique_id(f"al_profile_{name}")
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if entry.unique_id == f"al_profile_{name}" and entry.source != SOURCE_IMPORT:
+                return self.async_abort(reason="already_configured")
+        self._abort_if_unique_id_configured(
+            updates={"data": {CONF_PROFILE_NAME: name, CONF_LIGHTS: lights}, "options": options}
+        )
+        return self.async_create_entry(
+            title=name,
+            data={CONF_PROFILE_NAME: name, CONF_LIGHTS: lights},
+            options=options,
         )
 
     @staticmethod

@@ -38,6 +38,7 @@ CONF_OVERRIDE_MAX_COLOR_TEMP = "override_max_color_temp"
 CONF_OVERRIDE_MIN_BRIGHTNESS = "override_min_brightness"
 CONF_OVERRIDE_MAX_BRIGHTNESS = "override_max_brightness"
 CONF_OVERRIDE_ADAPT_MODE = "override_adapt_mode"
+CONF_LIGHTS = "lights"  # YAML-only; converted to ConfigSubentry objects at setup, never stored in options
 
 # ── Defaults ─────────────────────────────────────────────────────────────────
 DEFAULT_MIN_COLOR_TEMP = 2700
