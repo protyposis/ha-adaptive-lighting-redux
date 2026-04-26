@@ -13,7 +13,7 @@ tests/                                 # Unit tests (no HA instance needed)
 tests/integration/                     # Integration tests (runnable locally via scripts/test-integration)
 config/                                # HA dev config (config/* gitignored except configuration.yaml)
 config/configuration.yaml             # Pre-configured dev instance: 4 template lights + 2 AL profiles
-scripts/setup                          # Creates .venv + installs requirements_dev.txt via uv
+scripts/setup                          # Creates .venv + syncs deps from uv.lock (pyproject.toml)
 scripts/develop                        # Launches HA dev instance against config/
 scripts/test-integration               # Creates .venv-integration + runs integration tests
 ```
@@ -21,7 +21,7 @@ scripts/test-integration               # Creates .venv-integration + runs integr
 ## Environment Setup
 
 ```bash
-scripts/setup          # creates .venv, installs requirements_dev.txt via uv
+scripts/setup          # creates .venv, installs all deps from uv.lock
 source .venv/bin/activate
 ```
 
@@ -74,12 +74,12 @@ Every file in `custom_components/` and `tests/` carries a `# pyright: ...` heade
 Integration tests in `tests/integration/` run against a real in-process Home Assistant instance via `pytest-homeassistant-custom-component`. No devcontainer or running daemon required.
 
 ```bash
-scripts/test-integration          # first run: ~2 min (installs homeassistant==2026.2.3)
+scripts/test-integration          # first run: ~2 min (installs homeassistant==2026.4.4)
 scripts/test-integration -q       # subsequent runs: ~1 s
 scripts/test-integration -k name  # filter by name
 ```
 
-The script creates `.venv-integration/` (Python 3.13, isolated from the dev venv) and installs the pinned plugin version on first run. Subsequent runs reuse the existing venv.
+The script uses the same `.venv/` as the dev environment (Python 3.14). Run `scripts/setup` once to create it.
 
 ## Services
 
@@ -95,4 +95,4 @@ The script creates `.venv-integration/` (Python 3.13, isolated from the dev venv
 
 ## Dependency Policy
 
-No new `requirements` entries in `manifest.json`. All runtime dependencies must already be bundled with Home Assistant (`homeassistant`, `astral`, `voluptuous`). Dev-only packages go in `requirements_dev.txt`.
+No new `requirements` entries in `manifest.json`. All runtime dependencies must already be bundled with Home Assistant (`homeassistant`, `astral`, `voluptuous`). Dev-only packages go in `pyproject.toml` under `[dependency-groups] dev`.

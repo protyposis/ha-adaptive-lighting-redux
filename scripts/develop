@@ -4,21 +4,13 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VENV="$REPO_ROOT/.venv-integration"
-PLUGIN_VERSION="0.13.316"   # mirrors homeassistant==2026.2.3
+VENV="$REPO_ROOT/.venv"
 
 cd "$REPO_ROOT"
 
-if ! command -v uv &>/dev/null; then
-    pip install --quiet uv
-fi
-
 if [ ! -f "$VENV/bin/python3" ]; then
-    echo "==> Creating integration venv at .venv-integration"
-    uv venv "$VENV" --python 3.13
-    echo "==> Installing pytest-homeassistant-custom-component==$PLUGIN_VERSION"
-    uv pip install --python "$VENV/bin/python3" \
-        "pytest-homeassistant-custom-component==$PLUGIN_VERSION"
+    echo "==> No venv found. Run scripts/setup first."
+    exit 1
 fi
 
 mkdir -p "$REPO_ROOT/config"

@@ -4,12 +4,22 @@ version = "0.1.0"
 requires-python = ">=3.14.2"
 description = "Adaptive Lighting Redux — circadian lighting for Home Assistant"
 
+[dependency-groups]
+dev = [
+    "pytest-homeassistant-custom-component==0.13.325",
+    "colorlog>=6",
+    "ruff>=0.9",
+    "pyright>=1.1",
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 
 [tool.pyright]
-include = ["custom_components/adaptive_lighting", "tests"]
+include = ["custom_components/adaptive_lighting_redux", "tests"]
 exclude = ["**/__pycache__", ".venv", "config"]
 venvPath = "."
 venv = ".venv"
@@ -27,4 +37,4 @@ select = ["E", "W", "F", "I", "B", "UP", "RUF", "SIM", "ASYNC"]
 ignore = ["E501", "B008", "RUF012"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["custom_components.adaptive_lighting"]
+known-first-party = ["custom_components.adaptive_lighting_redux"]

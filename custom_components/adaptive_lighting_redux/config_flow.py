@@ -13,7 +13,7 @@ import logging
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
+from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
     ConfigEntry,
@@ -302,7 +302,7 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            return self.config_entry.async_create_options_entry(options=_options_from_input(user_input))
+            return self.async_create_entry(data=_options_from_input(user_input))
 
         current = dict(self.config_entry.options)
         return self.async_show_form(
@@ -342,11 +342,12 @@ class LightSubentryFlow(ConfigSubentryFlow):
 
         if user_input is not None:
             return self.async_update_and_abort(
-                self._get_reconfigure_entry(),
+                self._get_entry(),
+                self._get_reconfigure_subentry(),
                 data=user_input,
             )
 
-        current = dict(self._get_reconfigure_entry().data)
+        current = dict(self._get_reconfigure_subentry().data)
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_light_subentry_schema(self.hass, current),

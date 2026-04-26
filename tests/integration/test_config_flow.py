@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
@@ -51,9 +52,9 @@ PROFILE_INPUT = {
 
 async def test_config_flow_shows_form(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    assert result["type"] == "form"
-    assert result["step_id"] == "user"
-    assert result["errors"] == {}
+    assert result.get("type") == FlowResultType.FORM
+    assert result.get("step_id") == "user"
+    assert result.get("errors") == {}
 
 
 async def test_config_flow_empty_name_returns_error(hass: HomeAssistant) -> None:
@@ -62,8 +63,10 @@ async def test_config_flow_empty_name_returns_error(hass: HomeAssistant) -> None
         result["flow_id"],
         user_input={**PROFILE_INPUT, CONF_PROFILE_NAME: ""},
     )
-    assert result["type"] == "form"
-    assert result["errors"][CONF_PROFILE_NAME] == "name_required"
+    assert result.get("type") == FlowResultType.FORM
+    errors = result.get("errors")
+    assert errors is not None
+    assert errors[CONF_PROFILE_NAME] == "name_required"
 
 
 async def test_config_flow_creates_entry(hass: HomeAssistant) -> None:
@@ -72,9 +75,11 @@ async def test_config_flow_creates_entry(hass: HomeAssistant) -> None:
         result["flow_id"],
         user_input=PROFILE_INPUT,
     )
-    assert result["type"] == "create_entry"
-    assert result["title"] == "Living Room"
-    assert result["data"][CONF_PROFILE_NAME] == "Living Room"
+    assert result.get("type") == FlowResultType.CREATE_ENTRY
+    assert result.get("title") == "Living Room"
+    data = result.get("data")
+    assert data is not None
+    assert data[CONF_PROFILE_NAME] == "Living Room"
 
 
 async def test_config_flow_duplicate_name_aborts(hass: HomeAssistant) -> None:
@@ -83,5 +88,5 @@ async def test_config_flow_duplicate_name_aborts(hass: HomeAssistant) -> None:
 
     result2 = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result2 = await hass.config_entries.flow.async_configure(result2["flow_id"], user_input=PROFILE_INPUT)
-    assert result2["type"] == "abort"
-    assert result2["reason"] == "already_configured"
+    assert result2.get("type") == FlowResultType.ABORT
+    assert result2.get("reason") == "already_configured"

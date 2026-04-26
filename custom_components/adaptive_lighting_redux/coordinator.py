@@ -11,7 +11,7 @@ from typing import Any, Literal
 from astral.sun import sun
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON
-from homeassistant.core import Event, HomeAssistant, State, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import sun as sun_helper
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -354,7 +354,7 @@ class AdaptiveLightingCoordinator:
         self.hass.async_create_task(self.async_refresh())
 
     @callback
-    def _async_handle_state_change(self, event: Event) -> None:
+    def _async_handle_state_change(self, event: Event[EventStateChangedData]) -> None:
         """Detect manual changes and react to light turn-on events."""
         entity_id: str = event.data["entity_id"]
         old_state: State | None = event.data.get("old_state")
