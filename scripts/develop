@@ -30,4 +30,4 @@ echo "    Press Ctrl-C to stop."
 echo ""
 
 export PYTHONPATH="$REPO_ROOT"
-exec "$VENV/bin/hass" --config "$REPO_ROOT/config" --debug
+exec "$VENV/bin/hass" --config "$REPO_ROOT/config"

@@ -1,6 +1,13 @@
-homeassistant_version: ~
+default_config:
 
-logbook:
+logger:
+  default: warning
+  logs:
+    custom_components.adaptive_lighting_redux: debug
+    metno: critical
+    homeassistant.components.camera.img_util: critical
+    homeassistant.components.homeassistant_alerts: critical
+    aiodhcpwatcher: critical
 
 input_boolean:
   demo_white_only:
@@ -164,8 +171,8 @@ adaptive_lighting_redux:
     interval: 90
     adapt_mode: adapt_unspecified
     lights:
-      - entity_id: light.demo_white_ct
-      - entity_id: light.demo_rgbw
+      - light_entity_id: light.demo_white_ct
+      - light_entity_id: light.demo_rgbw
 
   - name: Profile 2
     min_color_temp: 2700
@@ -179,6 +186,6 @@ adaptive_lighting_redux:
     interval: 90
     adapt_mode: adapt_unspecified
     lights:
-      - entity_id: light.demo_white_only
-      - entity_id: light.demo_tradfri
+      - light_entity_id: light.demo_white_only
+      - light_entity_id: light.demo_tradfri
         workaround: tradfri
