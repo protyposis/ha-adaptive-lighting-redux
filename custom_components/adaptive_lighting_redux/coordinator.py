@@ -138,7 +138,7 @@ class AdaptiveLightingCoordinator:
 
     async def async_refresh(self, entity_ids: list[str] | None = None) -> None:
         """Compute and apply current adaptive values to managed lights."""
-        today_events = self._get_solar_events()
+        today_events = await self.hass.async_add_executor_job(self._get_solar_events)
         if today_events is None:
             return
 
