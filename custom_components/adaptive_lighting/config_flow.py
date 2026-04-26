@@ -124,8 +124,12 @@ def _profile_schema(defaults: dict | None = None) -> vol.Schema:
                     min=-120, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
                 )
             ),
-            vol.Optional(CONF_SUNRISE_TIME, default=d.get(CONF_SUNRISE_TIME)): selector.TimeSelector(),
-            vol.Optional(CONF_SUNSET_TIME, default=d.get(CONF_SUNSET_TIME)): selector.TimeSelector(),
+            vol.Optional(
+                CONF_SUNRISE_TIME, **({"default": d[CONF_SUNRISE_TIME]} if CONF_SUNRISE_TIME in d else {})
+            ): selector.TimeSelector(),
+            vol.Optional(
+                CONF_SUNSET_TIME, **({"default": d[CONF_SUNSET_TIME]} if CONF_SUNSET_TIME in d else {})
+            ): selector.TimeSelector(),
             vol.Required(
                 CONF_SLEEP_COLOR_TEMP, default=d.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)
             ): selector.NumberSelector(

@@ -10,10 +10,11 @@ Python ≥ 3.14.2 · uv · ruff · pyright · pytest
 ```
 custom_components/adaptive_lighting/   # Integration source
 tests/                                 # Unit tests (no HA instance needed)
-tests/integration/                     # Integration tests (requires devcontainer)
+tests/integration/                     # Integration tests (runnable locally via scripts/test-integration)
 config/                                # HA dev config (not committed except configuration.yaml)
-scripts/setup                          # Creates venv + installs deps
+scripts/setup                          # Creates .venv + installs requirements_dev.txt via uv
 scripts/develop                        # Launches HA dev instance
+scripts/test-integration               # Creates .venv-integration + runs integration tests
 ```
 
 ## Environment Setup
@@ -27,7 +28,7 @@ Use `python3` (not `python`). The interpreter is Python 3.14.2.
 
 ## Definition of Done
 
-A task is **not complete** until ALL four checks pass with zero errors:
+A task is **not complete** until ALL five checks pass with zero errors:
 
 ```bash
 # 1. Lint
@@ -41,9 +42,12 @@ python3 -m ruff format --check custom_components/ tests/
 
 # 4. Unit tests
 python3 -m pytest tests/ --ignore=tests/integration -q
+
+# 5. Integration tests
+scripts/test-integration -q
 ```
 
-Run all four before declaring work finished. Fix every error; do not suppress with `# noqa`, `# type: ignore`, or `# pyright: ignore` unless the suppression is for a known HA metaclass pattern (see below).
+Run all five before declaring work finished. Fix every error; do not suppress with `# noqa`, `# type: ignore`, or `# pyright: ignore` unless the suppression is for a known HA metaclass pattern (see below).
 
 ## Code Conventions
 
@@ -66,13 +70,15 @@ Every file in `custom_components/` and `tests/` carries a `# pyright: ...` heade
 
 ## Integration Tests
 
-Integration tests in `tests/integration/` require a real HA instance. Run them inside the devcontainer:
+Integration tests in `tests/integration/` run against a real in-process Home Assistant instance via `pytest-homeassistant-custom-component`. No devcontainer or running daemon required.
 
 ```bash
-python3 -m pytest tests/integration/ -q
+scripts/test-integration          # first run: ~2 min (installs homeassistant==2026.2.3)
+scripts/test-integration -q       # subsequent runs: ~1 s
+scripts/test-integration -k name  # filter by name
 ```
 
-Do not run integration tests in CI or outside the devcontainer — they will be skipped or fail without HA.
+The script creates `.venv-integration/` (Python 3.13, isolated from the dev venv) and installs the pinned plugin version on first run. Subsequent runs reuse the existing venv.
 
 ## Services
 
