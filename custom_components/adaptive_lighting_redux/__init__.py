@@ -9,10 +9,13 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
+from .config_flow import _friendly_title
 from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
@@ -129,13 +132,53 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+@callback
+def _async_attach_subentry_to_device(
+    hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, entity_id: str
+) -> None:
+    entity_entry = er.async_get(hass).async_get(entity_id)
+    if entity_entry is None or entity_entry.device_id is None:
+        return
+    dr.async_get(hass).async_update_device(
+        entity_entry.device_id,
+        add_config_entry_id=entry.entry_id,
+        add_config_subentry_id=subentry.subentry_id,
+    )
+
+
+@callback
+def _async_detach_subentry_from_device(
+    hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, entity_id: str
+) -> None:
+    entity_entry = er.async_get(hass).async_get(entity_id)
+    if entity_entry is None or entity_entry.device_id is None:
+        return
+    dr.async_get(hass).async_update_device(
+        entity_entry.device_id,
+        remove_config_entry_id=entry.entry_id,
+        remove_config_subentry_id=subentry.subentry_id,
+    )
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .coordinator import AdaptiveLightingCoordinator
+
+    device_registry = dr.async_get(hass)
+    for device in list(device_registry.devices.values()):
+        if any(ident[0] == DOMAIN for ident in device.identifiers):
+            device_registry.async_remove_device(device.id)
 
     coordinator = AdaptiveLightingCoordinator(hass, entry)
     entry.runtime_data = coordinator
     await coordinator.async_setup()
     entry.async_on_unload(entry.add_update_listener(async_update_listener))
+
+    for subentry in entry.subentries.values():
+        if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
+            entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
+            if entity_id:
+                hass.config_entries.async_update_subentry(entry, subentry, title=_friendly_title(hass, entity_id))
+                _async_attach_subentry_to_device(hass, entry, subentry, entity_id)
 
     yaml_lights: list[dict[str, Any]] = list(entry.data.get(CONF_LIGHTS, []))
     if yaml_lights:
@@ -145,6 +188,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    for subentry in entry.subentries.values():
+        if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
+            entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
+            if entity_id:
+                _async_detach_subentry_from_device(hass, entry, subentry, entity_id)
     coordinator = entry.runtime_data
     await coordinator.async_unload()
     return True
@@ -153,6 +201,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if hasattr(entry, "runtime_data"):
         await entry.runtime_data.async_unload()
+
+
+async def async_remove_config_subentry(hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry) -> None:
+    if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
+        entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
+        if entity_id:
+            _async_detach_subentry_from_device(hass, entry, subentry, entity_id)
 
 
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -182,7 +237,7 @@ async def _async_reconcile_yaml_lights(
                 ConfigSubentry(
                     data=MappingProxyType(light_cfg),
                     subentry_type=SUBENTRY_TYPE_LIGHT,
-                    title=eid,
+                    title=_friendly_title(hass, eid),
                     unique_id=None,
                 ),
             )

@@ -24,6 +24,9 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
 from .const import (
@@ -224,6 +227,27 @@ def _light_subentry_schema(
     )
 
 
+def _friendly_title(hass: HomeAssistant, entity_id: str) -> str:
+    entity_registry = er.async_get(hass)
+    area_registry = ar.async_get(hass)
+
+    entry = entity_registry.async_get(entity_id)
+    if entry is None:
+        return entity_id
+
+    name: str = entry.name or entry.original_name or entity_id
+
+    area_id = entry.area_id
+    if area_id is None and entry.device_id is not None:
+        device = dr.async_get(hass).async_get(entry.device_id)
+        area_id = device.area_id if device else None
+
+    area_entry = area_registry.async_get_area(area_id) if area_id else None
+    if area_entry is not None:
+        return f"{name} · {area_entry.name}"
+    return name
+
+
 def _get_all_attached_light_ids(hass: HomeAssistant, exclude_entry_id: str | None = None) -> set[str]:
     """Return all light entity IDs already attached to any AL profile subentry."""
     attached: set[str] = set()
@@ -326,7 +350,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
                 errors[CONF_LIGHT_ENTITY_ID] = "light_already_attached"
             else:
                 return self.async_create_entry(
-                    title=entity_id,
+                    title=_friendly_title(self.hass, entity_id),
                     data=user_input,
                 )
 
@@ -341,9 +365,11 @@ class LightSubentryFlow(ConfigSubentryFlow):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            entity_id = user_input.get(CONF_LIGHT_ENTITY_ID, "")
             return self.async_update_and_abort(
                 self._get_entry(),
                 self._get_reconfigure_subentry(),
+                title=_friendly_title(self.hass, entity_id),
                 data=user_input,
             )
 
