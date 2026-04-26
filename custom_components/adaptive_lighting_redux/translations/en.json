@@ -100,6 +100,20 @@
       }
     }
   },
+  "entity": {
+    "sensor": {
+      "al_status": {
+        "name": "Adaptation status",
+        "state": {
+          "adapting": "Adapting",
+          "sleep": "Sleep",
+          "manual": "Manual",
+          "manual_color_only": "Manual (brightness only)",
+          "manual_brightness_only": "Manual (color only)"
+        }
+      }
+    }
+  },
   "selector": {
     "adapt_mode": {
       "options": {
