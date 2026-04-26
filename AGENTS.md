@@ -21,11 +21,11 @@ scripts/test-integration               # Creates .venv-integration + runs integr
 ## Environment Setup
 
 ```bash
-scripts/setup          # creates .venv, installs all deps from uv.lock
+scripts/setup          # creates .venv, installs all deps from uv.lock + compiled HA deps
 source .venv/bin/activate
 ```
 
-Use `python3` (not `python`). The interpreter is Python 3.14.2.
+Use `python3` (not `python`). The interpreter is Python 3.14.2. A C compiler (`g++`) is required for the first run — HA's `assist_satellite` component pulls in `pymicro-vad` and `pyspeex-noise` which must be compiled.
 
 ## Definition of Done
 
