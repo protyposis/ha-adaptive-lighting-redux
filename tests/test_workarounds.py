@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from adaptive_lighting.const import WorkaroundType
 from adaptive_lighting.workarounds import (
-    DeconzIkeaWorkaround,
     NoWorkaround,
     TradfriWorkaround,
     get_workaround,
@@ -78,18 +77,6 @@ async def test_tradfri_no_split_when_only_color() -> None:
     hass.services.async_call.assert_called_once()
 
 
-# ── DeconzIkeaWorkaround ──────────────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_deconz_ikea_injects_transition_zero() -> None:
-    hass = make_hass()
-    plugin = DeconzIkeaWorkaround()
-    await plugin.async_apply(hass, "light.ikea", {"brightness": 200})
-    called_data = hass.services.async_call.call_args[0][2]
-    assert called_data["transition"] == 0
-
-
 # ── get_workaround registry ───────────────────────────────────────────────────
 
 
@@ -101,8 +88,3 @@ def test_get_workaround_none() -> None:
 def test_get_workaround_tradfri() -> None:
     plugin = get_workaround(WorkaroundType.TRADFRI)
     assert isinstance(plugin, TradfriWorkaround)
-
-
-def test_get_workaround_deconz() -> None:
-    plugin = get_workaround(WorkaroundType.DECONZ_IKEA)
-    assert isinstance(plugin, DeconzIkeaWorkaround)

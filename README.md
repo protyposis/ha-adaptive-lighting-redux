@@ -9,7 +9,7 @@ Adaptive Lighting Redux is a Home Assistant custom integration that automaticall
 - Flexible brightness curves (Default, Linear, Tanh).
 - Manual control detection to prevent the integration from fighting against your manual adjustments.
 - Sleep mode for ultra-low brightness and extra-warm colors during the night.
-- Device-specific workarounds for common hardware issues (IKEA Tradfri, deCONZ).
+- Device-specific workarounds for common hardware issues (IKEA Tradfri).
 
 ## Installation
 
@@ -60,7 +60,7 @@ After creating a profile, you can attach individual lights to it. Each light can
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| Device workaround | enum | none | Select `tradfri` or `deconz_ikea` if needed. |
+| Device workaround | enum | none | Select `tradfri` if needed. |
 | Override warmest temp | int | None | Use a specific warmest Kelvin for this bulb. |
 | Override coolest temp | int | None | Use a specific coolest Kelvin for this bulb. |
 | Override min brightness | int | None | Use a specific minimum brightness for this bulb. |
@@ -104,8 +104,7 @@ data:
 
 Some lighting hardware requires special handling:
 
-- **IKEA Tradfri**: These bulbs often fail when receiving brightness and color temperature in a single command. This workaround sends them as separate sequential commands.
-- **deCONZ IKEA**: Resolves issues where IKEA bulbs via deCONZ don't transition smoothly or ignore commands by forcing a zero transition time for certain updates.
+- **IKEA Tradfri**: These bulbs have a firmware limitation where they cannot process brightness and color temperature in a single command — the color update is silently dropped. This workaround sends them as two separate sequential commands. Applies regardless of the Zigbee gateway in use (Z2M, ZHA, deCONZ, etc.).
 
 ## FAQ / Troubleshooting
 

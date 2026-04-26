@@ -79,7 +79,6 @@ class WorkaroundType(StrEnum):
 
     NONE = "none"
     TRADFRI = "tradfri"  # Send brightness and color as separate commands
-    DECONZ_IKEA = "deconz_ikea"  # Add transition_time=0 for IKEA via deCONZ
 
 
 # ── Service names ─────────────────────────────────────────────────────────────

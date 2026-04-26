@@ -106,32 +106,11 @@ class TradfriWorkaround:
             await hass.services.async_call("light", "turn_on", {**base, **service_data}, blocking=False)
 
 
-class DeconzIkeaWorkaround:
-    """
-    deCONZ IKEA workaround: inject transition_time=0 for IKEA bulbs via deCONZ.
-
-    Some IKEA bulbs via deCONZ need transition_time=0 to accept color changes.
-    """
-
-    workaround_type = WorkaroundType.DECONZ_IKEA
-
-    async def async_apply(
-        self,
-        hass: Any,
-        entity_id: str,
-        service_data: dict[str, Any],
-    ) -> None:
-        # Inject transition=0 if not already set
-        data = {"entity_id": entity_id, "transition": 0, **service_data}
-        await hass.services.async_call("light", "turn_on", data, blocking=False)
-
-
 # ── Registry ──────────────────────────────────────────────────────────────────
 
 _WORKAROUND_REGISTRY: dict[WorkaroundType, type] = {
     WorkaroundType.NONE: NoWorkaround,
     WorkaroundType.TRADFRI: TradfriWorkaround,
-    WorkaroundType.DECONZ_IKEA: DeconzIkeaWorkaround,
 }
 
 
