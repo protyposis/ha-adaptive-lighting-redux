@@ -29,7 +29,6 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
-from .capability_checker import CapabilityChecker, LightCapabilities
 from .const import (
     AL_CONTEXT_ID_PREFIX,
     CONF_ADAPT_MODE,
@@ -40,18 +39,12 @@ from .const import (
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_COLOR_TEMP,
-    CONF_OVERRIDE_ADAPT_MODE,
-    CONF_OVERRIDE_MAX_BRIGHTNESS,
-    CONF_OVERRIDE_MAX_COLOR_TEMP,
-    CONF_OVERRIDE_MIN_BRIGHTNESS,
-    CONF_OVERRIDE_MIN_COLOR_TEMP,
     CONF_PROFILE_NAME,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET,
     CONF_SUNSET_OFFSET,
     CONF_TRANSITION,
-    CONF_WORKAROUND,
     DEFAULT_ADAPT_MODE,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
@@ -66,11 +59,18 @@ from .const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
-    WorkaroundType,
+)
+from .dispatcher import (
+    ALDispatcher,
+    LightStateChanged,
+    ManualServiceCall,
+    ProfileTick,
+    SleepModeChanged,
 )
 from .hass_utils import setup_service_call_interceptor
 from .light_controller import LightController
-from .manual_control import ManualControlTracker, ManualState, ServiceCallInfo
+from .managed_light import ManagedLight, from_subentry
+from .manual_control import ServiceCallInfo
 from .sun_tracker import AdaptiveValues, SolarEvents, SunConfig, SunTracker
 
 _LOGGER = logging.getLogger(__name__)
@@ -93,27 +93,25 @@ class AdaptiveLightingCoordinator:
         self.hass = hass
         self.entry = entry
 
-        self.capability_checker = CapabilityChecker()
-        self.manual_tracker = ManualControlTracker()
         self.adaptation_engine = AdaptationEngine()
         self.light_controller = LightController(hass)
+        self.dispatcher = ALDispatcher()
 
-        self._lights: dict[str, dict[str, Any]] = {}
-        self._sleep_modes: dict[str, bool] = {}
-        self._state_unsubscribers: dict[str, Any] = {}
+        self._lights: dict[str, ManagedLight] = {}
+        self._active_lights: set[str] = set()
+
         self._interval_unsubscriber: Any = None
         self._service_call_unsubscriber: Any = None
         self._intercept_unsubscribers: list[Any] = []
+        self._dispatcher_unsubs: list[Any] = []
         self._manual_state_listeners: list[Any] = []
 
     @property
     def entry_id(self) -> str:
-        """Return the config entry ID."""
         return self.entry.entry_id
 
     @property
     def managed_entity_ids(self) -> list[str]:
-        """Return managed light entity IDs."""
         return list(self._lights)
 
     async def async_setup(self) -> None:
@@ -122,13 +120,6 @@ class AdaptiveLightingCoordinator:
             if getattr(subentry, "subentry_type", None) != SUBENTRY_TYPE_LIGHT:
                 continue
             await self.async_add_light(subentry, refresh=False)
-
-        interval_seconds = int(self.entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
-        self._interval_unsubscriber = async_track_time_interval(
-            self.hass,
-            self._async_handle_interval,
-            timedelta(seconds=interval_seconds),
-        )
 
         self._service_call_unsubscriber = self.hass.bus.async_listen(
             EVENT_CALL_SERVICE,
@@ -145,15 +136,15 @@ class AdaptiveLightingCoordinator:
                 )
             )
 
+        self._dispatcher_unsubs.append(self.dispatcher.subscribe(ProfileTick, self._on_profile_tick))
+
         from .services import async_setup_services
 
         await async_setup_services(self.hass, self)
 
     async def async_unload(self) -> None:
         """Cancel timers, listeners, and services."""
-        if self._interval_unsubscriber is not None:
-            self._interval_unsubscriber()
-            self._interval_unsubscriber = None
+        self._stop_timer()
 
         if self._service_call_unsubscriber is not None:
             self._service_call_unsubscriber()
@@ -163,9 +154,15 @@ class AdaptiveLightingCoordinator:
             unsub()
         self._intercept_unsubscribers.clear()
 
-        for unsub in self._state_unsubscribers.values():
+        for light in self._lights.values():
+            light.detach()
+        self._lights.clear()
+        self._active_lights.clear()
+
+        for unsub in self._dispatcher_unsubs:
             unsub()
-        self._state_unsubscribers.clear()
+        self._dispatcher_unsubs.clear()
+        self.dispatcher.clear()
 
         from .services import _async_remove_coordinator, async_unload_services
 
@@ -173,10 +170,7 @@ class AdaptiveLightingCoordinator:
             await async_unload_services(self.hass)
 
     def async_add_manual_state_listener(self, listener: Any) -> Any:
-        """Register a callback invoked whenever manual state changes.
-
-        Returns an unsubscribe callable.
-        """
+        """Register a callback invoked whenever manual state changes."""
         self._manual_state_listeners.append(listener)
 
         def _remove() -> None:
@@ -203,22 +197,25 @@ class AdaptiveLightingCoordinator:
 
         targets = entity_ids or self.managed_entity_ids
         for entity_id in targets:
-            if entity_id not in self._lights:
+            light = self._lights.get(entity_id)
+            if light is None or not light.is_on:
                 continue
 
             state = self.hass.states.get(entity_id)
-            if state is None or state.state != STATE_ON:
+            if state is None:
                 continue
 
-            capabilities = await self._get_capabilities(entity_id, state)
-            if capabilities is None:
+            caps = light.capabilities
+            if caps is None:
+                caps = await light.async_fetch_capabilities(self.hass)
+            if caps is None:
                 continue
 
             tracker = SunTracker(self._get_sun_config(entity_id))
             adaptive_values = tracker.compute(now, today_events)
             decision = self._build_decision(
                 entity_id=entity_id,
-                capabilities=capabilities,
+                light=light,
                 adaptive_values=adaptive_values,
                 transition=transition,
             )
@@ -231,55 +228,62 @@ class AdaptiveLightingCoordinator:
         if not entity_id:
             return
 
-        self._lights[entity_id] = dict(subentry.data)
-        self._sleep_modes.setdefault(entity_id, False)
+        light = from_subentry(subentry.data, entity_id)
+        self._lights[entity_id] = light
 
-        workaround = WorkaroundType(self._lights[entity_id].get(CONF_WORKAROUND, WorkaroundType.NONE))
-        self.light_controller.set_workaround(entity_id, workaround)
+        self.light_controller.set_workaround(entity_id, light.workaround)
 
-        if entity_id in self._state_unsubscribers:
-            self._state_unsubscribers[entity_id]()
-        self._state_unsubscribers[entity_id] = async_track_state_change_event(
+        state = self.hass.states.get(entity_id)
+        if state is not None:
+            light.seed_from_ha_state(state.state, state.attributes)
+            if light.is_on:
+                self._active_lights.add(entity_id)
+
+        light.state_unsub = async_track_state_change_event(
             self.hass,
             [entity_id],
             self._async_handle_state_change,
         )
 
-        state = self.hass.states.get(entity_id)
-        if state is not None:
-            self.capability_checker.update_from_attributes(entity_id, state.attributes)
-
         if refresh:
             await self.async_refresh([entity_id], transition_override=0)
 
+        self._update_timer()
+
     async def async_remove_light(self, entity_id: str) -> None:
         """Remove a managed light at runtime."""
-        unsub = self._state_unsubscribers.pop(entity_id, None)
-        if unsub is not None:
-            unsub()
+        light = self._lights.pop(entity_id, None)
+        if light is not None:
+            light.detach()
 
-        self._lights.pop(entity_id, None)
-        self._sleep_modes.pop(entity_id, None)
-        self.capability_checker.remove(entity_id)
+        self._active_lights.discard(entity_id)
         self.light_controller.remove_workaround(entity_id)
+        self._update_timer()
 
     async def async_set_manual_control(self, entity_ids: list[str], manual_control: bool) -> None:
         """Set or clear manual control flags for target lights."""
         for entity_id in entity_ids:
-            if entity_id not in self._lights:
+            light = self._lights.get(entity_id)
+            if light is None:
                 continue
             if manual_control:
-                self.manual_tracker.mark(entity_id, brightness=True, color=True)
+                light.mark_manual(brightness=True, color=True)
             else:
-                self.manual_tracker.reset(entity_id)
+                light.reset_manual()
         self._notify_manual_state_listeners()
 
     async def set_sleep_mode(self, entity_id: str, enabled: bool) -> None:
         """Set sleep mode for a specific light and apply immediately."""
-        if entity_id not in self._lights:
+        light = self._lights.get(entity_id)
+        if light is None:
             return
-        self._sleep_modes[entity_id] = enabled
+        light.handle_sleep_mode_changed(enabled)
+        self.dispatcher.dispatch(SleepModeChanged(entity_id=entity_id, enabled=enabled))
         await self.async_refresh([entity_id])
+
+    def get_light(self, entity_id: str) -> ManagedLight | None:
+        """Return the ManagedLight for an entity, or None if not managed."""
+        return self._lights.get(entity_id)
 
     def _get_solar_events(self) -> SolarEvents | None:
         """Build today's solar events from Home Assistant's astral location."""
@@ -316,32 +320,21 @@ class AdaptiveLightingCoordinator:
     def _get_sun_config(self, entity_id: str) -> SunConfig:
         """Return effective sun config for a light."""
         options = self.entry.options
-        overrides = self._lights.get(entity_id, {})
+        light = self._lights.get(entity_id)
+        overrides = light.overrides if light is not None else None
         return SunConfig(
-            min_color_temp=int(
-                overrides.get(
-                    CONF_OVERRIDE_MIN_COLOR_TEMP,
-                    options.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP),
-                )
-            ),
-            max_color_temp=int(
-                overrides.get(
-                    CONF_OVERRIDE_MAX_COLOR_TEMP,
-                    options.get(CONF_MAX_COLOR_TEMP, DEFAULT_MAX_COLOR_TEMP),
-                )
-            ),
-            min_brightness=int(
-                overrides.get(
-                    CONF_OVERRIDE_MIN_BRIGHTNESS,
-                    options.get(CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS),
-                )
-            ),
-            max_brightness=int(
-                overrides.get(
-                    CONF_OVERRIDE_MAX_BRIGHTNESS,
-                    options.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS),
-                )
-            ),
+            min_color_temp=overrides.min_color_temp
+            if overrides and overrides.min_color_temp is not None
+            else int(options.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP)),
+            max_color_temp=overrides.max_color_temp
+            if overrides and overrides.max_color_temp is not None
+            else int(options.get(CONF_MAX_COLOR_TEMP, DEFAULT_MAX_COLOR_TEMP)),
+            min_brightness=overrides.min_brightness
+            if overrides and overrides.min_brightness is not None
+            else int(options.get(CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS)),
+            max_brightness=overrides.max_brightness
+            if overrides and overrides.max_brightness is not None
+            else int(options.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS)),
             sleep_color_temp=int(options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
             sleep_brightness=int(options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             sunrise_offset_minutes=int(options.get(CONF_SUNRISE_OFFSET, DEFAULT_SUNRISE_OFFSET)),
@@ -351,45 +344,96 @@ class AdaptiveLightingCoordinator:
 
     def _get_adapt_mode(self, entity_id: str) -> AdaptMode:
         """Return effective adapt mode for a light."""
-        override = self._lights.get(entity_id, {}).get(CONF_OVERRIDE_ADAPT_MODE)
-        if override:
-            return AdaptMode(override)
+        light = self._lights.get(entity_id)
+        if light is not None and light.overrides.adapt_mode is not None:
+            return light.overrides.adapt_mode
         return AdaptMode(self.entry.options.get(CONF_ADAPT_MODE, DEFAULT_ADAPT_MODE))
-
-    async def _get_capabilities(self, entity_id: str, state: State) -> LightCapabilities | None:
-        """Get cached or fetched light capabilities."""
-        capabilities = self.capability_checker.get_cached(entity_id)
-        if capabilities is not None:
-            return capabilities
-        self.capability_checker.update_from_attributes(entity_id, state.attributes)
-        return await self.capability_checker.async_fetch(self.hass, entity_id)
 
     def _build_decision(
         self,
         *,
         entity_id: str,
-        capabilities: LightCapabilities,
+        light: ManagedLight,
         adaptive_values: AdaptiveValues,
         transition: int,
     ) -> AdaptationDecision:
         """Create an adaptation decision for one light."""
-        manual_state: ManualState = self.manual_tracker.get_state(entity_id)
-        _ = manual_state
+        caps = light.capabilities
+        if caps is None:
+            return AdaptationDecision(entity_id=entity_id, service_data={})
+
+        from .manual_control import ManualControlTracker
+
+        tracker = ManualControlTracker()
+        tracker._states[entity_id] = light.manual
+
         return self.adaptation_engine.compute(
             entity_id=entity_id,
             adaptive_values=adaptive_values,
-            capabilities=capabilities,
-            manual_tracker=self.manual_tracker,
+            capabilities=caps,
+            manual_tracker=tracker,
             adapt_mode=self._get_adapt_mode(entity_id),
-            sleep_mode=self._sleep_modes.get(entity_id, False),
+            sleep_mode=light.sleep_mode,
             sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
         ).with_transition(transition)
 
+    def _start_timer(self) -> None:
+        if self._interval_unsubscriber is not None:
+            return
+        interval_seconds = int(self.entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
+        self._interval_unsubscriber = async_track_time_interval(
+            self.hass,
+            self._async_handle_interval,
+            timedelta(seconds=interval_seconds),
+        )
+
+    def _stop_timer(self) -> None:
+        if self._interval_unsubscriber is not None:
+            self._interval_unsubscriber()
+            self._interval_unsubscriber = None
+
+    def _update_timer(self) -> None:
+        if self._active_lights:
+            self._start_timer()
+        else:
+            self._stop_timer()
+
+    def _on_profile_tick(self, event: ProfileTick) -> None:
+        for entity_id, light in self._lights.items():
+            if not light.is_on:
+                continue
+            self.hass.async_create_task(self._async_apply_tick(entity_id, light, event))
+
+    async def _async_apply_tick(self, entity_id: str, light: ManagedLight, tick: ProfileTick) -> None:
+        caps = light.capabilities
+        if caps is None:
+            caps = await light.async_fetch_capabilities(self.hass)
+        if caps is None:
+            return
+        tracker = SunTracker(self._get_sun_config(entity_id))
+        adaptive_values = tracker.compute(tick.now, tick.solar_events)
+        decision = self._build_decision(
+            entity_id=entity_id,
+            light=light,
+            adaptive_values=adaptive_values,
+            transition=tick.transition,
+        )
+        if decision.has_changes:
+            await self.light_controller.async_apply(decision)
+
     @callback
-    def _async_handle_interval(self, _now: datetime) -> None:
-        """Run periodic refresh."""
-        self.hass.async_create_task(self.async_refresh())
+    def _async_handle_interval(self, now: datetime) -> None:
+        """Compute solar events and fire a ProfileTick."""
+
+        async def _fire() -> None:
+            solar_events = await self.hass.async_add_executor_job(self._get_solar_events)
+            if solar_events is None:
+                return
+            transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
+            self.dispatcher.dispatch(ProfileTick(now=now, solar_events=solar_events, transition=transition))
+
+        self.hass.async_create_task(_fire())
 
     async def _async_intercept_turn_on(self, call: ServiceCall, data: dict[str, Any]) -> None:
         context_id: str = call.context.id if call.context else ""
@@ -408,68 +452,84 @@ class AdaptiveLightingCoordinator:
         now = dt_util.utcnow()
 
         for entity_id in entity_ids:
-            if entity_id not in self._lights:
+            light = self._lights.get(entity_id)
+            if light is None:
                 continue
 
             state = self.hass.states.get(entity_id)
-            light_is_off = state is None or state.state != STATE_ON
-
-            if not light_is_off:
+            if state is not None and state.state == STATE_ON:
                 continue
 
-            self.manual_tracker.reset(entity_id)
+            light.reset_manual()
 
-            capabilities = self.capability_checker.get_cached(entity_id)
-            if capabilities is None:
-                capabilities = await self.capability_checker.async_fetch(self.hass, entity_id)
-            if capabilities is None:
-                continue
+            if light.capabilities is None:
+                await light.async_fetch_capabilities(self.hass)
 
             tracker = SunTracker(self._get_sun_config(entity_id))
             adaptive_values = tracker.compute(now, today_events)
-            decision = self._build_decision(
-                entity_id=entity_id,
-                capabilities=capabilities,
+
+            patch = light.build_turn_on_patch(
+                adapt_mode=self._get_adapt_mode(entity_id),
                 adaptive_values=adaptive_values,
-                transition=0,
+                sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
+                sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
             )
-            if not decision.has_changes:
+            if patch is None:
                 continue
 
-            sd = decision.service_data
             params: dict[str, Any] = data.get("params", data)
-            if capabilities.supports_brightness and "brightness" in sd:
-                params["brightness"] = sd["brightness"]
-            if capabilities.supports_color_temp and "color_temp_kelvin" in sd:
-                params["color_temp_kelvin"] = sd["color_temp_kelvin"]
+            if "brightness" in patch:
+                params["brightness"] = patch["brightness"]
+            if "color_temp_kelvin" in patch:
+                params["color_temp_kelvin"] = patch["color_temp_kelvin"]
             params["transition"] = 0
 
             _LOGGER.debug(
                 "Intercepted turn-on for %s, injecting adaptive values: brightness=%s color_temp_kelvin=%s",
                 entity_id,
-                sd.get("brightness"),
-                sd.get("color_temp_kelvin"),
+                patch.get("brightness"),
+                patch.get("color_temp_kelvin"),
             )
 
     @callback
     def _async_handle_state_change(self, event: Event[EventStateChangedData]) -> None:
-        """Update capabilities and trigger refresh on turn-on."""
+        """Translate HA state-change events into internal LightStateChanged events."""
         entity_id: str = event.data["entity_id"]
-        old_state: State | None = event.data.get("old_state")
-        new_state: State | None = event.data.get("new_state")
-        if new_state is None:
+        light = self._lights.get(entity_id)
+        if light is None:
             return
 
-        self.capability_checker.update_from_attributes(entity_id, new_state.attributes)
+        old_state: State | None = event.data.get("old_state")
+        new_state: State | None = event.data.get("new_state")
 
-        was_on = old_state is not None and old_state.state == STATE_ON
-        if new_state.state == STATE_ON and not was_on:
-            self.manual_tracker.reset(entity_id)
+        new_state_str = new_state.state if new_state is not None else None
+        old_state_str = old_state.state if old_state is not None else None
+        attributes = new_state.attributes if new_state is not None else {}
+
+        just_turned_on = light.handle_state_changed(new_state_str, old_state_str, attributes)
+
+        if light.is_on:
+            self._active_lights.add(entity_id)
+        else:
+            self._active_lights.discard(entity_id)
+
+        self._update_timer()
+
+        if just_turned_on:
             self._notify_manual_state_listeners()
+
+        self.dispatcher.dispatch(
+            LightStateChanged(
+                entity_id=entity_id,
+                new_state=new_state_str,
+                old_state=old_state_str,
+                attributes=dict(attributes),
+            )
+        )
 
     @callback
     def _async_handle_service_call(self, event: Event[Any]) -> None:
-        """Intercept light.turn_on service calls to detect manual control."""
+        """Detect manual light.turn_on calls and dispatch ManualServiceCall."""
         if event.data.get(ATTR_DOMAIN) != "light":
             return
         if event.data.get(ATTR_SERVICE) != SERVICE_TURN_ON:
@@ -488,11 +548,12 @@ class AdaptiveLightingCoordinator:
             return
         entity_ids: list[str] = [raw_entity_id] if isinstance(raw_entity_id, str) else list(raw_entity_id)
 
+        changed = False
         for entity_id in entity_ids:
-            if entity_id not in self._lights:
+            light = self._lights.get(entity_id)
+            if light is None:
                 continue
-            current = self.hass.states.get(entity_id)
-            light_was_on = current is not None and current.state == STATE_ON
+            light_was_on = light.is_on
             info = ServiceCallInfo(
                 context_id=context_id,
                 entity_id=entity_id,
@@ -500,12 +561,23 @@ class AdaptiveLightingCoordinator:
                 has_color=has_color,
                 light_was_on=light_was_on,
             )
-            self.manual_tracker.process_service_call(info, self._get_adapt_mode(entity_id))
-        self._notify_manual_state_listeners()
+            light.handle_manual_service_call(info, self._get_adapt_mode(entity_id))
+            self.dispatcher.dispatch(
+                ManualServiceCall(
+                    entity_id=entity_id,
+                    context_id=context_id,
+                    has_brightness=has_brightness,
+                    has_color=has_color,
+                    light_was_on=light_was_on,
+                )
+            )
+            changed = True
+
+        if changed:
+            self._notify_manual_state_listeners()
 
     @property
     def profile_name(self) -> str:
-        """Return the display name for logging/debugging."""
         return str(self.entry.data.get(CONF_PROFILE_NAME, self.entry.title or self.entry_id))
 
 

@@ -1,0 +1,252 @@
+"""
+ManagedLight: per-light runtime object.
+
+Owns all state for a single light entity managed by one AL profile:
+  - config overrides (from subentry)
+  - sleep mode flag
+  - is_on / is_available
+  - capability cache
+  - manual control state
+  - workaround type
+  - its own HA state-listener unsubscribe handle
+
+The coordinator creates one ManagedLight per subentry and delegates all
+per-light logic here. Pure-Python helpers (AdaptationEngine, SunTracker,
+ManualControlTracker) are called from here, keeping the coordinator as a
+thin orchestrator.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from .capability_checker import CapabilityChecker, LightCapabilities
+from .const import (
+    CONF_OVERRIDE_ADAPT_MODE,
+    CONF_OVERRIDE_MAX_BRIGHTNESS,
+    CONF_OVERRIDE_MAX_COLOR_TEMP,
+    CONF_OVERRIDE_MIN_BRIGHTNESS,
+    CONF_OVERRIDE_MIN_COLOR_TEMP,
+    CONF_WORKAROUND,
+    AdaptMode,
+    WorkaroundType,
+)
+from .manual_control import ManualControlTracker, ManualState, ServiceCallInfo
+from .sun_tracker import AdaptiveValues
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass
+class LightOverrides:
+    """Per-light config overrides from the subentry."""
+
+    min_color_temp: int | None = None
+    max_color_temp: int | None = None
+    min_brightness: int | None = None
+    max_brightness: int | None = None
+    adapt_mode: AdaptMode | None = None
+
+    @classmethod
+    def from_subentry_data(cls, data: dict[str, Any]) -> LightOverrides:
+        raw_adapt = data.get(CONF_OVERRIDE_ADAPT_MODE)
+        return cls(
+            min_color_temp=_optional_int(data.get(CONF_OVERRIDE_MIN_COLOR_TEMP)),
+            max_color_temp=_optional_int(data.get(CONF_OVERRIDE_MAX_COLOR_TEMP)),
+            min_brightness=_optional_int(data.get(CONF_OVERRIDE_MIN_BRIGHTNESS)),
+            max_brightness=_optional_int(data.get(CONF_OVERRIDE_MAX_BRIGHTNESS)),
+            adapt_mode=AdaptMode(raw_adapt) if raw_adapt else None,
+        )
+
+
+class ManagedLight:
+    """
+    Runtime state for a single managed light entity.
+
+    Lifecycle:
+      1. Created by coordinator when a subentry is registered.
+      2. attach(hass) — seeds capabilities from current HA state.
+      3. handle_state_changed(...) — called on every HA state-change event.
+      4. handle_manual_service_call(...) — called when a non-AL turn_on arrives.
+      5. handle_sleep_mode_changed(enabled) — called by the sleep-mode service.
+      6. build_turn_on_patch(capabilities) — called synchronously by interceptor.
+      7. Removed by coordinator when subentry is deleted.
+    """
+
+    def __init__(
+        self,
+        entity_id: str,
+        overrides: LightOverrides,
+        workaround: WorkaroundType,
+    ) -> None:
+        self.entity_id = entity_id
+        self.overrides = overrides
+        self.workaround = workaround
+
+        self.is_on: bool = False
+        self.is_available: bool = True
+        self.sleep_mode: bool = False
+
+        self._capabilities: LightCapabilities | None = None
+        self._manual: ManualState = ManualState()
+
+        # Unsubscribe handle for the HA state-change listener (set by coordinator)
+        self.state_unsub: Any = None
+
+    # ── Capability access ──────────────────────────────────────────────────────
+
+    @property
+    def capabilities(self) -> LightCapabilities | None:
+        return self._capabilities
+
+    def update_capabilities_from_attributes(self, attributes: dict[str, Any]) -> None:
+        checker = CapabilityChecker()
+        self._capabilities = checker.update_from_attributes(self.entity_id, attributes)
+
+    async def async_fetch_capabilities(self, hass: HomeAssistant) -> LightCapabilities | None:
+        checker = CapabilityChecker()
+        caps = await checker.async_fetch(hass, self.entity_id)
+        if caps is not None:
+            self._capabilities = caps
+        return self._capabilities
+
+    # ── Manual state access ────────────────────────────────────────────────────
+
+    @property
+    def manual(self) -> ManualState:
+        return self._manual
+
+    def reset_manual(self) -> None:
+        self._manual.reset()
+
+    def mark_manual(self, *, brightness: bool, color: bool) -> None:
+        self._manual.mark(brightness=brightness, color=color)
+
+    # ── Event handlers ─────────────────────────────────────────────────────────
+
+    def handle_state_changed(
+        self,
+        new_state_str: str | None,
+        old_state_str: str | None,
+        attributes: dict[str, Any],
+    ) -> bool:
+        """
+        Process a HA state-change event.
+
+        Returns True if the light just turned on (off→on transition),
+        which signals the coordinator that the active-light set may have changed.
+        """
+        if new_state_str is None:
+            self.is_available = False
+            return False
+
+        self.is_available = True
+        was_on = self.is_on
+        self.is_on = new_state_str == "on"
+
+        self.update_capabilities_from_attributes(attributes)
+
+        just_turned_on = self.is_on and not was_on
+        if just_turned_on:
+            self._manual.reset()
+
+        just_turned_off = not self.is_on and was_on
+        if just_turned_off:
+            self._manual.reset()
+
+        return just_turned_on
+
+    def handle_manual_service_call(
+        self,
+        info: ServiceCallInfo,
+        adapt_mode: AdaptMode,
+    ) -> None:
+        """Process a non-AL light.turn_on detected as a manual change."""
+        tracker = ManualControlTracker()
+        tracker._states[self.entity_id] = self._manual
+        tracker.process_service_call(info, adapt_mode)
+
+    def handle_sleep_mode_changed(self, enabled: bool) -> None:
+        """Update sleep mode flag."""
+        self.sleep_mode = enabled
+
+    def build_turn_on_patch(
+        self,
+        adapt_mode: AdaptMode,
+        adaptive_values: AdaptiveValues,
+        sleep_brightness_pct: int,
+        sleep_color_temp: int,
+    ) -> dict[str, Any] | None:
+        """
+        Return the service_data to inject into an intercepted turn_on call.
+
+        Called synchronously by the interceptor before HA executes the service.
+        Returns None when there is nothing to inject (no capabilities yet, or
+        nothing permitted by adapt_mode + manual state).
+        """
+        caps = self._capabilities
+        if caps is None:
+            return None
+
+        tracker = ManualControlTracker()
+        tracker._states[self.entity_id] = self._manual
+
+        if self.sleep_mode:
+            brightness_pct = sleep_brightness_pct
+            color_temp_k = sleep_color_temp
+        else:
+            brightness_pct = adaptive_values.brightness_pct
+            color_temp_k = adaptive_values.color_temp_kelvin
+
+        patch: dict[str, Any] = {}
+        if caps.supports_brightness and tracker.should_adapt_brightness(self.entity_id, adapt_mode):
+            patch["brightness"] = _pct_to_brightness(brightness_pct)
+        if caps.supports_color_temp and tracker.should_adapt_color(self.entity_id, adapt_mode):
+            patch["color_temp_kelvin"] = color_temp_k
+
+        return patch if patch else None
+
+    # ── Seed from current HA state ─────────────────────────────────────────────
+
+    def seed_from_ha_state(self, state_str: str | None, attributes: dict[str, Any]) -> None:
+        """Seed is_on and capabilities from the current HA state at attach time."""
+        if state_str is not None:
+            self.is_on = state_str == "on"
+            self.is_available = True
+        self.update_capabilities_from_attributes(attributes)
+
+    # ── Cleanup ────────────────────────────────────────────────────────────────
+
+    def detach(self) -> None:
+        """Unsubscribe the HA state listener and clear state."""
+        if self.state_unsub is not None:
+            self.state_unsub()
+            self.state_unsub = None
+
+
+# ── Helpers ────────────────────────────────────────────────────────────────────
+
+
+def from_subentry(subentry_data: dict[str, Any], entity_id: str) -> ManagedLight:
+    """Construct a ManagedLight from a subentry data dict."""
+    overrides = LightOverrides.from_subentry_data(subentry_data)
+    workaround = WorkaroundType(subentry_data.get(CONF_WORKAROUND, WorkaroundType.NONE))
+    return ManagedLight(entity_id=entity_id, overrides=overrides, workaround=workaround)
+
+
+def _optional_int(value: Any) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except TypeError, ValueError:
+        return None
+
+
+def _pct_to_brightness(pct: int) -> int:
+    return max(1, min(255, round(pct * 255 / 100)))

@@ -73,23 +73,26 @@ class ALStatusSensor(SensorEntity):
 
     @property
     def native_value(self) -> str:
-        manual = self._coordinator.manual_tracker.get_state(self._light_entity_id)
-        sleep = self._coordinator._sleep_modes.get(self._light_entity_id, False)
-        if sleep:
+        light = self._coordinator.get_light(self._light_entity_id)
+        if light is None:
+            return "adapting"
+        if light.sleep_mode:
             return "sleep"
-        if manual.all_manual:
+        if light.manual.all_manual:
             return "manual"
-        if manual.brightness_manual:
+        if light.manual.brightness_manual:
             return "manual_color_only"
-        if manual.color_manual:
+        if light.manual.color_manual:
             return "manual_brightness_only"
         return "adapting"
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
-        manual = self._coordinator.manual_tracker.get_state(self._light_entity_id)
+        light = self._coordinator.get_light(self._light_entity_id)
+        if light is None:
+            return {"sleep_mode": False, "brightness_manual": False, "color_manual": False}
         return {
-            "sleep_mode": self._coordinator._sleep_modes.get(self._light_entity_id, False),
-            "brightness_manual": manual.brightness_manual,
-            "color_manual": manual.color_manual,
+            "sleep_mode": light.sleep_mode,
+            "brightness_manual": light.manual.brightness_manual,
+            "color_manual": light.manual.color_manual,
         }

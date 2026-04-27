@@ -18,12 +18,12 @@ from custom_components.adaptive_lighting_redux.const import (
     WorkaroundType,
 )
 from custom_components.adaptive_lighting_redux.coordinator import AdaptiveLightingCoordinator
+from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
 from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
 
 
 def make_hass() -> MagicMock:
-    """Create a minimal hass mock."""
     hass = MagicMock()
     hass.states = MagicMock()
     hass.states.get = MagicMock(return_value=None)
@@ -35,7 +35,6 @@ def make_hass() -> MagicMock:
 
 
 def make_entry(subentries: dict | None = None, options: dict | None = None) -> SimpleNamespace:
-    """Create a minimal config entry stub."""
     return SimpleNamespace(
         entry_id="entry-1",
         subentries=subentries or {},
@@ -44,7 +43,6 @@ def make_entry(subentries: dict | None = None, options: dict | None = None) -> S
 
 
 def make_subentry(entity_id: str, *, subentry_type: str = SUBENTRY_TYPE_LIGHT) -> SimpleNamespace:
-    """Create a minimal light subentry stub."""
     return SimpleNamespace(
         subentry_type=subentry_type,
         data={CONF_LIGHT_ENTITY_ID: entity_id},
@@ -52,7 +50,6 @@ def make_subentry(entity_id: str, *, subentry_type: str = SUBENTRY_TYPE_LIGHT) -
 
 
 def make_state(entity_id: str, state: str, attributes: dict | None = None) -> SimpleNamespace:
-    """Create a minimal state stub."""
     return SimpleNamespace(
         entity_id=entity_id,
         state=state,
@@ -62,7 +59,6 @@ def make_state(entity_id: str, state: str, attributes: dict | None = None) -> Si
 
 
 def make_solar_events() -> SolarEvents:
-    """Create deterministic solar events."""
     base = datetime(2024, 6, 21, tzinfo=UTC)
     return SolarEvents(
         dawn=base.replace(hour=3, minute=30),
@@ -71,6 +67,16 @@ def make_solar_events() -> SolarEvents:
         sunset=base.replace(hour=20, minute=0),
         dusk=base.replace(hour=20, minute=30),
     )
+
+
+def make_managed_light(entity_id: str, *, is_on: bool = False) -> ManagedLight:
+    light = ManagedLight(
+        entity_id=entity_id,
+        overrides=LightOverrides(),
+        workaround=WorkaroundType.NONE,
+    )
+    light.is_on = is_on
+    return light
 
 
 @pytest.mark.asyncio
@@ -108,7 +114,7 @@ async def test_async_refresh_skips_off_lights() -> None:
     hass = make_hass()
     entry = make_entry()
     coordinator = AdaptiveLightingCoordinator(hass, entry)
-    coordinator._lights["light.test"] = {CONF_LIGHT_ENTITY_ID: "light.test"}
+    coordinator._lights["light.test"] = make_managed_light("light.test", is_on=False)
     hass.states.get.return_value = make_state("light.test", "off")
     coordinator.light_controller.async_apply = AsyncMock()
 
@@ -123,7 +129,8 @@ async def test_async_refresh_applies_to_on_lights() -> None:
     hass = make_hass()
     entry = make_entry()
     coordinator = AdaptiveLightingCoordinator(hass, entry)
-    coordinator._lights["light.test"] = {CONF_LIGHT_ENTITY_ID: "light.test"}
+    light = make_managed_light("light.test", is_on=True)
+    coordinator._lights["light.test"] = light
     hass.states.get.return_value = make_state(
         "light.test",
         STATE_ON,
@@ -134,11 +141,11 @@ async def test_async_refresh_applies_to_on_lights() -> None:
         entity_id="light.test",
         supported_color_modes=frozenset({"brightness", "color_temp"}),
     )
+    light._capabilities = capabilities
     coordinator.light_controller.async_apply = AsyncMock()
 
     with (
         patch.object(coordinator, "_get_solar_events", return_value=make_solar_events()),
-        patch.object(coordinator, "_get_capabilities", new=AsyncMock(return_value=capabilities)),
         patch.object(coordinator, "_build_decision", return_value=decision),
     ):
         await coordinator.async_refresh()
@@ -149,47 +156,42 @@ async def test_async_refresh_applies_to_on_lights() -> None:
 @pytest.mark.asyncio
 async def test_async_set_manual_control_marks_lights() -> None:
     coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
-    coordinator._lights["light.test"] = {CONF_LIGHT_ENTITY_ID: "light.test"}
+    light = make_managed_light("light.test")
+    coordinator._lights["light.test"] = light
 
     await coordinator.async_set_manual_control(["light.test"], True)
-    manual_state = coordinator.manual_tracker.get_state("light.test")
-    assert manual_state.brightness_manual is True
-    assert manual_state.color_manual is True
+    assert light.manual.brightness_manual is True
+    assert light.manual.color_manual is True
 
     await coordinator.async_set_manual_control(["light.test"], False)
-    reset_state = coordinator.manual_tracker.get_state("light.test")
-    assert reset_state == ManualState()
+    assert light.manual == ManualState()
 
 
 @pytest.mark.asyncio
 async def test_async_remove_light_cleans_up() -> None:
     coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
-    coordinator._lights["light.test"] = {CONF_LIGHT_ENTITY_ID: "light.test"}
-    coordinator._sleep_modes["light.test"] = True
+    light = make_managed_light("light.test")
     unsubscribe = MagicMock()
-    coordinator._state_unsubscribers["light.test"] = unsubscribe
-    coordinator.capability_checker.update_from_attributes(
-        "light.test",
-        {"supported_color_modes": ["brightness"]},
-    )
+    light.state_unsub = unsubscribe
+    coordinator._lights["light.test"] = light
+    coordinator._active_lights.add("light.test")
     coordinator.light_controller.set_workaround("light.test", WorkaroundType.NONE)
 
     await coordinator.async_remove_light("light.test")
 
     unsubscribe.assert_called_once_with()
     assert "light.test" not in coordinator._lights
-    assert "light.test" not in coordinator._sleep_modes
-    assert "light.test" not in coordinator._state_unsubscribers
-    assert coordinator.capability_checker.get_cached("light.test") is None
+    assert "light.test" not in coordinator._active_lights
 
 
 @pytest.mark.asyncio
 async def test_sleep_mode_set_and_applied() -> None:
     coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
-    coordinator._lights["light.test"] = {CONF_LIGHT_ENTITY_ID: "light.test"}
+    light = make_managed_light("light.test")
+    coordinator._lights["light.test"] = light
     coordinator.async_refresh = AsyncMock()
 
     await coordinator.set_sleep_mode("light.test", True)
 
-    assert coordinator._sleep_modes["light.test"] is True
+    assert light.sleep_mode is True
     coordinator.async_refresh.assert_awaited_once_with(["light.test"])

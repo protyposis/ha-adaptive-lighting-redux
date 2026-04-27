@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+from adaptive_lighting_redux.const import WorkaroundType
+from adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from adaptive_lighting_redux.manual_control import ManualState
 from adaptive_lighting_redux.sensor import ALStatusSensor
 
@@ -13,16 +15,16 @@ def _make_sensor(
     sleep: bool = False,
     entity_id: str = "light.test",
 ) -> ALStatusSensor:
-    state = ManualState()
-    state.brightness_manual = brightness_manual
-    state.color_manual = color_manual
-
-    tracker = MagicMock()
-    tracker.get_state.return_value = state
+    light = ManagedLight(
+        entity_id=entity_id,
+        overrides=LightOverrides(),
+        workaround=WorkaroundType.NONE,
+    )
+    light._manual = ManualState(brightness_manual=brightness_manual, color_manual=color_manual)
+    light.sleep_mode = sleep
 
     coordinator = MagicMock()
-    coordinator.manual_tracker = tracker
-    coordinator._sleep_modes = {entity_id: sleep} if sleep else {}
+    coordinator.get_light.return_value = light
 
     return ALStatusSensor(
         coordinator=coordinator,
