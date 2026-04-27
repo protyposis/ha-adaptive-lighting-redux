@@ -41,6 +41,8 @@ def setup_service_call_interceptor(
 
     async def _proxy(call: ServiceCall) -> None:
         data: dict[str, Any] = dict(call.data)
+        if "params" in data:
+            data["params"] = dict(data["params"])
         result = intercept_func(call, data)
         if asyncio.iscoroutine(result):
             await result

@@ -121,3 +121,43 @@ def test_checker_remove() -> None:
     checker.update_from_attributes("light.foo", {"supported_color_modes": [CM_BRIGHTNESS]})
     checker.remove("light.foo")
     assert checker.get_cached("light.foo") is None
+
+
+def test_none_modes_attribute_is_onoff_only() -> None:
+    c = LightCapabilities.from_state_attributes("light.test", {"supported_color_modes": None})
+    assert c.is_onoff_only
+    assert not c.supports_brightness
+
+
+def test_missing_modes_attribute_is_onoff_only() -> None:
+    c = LightCapabilities.from_state_attributes("light.test", {})
+    assert c.is_onoff_only
+    assert not c.supports_brightness
+
+
+def test_colormode_enum_objects_normalized_to_strings() -> None:
+    from homeassistant.components.light.const import ColorMode
+
+    c = LightCapabilities.from_state_attributes(
+        "light.test",
+        {"supported_color_modes": {ColorMode.COLOR_TEMP, ColorMode.HS}},
+    )
+    assert c.supports_color_temp
+    assert c.supports_color
+    assert c.supports_brightness
+
+
+def test_brightness_only_light_no_color_temp() -> None:
+    c = caps(modes=[CM_BRIGHTNESS])
+    assert c.supports_brightness
+    assert not c.supports_color_temp
+    assert not c.supports_color
+
+
+def test_white_mode_implies_brightness() -> None:
+    from adaptive_lighting_redux.capability_checker import CM_WHITE
+
+    c = caps(modes=[CM_WHITE])
+    assert c.supports_brightness
+    assert not c.supports_color_temp
+    assert not c.supports_color

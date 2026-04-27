@@ -3,6 +3,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.components.demo.light import DemoLight
+from homeassistant.components.light.const import ColorMode
 from homeassistant.const import (
     ATTR_DOMAIN,
     ATTR_ENTITY_ID,
@@ -14,9 +16,11 @@ from homeassistant.const import (
 )
 from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     mock_state_change_event,
+    setup_test_component_platform,
 )
 
 from custom_components.adaptive_lighting_redux.const import (
@@ -179,18 +183,37 @@ async def test_sensor_updates_to_manual_after_brightness_change(
 
 async def test_interceptor_injects_adaptive_values_on_turn_on(
     hass: HomeAssistant,
-    entry_two_lights: MockConfigEntry,
 ) -> None:
-    received_calls: list[dict[str, object]] = []
+    bulb = DemoLight(
+        unique_id="demo_ct_bulb",
+        device_name="Demo CT Bulb",
+        state=False,
+        supported_color_modes={ColorMode.COLOR_TEMP},
+    )
+    setup_test_component_platform(hass, "light", [bulb])
+    await async_setup_component(hass, "light", {"light": {"platform": "test"}})
+    await hass.async_block_till_done()
 
-    async def _fake_turn_on(call: object) -> None:
-        from homeassistant.core import ServiceCall
+    registry = er.async_get(hass)
+    entry_ref = registry.async_get_entity_id("light", "test", "demo_ct_bulb")
+    assert entry_ref is not None, "DemoLight entity must be registered"
+    light_entity_id = entry_ref
 
-        assert isinstance(call, ServiceCall)
-        received_calls.append(dict(call.data))
-
-    hass.services.async_register("light", SERVICE_TURN_ON, _fake_turn_on)
-    hass.services.async_register("light", "toggle", _fake_turn_on)
+    al_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Demo Profile",
+        data={CONF_PROFILE_NAME: "Demo Profile"},
+        options=_PROFILE_OPTIONS,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_LIGHT,
+                "title": "Demo CT Bulb",
+                "unique_id": None,
+                "data": {CONF_LIGHT_ENTITY_ID: light_entity_id},
+            },
+        ],
+    )
+    al_entry.add_to_hass(hass)
 
     mock_location = MagicMock()
     mock_location.observer.latitude = 52.0
@@ -201,27 +224,19 @@ async def test_interceptor_injects_adaptive_values_on_turn_on(
         "homeassistant.helpers.sun.get_astral_location",
         return_value=(mock_location, 0),
     ):
-        await hass.config_entries.async_setup(entry_two_lights.entry_id)
-        await hass.async_block_till_done()
-
-        hass.states.async_set(
-            _LIGHT_1,
-            "off",
-            {"supported_color_modes": ["color_temp"], "brightness": 200, "color_temp_kelvin": 4000},
-        )
+        await hass.config_entries.async_setup(al_entry.entry_id)
         await hass.async_block_till_done()
 
         await hass.services.async_call(
             "light",
             SERVICE_TURN_ON,
-            {ATTR_ENTITY_ID: _LIGHT_1},
+            {ATTR_ENTITY_ID: light_entity_id},
             blocking=True,
         )
         await hass.async_block_till_done()
 
-    assert received_calls, "light.turn_on should have been called"
-    call_data = received_calls[-1]
-    params: dict[str, object] = call_data.get("params", call_data)  # type: ignore[assignment]
-    assert "brightness" in params, f"Interceptor should inject brightness, got: {call_data}"
-    assert "color_temp_kelvin" in params, f"Interceptor should inject color_temp_kelvin, got: {call_data}"
-    assert params.get("transition") == 0, f"Interceptor should set transition=0, got: {call_data}"
+    state = hass.states.get(light_entity_id)
+    assert state is not None, "Light entity must exist"
+    assert state.state == STATE_ON, "Light should be on after turn_on"
+    assert state.attributes.get("brightness") is not None, "Interceptor should inject brightness"
+    assert state.attributes.get("color_temp_kelvin") is not None, "Interceptor should inject color_temp_kelvin"

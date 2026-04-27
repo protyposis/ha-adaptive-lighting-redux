@@ -55,10 +55,13 @@ class LightCapabilities:
             attributes: The state.attributes dict from HA (or a mock dict in tests).
         """
 
-        raw_modes = attributes.get("supported_color_modes", [])
+        raw_modes = attributes.get("supported_color_modes") or []
+        # Normalize: HA may return ColorMode enum objects or plain strings depending
+        # on whether the value came from state attributes (strings) or an entity
+        # platform object (enums). Always store as strings so comparisons work.
         return cls(
             entity_id=entity_id,
-            supported_color_modes=frozenset(raw_modes),
+            supported_color_modes=frozenset(str(m) for m in raw_modes),
         )
 
     @property
