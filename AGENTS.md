@@ -96,3 +96,80 @@ The script uses the same `.venv/` as the dev environment (Python 3.14). Run `scr
 ## Dependency Policy
 
 No new `requirements` entries in `manifest.json`. All runtime dependencies must already be bundled with Home Assistant (`homeassistant`, `astral`, `voluptuous`). Dev-only packages go in `pyproject.toml` under `[dependency-groups] dev`.
+
+## Dev Instance Management
+
+**Starting HA:**
+
+```bash
+nohup bash scripts/develop > /tmp/ha-dev.log 2>&1 &
+```
+
+Wait for the log to show interceptor/coordinator output before testing — first run takes ~3 min (C extension compilation). Subsequent runs are ~30 s.
+
+**Restarting HA** (the only reliable sequence):
+
+```bash
+pkill -f "hass -c" 2>/dev/null
+# wait for process to exit, then remove the stale PID file if it persists:
+rm -f config/home-assistant.pid
+nohup bash scripts/develop > /tmp/ha-dev.log 2>&1 &
+```
+
+**Rule:** After finishing a change that affects runtime behavior, restart HA **if and only if you started the current instance**. If HA was already running when your session began (started externally by the user), leave it untouched — the user will restart it themselves.
+
+**Log:** `/tmp/ha-dev.log`  
+**UI:** `http://localhost:8123`
+
+## Architecture Decisions
+
+### Layered internal architecture
+
+The integration is split into pure-Python modules with no HA dependency, and thin HA adapter modules:
+
+| Module | Role | HA dependency |
+|---|---|---|
+| `adaptation_engine.py` | Computes adaptive brightness/CT values from sun position | None |
+| `sun_tracker.py` | Solar event math via `astral` | None |
+| `capability_checker.py` | Detects what a light supports from state attributes | Type-check only |
+| `manual_tracker.py` | Tracks per-light manual override state | None |
+| `coordinator.py` | Orchestrates all of the above; wires HA events and timers | Heavy |
+| `light_controller.py` | Issues `light.turn_on` service calls with AL context | Heavy |
+| `hass_utils.py` | Service call interception utility | Heavy |
+| `sensor.py` | Exposes per-light adaptation status as sensor entities | Heavy |
+
+Pure modules are unit-testable without a running HA instance. Keep them free of HA imports.
+
+### Service call interception (not polling)
+
+Adaptive values are injected **at turn-on time** by wrapping the `light.turn_on` and `light.toggle` service handlers before HA dispatches the call. This ensures lights turn on at the correct brightness/CT immediately, without a visible two-step (turn on at default → then adapt).
+
+Implementation: `hass_utils.setup_service_call_interceptor` replaces the registered handler with a proxy that mutates a mutable copy of `call.data` (and `call.data["params"]` when present — the HA light domain preprocesses service data into a `params` sub-key before dispatching to entity handlers). The proxy restores `call.data` as `ReadOnlyDict` before calling the original handler.
+
+Periodic refresh (`LightController.async_apply`) handles on→on adaptation at the configured interval.
+
+### No post-turn-on refresh
+
+`_async_handle_state_change` does **not** schedule an immediate `async_refresh` when a light turns on. The interceptor handles that. The state-change handler's job is: update capability cache, reset manual state on off→on transitions, and trigger sensor updates.
+
+### Manual control detection
+
+Manual control is detected by comparing the context ID of incoming `EVENT_CALL_SERVICE` events. Any `light.turn_on` whose context does **not** start with `AL_CONTEXT_ID_PREFIX` is treated as a manual change. The `ManualTracker` records which attributes (brightness, color) were manually set. The adaptation engine respects these flags per `AdaptMode`.
+
+Manual state is reset when a light turns off (detected in `_async_handle_state_change`), and also at the start of the interceptor for lights that are currently off.
+
+### Capability detection
+
+`CapabilityChecker` reads `supported_color_modes` from HA state attributes. Capabilities are cached and refreshed on every state change. `supported_color_modes` may arrive as strings (from state attributes, which are JSON-serialized) or as `ColorMode` enum objects (from entity platform objects) — the checker normalizes both to strings.
+
+A `None` or missing `supported_color_modes` attribute is treated as on/off-only (no brightness, no color temp adaptation).
+
+### Two-level config (Profile → Light subentries)
+
+A `ConfigEntry` represents a profile (global adaptive settings). Each attached light is a `ConfigSubentry`. This maps cleanly to HA's UI flow and allows per-bulb overrides without separate config entries.
+
+## Reference: Original AL Repository
+
+The original Adaptive Lighting integration (`hacs-community/adaptive-lighting`) is a useful reference for **implementation approaches** — e.g. how to intercept service calls, how to read HA internals, how HA entities behave in edge cases.
+
+**Do not use it as an architecture reference.** This rewrite exists precisely because the original AL's architecture (monolithic coordinator, heavy global state, no separation of concerns) was the problem. When researching how something works in HA, consult the original AL source. When deciding how to structure this integration, follow the layered architecture above.
