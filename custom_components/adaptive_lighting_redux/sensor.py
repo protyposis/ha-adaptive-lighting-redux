@@ -8,6 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import slugify
 
 from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT
 from .coordinator import AdaptiveLightingCoordinator
@@ -61,6 +62,8 @@ class ALStatusSensor(SensorEntity):
         self._coordinator = coordinator
         self._light_entity_id = light_entity_id
         self._attr_unique_id = f"{subentry_id}_{_DESCRIPTION.key}"
+        light_name = slugify(light_entity_id.removeprefix("light."))
+        self.entity_id = f"sensor.alx_{light_name}"
         self._unsub_manual: Any = None
 
     async def async_added_to_hass(self) -> None:

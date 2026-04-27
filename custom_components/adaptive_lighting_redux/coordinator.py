@@ -74,6 +74,7 @@ from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
 from .services import _async_remove_coordinator, async_setup_services, async_unload_services
 from .sun_tracker import AdaptiveValues, SolarEvents, SunConfig, SunTracker
+from .switch import is_adaptation_enabled
 from .workarounds import resolve_workaround_type
 
 _LOGGER = logging.getLogger(__name__)
@@ -102,6 +103,7 @@ class AdaptiveLightingCoordinator:
 
         self._lights: dict[str, ManagedLight] = {}
         self._active_lights: set[str] = set()
+        self._subentry_ids: dict[str, str] = {}
 
         self._interval_unsubscriber: Callable[[], None] | None = None
         self._service_call_unsubscriber: Callable[[], None] | None = None
@@ -200,6 +202,9 @@ class AdaptiveLightingCoordinator:
             if light is None or not light.is_on:
                 continue
 
+            if not self._is_enabled(entity_id):
+                continue
+
             state = self.hass.states.get(entity_id)
             if state is None:
                 continue
@@ -229,6 +234,7 @@ class AdaptiveLightingCoordinator:
 
         light = from_subentry(subentry.data, entity_id)
         self._lights[entity_id] = light
+        self._subentry_ids[entity_id] = subentry.subentry_id
 
         workaround = (
             resolve_workaround_type(self.hass, entity_id)
@@ -261,6 +267,7 @@ class AdaptiveLightingCoordinator:
             light.detach()
 
         self._active_lights.discard(entity_id)
+        self._subentry_ids.pop(entity_id, None)
         self.light_controller.remove_workaround(entity_id)
         self._update_timer()
 
@@ -286,8 +293,11 @@ class AdaptiveLightingCoordinator:
         await self.async_refresh([entity_id])
 
     def get_light(self, entity_id: str) -> ManagedLight | None:
-        """Return the ManagedLight for an entity, or None if not managed."""
         return self._lights.get(entity_id)
+
+    def _is_enabled(self, entity_id: str) -> bool:
+        subentry_id = self._subentry_ids.get(entity_id, "")
+        return is_adaptation_enabled(self.hass, self.entry_id, subentry_id)
 
     def _get_solar_events(self) -> SolarEvents | None:
         """Build today's solar events from Home Assistant's astral location."""
@@ -408,6 +418,8 @@ class AdaptiveLightingCoordinator:
             self.hass.async_create_task(self._async_apply_tick(entity_id, light, event))
 
     async def _async_apply_tick(self, entity_id: str, light: ManagedLight, tick: ProfileTick) -> None:
+        if not self._is_enabled(entity_id):
+            return
         caps = light.capabilities
         if caps is None:
             caps = await light.async_fetch_capabilities(self.hass)
@@ -468,6 +480,9 @@ class AdaptiveLightingCoordinator:
         for entity_id in entity_ids:
             light = self._lights.get(entity_id)
             if light is None:
+                continue
+
+            if not self._is_enabled(entity_id):
                 continue
 
             state = self.hass.states.get(entity_id)

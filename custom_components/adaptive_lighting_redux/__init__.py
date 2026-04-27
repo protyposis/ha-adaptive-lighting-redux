@@ -173,7 +173,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = coordinator
     await coordinator.async_setup()
     entry.async_on_unload(entry.add_update_listener(async_update_listener))
-    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
+    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR, Platform.SWITCH])
 
     for subentry in entry.subentries.values():
         if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
@@ -195,7 +195,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
             if entity_id:
                 _async_detach_subentry_from_device(hass, entry, subentry, entity_id)
-    await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])
+    await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH])
     coordinator = entry.runtime_data
     await coordinator.async_unload()
     return True

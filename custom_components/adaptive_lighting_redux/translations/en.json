@@ -179,6 +179,14 @@
           "manual_brightness_only": "Manual (brightness only)"
         }
       }
+    },
+    "switch": {
+      "al_profile": {
+        "name": "Adaptive lighting"
+      },
+      "al_light": {
+        "name": "Adaptive lighting"
+      }
     }
   },
   "selector": {
