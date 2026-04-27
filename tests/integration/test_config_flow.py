@@ -3,6 +3,7 @@ from __future__ import annotations
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
@@ -16,7 +17,9 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET,
+    CONF_SUNRISE_TIME,
     CONF_SUNSET_OFFSET,
+    CONF_SUNSET_TIME,
     CONF_TRANSITION,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
@@ -47,6 +50,30 @@ PROFILE_INPUT = {
     CONF_TRANSITION: DEFAULT_TRANSITION,
     CONF_INTERVAL: DEFAULT_INTERVAL,
     CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+}
+
+_OPTIONS_SECTIONED = {
+    "general": {
+        CONF_PROFILE_NAME: "Living Room",
+        CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+    },
+    "daylight": {
+        CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+        CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+        CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+        CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+        CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
+        CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
+        CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+    },
+    "sleep": {
+        CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
+        CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+    },
+    "timing": {
+        CONF_TRANSITION: DEFAULT_TRANSITION,
+        CONF_INTERVAL: DEFAULT_INTERVAL,
+    },
 }
 
 
@@ -90,3 +117,88 @@ async def test_config_flow_duplicate_name_aborts(hass: HomeAssistant) -> None:
     result2 = await hass.config_entries.flow.async_configure(result2["flow_id"], user_input=PROFILE_INPUT)
     assert result2.get("type") == FlowResultType.ABORT
     assert result2.get("reason") == "already_configured"
+
+
+async def _create_entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Living Room",
+        data={CONF_PROFILE_NAME: "Living Room"},
+        options={
+            CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+            CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+            CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+            CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+            CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
+            CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
+            CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+            CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
+            CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+            CONF_TRANSITION: DEFAULT_TRANSITION,
+            CONF_INTERVAL: DEFAULT_INTERVAL,
+            CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+        },
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_options_flow_saves_changes(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result.get("type") == FlowResultType.FORM
+    assert result.get("step_id") == "init"
+
+    updated = {
+        **_OPTIONS_SECTIONED,
+        "general": {**_OPTIONS_SECTIONED["general"], CONF_ADAPT_MODE: AdaptMode.ADAPT_ALL},
+    }
+    result = await hass.config_entries.options.async_configure(result["flow_id"], user_input=updated)
+    assert result.get("type") == FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_ADAPT_MODE] == AdaptMode.ADAPT_ALL
+
+
+async def test_options_flow_renames_profile(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    updated = {
+        **_OPTIONS_SECTIONED,
+        "general": {**_OPTIONS_SECTIONED["general"], CONF_PROFILE_NAME: "Bedroom"},
+    }
+    result = await hass.config_entries.options.async_configure(result["flow_id"], user_input=updated)
+    assert result.get("type") == FlowResultType.CREATE_ENTRY
+    assert entry.title == "Bedroom"
+
+
+async def test_options_flow_empty_name_returns_error(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    updated = {
+        **_OPTIONS_SECTIONED,
+        "general": {**_OPTIONS_SECTIONED["general"], CONF_PROFILE_NAME: ""},
+    }
+    result = await hass.config_entries.options.async_configure(result["flow_id"], user_input=updated)
+    assert result.get("type") == FlowResultType.FORM
+    errors = result.get("errors")
+    assert errors is not None
+    assert errors[CONF_PROFILE_NAME] == "name_required"
+
+
+async def test_options_flow_clears_sunrise_sunset_times(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with_times = {
+        **_OPTIONS_SECTIONED,
+        "daylight": {**_OPTIONS_SECTIONED["daylight"], CONF_SUNRISE_TIME: "07:00:00", CONF_SUNSET_TIME: "20:00:00"},
+    }
+    await hass.config_entries.options.async_configure(result["flow_id"], user_input=with_times)
+    assert entry.options.get(CONF_SUNRISE_TIME) == "07:00:00"
+    assert entry.options.get(CONF_SUNSET_TIME) == "20:00:00"
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], user_input=_OPTIONS_SECTIONED)
+    assert entry.options.get(CONF_SUNRISE_TIME) is None
+    assert entry.options.get(CONF_SUNSET_TIME) is None

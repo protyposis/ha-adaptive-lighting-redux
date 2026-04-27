@@ -24,6 +24,7 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import SectionConfig, section
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -73,100 +74,128 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
-def _profile_schema(defaults: dict | None = None) -> vol.Schema:
-    """Schema for profile-level configuration."""
+def _profile_schema(defaults: dict | None = None, *, sectioned: bool = False) -> vol.Schema:
     d = defaults or {}
+
+    general_fields: dict[object, object] = {
+        vol.Required(CONF_PROFILE_NAME, default=d.get(CONF_PROFILE_NAME, "")): selector.TextSelector(),
+        vol.Required(
+            CONF_ADAPT_MODE, default=d.get(CONF_ADAPT_MODE, AdaptMode.ADAPT_UNSPECIFIED)
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[e.value for e in AdaptMode],
+                translation_key="adapt_mode",
+            )
+        ),
+    }
+
+    daylight_fields: dict[object, object] = {
+        vol.Required(
+            CONF_MIN_COLOR_TEMP, default=d.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(
+            CONF_MAX_COLOR_TEMP, default=d.get(CONF_MAX_COLOR_TEMP, DEFAULT_MAX_COLOR_TEMP)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(
+            CONF_MIN_BRIGHTNESS, default=d.get(CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+            )
+        ),
+        vol.Required(
+            CONF_MAX_BRIGHTNESS, default=d.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+            )
+        ),
+        vol.Required(
+            CONF_BRIGHTNESS_MODE, default=d.get(CONF_BRIGHTNESS_MODE, BrightnessMode.DEFAULT)
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[e.value for e in BrightnessMode],
+                translation_key="brightness_mode",
+            )
+        ),
+        vol.Optional(
+            CONF_SUNRISE_OFFSET, default=d.get(CONF_SUNRISE_OFFSET, DEFAULT_SUNRISE_OFFSET)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=-120, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Optional(
+            CONF_SUNSET_OFFSET, default=d.get(CONF_SUNSET_OFFSET, DEFAULT_SUNSET_OFFSET)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=-120, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Optional(
+            CONF_SUNRISE_TIME,
+            description={"suggested_value": d.get(CONF_SUNRISE_TIME)},
+        ): selector.TimeSelector(),
+        vol.Optional(
+            CONF_SUNSET_TIME,
+            description={"suggested_value": d.get(CONF_SUNSET_TIME)},
+        ): selector.TimeSelector(),
+    }
+
+    sleep_fields: dict[object, object] = {
+        vol.Required(
+            CONF_SLEEP_COLOR_TEMP, default=d.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=500, max=5000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(
+            CONF_SLEEP_BRIGHTNESS, default=d.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+            )
+        ),
+    }
+
+    timing_fields: dict[object, object] = {
+        vol.Required(CONF_TRANSITION, default=d.get(CONF_TRANSITION, DEFAULT_TRANSITION)): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=300, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(CONF_INTERVAL, default=d.get(CONF_INTERVAL, DEFAULT_INTERVAL)): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=10, max=3600, step=10, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+    }
+
+    if not sectioned:
+        return vol.Schema(
+            {
+                **general_fields,
+                **daylight_fields,
+                **sleep_fields,
+                **timing_fields,
+            }
+        )
+
     return vol.Schema(
         {
-            vol.Required(CONF_PROFILE_NAME, default=d.get(CONF_PROFILE_NAME, "")): selector.TextSelector(),
-            vol.Required(
-                CONF_MIN_COLOR_TEMP, default=d.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP)
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Required(
-                CONF_MAX_COLOR_TEMP, default=d.get(CONF_MAX_COLOR_TEMP, DEFAULT_MAX_COLOR_TEMP)
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Required(
-                CONF_MIN_BRIGHTNESS, default=d.get(CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS)
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
-                )
-            ),
-            vol.Required(
-                CONF_MAX_BRIGHTNESS, default=d.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS)
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
-                )
-            ),
-            vol.Required(
-                CONF_BRIGHTNESS_MODE, default=d.get(CONF_BRIGHTNESS_MODE, BrightnessMode.DEFAULT)
-            ): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[e.value for e in BrightnessMode],
-                    translation_key="brightness_mode",
-                )
-            ),
-            vol.Optional(
-                CONF_SUNRISE_OFFSET, default=d.get(CONF_SUNRISE_OFFSET, DEFAULT_SUNRISE_OFFSET)
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=-120, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Optional(
-                CONF_SUNSET_OFFSET, default=d.get(CONF_SUNSET_OFFSET, DEFAULT_SUNSET_OFFSET)
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=-120, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Optional(
-                CONF_SUNRISE_TIME, **({"default": d[CONF_SUNRISE_TIME]} if CONF_SUNRISE_TIME in d else {})
-            ): selector.TimeSelector(),
-            vol.Optional(
-                CONF_SUNSET_TIME, **({"default": d[CONF_SUNSET_TIME]} if CONF_SUNSET_TIME in d else {})
-            ): selector.TimeSelector(),
-            vol.Required(
-                CONF_SLEEP_COLOR_TEMP, default=d.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=500, max=5000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Required(
-                CONF_SLEEP_BRIGHTNESS, default=d.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
-                )
-            ),
-            vol.Required(CONF_TRANSITION, default=d.get(CONF_TRANSITION, DEFAULT_TRANSITION)): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0, max=300, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Required(CONF_INTERVAL, default=d.get(CONF_INTERVAL, DEFAULT_INTERVAL)): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=10, max=3600, step=10, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Required(
-                CONF_ADAPT_MODE, default=d.get(CONF_ADAPT_MODE, AdaptMode.ADAPT_UNSPECIFIED)
-            ): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[e.value for e in AdaptMode],
-                    translation_key="adapt_mode",
-                )
-            ),
+            vol.Required("general"): section(vol.Schema(general_fields), SectionConfig(collapsed=False)),
+            vol.Required("daylight"): section(vol.Schema(daylight_fields), SectionConfig(collapsed=True)),
+            vol.Required("sleep"): section(vol.Schema(sleep_fields), SectionConfig(collapsed=True)),
+            vol.Required("timing"): section(vol.Schema(timing_fields), SectionConfig(collapsed=True)),
         }
     )
 
@@ -326,19 +355,20 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            name = user_input.get(CONF_PROFILE_NAME, "").strip()
+            flat = _flatten_sections(user_input)
+            name = flat.get(CONF_PROFILE_NAME, "").strip()
             if not name:
                 errors[CONF_PROFILE_NAME] = "name_required"
             else:
                 if name != self.config_entry.title:
                     self.hass.config_entries.async_update_entry(self.config_entry, title=name)
-                return self.async_create_entry(data=_options_from_input(user_input))
+                return self.async_create_entry(data=_options_from_input(flat))
 
         current = dict(self.config_entry.options)
         current.setdefault(CONF_PROFILE_NAME, self.config_entry.title)
         return self.async_show_form(
             step_id="init",
-            data_schema=_profile_schema(current),
+            data_schema=_profile_schema(current, sectioned=True),
             errors=errors,
         )
 
@@ -388,7 +418,26 @@ class LightSubentryFlow(ConfigSubentryFlow):
         )
 
 
+_SECTION_KEYS = {"general", "daylight", "sleep", "timing"}
+
+
+def _flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
+    flat: dict[str, Any] = {}
+    for key, value in user_input.items():
+        if key in _SECTION_KEYS and isinstance(value, dict):
+            flat.update(value)
+        else:
+            flat[key] = value
+    return flat
+
+
+_OPTIONAL_TIME_KEYS = {CONF_SUNRISE_TIME, CONF_SUNSET_TIME}
+
+
 def _options_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
-    """Extract option keys from user input (everything except profile name)."""
     skip = {CONF_PROFILE_NAME}
-    return {k: v for k, v in user_input.items() if k not in skip and v is not None}
+    result: dict[str, Any] = {k: v for k, v in user_input.items() if k not in skip and v is not None}
+    for key in _OPTIONAL_TIME_KEYS:
+        if key not in result:
+            result[key] = None
+    return result
