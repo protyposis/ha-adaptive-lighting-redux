@@ -8,13 +8,12 @@ for light control. Everything else is pure computation.
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from homeassistant.core import Context, HomeAssistant
 
 from .adaptation_engine import AdaptationDecision
 from .const import AL_CONTEXT_ID_PREFIX, WorkaroundType
-from .workarounds import WorkaroundPlugin, get_workaround
+from .workarounds import NoWorkaround, WorkaroundPlugin, _HassLike, _ServicesLike, get_workaround
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,7 +39,7 @@ class LightController:
         self._hass = hass
         self._workarounds: dict[str, WorkaroundPlugin] = {}
 
-    def set_workaround(self, entity_id: str, workaround_type: WorkaroundType, **kwargs: Any) -> None:
+    def set_workaround(self, entity_id: str, workaround_type: WorkaroundType, **kwargs: object) -> None:
         """Register a workaround plugin for a specific entity."""
         self._workarounds[entity_id] = get_workaround(workaround_type, **kwargs)
 
@@ -64,8 +63,6 @@ class LightController:
 
         workaround = self._workarounds.get(entity_id)
         if workaround is None:
-            from .workarounds import NoWorkaround
-
             workaround = NoWorkaround()
 
         _LOGGER.debug(
@@ -81,11 +78,10 @@ class LightController:
         self,
         workaround: WorkaroundPlugin,
         entity_id: str,
-        service_data: dict[str, Any],
+        service_data: dict[str, object],
         context: Context,
     ) -> None:
-        """Apply via workaround, injecting the AL context."""
-        hass_proxy = _HassContextProxy(self._hass, context)
+        hass_proxy: _HassLike = _HassContextProxy(self._hass, context)
         await workaround.async_apply(hass_proxy, entity_id, service_data)
 
 
@@ -99,9 +95,9 @@ class _HassContextProxy:
     def __init__(self, hass: HomeAssistant, context: Context) -> None:
         self._hass = hass
         self._context = context
-        self.services = _ServicesProxy(hass, context)
+        self.services: _ServicesLike = _ServicesProxy(hass, context)
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         return getattr(self._hass, name)
 
 
@@ -114,10 +110,9 @@ class _ServicesProxy:
         self,
         domain: str,
         service: str,
-        service_data: dict[str, Any] | None = None,
+        service_data: dict[str, object] | None = None,
         *,
         blocking: bool = False,
-        **kwargs: Any,
     ) -> None:
         await self._hass.services.async_call(
             domain,
@@ -125,5 +120,4 @@ class _ServicesProxy:
             service_data or {},
             blocking=blocking,
             context=self._context,
-            **kwargs,
         )

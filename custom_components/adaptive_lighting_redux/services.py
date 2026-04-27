@@ -4,13 +4,16 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any
+from typing import TYPE_CHECKING
 
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN, SERVICE_APPLY, SERVICE_SET_MANUAL_CONTROL
+
+if TYPE_CHECKING:
+    from .coordinator import AdaptiveLightingCoordinator
 
 _COORDINATORS = "coordinators"
 
@@ -28,10 +31,10 @@ _SET_MANUAL_CONTROL_SCHEMA = vol.Schema(
 )
 
 
-async def async_setup_services(hass: HomeAssistant, coordinator: Any) -> None:
+async def async_setup_services(hass: HomeAssistant, coordinator: AdaptiveLightingCoordinator) -> None:
     """Register domain services and add the coordinator to the registry."""
     store = hass.data.setdefault(DOMAIN, {})
-    coordinators = store.setdefault(_COORDINATORS, {})
+    coordinators: dict[str, AdaptiveLightingCoordinator] = store.setdefault(_COORDINATORS, {})
     coordinators[coordinator.entry_id] = coordinator
 
     if hass.services.has_service(DOMAIN, SERVICE_APPLY):
@@ -82,17 +85,20 @@ async def async_unload_services(hass: HomeAssistant) -> None:
         hass.services.async_remove(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
 
 
-def _async_remove_coordinator(hass: HomeAssistant, coordinator: Any) -> bool:
+def _async_remove_coordinator(hass: HomeAssistant, coordinator: AdaptiveLightingCoordinator) -> bool:
     """Remove a coordinator and return True when no coordinators remain."""
     store = hass.data.setdefault(DOMAIN, {})
-    coordinators = store.setdefault(_COORDINATORS, {})
+    coordinators: dict[str, AdaptiveLightingCoordinator] = store.setdefault(_COORDINATORS, {})
     coordinators.pop(coordinator.entry_id, None)
     return not coordinators
 
 
-def _group_entity_ids(coordinators: Iterable[Any], entity_ids: list[str]) -> list[tuple[Any, list[str]]]:
+def _group_entity_ids(
+    coordinators: Iterable[AdaptiveLightingCoordinator],
+    entity_ids: list[str],
+) -> list[tuple[AdaptiveLightingCoordinator, list[str]]]:
     """Map entity IDs to the coordinators that manage them."""
-    grouped: list[tuple[Any, list[str]]] = []
+    grouped: list[tuple[AdaptiveLightingCoordinator, list[str]]] = []
     wanted = set(entity_ids)
     for coordinator in coordinators:
         coordinator_entity_ids = [

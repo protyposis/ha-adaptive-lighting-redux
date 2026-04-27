@@ -46,7 +46,7 @@ class LightCapabilities:
     supported_color_modes: frozenset[str] = field(default_factory=frozenset)
 
     @classmethod
-    def from_state_attributes(cls, entity_id: str, attributes: dict) -> LightCapabilities:
+    def from_state_attributes(cls, entity_id: str, attributes: dict[str, object]) -> LightCapabilities:
         """
         Build from HA state attributes dict.
 
@@ -55,13 +55,11 @@ class LightCapabilities:
             attributes: The state.attributes dict from HA (or a mock dict in tests).
         """
 
-        raw_modes = attributes.get("supported_color_modes") or []
-        # Normalize: HA may return ColorMode enum objects or plain strings depending
-        # on whether the value came from state attributes (strings) or an entity
-        # platform object (enums). Always store as strings so comparisons work.
+        raw = attributes.get("supported_color_modes") or []
+        modes: list[object] = list(raw) if isinstance(raw, (list, tuple, frozenset, set)) else []
         return cls(
             entity_id=entity_id,
-            supported_color_modes=frozenset(str(m) for m in raw_modes),
+            supported_color_modes=frozenset(str(m) for m in modes),
         )
 
     @property
@@ -115,7 +113,7 @@ class CapabilityChecker:
         """Return cached capabilities, or None if not yet fetched."""
         return self._cache.get(entity_id)
 
-    def update_from_attributes(self, entity_id: str, attributes: dict) -> LightCapabilities:
+    def update_from_attributes(self, entity_id: str, attributes: dict[str, object]) -> LightCapabilities:
         """
         Update cache from a state attributes dict.
 

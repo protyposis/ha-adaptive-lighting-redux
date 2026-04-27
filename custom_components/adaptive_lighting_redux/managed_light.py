@@ -19,8 +19,9 @@ thin orchestrator.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .capability_checker import CapabilityChecker, LightCapabilities
 from .const import (
@@ -53,7 +54,7 @@ class LightOverrides:
     adapt_mode: AdaptMode | None = None
 
     @classmethod
-    def from_subentry_data(cls, data: dict[str, Any]) -> LightOverrides:
+    def from_subentry_data(cls, data: Mapping[str, object]) -> LightOverrides:
         raw_adapt = data.get(CONF_OVERRIDE_ADAPT_MODE)
         return cls(
             min_color_temp=_optional_int(data.get(CONF_OVERRIDE_MIN_COLOR_TEMP)),
@@ -96,7 +97,7 @@ class ManagedLight:
         self._manual: ManualState = ManualState()
 
         # Unsubscribe handle for the HA state-change listener (set by coordinator)
-        self.state_unsub: Any = None
+        self.state_unsub: Callable[[], None] | None = None
 
     # ── Capability access ──────────────────────────────────────────────────────
 
@@ -104,7 +105,7 @@ class ManagedLight:
     def capabilities(self) -> LightCapabilities | None:
         return self._capabilities
 
-    def update_capabilities_from_attributes(self, attributes: dict[str, Any]) -> None:
+    def update_capabilities_from_attributes(self, attributes: dict[str, object]) -> None:
         checker = CapabilityChecker()
         self._capabilities = checker.update_from_attributes(self.entity_id, attributes)
 
@@ -133,7 +134,7 @@ class ManagedLight:
         self,
         new_state_str: str | None,
         old_state_str: str | None,
-        attributes: dict[str, Any],
+        attributes: dict[str, object],
     ) -> bool:
         """
         Process a HA state-change event.
@@ -179,7 +180,7 @@ class ManagedLight:
         adaptive_values: AdaptiveValues,
         sleep_brightness_pct: int,
         sleep_color_temp: int,
-    ) -> dict[str, Any] | None:
+    ) -> dict[str, object] | None:
         """
         Return the service_data to inject into an intercepted turn_on call.
 
@@ -201,7 +202,7 @@ class ManagedLight:
             brightness_pct = adaptive_values.brightness_pct
             color_temp_k = adaptive_values.color_temp_kelvin
 
-        patch: dict[str, Any] = {}
+        patch: dict[str, object] = {}
         if caps.supports_brightness and tracker.should_adapt_brightness(self.entity_id, adapt_mode):
             patch["brightness"] = _pct_to_brightness(brightness_pct)
         if caps.supports_color_temp and tracker.should_adapt_color(self.entity_id, adapt_mode):
@@ -211,7 +212,7 @@ class ManagedLight:
 
     # ── Seed from current HA state ─────────────────────────────────────────────
 
-    def seed_from_ha_state(self, state_str: str | None, attributes: dict[str, Any]) -> None:
+    def seed_from_ha_state(self, state_str: str | None, attributes: dict[str, object]) -> None:
         """Seed is_on and capabilities from the current HA state at attach time."""
         if state_str is not None:
             self.is_on = state_str == "on"
@@ -230,20 +231,24 @@ class ManagedLight:
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 
-def from_subentry(subentry_data: dict[str, Any], entity_id: str) -> ManagedLight:
+def from_subentry(subentry_data: Mapping[str, object], entity_id: str) -> ManagedLight:
     """Construct a ManagedLight from a subentry data dict."""
     overrides = LightOverrides.from_subentry_data(subentry_data)
     workaround = WorkaroundType(subentry_data.get(CONF_WORKAROUND, WorkaroundType.NONE))
     return ManagedLight(entity_id=entity_id, overrides=overrides, workaround=workaround)
 
 
-def _optional_int(value: Any) -> int | None:
+def _optional_int(value: object) -> int | None:
     if value is None:
         return None
-    try:
-        return int(value)
-    except TypeError, ValueError:
-        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, (str, float)):
+        try:
+            return int(value)
+        except TypeError, ValueError:
+            return None
+    return None
 
 
 def _pct_to_brightness(pct: int) -> int:

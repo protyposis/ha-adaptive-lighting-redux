@@ -10,14 +10,35 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 
 from .const import WorkaroundType
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 
 
-def resolve_workaround_type(hass: Any, entity_id: str) -> WorkaroundType:
+class _ServicesLike(Protocol):
+    async def async_call(
+        self,
+        domain: str,
+        service: str,
+        service_data: dict[str, object] | None = None,
+        *,
+        blocking: bool = False,
+    ) -> None: ...
+
+
+class _HassLike(Protocol):
+    services: _ServicesLike
+
+
+def resolve_workaround_type(hass: HomeAssistant, entity_id: str) -> WorkaroundType:
     """Detect the correct WorkaroundType for a light entity from its device info.
 
     Checks device manufacturer and model from the HA device registry.
@@ -25,9 +46,6 @@ def resolve_workaround_type(hass: Any, entity_id: str) -> WorkaroundType:
     (case-insensitive). Returns NONE for anything else or when device info is
     unavailable.
     """
-    from homeassistant.helpers import device_registry as dr
-    from homeassistant.helpers import entity_registry as er
-
     entity_entry = er.async_get(hass).async_get(entity_id)
     if entity_entry is None or entity_entry.device_id is None:
         return WorkaroundType.NONE
@@ -54,9 +72,9 @@ class WorkaroundPlugin(Protocol):
 
     async def async_apply(
         self,
-        hass: Any,  # homeassistant.core.HomeAssistant — Any to avoid import at module level
+        hass: _HassLike,
         entity_id: str,
-        service_data: dict[str, Any],
+        service_data: dict[str, object],
     ) -> None:
         """
         Apply the turn_on call with workaround.
@@ -72,9 +90,9 @@ class NoWorkaround:
 
     async def async_apply(
         self,
-        hass: Any,
+        hass: _HassLike,
         entity_id: str,
-        service_data: dict[str, Any],
+        service_data: dict[str, object],
     ) -> None:
         data = {"entity_id": entity_id, **service_data}
         await hass.services.async_call("light", "turn_on", data, blocking=False)
@@ -100,9 +118,9 @@ class TradfriWorkaround:
 
     async def async_apply(
         self,
-        hass: Any,
+        hass: _HassLike,
         entity_id: str,
-        service_data: dict[str, Any],
+        service_data: dict[str, object],
     ) -> None:
         """Send brightness first, then color/temp, with a small delay between."""
         BRIGHTNESS_KEYS = {"brightness", "brightness_pct"}
@@ -143,7 +161,7 @@ _WORKAROUND_REGISTRY: dict[WorkaroundType, type] = {
 }
 
 
-def get_workaround(workaround_type: WorkaroundType, **kwargs) -> WorkaroundPlugin:
+def get_workaround(workaround_type: WorkaroundType, **kwargs: object) -> WorkaroundPlugin:
     """
     Instantiate the appropriate workaround plugin.
 
