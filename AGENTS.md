@@ -108,19 +108,30 @@ No new `requirements` entries in `manifest.json`. All runtime dependencies must 
 **Starting HA:**
 
 ```bash
-nohup bash scripts/develop > /tmp/ha-dev.log 2>&1 &
+setsid env PYTHONPATH="$PWD" .venv/bin/hass --config "$PWD/config" >> /tmp/ha-dev.log 2>&1 &
 ```
 
-Wait for the log to show interceptor/coordinator output before testing — first run takes ~3 min (C extension compilation). Subsequent runs are ~30 s.
+`setsid` is required — without it the process is killed when the bash tool session times out.
+
+Wait ~30 s for HA to be ready (watch `/tmp/ha-dev.log`).
 
 **Restarting HA** (the only reliable sequence):
 
 ```bash
-pkill -f "hass -c" 2>/dev/null
-# wait for process to exit, then remove the stale PID file if it persists:
+# 1. Find the PID
+ps aux | grep "hass" | grep -v grep
+
+# 2. Force-kill by PID (pkill -f hangs waiting for child processes)
+kill -9 <PID>
+
+# 3. Remove stale PID file
 rm -f config/home-assistant.pid
-nohup bash scripts/develop > /tmp/ha-dev.log 2>&1 &
+
+# 4. Start again
+setsid env PYTHONPATH="$PWD" .venv/bin/hass --config "$PWD/config" >> /tmp/ha-dev.log 2>&1 &
 ```
+
+**Why `kill -9` not `pkill -f`:** `pkill -f "hass -c"` sends SIGTERM and waits for child processes to exit, which can hang for minutes. `kill -9 <PID>` force-kills immediately.
 
 **Rule:** After finishing a change that affects runtime behavior, restart HA **if and only if you started the current instance**. If HA was already running when your session began (started externally by the user), leave it untouched — the user will restart it themselves.
 
