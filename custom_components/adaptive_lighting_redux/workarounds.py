@@ -17,6 +17,35 @@ from .const import WorkaroundType
 _LOGGER = logging.getLogger(__name__)
 
 
+def resolve_workaround_type(hass: Any, entity_id: str) -> WorkaroundType:
+    """Detect the correct WorkaroundType for a light entity from its device info.
+
+    Checks device manufacturer and model from the HA device registry.
+    Returns TRADFRI when both manufacturer and model contain "ikea" and "tradfri"
+    (case-insensitive). Returns NONE for anything else or when device info is
+    unavailable.
+    """
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+
+    entity_entry = er.async_get(hass).async_get(entity_id)
+    if entity_entry is None or entity_entry.device_id is None:
+        return WorkaroundType.NONE
+
+    device = dr.async_get(hass).async_get(entity_entry.device_id)
+    if device is None:
+        return WorkaroundType.NONE
+
+    manufacturer = (device.manufacturer or "").lower()
+    model = (device.model or "").lower()
+    combined = f"{manufacturer} {model}"
+
+    if "ikea" in combined and "tradfri" in combined:
+        return WorkaroundType.TRADFRI
+
+    return WorkaroundType.NONE
+
+
 @runtime_checkable
 class WorkaroundPlugin(Protocol):
     """Protocol that all workaround plugins must implement."""

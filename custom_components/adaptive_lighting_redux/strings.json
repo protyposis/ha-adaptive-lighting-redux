@@ -105,7 +105,7 @@
             "override_adapt_mode": "When you adjust this light manually…"
           },
           "data_description": {
-            "workaround": "Only change this if the light has known compatibility issues (e.g. flickering or ignoring color).",
+            "workaround": "Only change this if auto-detection picks the wrong profile or the light has known compatibility issues.",
             "override_min_color_temp": "Overrides the profile's night temperature for this light only. Leave empty to use the profile value.",
             "override_max_color_temp": "Overrides the profile's midday temperature for this light only. Leave empty to use the profile value.",
             "override_min_brightness": "Overrides the profile's minimum brightness for this light only. Leave empty to use the profile value.",
@@ -125,7 +125,7 @@
             "override_adapt_mode": "When you adjust this light manually…"
           },
           "data_description": {
-            "workaround": "Only change this if the light has known compatibility issues (e.g. flickering or ignoring color).",
+            "workaround": "Only change this if auto-detection picks the wrong profile or the light has known compatibility issues.",
             "override_min_color_temp": "Overrides the profile's night temperature for this light only. Leave empty to use the profile value.",
             "override_max_color_temp": "Overrides the profile's midday temperature for this light only. Leave empty to use the profile value.",
             "override_min_brightness": "Overrides the profile's minimum brightness for this light only. Leave empty to use the profile value.",
@@ -178,6 +178,7 @@
     },
     "workaround": {
       "options": {
+        "auto": "Auto-detect (recommended)",
         "none": "Default",
         "tradfri": "IKEA Tradfri (separate brightness and color commands)"
       }

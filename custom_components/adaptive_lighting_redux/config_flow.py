@@ -183,7 +183,7 @@ def _light_subentry_schema(
             vol.Required(
                 CONF_LIGHT_ENTITY_ID, default=d.get(CONF_LIGHT_ENTITY_ID, vol.UNDEFINED)
             ): selector.EntitySelector(selector.EntitySelectorConfig(domain=LIGHT_DOMAIN)),
-            vol.Optional(CONF_WORKAROUND, default=d.get(CONF_WORKAROUND, WorkaroundType.NONE)): selector.SelectSelector(
+            vol.Optional(CONF_WORKAROUND, default=d.get(CONF_WORKAROUND, WorkaroundType.AUTO)): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=[e.value for e in WorkaroundType],
                     translation_key="workaround",

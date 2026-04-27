@@ -77,6 +77,7 @@ class BrightnessMode(StrEnum):
 class WorkaroundType(StrEnum):
     """Device-specific workarounds."""
 
+    AUTO = "auto"  # Detect automatically from device manufacturer/model
     NONE = "none"
     TRADFRI = "tradfri"  # Send brightness and color as separate commands
 

@@ -10,6 +10,7 @@ from adaptive_lighting_redux.workarounds import (
     NoWorkaround,
     TradfriWorkaround,
     get_workaround,
+    resolve_workaround_type,
 )
 
 
@@ -88,3 +89,78 @@ def test_get_workaround_none() -> None:
 def test_get_workaround_tradfri() -> None:
     plugin = get_workaround(WorkaroundType.TRADFRI)
     assert isinstance(plugin, TradfriWorkaround)
+
+
+# ── resolve_workaround_type ───────────────────────────────────────────────────
+
+
+def _make_hass_with_device(manufacturer: str, model: str) -> MagicMock:
+    entity_entry = MagicMock()
+    entity_entry.device_id = "device_1"
+
+    device = MagicMock()
+    device.manufacturer = manufacturer
+    device.model = model
+
+    entity_registry = MagicMock()
+    entity_registry.async_get = MagicMock(return_value=entity_entry)
+
+    device_registry = MagicMock()
+    device_registry.async_get = MagicMock(return_value=device)
+
+    hass = MagicMock()
+
+    import homeassistant.helpers.device_registry as dr_mod
+    import homeassistant.helpers.entity_registry as er_mod
+
+    er_mod.async_get = MagicMock(return_value=entity_registry)
+    dr_mod.async_get = MagicMock(return_value=device_registry)
+
+    return hass
+
+
+def test_resolve_detects_tradfri() -> None:
+    hass = _make_hass_with_device("IKEA of Sweden", "TRADFRI bulb E27 WS opal 980lm")
+    result = resolve_workaround_type(hass, "light.ikea_bulb")
+    assert result == WorkaroundType.TRADFRI
+
+
+def test_resolve_detects_tradfri_case_insensitive() -> None:
+    hass = _make_hass_with_device("ikea", "tradfri GU10")
+    result = resolve_workaround_type(hass, "light.ikea_gu10")
+    assert result == WorkaroundType.TRADFRI
+
+
+def test_resolve_returns_none_for_non_tradfri() -> None:
+    hass = _make_hass_with_device("Philips", "Hue White A19")
+    result = resolve_workaround_type(hass, "light.hue")
+    assert result == WorkaroundType.NONE
+
+
+def test_resolve_returns_none_when_no_device() -> None:
+    entity_entry = MagicMock()
+    entity_entry.device_id = None
+
+    entity_registry = MagicMock()
+    entity_registry.async_get = MagicMock(return_value=entity_entry)
+
+    import homeassistant.helpers.entity_registry as er_mod
+
+    er_mod.async_get = MagicMock(return_value=entity_registry)
+
+    hass = MagicMock()
+    result = resolve_workaround_type(hass, "light.no_device")
+    assert result == WorkaroundType.NONE
+
+
+def test_resolve_returns_none_when_entity_unknown() -> None:
+    entity_registry = MagicMock()
+    entity_registry.async_get = MagicMock(return_value=None)
+
+    import homeassistant.helpers.entity_registry as er_mod
+
+    er_mod.async_get = MagicMock(return_value=entity_registry)
+
+    hass = MagicMock()
+    result = resolve_workaround_type(hass, "light.unknown")
+    assert result == WorkaroundType.NONE

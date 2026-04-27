@@ -59,6 +59,7 @@ from .const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
+    WorkaroundType,
 )
 from .dispatcher import (
     ALDispatcher,
@@ -72,6 +73,7 @@ from .light_controller import LightController
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ServiceCallInfo
 from .sun_tracker import AdaptiveValues, SolarEvents, SunConfig, SunTracker
+from .workarounds import resolve_workaround_type
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -231,7 +233,12 @@ class AdaptiveLightingCoordinator:
         light = from_subentry(subentry.data, entity_id)
         self._lights[entity_id] = light
 
-        self.light_controller.set_workaround(entity_id, light.workaround)
+        workaround = (
+            resolve_workaround_type(self.hass, entity_id)
+            if light.workaround == WorkaroundType.AUTO
+            else light.workaround
+        )
+        self.light_controller.set_workaround(entity_id, workaround)
 
         state = self.hass.states.get(entity_id)
         if state is not None:
