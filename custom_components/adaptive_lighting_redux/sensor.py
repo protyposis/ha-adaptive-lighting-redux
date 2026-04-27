@@ -1,6 +1,8 @@
 # pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
@@ -59,6 +61,15 @@ class ALStatusSensor(SensorEntity):
         self._coordinator = coordinator
         self._light_entity_id = light_entity_id
         self._attr_unique_id = f"{subentry_id}_{_DESCRIPTION.key}"
+        self._unsub_manual: Any = None
+
+    async def async_added_to_hass(self) -> None:
+        self._unsub_manual = self._coordinator.async_add_manual_state_listener(self.async_write_ha_state)
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._unsub_manual is not None:
+            self._unsub_manual()
+            self._unsub_manual = None
 
     @property
     def native_value(self) -> str:

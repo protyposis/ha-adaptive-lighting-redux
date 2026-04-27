@@ -36,12 +36,12 @@ class AdaptationDecision:
 
     def with_transition(self, transition_seconds: int) -> AdaptationDecision:
         """Return a copy with transition added to service_data."""
-        if transition_seconds > 0 and self.service_data:
-            return AdaptationDecision(
-                entity_id=self.entity_id,
-                service_data={**self.service_data, "transition": transition_seconds},
-            )
-        return self
+        if not self.service_data:
+            return self
+        return AdaptationDecision(
+            entity_id=self.entity_id,
+            service_data={**self.service_data, "transition": transition_seconds},
+        )
 
 
 class AdaptationEngine:

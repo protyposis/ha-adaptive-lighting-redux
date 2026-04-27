@@ -9,154 +9,33 @@ logger:
     homeassistant.components.homeassistant_alerts: critical
     aiodhcpwatcher: critical
 
-input_boolean:
-  demo_white_only:
-    name: "White Only On/Off"
-    initial: false
-  demo_white_ct:
-    name: "White CT On/Off"
-    initial: false
-  demo_rgbw:
-    name: "RGBW On/Off"
-    initial: false
-  demo_tradfri:
-    name: "Tradfri On/Off"
-    initial: false
-
-input_number:
-  demo_brightness_white_only:
-    name: "White Only Brightness (0-255)"
-    initial: 200
-    min: 0
-    max: 255
-    step: 1
-  demo_brightness_white_ct:
-    name: "White CT Brightness (0-255)"
-    initial: 200
-    min: 0
-    max: 255
-    step: 1
-  demo_ct_white_ct:
-    name: "White CT Color Temp (mireds)"
-    initial: 250
-    min: 153
-    max: 500
-    step: 1
-  demo_brightness_rgbw:
-    name: "RGBW Brightness (0-255)"
-    initial: 200
-    min: 0
-    max: 255
-    step: 1
-  demo_brightness_tradfri:
-    name: "Tradfri Brightness (0-255)"
-    initial: 200
-    min: 0
-    max: 255
-    step: 1
-  demo_ct_tradfri:
-    name: "Tradfri Color Temp (mireds)"
-    initial: 250
-    min: 153
-    max: 500
-    step: 1
-
 template:
   - light:
       - name: "Demo White Only"
         unique_id: demo_white_only
-        state: "{{ states('input_boolean.demo_white_only') }}"
-        level: "{{ states('input_number.demo_brightness_white_only') | int }}"
         turn_on:
-          - action: input_boolean.turn_on
-            target:
-              entity_id: input_boolean.demo_white_only
         turn_off:
-          - action: input_boolean.turn_off
-            target:
-              entity_id: input_boolean.demo_white_only
         set_level:
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.demo_brightness_white_only
-            data:
-              value: "{{ brightness }}"
 
       - name: "Demo White CT"
         unique_id: demo_white_ct
-        state: "{{ states('input_boolean.demo_white_ct') }}"
-        level: "{{ states('input_number.demo_brightness_white_ct') | int }}"
-        temperature: "{{ states('input_number.demo_ct_white_ct') | int }}"
         turn_on:
-          - action: input_boolean.turn_on
-            target:
-              entity_id: input_boolean.demo_white_ct
         turn_off:
-          - action: input_boolean.turn_off
-            target:
-              entity_id: input_boolean.demo_white_ct
         set_level:
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.demo_brightness_white_ct
-            data:
-              value: "{{ brightness }}"
         set_temperature:
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.demo_ct_white_ct
-            data:
-              value: "{{ color_temp }}"
 
       - name: "Demo RGBW"
         unique_id: demo_rgbw
-        state: "{{ states('input_boolean.demo_rgbw') }}"
-        level: "{{ states('input_number.demo_brightness_rgbw') | int }}"
         turn_on:
-          - action: input_boolean.turn_on
-            target:
-              entity_id: input_boolean.demo_rgbw
         turn_off:
-          - action: input_boolean.turn_off
-            target:
-              entity_id: input_boolean.demo_rgbw
         set_level:
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.demo_brightness_rgbw
-            data:
-              value: "{{ brightness }}"
-        set_rgbw:
-          - action: logbook.log
-            data:
-              name: "Demo RGBW"
-              message: "rgbw={{ rgbw }}"
 
       - name: "Demo Tradfri"
         unique_id: demo_tradfri
-        state: "{{ states('input_boolean.demo_tradfri') }}"
-        level: "{{ states('input_number.demo_brightness_tradfri') | int }}"
-        temperature: "{{ states('input_number.demo_ct_tradfri') | int }}"
         turn_on:
-          - action: input_boolean.turn_on
-            target:
-              entity_id: input_boolean.demo_tradfri
         turn_off:
-          - action: input_boolean.turn_off
-            target:
-              entity_id: input_boolean.demo_tradfri
         set_level:
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.demo_brightness_tradfri
-            data:
-              value: "{{ brightness }}"
         set_temperature:
-          - action: input_number.set_value
-            target:
-              entity_id: input_number.demo_ct_tradfri
-            data:
-              value: "{{ color_temp }}"
 
 adaptive_lighting_redux:
   - name: Profile 1

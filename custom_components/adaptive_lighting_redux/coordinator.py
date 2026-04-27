@@ -3,14 +3,22 @@
 # pyright: reportMissingImports=false
 from __future__ import annotations
 
+import contextlib
 import logging
-from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 from astral.sun import sun
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_ON
+from homeassistant.const import (
+    ATTR_DOMAIN,
+    ATTR_ENTITY_ID,
+    ATTR_SERVICE,
+    ATTR_SERVICE_DATA,
+    EVENT_CALL_SERVICE,
+    SERVICE_TURN_ON,
+    STATE_ON,
+)
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import sun as sun_helper
 from homeassistant.helpers.event import (
@@ -92,6 +100,8 @@ class AdaptiveLightingCoordinator:
         self._sleep_modes: dict[str, bool] = {}
         self._state_unsubscribers: dict[str, Any] = {}
         self._interval_unsubscriber: Any = None
+        self._service_call_unsubscriber: Any = None
+        self._manual_state_listeners: list[Any] = []
 
     @property
     def entry_id(self) -> str:
@@ -117,6 +127,11 @@ class AdaptiveLightingCoordinator:
             timedelta(seconds=interval_seconds),
         )
 
+        self._service_call_unsubscriber = self.hass.bus.async_listen(
+            EVENT_CALL_SERVICE,
+            self._async_handle_service_call,
+        )
+
         from .services import async_setup_services
 
         await async_setup_services(self.hass, self)
@@ -127,6 +142,10 @@ class AdaptiveLightingCoordinator:
             self._interval_unsubscriber()
             self._interval_unsubscriber = None
 
+        if self._service_call_unsubscriber is not None:
+            self._service_call_unsubscriber()
+            self._service_call_unsubscriber = None
+
         for unsub in self._state_unsubscribers.values():
             unsub()
         self._state_unsubscribers.clear()
@@ -136,14 +155,34 @@ class AdaptiveLightingCoordinator:
         if _async_remove_coordinator(self.hass, self):
             await async_unload_services(self.hass)
 
-    async def async_refresh(self, entity_ids: list[str] | None = None) -> None:
+    def async_add_manual_state_listener(self, listener: Any) -> Any:
+        """Register a callback invoked whenever manual state changes.
+
+        Returns an unsubscribe callable.
+        """
+        self._manual_state_listeners.append(listener)
+
+        def _remove() -> None:
+            with contextlib.suppress(ValueError):
+                self._manual_state_listeners.remove(listener)
+
+        return _remove
+
+    def _notify_manual_state_listeners(self) -> None:
+        for listener in self._manual_state_listeners:
+            listener()
+
+    async def async_refresh(
+        self, entity_ids: list[str] | None = None, *, transition_override: int | None = None
+    ) -> None:
         """Compute and apply current adaptive values to managed lights."""
         today_events = await self.hass.async_add_executor_job(self._get_solar_events)
         if today_events is None:
             return
 
         now = dt_util.utcnow()
-        transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
+        configured_transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
+        transition = transition_override if transition_override is not None else configured_transition
 
         targets = entity_ids or self.managed_entity_ids
         for entity_id in targets:
@@ -194,7 +233,7 @@ class AdaptiveLightingCoordinator:
             self.capability_checker.update_from_attributes(entity_id, state.attributes)
 
         if refresh:
-            await self.async_refresh([entity_id])
+            await self.async_refresh([entity_id], transition_override=0)
 
     async def async_remove_light(self, entity_id: str) -> None:
         """Remove a managed light at runtime."""
@@ -216,6 +255,7 @@ class AdaptiveLightingCoordinator:
                 self.manual_tracker.mark(entity_id, brightness=True, color=True)
             else:
                 self.manual_tracker.reset(entity_id)
+        self._notify_manual_state_listeners()
 
     async def set_sleep_mode(self, entity_id: str, enabled: bool) -> None:
         """Set sleep mode for a specific light and apply immediately."""
@@ -329,25 +369,6 @@ class AdaptiveLightingCoordinator:
             sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
         ).with_transition(transition)
 
-    def _make_service_data_info(self, state: State) -> ServiceCallInfo:
-        """Extract manual-control-relevant info from a HA state."""
-        attrs = state.attributes
-        return ServiceCallInfo(
-            context_id=state.context.id if state.context else "",
-            entity_id=state.entity_id,
-            has_brightness=("brightness" in attrs or "brightness_pct" in attrs),
-            has_color=any(attr in attrs for attr in _COLOR_ATTRS),
-            light_was_on=state.state == STATE_ON,
-        )
-
-    def _record_manual_change(self, entity_id: str, info: ServiceCallInfo) -> None:
-        """Bridge manual change detection to the tracker API."""
-        record_manual_change = getattr(self.manual_tracker, "record_manual_change", None)
-        if callable(record_manual_change):
-            record_manual_change(entity_id, info)
-            return
-        self.manual_tracker.process_service_call(info, self._get_adapt_mode(entity_id))
-
     @callback
     def _async_handle_interval(self, _now: datetime) -> None:
         """Run periodic refresh."""
@@ -355,7 +376,7 @@ class AdaptiveLightingCoordinator:
 
     @callback
     def _async_handle_state_change(self, event: Event[EventStateChangedData]) -> None:
-        """Detect manual changes and react to light turn-on events."""
+        """Update capabilities and trigger refresh on turn-on."""
         entity_id: str = event.data["entity_id"]
         old_state: State | None = event.data.get("old_state")
         new_state: State | None = event.data.get("new_state")
@@ -364,15 +385,47 @@ class AdaptiveLightingCoordinator:
 
         self.capability_checker.update_from_attributes(entity_id, new_state.attributes)
 
-        info = replace(
-            self._make_service_data_info(new_state),
-            light_was_on=old_state is not None and old_state.state == STATE_ON,
-        )
-        if not info.context_id.startswith(AL_CONTEXT_ID_PREFIX):
-            self._record_manual_change(entity_id, info)
+        was_on = old_state is not None and old_state.state == STATE_ON
+        if new_state.state == STATE_ON and not was_on:
+            self.manual_tracker.reset(entity_id)
+            self._notify_manual_state_listeners()
+            self.hass.async_create_task(self.async_refresh([entity_id], transition_override=0))
 
-        if new_state.state == STATE_ON and (old_state is None or old_state.state != STATE_ON):
-            self.hass.async_create_task(self.async_refresh([entity_id]))
+    @callback
+    def _async_handle_service_call(self, event: Event[Any]) -> None:
+        """Intercept light.turn_on service calls to detect manual control."""
+        if event.data.get(ATTR_DOMAIN) != "light":
+            return
+        if event.data.get(ATTR_SERVICE) != SERVICE_TURN_ON:
+            return
+
+        context_id: str = event.context.id if event.context else ""
+        if context_id.startswith(AL_CONTEXT_ID_PREFIX):
+            return
+
+        service_data: dict[str, Any] = event.data.get(ATTR_SERVICE_DATA) or {}
+        has_brightness = "brightness" in service_data or "brightness_pct" in service_data
+        has_color = any(attr in service_data for attr in _COLOR_ATTRS)
+
+        raw_entity_id = service_data.get(ATTR_ENTITY_ID)
+        if raw_entity_id is None:
+            return
+        entity_ids: list[str] = [raw_entity_id] if isinstance(raw_entity_id, str) else list(raw_entity_id)
+
+        for entity_id in entity_ids:
+            if entity_id not in self._lights:
+                continue
+            current = self.hass.states.get(entity_id)
+            light_was_on = current is not None and current.state == STATE_ON
+            info = ServiceCallInfo(
+                context_id=context_id,
+                entity_id=entity_id,
+                has_brightness=has_brightness,
+                has_color=has_color,
+                light_was_on=light_was_on,
+            )
+            self.manual_tracker.process_service_call(info, self._get_adapt_mode(entity_id))
+        self._notify_manual_state_listeners()
 
     @property
     def profile_name(self) -> str:

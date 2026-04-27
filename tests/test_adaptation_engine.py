@@ -173,13 +173,13 @@ def test_with_transition_adds_key():
     assert dec.service_data["transition"] == 30
 
 
-def test_with_transition_zero_no_change():
+def test_with_transition_zero_sets_instant():
     original = AdaptationDecision(
         entity_id="light.test",
         service_data={"brightness": 200},
     )
     result = original.with_transition(0)
-    assert "transition" not in result.service_data
+    assert result.service_data["transition"] == 0
 
 
 # ── Brightness conversion ─────────────────────────────────────────────────────
