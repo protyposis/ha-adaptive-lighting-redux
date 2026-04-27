@@ -177,50 +177,51 @@ async def test_sensor_updates_to_manual_after_brightness_change(
         assert state.state == "manual_color_only"
 
 
-async def test_second_light_adapts_instantly_on_turn_on(
+async def test_interceptor_injects_adaptive_values_on_turn_on(
     hass: HomeAssistant,
     entry_two_lights: MockConfigEntry,
 ) -> None:
-    from custom_components.adaptive_lighting_redux.adaptation_engine import AdaptationDecision
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    received_calls: list[dict[str, object]] = []
 
-    decisions_applied: list[AdaptationDecision] = []
+    async def _fake_turn_on(call: object) -> None:
+        from homeassistant.core import ServiceCall
 
-    async def capture_apply(self: LightController, decision: AdaptationDecision) -> None:
-        decisions_applied.append(decision)
+        assert isinstance(call, ServiceCall)
+        received_calls.append(dict(call.data))
+
+    hass.services.async_register("light", SERVICE_TURN_ON, _fake_turn_on)
+    hass.services.async_register("light", "toggle", _fake_turn_on)
 
     mock_location = MagicMock()
     mock_location.observer.latitude = 52.0
     mock_location.observer.longitude = 4.0
     mock_location.timezone = "UTC"
 
-    with (
-        patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_location, 0),
-        ),
-        patch.object(LightController, "async_apply", capture_apply),
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(mock_location, 0),
     ):
         await hass.config_entries.async_setup(entry_two_lights.entry_id)
         await hass.async_block_till_done()
 
-        _set_light_state(hass, _LIGHT_1, STATE_ON, old_state_str="off")
-        await hass.async_block_till_done()
-
-        _fire_light_turn_on(hass, _LIGHT_1, brightness=50)
-        _set_light_state(hass, _LIGHT_1, STATE_ON, brightness=50, old_state_str=STATE_ON)
-        await hass.async_block_till_done()
-
-        decisions_applied.clear()
-
-        _fire_light_turn_on(hass, _LIGHT_2)
-        _set_light_state(hass, _LIGHT_2, STATE_ON, old_state_str="off")
-        await hass.async_block_till_done()
-
-    light2_decisions = [d for d in decisions_applied if d.entity_id == _LIGHT_2]
-    assert light2_decisions, "Light 2 should have received an adaptation decision on turn-on"
-
-    for decision in light2_decisions:
-        assert decision.service_data.get("transition") == 0, (
-            f"Turn-on adaptation must use transition=0 (instant), got {decision.service_data}"
+        hass.states.async_set(
+            _LIGHT_1,
+            "off",
+            {"supported_color_modes": ["color_temp"], "brightness": 200, "color_temp_kelvin": 4000},
         )
+        await hass.async_block_till_done()
+
+        await hass.services.async_call(
+            "light",
+            SERVICE_TURN_ON,
+            {ATTR_ENTITY_ID: _LIGHT_1},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+
+    assert received_calls, "light.turn_on should have been called"
+    call_data = received_calls[-1]
+    params: dict[str, object] = call_data.get("params", call_data)  # type: ignore[assignment]
+    assert "brightness" in params, f"Interceptor should inject brightness, got: {call_data}"
+    assert "color_temp_kelvin" in params, f"Interceptor should inject color_temp_kelvin, got: {call_data}"
+    assert params.get("transition") == 0, f"Interceptor should set transition=0, got: {call_data}"

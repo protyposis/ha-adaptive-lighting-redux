@@ -16,10 +16,11 @@ from homeassistant.const import (
     ATTR_SERVICE,
     ATTR_SERVICE_DATA,
     EVENT_CALL_SERVICE,
+    SERVICE_TOGGLE,
     SERVICE_TURN_ON,
     STATE_ON,
 )
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, ServiceCall, State, callback
 from homeassistant.helpers import sun as sun_helper
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -67,6 +68,7 @@ from .const import (
     BrightnessMode,
     WorkaroundType,
 )
+from .hass_utils import setup_service_call_interceptor
 from .light_controller import LightController
 from .manual_control import ManualControlTracker, ManualState, ServiceCallInfo
 from .sun_tracker import AdaptiveValues, SolarEvents, SunConfig, SunTracker
@@ -101,6 +103,7 @@ class AdaptiveLightingCoordinator:
         self._state_unsubscribers: dict[str, Any] = {}
         self._interval_unsubscriber: Any = None
         self._service_call_unsubscriber: Any = None
+        self._intercept_unsubscribers: list[Any] = []
         self._manual_state_listeners: list[Any] = []
 
     @property
@@ -132,6 +135,16 @@ class AdaptiveLightingCoordinator:
             self._async_handle_service_call,
         )
 
+        for svc in (SERVICE_TURN_ON, SERVICE_TOGGLE):
+            self._intercept_unsubscribers.append(
+                setup_service_call_interceptor(
+                    self.hass,
+                    "light",
+                    svc,
+                    self._async_intercept_turn_on,
+                )
+            )
+
         from .services import async_setup_services
 
         await async_setup_services(self.hass, self)
@@ -145,6 +158,10 @@ class AdaptiveLightingCoordinator:
         if self._service_call_unsubscriber is not None:
             self._service_call_unsubscriber()
             self._service_call_unsubscriber = None
+
+        for unsub in self._intercept_unsubscribers:
+            unsub()
+        self._intercept_unsubscribers.clear()
 
         for unsub in self._state_unsubscribers.values():
             unsub()
@@ -374,6 +391,66 @@ class AdaptiveLightingCoordinator:
         """Run periodic refresh."""
         self.hass.async_create_task(self.async_refresh())
 
+    async def _async_intercept_turn_on(self, call: ServiceCall, data: dict[str, Any]) -> None:
+        context_id: str = call.context.id if call.context else ""
+        if context_id.startswith(AL_CONTEXT_ID_PREFIX):
+            return
+
+        raw_entity_id = data.get(ATTR_ENTITY_ID)
+        if raw_entity_id is None:
+            return
+        entity_ids: list[str] = [raw_entity_id] if isinstance(raw_entity_id, str) else list(raw_entity_id)
+
+        today_events = await self.hass.async_add_executor_job(self._get_solar_events)
+        if today_events is None:
+            return
+
+        now = dt_util.utcnow()
+
+        for entity_id in entity_ids:
+            if entity_id not in self._lights:
+                continue
+
+            state = self.hass.states.get(entity_id)
+            light_is_off = state is None or state.state != STATE_ON
+
+            if not light_is_off:
+                continue
+
+            self.manual_tracker.reset(entity_id)
+
+            capabilities = self.capability_checker.get_cached(entity_id)
+            if capabilities is None:
+                capabilities = await self.capability_checker.async_fetch(self.hass, entity_id)
+            if capabilities is None:
+                continue
+
+            tracker = SunTracker(self._get_sun_config(entity_id))
+            adaptive_values = tracker.compute(now, today_events)
+            decision = self._build_decision(
+                entity_id=entity_id,
+                capabilities=capabilities,
+                adaptive_values=adaptive_values,
+                transition=0,
+            )
+            if not decision.has_changes:
+                continue
+
+            sd = decision.service_data
+            params: dict[str, Any] = data.get("params", data)
+            if capabilities.supports_brightness and "brightness" in sd:
+                params["brightness"] = sd["brightness"]
+            if capabilities.supports_color_temp and "color_temp_kelvin" in sd:
+                params["color_temp_kelvin"] = sd["color_temp_kelvin"]
+            params["transition"] = 0
+
+            _LOGGER.debug(
+                "Intercepted turn-on for %s, injecting adaptive values: brightness=%s color_temp_kelvin=%s",
+                entity_id,
+                sd.get("brightness"),
+                sd.get("color_temp_kelvin"),
+            )
+
     @callback
     def _async_handle_state_change(self, event: Event[EventStateChangedData]) -> None:
         """Update capabilities and trigger refresh on turn-on."""
@@ -389,7 +466,6 @@ class AdaptiveLightingCoordinator:
         if new_state.state == STATE_ON and not was_on:
             self.manual_tracker.reset(entity_id)
             self._notify_manual_state_listeners()
-            self.hass.async_create_task(self.async_refresh([entity_id], transition_override=0))
 
     @callback
     def _async_handle_service_call(self, event: Event[Any]) -> None:
