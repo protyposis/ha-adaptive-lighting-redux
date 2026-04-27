@@ -55,9 +55,14 @@ Run all five before declaring work finished. Fix every error; do not suppress wi
 - Follow existing patterns in the file you are editing.
 - `ruff format` is the single source of truth for style — do not hand-format.
 - Imports sorted by `ruff` (isort-compatible). Never add a `# noqa: I001`.
-- Type annotations required on all public functions and methods.
+- Type annotations required on all functions and methods.
 - No `Any` annotations. No `# type: ignore`. No `@ts-ignore` equivalents.
 - No bare `except:` or empty `except Exception: pass`.
+- Reuse code wherever possible.
+- Prefer functional over classes.
+- Try/except only on purpose.
+- No dead code.
+- Follow KISS and DRY.
 
 ## Known Pyright Suppressions (Approved)
 
