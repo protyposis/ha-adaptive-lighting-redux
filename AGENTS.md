@@ -63,6 +63,7 @@ Run all five before declaring work finished. Fix every error; do not suppress wi
 - Try/except only on purpose.
 - No dead code.
 - Follow KISS and DRY.
+- No imports in functions and methods.
 
 ## Known Pyright Suppressions (Approved)
 
