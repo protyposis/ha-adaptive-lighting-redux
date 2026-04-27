@@ -326,9 +326,16 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            return self.async_create_entry(data=_options_from_input(user_input))
+            name = user_input.get(CONF_PROFILE_NAME, "").strip()
+            if not name:
+                errors[CONF_PROFILE_NAME] = "name_required"
+            else:
+                if name != self.config_entry.title:
+                    self.hass.config_entries.async_update_entry(self.config_entry, title=name)
+                return self.async_create_entry(data=_options_from_input(user_input))
 
         current = dict(self.config_entry.options)
+        current.setdefault(CONF_PROFILE_NAME, self.config_entry.title)
         return self.async_show_form(
             step_id="init",
             data_schema=_profile_schema(current),

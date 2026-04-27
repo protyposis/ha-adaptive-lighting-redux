@@ -40,7 +40,6 @@ from .const import (
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_COLOR_TEMP,
-    CONF_PROFILE_NAME,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET,
@@ -610,7 +609,7 @@ class AdaptiveLightingCoordinator:
 
     @property
     def profile_name(self) -> str:
-        return str(self.entry.data.get(CONF_PROFILE_NAME, self.entry.title or self.entry_id))
+        return self.entry.title or self.entry_id
 
 
 def _coerce_brightness_mode(value: object) -> Literal["default", "linear", "tanh"]:

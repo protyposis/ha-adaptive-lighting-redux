@@ -52,6 +52,7 @@
       "init": {
         "title": "Edit Profile",
         "data": {
+          "profile_name": "Profile name",
           "min_color_temp": "Night color temperature (K)",
           "max_color_temp": "Midday color temperature (K)",
           "min_brightness": "Minimum brightness",
@@ -68,6 +69,7 @@
           "adapt_mode": "When you adjust a light manually…"
         },
         "data_description": {
+          "profile_name": "Rename this profile.",
           "min_color_temp": "Warmest (most amber) color used at night. Typical values: 1800–2700 K.",
           "max_color_temp": "Coolest (most white) color used at midday. Typical values: 5000–6500 K.",
           "min_brightness": "Lowest brightness AL will ever set. Used at night or in sleep mode.",
