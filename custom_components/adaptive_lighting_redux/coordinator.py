@@ -445,6 +445,12 @@ class AdaptiveLightingCoordinator:
             return
         entity_ids: list[str] = [raw_entity_id] if isinstance(raw_entity_id, str) else list(raw_entity_id)
 
+        # Detect explicit brightness/color in the incoming call *before* any mutations.
+        # We check both top-level data and the preprocessed "params" sub-key.
+        params_snapshot: dict[str, Any] = data.get("params", data)
+        call_has_brightness = "brightness" in params_snapshot or "brightness_pct" in params_snapshot
+        call_has_color = any(attr in params_snapshot for attr in _COLOR_ATTRS)
+
         today_events = await self.hass.async_add_executor_job(self._get_solar_events)
         if today_events is None:
             return
@@ -460,7 +466,17 @@ class AdaptiveLightingCoordinator:
             if state is not None and state.state == STATE_ON:
                 continue
 
+            # Reset manual state for a fresh turn-on, then immediately re-mark
+            # any attributes the caller explicitly provided — those are manual.
             light.reset_manual()
+            if call_has_brightness or call_has_color:
+                light.mark_manual(brightness=call_has_brightness, color=call_has_color)
+                _LOGGER.debug(
+                    "Intercepted turn-on for %s: caller specified brightness=%s color=%s, marking manual",
+                    entity_id,
+                    call_has_brightness,
+                    call_has_color,
+                )
 
             if light.capabilities is None:
                 await light.async_fetch_capabilities(self.hass)

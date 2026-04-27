@@ -240,3 +240,73 @@ async def test_interceptor_injects_adaptive_values_on_turn_on(
     assert state.state == STATE_ON, "Light should be on after turn_on"
     assert state.attributes.get("brightness") is not None, "Interceptor should inject brightness"
     assert state.attributes.get("color_temp_kelvin") is not None, "Interceptor should inject color_temp_kelvin"
+
+
+async def test_interceptor_respects_explicit_brightness_on_turn_on(
+    hass: HomeAssistant,
+) -> None:
+    bulb = DemoLight(
+        unique_id="demo_ct_bulb_explicit",
+        device_name="Demo CT Bulb Explicit",
+        state=False,
+        supported_color_modes={ColorMode.COLOR_TEMP},
+    )
+    setup_test_component_platform(hass, "light", [bulb])
+    await async_setup_component(hass, "light", {"light": {"platform": "test"}})
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    entry_ref = registry.async_get_entity_id("light", "test", "demo_ct_bulb_explicit")
+    assert entry_ref is not None
+    light_entity_id = entry_ref
+
+    al_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Demo Profile",
+        data={CONF_PROFILE_NAME: "Demo Profile"},
+        options={**_PROFILE_OPTIONS, CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED},
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_LIGHT,
+                "title": "Demo CT Bulb Explicit",
+                "unique_id": None,
+                "data": {CONF_LIGHT_ENTITY_ID: light_entity_id},
+            },
+        ],
+    )
+    al_entry.add_to_hass(hass)
+
+    mock_location = MagicMock()
+    mock_location.observer.latitude = 52.0
+    mock_location.observer.longitude = 4.0
+    mock_location.timezone = "UTC"
+
+    requested_brightness = 77
+
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(mock_location, 0),
+    ):
+        await hass.config_entries.async_setup(al_entry.entry_id)
+        await hass.async_block_till_done()
+
+        await hass.services.async_call(
+            "light",
+            SERVICE_TURN_ON,
+            {ATTR_ENTITY_ID: light_entity_id, "brightness": requested_brightness},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+
+    state = hass.states.get(light_entity_id)
+    assert state is not None
+    assert state.state == STATE_ON
+    assert state.attributes.get("brightness") == requested_brightness, (
+        "Interceptor must not overwrite explicit brightness with adaptive value"
+    )
+
+    coordinator = al_entry.runtime_data
+    light = coordinator.get_light(light_entity_id)
+    assert light is not None
+    assert light.manual.brightness_manual is True, "Explicit brightness on turn-on must mark brightness as manual"
+    assert light.manual.color_manual is False, "Color must not be marked manual when only brightness was specified"

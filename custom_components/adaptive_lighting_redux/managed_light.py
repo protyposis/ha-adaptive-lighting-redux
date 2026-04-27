@@ -152,8 +152,6 @@ class ManagedLight:
         self.update_capabilities_from_attributes(attributes)
 
         just_turned_on = self.is_on and not was_on
-        if just_turned_on:
-            self._manual.reset()
 
         just_turned_off = not self.is_on and was_on
         if just_turned_off:
