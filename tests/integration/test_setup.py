@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.const import (
@@ -134,3 +135,41 @@ async def test_subentry_structure(hass: HomeAssistant, profile_entry_with_light:
     profile_subentry = next(s for s in subentries if s.subentry_type == SUBENTRY_TYPE_PROFILE)
     assert profile_subentry.title == "Controller"
     assert subentries[0].subentry_type == SUBENTRY_TYPE_PROFILE
+
+
+async def test_removing_one_profile_does_not_delete_other_profile_devices(
+    hass: HomeAssistant,
+) -> None:
+    """Regression test: deleting a profile must not remove devices owned by other profiles."""
+    entry_a = MockConfigEntry(
+        domain=DOMAIN,
+        title="Profile A",
+        data={CONF_PROFILE_NAME: "Profile A"},
+        options=PROFILE_OPTIONS,
+    )
+    entry_b = MockConfigEntry(
+        domain=DOMAIN,
+        title="Profile B",
+        data={CONF_PROFILE_NAME: "Profile B"},
+        options=PROFILE_OPTIONS,
+    )
+    entry_a.add_to_hass(hass)
+    entry_b.add_to_hass(hass)
+
+    with patch("homeassistant.helpers.sun.get_astral_location"):
+        await hass.config_entries.async_setup(entry_a.entry_id)
+        await hass.async_block_till_done()
+
+    device_reg = dr.async_get(hass)
+
+    device_a = device_reg.async_get_device(identifiers={(DOMAIN, entry_a.entry_id)})
+    device_b = device_reg.async_get_device(identifiers={(DOMAIN, entry_b.entry_id)})
+    assert device_a is not None, "Profile A device should exist after setup"
+    assert device_b is not None, "Profile B device should exist after setup"
+
+    with patch("homeassistant.helpers.sun.get_astral_location"):
+        await hass.config_entries.async_remove(entry_a.entry_id)
+        await hass.async_block_till_done()
+
+    device_b_after = device_reg.async_get_device(identifiers={(DOMAIN, entry_b.entry_id)})
+    assert device_b_after is not None, "Profile B device must not be deleted when Profile A is removed"

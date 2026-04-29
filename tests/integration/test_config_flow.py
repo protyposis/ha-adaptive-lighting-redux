@@ -38,19 +38,27 @@ from custom_components.adaptive_lighting_redux.const import (
 )
 
 PROFILE_INPUT = {
-    CONF_PROFILE_NAME: "Living Room",
-    CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
-    CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
-    CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
-    CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-    CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
-    CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
-    CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
-    CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
-    CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
-    CONF_TRANSITION: DEFAULT_TRANSITION,
-    CONF_INTERVAL: DEFAULT_INTERVAL,
-    CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+    "general": {
+        CONF_PROFILE_NAME: "Living Room",
+        CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+    },
+    "daylight": {
+        CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+        CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+        CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+        CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+        CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
+        CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
+        CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+    },
+    "sleep": {
+        CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
+        CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+    },
+    "timing": {
+        CONF_TRANSITION: DEFAULT_TRANSITION,
+        CONF_INTERVAL: DEFAULT_INTERVAL,
+    },
 }
 
 _OPTIONS_SECTIONED = {
@@ -89,7 +97,7 @@ async def test_config_flow_empty_name_returns_error(hass: HomeAssistant) -> None
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        user_input={**PROFILE_INPUT, CONF_PROFILE_NAME: ""},
+        user_input={**PROFILE_INPUT, "general": {**PROFILE_INPUT["general"], CONF_PROFILE_NAME: ""}},
     )
     assert result.get("type") == FlowResultType.FORM
     errors = result.get("errors")

@@ -230,11 +230,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         return await sim_setup(hass, entry)
 
-    device_registry = dr.async_get(hass)
-    for device in list(device_registry.devices.values()):
-        if any(ident[0] == DOMAIN for ident in device.identifiers):
-            device_registry.async_remove_device(device.id)
-
     coordinator = AdaptiveLightingCoordinator(hass, entry)
     entry.runtime_data = coordinator
     await coordinator.async_setup()

@@ -311,17 +311,17 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            name = user_input.get(CONF_PROFILE_NAME, "").strip()
+            flat = _flatten_sections(user_input)
+            name = flat.get(CONF_PROFILE_NAME, "").strip()
             if not name:
                 errors[CONF_PROFILE_NAME] = "name_required"
             else:
-                # Check for duplicate profile name
                 await self.async_set_unique_id(f"al_profile_{name}")
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=name,
                     data={CONF_PROFILE_NAME: name},
-                    options=_options_from_input(user_input),
+                    options=_options_from_input(flat),
                     subentries=[
                         ConfigSubentryData(
                             data={},
@@ -334,7 +334,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_profile_schema(user_input),
+            data_schema=_profile_schema(user_input, sectioned=True),
             errors=errors,
         )
 
