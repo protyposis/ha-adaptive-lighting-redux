@@ -22,7 +22,7 @@ echo "HA starting… (log: $LOG)"
 elapsed=0
 while (( elapsed < MAX_WAIT )); do
   sleep 2; elapsed=$(( elapsed + 2 ))
-  if curl -s http://localhost:8123/api/ 2>/dev/null | grep -q '"message"'; then
+  if curl -s -o /dev/null -w "%{http_code}" http://localhost:8123/api/ 2>/dev/null | grep -qE "^(200|401)$"; then
     echo "HA ready after ${elapsed}s"
     exit 0
   fi
