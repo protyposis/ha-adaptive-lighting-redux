@@ -118,6 +118,22 @@ Kills any running instance (`kill -9`), removes the stale PID file, starts HA vi
 
 **Rule:** After finishing a change that affects runtime behavior, restart HA **if and only if you started the current instance**. If HA was already running when your session began (started externally by the user), leave it untouched — the user will restart it themselves.
 
+**Tracking whether you started HA (mandatory):**
+
+When you start HA, immediately write a marker file so you can remember it later in the same session:
+
+```bash
+bash scripts/restart-ha && echo "HA_STARTED_BY_AGENT=1" > /tmp/ha_agent_started
+```
+
+At any point during the session, check whether you started HA:
+
+```bash
+test -f /tmp/ha_agent_started && echo "I started HA" || echo "HA was already running"
+```
+
+The file is in `/tmp/` so it is automatically cleared on reboot / new login session, which matches the lifetime of a dev HA instance.
+
 **Log:** `logs/ha-dev.log`  
 **UI:** `http://localhost:8123`
 
