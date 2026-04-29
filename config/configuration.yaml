@@ -1,5 +1,13 @@
 default_config:
 
+light:
+  - platform: group
+    name: "Demo Group"
+    unique_id: demo_group
+    entities:
+      - light.demo_white_ct
+      - light.demo_white_only
+
 logger:
   default: warning
   logs:
@@ -9,62 +17,36 @@ logger:
     homeassistant.components.homeassistant_alerts: critical
     aiodhcpwatcher: critical
 
-template:
-  - light:
-      - name: "Demo White Only"
-        unique_id: demo_white_only
-        turn_on:
-        turn_off:
-        set_level:
-
-      - name: "Demo White CT"
-        unique_id: demo_white_ct
-        turn_on:
-        turn_off:
-        set_level:
-        set_temperature:
-
-      - name: "Demo RGBW"
-        unique_id: demo_rgbw
-        turn_on:
-        turn_off:
-        set_level:
-
-      - name: "Demo Tradfri"
-        unique_id: demo_tradfri
-        turn_on:
-        turn_off:
-        set_level:
-        set_temperature:
-
 adaptive_lighting_redux:
-  - name: Profile 1
-    min_color_temp: 2700
-    max_color_temp: 6500
-    min_brightness: 1
-    max_brightness: 100
-    brightness_mode: default
-    sleep_color_temp: 1000
-    sleep_brightness: 1
-    transition: 45
-    interval: 90
-    adapt_mode: adapt_unspecified
-    lights:
-      - light_entity_id: light.demo_white_ct
-      - light_entity_id: light.demo_rgbw
+  simulated_lights: true
+  lights:
+    - name: Profile 1
+      min_color_temp: 2700
+      max_color_temp: 6500
+      min_brightness: 1
+      max_brightness: 100
+      brightness_mode: default
+      sleep_color_temp: 1000
+      sleep_brightness: 1
+      transition: 45
+      interval: 90
+      adapt_mode: adapt_unspecified
+      lights:
+        - light_entity_id: light.demo_white_ct
+        - light_entity_id: light.demo_rgbw
 
-  - name: Profile 2
-    min_color_temp: 2700
-    max_color_temp: 5500
-    min_brightness: 1
-    max_brightness: 80
-    brightness_mode: tanh
-    sleep_color_temp: 1000
-    sleep_brightness: 1
-    transition: 45
-    interval: 90
-    adapt_mode: adapt_unspecified
-    lights:
-      - light_entity_id: light.demo_white_only
-      - light_entity_id: light.demo_tradfri
-        workaround: tradfri
+    - name: Profile 2
+      min_color_temp: 2700
+      max_color_temp: 5500
+      min_brightness: 1
+      max_brightness: 80
+      brightness_mode: tanh
+      sleep_color_temp: 1000
+      sleep_brightness: 1
+      transition: 45
+      interval: 90
+      adapt_mode: adapt_unspecified
+      lights:
+        - light_entity_id: light.demo_white_only
+        - light_entity_id: light.demo_tradfri
+          workaround: tradfri

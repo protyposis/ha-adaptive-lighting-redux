@@ -32,6 +32,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
+    SUBENTRY_TYPE_PROFILE,
     AdaptMode,
     BrightnessMode,
 )
@@ -202,3 +203,18 @@ async def test_options_flow_clears_sunrise_sunset_times(hass: HomeAssistant) -> 
     await hass.config_entries.options.async_configure(result["flow_id"], user_input=_OPTIONS_SECTIONED)
     assert entry.options.get(CONF_SUNRISE_TIME) is None
     assert entry.options.get(CONF_SUNSET_TIME) is None
+
+
+async def test_config_flow_creates_controller_subentry_first(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=PROFILE_INPUT)
+    assert result.get("type") == FlowResultType.CREATE_ENTRY
+
+    entry_result = result.get("result")
+    assert entry_result is not None
+    entry = hass.config_entries.async_get_entry(entry_result.entry_id)
+    assert entry is not None
+    subentries = list(entry.subentries.values())
+    assert len(subentries) >= 1
+    assert subentries[0].subentry_type == SUBENTRY_TYPE_PROFILE
+    assert subentries[0].title == "Controller"

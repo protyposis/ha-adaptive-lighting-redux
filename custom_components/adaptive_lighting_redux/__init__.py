@@ -3,17 +3,17 @@
 # pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 from __future__ import annotations
 
-import logging
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.typing import ConfigType
 
 from .config_flow import _friendly_title
@@ -53,16 +53,16 @@ from .const import (
     DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
+    ENTRY_TYPE_SIMULATED,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
     WorkaroundType,
 )
+from .simulated_light import _DEVICE_SCHEMA, CONF_SIMULATED_DEVICES, CONF_SIMULATED_LIGHTS
 
 if TYPE_CHECKING:
-    pass
-
-_LOGGER = logging.getLogger(__name__)
+    from .coordinator import AdaptiveLightingCoordinator
 
 type AdaptiveLightingConfigEntry = ConfigEntry
 
@@ -115,14 +115,37 @@ _PROFILE_YAML_SCHEMA = vol.Schema(
     }
 )
 
+_DOMAIN_YAML_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_LIGHTS, default=list): vol.All(cv.ensure_list, [_PROFILE_YAML_SCHEMA]),
+        vol.Optional(CONF_SIMULATED_LIGHTS, default=False): cv.boolean,
+        vol.Optional(CONF_SIMULATED_DEVICES): vol.All(cv.ensure_list, [_DEVICE_SCHEMA]),
+    }
+)
+
 CONFIG_SCHEMA = vol.Schema(
-    {DOMAIN: vol.All(cv.ensure_list, [_PROFILE_YAML_SCHEMA])},
+    {
+        DOMAIN: vol.Any(
+            vol.All(cv.ensure_list, [_PROFILE_YAML_SCHEMA]),
+            _DOMAIN_YAML_SCHEMA,
+        )
+    },
     extra=vol.ALLOW_EXTRA,
 )
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    for profile in config.get(DOMAIN, []):
+    raw = config.get(DOMAIN, [])
+    if isinstance(raw, list):
+        profiles = raw
+        simulated = False
+        sim_devices: list[dict[str, Any]] = []
+    else:
+        profiles = raw.get(CONF_LIGHTS, [])
+        simulated = raw.get(CONF_SIMULATED_LIGHTS, False)
+        sim_devices = raw.get(CONF_SIMULATED_DEVICES, [])
+
+    for profile in profiles:
         hass.async_create_task(
             hass.config_entries.flow.async_init(
                 DOMAIN,
@@ -130,6 +153,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 data=dict(profile),
             )
         )
+
+    if simulated:
+        existing = [
+            e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == ENTRY_TYPE_SIMULATED
+        ]
+        if not existing:
+            entry_data: dict[str, Any] = {"entry_type": ENTRY_TYPE_SIMULATED}
+            if sim_devices:
+                entry_data[CONF_SIMULATED_DEVICES] = sim_devices
+            hass.async_create_task(
+                hass.config_entries.flow.async_init(
+                    DOMAIN,
+                    context={"source": SOURCE_IMPORT},
+                    data=entry_data,
+                )
+            )
+
     return True
 
 
@@ -161,8 +201,34 @@ def _async_detach_subentry_from_device(
     )
 
 
+@callback
+def _async_update_subentry_title(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    subentry: ConfigSubentry,
+    entity_id: str,
+) -> None:
+    title = _friendly_title(hass, entity_id)
+    if title != entity_id:
+        hass.config_entries.async_update_subentry(entry, subentry, title=title)
+        return
+
+    @callback
+    def _on_state_change(event: Event[EventStateChangedData]) -> None:
+        cancel()
+        updated_title = _friendly_title(hass, entity_id)
+        hass.config_entries.async_update_subentry(entry, subentry, title=updated_title)
+
+    cancel = async_track_state_change_event(hass, [entity_id], _on_state_change)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .coordinator import AdaptiveLightingCoordinator
+
+    if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
+        from .simulated_light import async_integration_setup_entry as sim_setup
+
+        return await sim_setup(hass, entry)
 
     device_registry = dr.async_get(hass)
     for device in list(device_registry.devices.values()):
@@ -173,13 +239,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = coordinator
     await coordinator.async_setup()
     entry.async_on_unload(entry.add_update_listener(async_update_listener))
+
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR, Platform.SWITCH])
 
     for subentry in entry.subentries.values():
         if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
             entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
             if entity_id:
-                hass.config_entries.async_update_subentry(entry, subentry, title=_friendly_title(hass, entity_id))
+                _async_update_subentry_title(hass, entry, subentry, entity_id)
                 _async_attach_subentry_to_device(hass, entry, subentry, entity_id)
 
     yaml_lights: list[dict[str, Any]] = list(entry.data.get(CONF_LIGHTS, []))
@@ -250,7 +317,12 @@ async def _async_reconcile_yaml_lights(
             hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
 
 
-async def _async_sync_light_subentries(coordinator: Any, entry: ConfigEntry) -> None:
+@callback
+def _async_add_subentry_entities(coordinator: AdaptiveLightingCoordinator, subentry: ConfigSubentry) -> None:
+    coordinator.notify_new_subentry(subentry)
+
+
+async def _async_sync_light_subentries(coordinator: AdaptiveLightingCoordinator, entry: ConfigEntry) -> None:
     current_subentries: dict[str, Any] = {}
     for subentry in entry.subentries.values():
         if getattr(subentry, "subentry_type", None) != SUBENTRY_TYPE_LIGHT:
@@ -266,4 +338,7 @@ async def _async_sync_light_subentries(coordinator: Any, entry: ConfigEntry) -> 
         await coordinator.async_remove_light(entity_id)
 
     for entity_id in current_entity_ids - managed_entity_ids:
-        await coordinator.async_add_light(current_subentries[entity_id])
+        subentry = current_subentries[entity_id]
+        await coordinator.async_add_light(subentry)
+        _async_attach_subentry_to_device(coordinator.hass, entry, subentry, entity_id)
+        _async_add_subentry_entities(coordinator, subentry)

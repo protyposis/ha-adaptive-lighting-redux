@@ -12,9 +12,10 @@ custom_components/adaptive_lighting_redux/   # Integration source
 tests/                                 # Unit tests (no HA instance needed)
 tests/integration/                     # Integration tests (runnable locally via scripts/test-integration)
 config/                                # HA dev config (config/* gitignored except configuration.yaml)
-config/configuration.yaml             # Pre-configured dev instance: 4 template lights + 2 AL profiles
+config/configuration.yaml             # Pre-configured dev instance: 4 simulated lights + 2 AL profiles
 scripts/setup                          # Creates .venv + syncs deps from uv.lock (pyproject.toml)
 scripts/develop                        # Launches HA dev instance against config/
+scripts/restart-ha                     # Kills HA, restarts it, polls until API responds (use this always)
 scripts/test-integration               # Creates .venv-integration + runs integration tests
 ```
 
@@ -105,37 +106,19 @@ No new `requirements` entries in `manifest.json`. All runtime dependencies must 
 
 ## Dev Instance Management
 
-**Starting HA:**
+**Restarting HA:**
 
 ```bash
-setsid env PYTHONPATH="$PWD" .venv/bin/hass --config "$PWD/config" >> /tmp/ha-dev.log 2>&1 &
+scripts/restart-ha
 ```
 
-`setsid` is required — without it the process is killed when the bash tool session times out.
+Kills any running instance (`kill -9`), removes the stale PID file, starts HA via `setsid`, and polls until the API responds (up to 120 s). Log is written to `logs/ha-dev.log`.
 
-Wait ~30 s for HA to be ready (watch `/tmp/ha-dev.log`).
-
-**Restarting HA** (the only reliable sequence):
-
-```bash
-# 1. Find the PID
-ps aux | grep "hass" | grep -v grep
-
-# 2. Force-kill by PID (pkill -f hangs waiting for child processes)
-kill -9 <PID>
-
-# 3. Remove stale PID file
-rm -f config/home-assistant.pid
-
-# 4. Start again
-setsid env PYTHONPATH="$PWD" .venv/bin/hass --config "$PWD/config" >> /tmp/ha-dev.log 2>&1 &
-```
-
-**Why `kill -9` not `pkill -f`:** `pkill -f "hass -c"` sends SIGTERM and waits for child processes to exit, which can hang for minutes. `kill -9 <PID>` force-kills immediately.
+**Why `kill -9` not `pkill -f`:** `pkill -f` sends SIGTERM and waits for child processes, which can hang for minutes. `kill -9 <PID>` force-kills immediately.
 
 **Rule:** After finishing a change that affects runtime behavior, restart HA **if and only if you started the current instance**. If HA was already running when your session began (started externally by the user), leave it untouched — the user will restart it themselves.
 
-**Log:** `/tmp/ha-dev.log`  
+**Log:** `logs/ha-dev.log`  
 **UI:** `http://localhost:8123`
 
 ## Architecture Decisions

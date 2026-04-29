@@ -11,6 +11,7 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_INTERVAL,
+    CONF_LIGHT_ENTITY_ID,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
@@ -32,6 +33,8 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
+    SUBENTRY_TYPE_LIGHT,
+    SUBENTRY_TYPE_PROFILE,
     AdaptMode,
     BrightnessMode,
 )
@@ -89,3 +92,45 @@ async def test_domain_data_registered(hass: HomeAssistant, profile_entry: MockCo
     assert DOMAIN in hass.data
     assert "coordinators" in hass.data[DOMAIN]
     assert profile_entry.entry_id in hass.data[DOMAIN]["coordinators"]
+
+
+@pytest.fixture
+def profile_entry_with_light(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Test Profile",
+        data={CONF_PROFILE_NAME: "Test Profile"},
+        options=PROFILE_OPTIONS,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_PROFILE,
+                "title": "Controller",
+                "data": {},
+                "unique_id": None,
+            },
+            {
+                "subentry_type": SUBENTRY_TYPE_LIGHT,
+                "title": "Test Light",
+                "data": {CONF_LIGHT_ENTITY_ID: "light.test"},
+                "unique_id": None,
+            },
+        ],
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_subentry_structure(hass: HomeAssistant, profile_entry_with_light: MockConfigEntry) -> None:
+    with patch("homeassistant.helpers.sun.get_astral_location"):
+        await hass.config_entries.async_setup(profile_entry_with_light.entry_id)
+        await hass.async_block_till_done()
+
+    subentries = list(profile_entry_with_light.subentries.values())
+    types = [s.subentry_type for s in subentries]
+
+    assert SUBENTRY_TYPE_PROFILE in types
+    assert SUBENTRY_TYPE_LIGHT in types
+
+    profile_subentry = next(s for s in subentries if s.subentry_type == SUBENTRY_TYPE_PROFILE)
+    assert profile_subentry.title == "Controller"
+    assert subentries[0].subentry_type == SUBENTRY_TYPE_PROFILE

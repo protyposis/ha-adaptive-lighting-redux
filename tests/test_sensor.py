@@ -27,6 +27,7 @@ def _make_sensor(
     coordinator.get_light.return_value = light
 
     return ALStatusSensor(
+        hass=MagicMock(),
         coordinator=coordinator,
         light_entity_id=entity_id,
         subentry_id="sub_1",
@@ -47,11 +48,11 @@ def test_native_value_manual_both() -> None:
 
 
 def test_native_value_brightness_manual_only() -> None:
-    assert _make_sensor(brightness_manual=True).native_value == "manual_color_only"
+    assert _make_sensor(brightness_manual=True).native_value == "manual_brightness_only"
 
 
 def test_native_value_color_manual_only() -> None:
-    assert _make_sensor(color_manual=True).native_value == "manual_brightness_only"
+    assert _make_sensor(color_manual=True).native_value == "manual_color_only"
 
 
 def test_extra_state_attributes_adapting() -> None:

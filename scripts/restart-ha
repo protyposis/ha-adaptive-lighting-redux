@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+PID_FILE="$REPO/config/home-assistant.pid"
+LOG="$REPO/logs/ha-dev.log"
+MAX_WAIT=120
+
+mkdir -p "$REPO/logs"
+
+HA_PID=$(pgrep -f "hass.*--config.*$REPO/config" 2>/dev/null || true)
+if [[ -n "$HA_PID" ]]; then
+  kill -9 "$HA_PID" 2>/dev/null || true
+fi
+rm -f "$PID_FILE"
+
+setsid env PYTHONPATH="$REPO" "$REPO/.venv/bin/hass" \
+  --config "$REPO/config" >> "$LOG" 2>&1 &
+
+echo "HA starting… (log: $LOG)"
+
+elapsed=0
+while (( elapsed < MAX_WAIT )); do
+  sleep 2; elapsed=$(( elapsed + 2 ))
+  if curl -s http://localhost:8123/api/ 2>/dev/null | grep -q '"message"'; then
+    echo "HA ready after ${elapsed}s"
+    exit 0
+  fi
+done
+
+echo "ERROR: HA did not become ready within ${MAX_WAIT}s" >&2
+exit 1

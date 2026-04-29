@@ -175,8 +175,9 @@
           "adapting": "Adapting",
           "sleep": "Sleep mode",
           "manual": "Manual (all)",
+          "manual_brightness_only": "Manual (brightness only)",
           "manual_color_only": "Manual (color only)",
-          "manual_brightness_only": "Manual (brightness only)"
+          "unsupported": "Unsupported"
         }
       }
     },

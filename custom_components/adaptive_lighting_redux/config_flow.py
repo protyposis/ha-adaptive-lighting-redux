@@ -19,6 +19,7 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
+    ConfigSubentryData,
     ConfigSubentryFlow,
     OptionsFlow,
     SubentryFlowResult,
@@ -65,7 +66,9 @@ from .const import (
     DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
+    ENTRY_TYPE_SIMULATED,
     SUBENTRY_TYPE_LIGHT,
+    SUBENTRY_TYPE_PROFILE,
     AdaptMode,
     BrightnessMode,
     WorkaroundType,
@@ -219,34 +222,41 @@ def _light_subentry_schema(
                 )
             ),
             vol.Optional(
-                CONF_OVERRIDE_MIN_COLOR_TEMP, default=d.get(CONF_OVERRIDE_MIN_COLOR_TEMP)
+                CONF_OVERRIDE_MIN_COLOR_TEMP,
+                default=d.get(CONF_OVERRIDE_MIN_COLOR_TEMP, vol.UNDEFINED),
             ): selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
                 )
             ),
             vol.Optional(
-                CONF_OVERRIDE_MAX_COLOR_TEMP, default=d.get(CONF_OVERRIDE_MAX_COLOR_TEMP)
+                CONF_OVERRIDE_MAX_COLOR_TEMP,
+                default=d.get(CONF_OVERRIDE_MAX_COLOR_TEMP, vol.UNDEFINED),
             ): selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
                 )
             ),
             vol.Optional(
-                CONF_OVERRIDE_MIN_BRIGHTNESS, default=d.get(CONF_OVERRIDE_MIN_BRIGHTNESS)
+                CONF_OVERRIDE_MIN_BRIGHTNESS,
+                default=d.get(CONF_OVERRIDE_MIN_BRIGHTNESS, vol.UNDEFINED),
             ): selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
                 )
             ),
             vol.Optional(
-                CONF_OVERRIDE_MAX_BRIGHTNESS, default=d.get(CONF_OVERRIDE_MAX_BRIGHTNESS)
+                CONF_OVERRIDE_MAX_BRIGHTNESS,
+                default=d.get(CONF_OVERRIDE_MAX_BRIGHTNESS, vol.UNDEFINED),
             ): selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
                 )
             ),
-            vol.Optional(CONF_OVERRIDE_ADAPT_MODE, default=d.get(CONF_OVERRIDE_ADAPT_MODE)): selector.SelectSelector(
+            vol.Optional(
+                CONF_OVERRIDE_ADAPT_MODE,
+                default=d.get(CONF_OVERRIDE_ADAPT_MODE, vol.UNDEFINED),
+            ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=[""] + [e.value for e in AdaptMode],
                     translation_key="adapt_mode_optional",
@@ -312,6 +322,14 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
                     title=name,
                     data={CONF_PROFILE_NAME: name},
                     options=_options_from_input(user_input),
+                    subentries=[
+                        ConfigSubentryData(
+                            data={},
+                            subentry_type=SUBENTRY_TYPE_PROFILE,
+                            title="Controller",
+                            unique_id=None,
+                        )
+                    ],
                 )
 
         return self.async_show_form(
@@ -321,6 +339,10 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
         )
 
     async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
+        if import_data.get("entry_type") == ENTRY_TYPE_SIMULATED:
+            await self.async_set_unique_id(ENTRY_TYPE_SIMULATED)
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title="Simulated Lights", data=import_data)
         name = import_data[CONF_PROFILE_NAME]
         lights = import_data.get(CONF_LIGHTS, [])
         options = {k: v for k, v in import_data.items() if k not in {CONF_PROFILE_NAME, CONF_LIGHTS} and v is not None}
@@ -338,13 +360,16 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
         )
 
     @staticmethod
-    def async_get_options_flow(config_entry: ConfigEntry) -> AdaptiveLightingOptionsFlow:
+    def async_get_options_flow(config_entry: ConfigEntry) -> AdaptiveLightingOptionsFlow | None:
+        if config_entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
+            return None
         return AdaptiveLightingOptionsFlow()
 
     @classmethod
     @callback
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
-        """Return supported subentry flow types."""
+        if config_entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
+            return {}
         return {SUBENTRY_TYPE_LIGHT: LightSubentryFlow}
 
 

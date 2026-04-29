@@ -120,6 +120,9 @@ class AdaptiveLightingCoordinator:
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
 
+        # Registered by sensor.py / switch.py; called when new subentries arrive at runtime.
+        self._new_subentry_handlers: list[Callable[[ConfigSubentry], None]] = []
+
     @property
     def entry_id(self) -> str:
         return self.entry.entry_id
@@ -127,6 +130,13 @@ class AdaptiveLightingCoordinator:
     @property
     def managed_entity_ids(self) -> list[str]:
         return list(self._lights)
+
+    def register_new_subentry_handler(self, handler: Callable[[ConfigSubentry], None]) -> None:
+        self._new_subentry_handlers.append(handler)
+
+    def notify_new_subentry(self, subentry: ConfigSubentry) -> None:
+        for handler in self._new_subentry_handlers:
+            handler(subentry)
 
     async def async_setup(self) -> None:
         """Initialize subentries, listeners, timer, and services."""

@@ -2,17 +2,21 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import slugify
 
-from .const import CONF_LIGHT_ENTITY_ID, DOMAIN, SUBENTRY_TYPE_LIGHT
+from .const import CONF_LIGHT_ENTITY_ID, DOMAIN, SUBENTRY_TYPE_LIGHT, SUBENTRY_TYPE_PROFILE
+from .device_helpers import bind_to_light_device, profile_device_info
+
+if TYPE_CHECKING:
+    from .coordinator import AdaptiveLightingCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -59,7 +63,25 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([ALProfileSwitch(hass, entry)])
+    coordinator: AdaptiveLightingCoordinator = entry.runtime_data
+
+    def _add_for_subentry(subentry: ConfigSubentry) -> None:
+        light_entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
+        if light_entity_id:
+            async_add_entities(
+                [
+                    ALLightSwitch(
+                        hass=hass, entry=entry, subentry_id=subentry.subentry_id, light_entity_id=light_entity_id
+                    )
+                ],
+                config_subentry_id=subentry.subentry_id,
+            )
+
+    coordinator.register_new_subentry_handler(_add_for_subentry)
+
+    profile_subentry = next((s for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_PROFILE), None)
+    profile_subentry_id = profile_subentry.subentry_id if profile_subentry else None
+    async_add_entities([ALProfileSwitch(hass, entry)], config_subentry_id=profile_subentry_id)
 
     for subentry in entry.subentries.values():
         if subentry.subentry_type != SUBENTRY_TYPE_LIGHT:
@@ -89,6 +111,7 @@ class ALProfileSwitch(RestoreEntity, SwitchEntity):
         self._entry_id = entry.entry_id
         self._attr_unique_id = f"alx_profile_{entry.title}"
         self.entity_id = f"switch.alx_{slugify(entry.title)}"
+        self._attr_device_info = profile_device_info(entry.entry_id, entry.title)
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
@@ -127,6 +150,7 @@ class ALLightSwitch(RestoreEntity, SwitchEntity):
     ) -> None:
         self._hass = hass
         self._subentry_id = subentry_id
+        self._light_entity_id = light_entity_id
         light_name = slugify(light_entity_id.removeprefix("light."))
         self._attr_unique_id = f"{subentry_id}_light"
         self.entity_id = f"switch.alx_{light_name}"
@@ -137,6 +161,7 @@ class ALLightSwitch(RestoreEntity, SwitchEntity):
         lights: dict[str, bool] = _domain_data(self._hass).setdefault(_LIGHT_ENABLED_KEY, {})
         lights[self._subentry_id] = enabled
         self.async_write_ha_state()
+        bind_to_light_device(self._hass, self.entity_id, self._light_entity_id)
 
     @property
     def is_on(self) -> bool:

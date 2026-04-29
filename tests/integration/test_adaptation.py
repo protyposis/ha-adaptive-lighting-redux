@@ -178,7 +178,7 @@ async def test_sensor_updates_to_manual_after_brightness_change(
 
         state = hass.states.get(sensor_entity_id)
         assert state is not None
-        assert state.state == "manual_color_only"
+        assert state.state == "manual_brightness_only"
 
 
 async def test_interceptor_injects_adaptive_values_on_turn_on(

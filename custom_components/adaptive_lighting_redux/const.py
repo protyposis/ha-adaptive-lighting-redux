@@ -90,3 +90,5 @@ SERVICE_TURN_ON = "turn_on"
 # ── Misc ──────────────────────────────────────────────────────────────────────
 AL_CONTEXT_ID_PREFIX = "adaptive_lighting_redux_"  # Prefix for HA context IDs we create
 SUBENTRY_TYPE_LIGHT = "light"
+SUBENTRY_TYPE_PROFILE = "profile"
+ENTRY_TYPE_SIMULATED = "simulated_lights"

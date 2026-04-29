@@ -126,7 +126,10 @@ class ManagedLight:
         self._manual.reset()
 
     def mark_manual(self, *, brightness: bool, color: bool) -> None:
-        self._manual.mark(brightness=brightness, color=color)
+        caps = self._capabilities
+        effective_brightness = brightness and (caps is None or caps.supports_brightness)
+        effective_color = color and (caps is None or caps.supports_color or caps.supports_color_temp)
+        self._manual.mark(brightness=effective_brightness, color=effective_color)
 
     # ── Event handlers ─────────────────────────────────────────────────────────
 

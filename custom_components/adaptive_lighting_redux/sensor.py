@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -12,6 +12,7 @@ from homeassistant.util import slugify
 
 from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT
 from .coordinator import AdaptiveLightingCoordinator
+from .device_helpers import bind_to_light_device
 
 type ALConfigEntry = ConfigEntry[AdaptiveLightingCoordinator]
 
@@ -29,6 +30,21 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator: AdaptiveLightingCoordinator = entry.runtime_data
+
+    def _add_for_subentry(subentry: ConfigSubentry) -> None:
+        entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
+        if entity_id:
+            async_add_entities(
+                [
+                    ALStatusSensor(
+                        hass=hass, coordinator=coordinator, light_entity_id=entity_id, subentry_id=subentry.subentry_id
+                    )
+                ],
+                config_subentry_id=subentry.subentry_id,
+            )
+
+    coordinator.register_new_subentry_handler(_add_for_subentry)
+
     for subentry in entry.subentries.values():
         if subentry.subentry_type != SUBENTRY_TYPE_LIGHT:
             continue
@@ -38,6 +54,7 @@ async def async_setup_entry(
         async_add_entities(
             [
                 ALStatusSensor(
+                    hass=hass,
                     coordinator=coordinator,
                     light_entity_id=entity_id,
                     subentry_id=subentry.subentry_id,
@@ -55,10 +72,12 @@ class ALStatusSensor(SensorEntity):
     def __init__(
         self,
         *,
+        hass: HomeAssistant,
         coordinator: AdaptiveLightingCoordinator,
         light_entity_id: str,
         subentry_id: str,
     ) -> None:
+        self._hass = hass
         self._coordinator = coordinator
         self._light_entity_id = light_entity_id
         self._attr_unique_id = f"{subentry_id}_{_DESCRIPTION.key}"
@@ -68,6 +87,7 @@ class ALStatusSensor(SensorEntity):
 
     async def async_added_to_hass(self) -> None:
         self._unsub_manual = self._coordinator.async_add_manual_state_listener(self.async_write_ha_state)
+        bind_to_light_device(self._hass, self.entity_id, self._light_entity_id)
 
     async def async_will_remove_from_hass(self) -> None:
         if self._unsub_manual is not None:
@@ -79,14 +99,17 @@ class ALStatusSensor(SensorEntity):
         light = self._coordinator.get_light(self._light_entity_id)
         if light is None:
             return "adapting"
+        caps = light.capabilities
+        if caps is not None and caps.is_onoff_only:
+            return "unsupported"
         if light.sleep_mode:
             return "sleep"
         if light.manual.all_manual:
             return "manual"
         if light.manual.brightness_manual:
-            return "manual_color_only"
-        if light.manual.color_manual:
             return "manual_brightness_only"
+        if light.manual.color_manual:
+            return "manual_color_only"
         return "adapting"
 
     @property
