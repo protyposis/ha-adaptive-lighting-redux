@@ -33,6 +33,13 @@ htmlcov/
 # VS Code
 .vscode/
 
+# Logs
+logs/
+
+# Playwright
+test-results/
+playwright-report/
+
 # Home Assistant configuration (runtime, not source-controlled)
 config/*
 !config/configuration.yaml
