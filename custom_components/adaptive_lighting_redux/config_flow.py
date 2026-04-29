@@ -359,10 +359,13 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             options=options,
         )
 
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+        return config_entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED
+
     @staticmethod
-    def async_get_options_flow(config_entry: ConfigEntry) -> AdaptiveLightingOptionsFlow | None:
-        if config_entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
-            return None
+    def async_get_options_flow(config_entry: ConfigEntry) -> AdaptiveLightingOptionsFlow:
         return AdaptiveLightingOptionsFlow()
 
     @classmethod

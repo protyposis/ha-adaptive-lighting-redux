@@ -6,6 +6,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.const import (
@@ -135,6 +136,41 @@ async def test_subentry_structure(hass: HomeAssistant, profile_entry_with_light:
     profile_subentry = next(s for s in subentries if s.subentry_type == SUBENTRY_TYPE_PROFILE)
     assert profile_subentry.title == "Controller"
     assert subentries[0].subentry_type == SUBENTRY_TYPE_PROFILE
+
+
+async def test_profile_entry_not_associated_with_light_device(
+    hass: HomeAssistant, profile_entry_with_light: MockConfigEntry
+) -> None:
+    fake_light_entry = MockConfigEntry(domain="fake", title="Fake Lights")
+    fake_light_entry.add_to_hass(hass)
+
+    device_reg = dr.async_get(hass)
+    entity_reg = er.async_get(hass)
+
+    fake_device = device_reg.async_get_or_create(
+        config_entry_id=fake_light_entry.entry_id,
+        identifiers={("fake", "fake_light")},
+        name="Test Light",
+    )
+    entity_reg.async_get_or_create(
+        "light",
+        "fake",
+        "test",
+        suggested_object_id="test",
+        config_entry=fake_light_entry,
+        device_id=fake_device.id,
+    )
+
+    with patch("homeassistant.helpers.sun.get_astral_location"):
+        await hass.config_entries.async_setup(profile_entry_with_light.entry_id)
+        await hass.async_block_till_done()
+
+    light_device = device_reg.async_get(fake_device.id)
+    assert light_device is not None
+    assert profile_entry_with_light.entry_id not in light_device.config_entries, (
+        "Profile entry must not be attached to the light device — "
+        "this causes a redundant sub-section header on the device card"
+    )
 
 
 async def test_removing_one_profile_does_not_delete_other_profile_devices(

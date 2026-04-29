@@ -11,8 +11,6 @@ from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSuben
 from homeassistant.const import Platform
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.typing import ConfigType
 
@@ -174,34 +172,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 @callback
-def _async_attach_subentry_to_device(
-    hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, entity_id: str
-) -> None:
-    entity_entry = er.async_get(hass).async_get(entity_id)
-    if entity_entry is None or entity_entry.device_id is None:
-        return
-    dr.async_get(hass).async_update_device(
-        entity_entry.device_id,
-        add_config_entry_id=entry.entry_id,
-        add_config_subentry_id=subentry.subentry_id,
-    )
-
-
-@callback
-def _async_detach_subentry_from_device(
-    hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, entity_id: str
-) -> None:
-    entity_entry = er.async_get(hass).async_get(entity_id)
-    if entity_entry is None or entity_entry.device_id is None:
-        return
-    dr.async_get(hass).async_update_device(
-        entity_entry.device_id,
-        remove_config_entry_id=entry.entry_id,
-        remove_config_subentry_id=subentry.subentry_id,
-    )
-
-
-@callback
 def _async_update_subentry_title(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -242,7 +212,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
             if entity_id:
                 _async_update_subentry_title(hass, entry, subentry, entity_id)
-                _async_attach_subentry_to_device(hass, entry, subentry, entity_id)
 
     yaml_lights: list[dict[str, Any]] = list(entry.data.get(CONF_LIGHTS, []))
     if yaml_lights:
@@ -252,11 +221,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    for subentry in entry.subentries.values():
-        if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
-            entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
-            if entity_id:
-                _async_detach_subentry_from_device(hass, entry, subentry, entity_id)
     await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH])
     coordinator = entry.runtime_data
     await coordinator.async_unload()
@@ -269,10 +233,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 async def async_remove_config_subentry(hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry) -> None:
-    if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
-        entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
-        if entity_id:
-            _async_detach_subentry_from_device(hass, entry, subentry, entity_id)
+    pass
 
 
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -335,5 +296,4 @@ async def _async_sync_light_subentries(coordinator: AdaptiveLightingCoordinator,
     for entity_id in current_entity_ids - managed_entity_ids:
         subentry = current_subentries[entity_id]
         await coordinator.async_add_light(subentry)
-        _async_attach_subentry_to_device(coordinator.hass, entry, subentry, entity_id)
         _async_add_subentry_entities(coordinator, subentry)
