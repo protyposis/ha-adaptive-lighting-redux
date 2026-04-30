@@ -116,8 +116,12 @@ _PROFILE_YAML_SCHEMA = vol.Schema(
 _DOMAIN_YAML_SCHEMA = vol.Schema(
     {
         vol.Optional(CONF_LIGHTS, default=list): vol.All(cv.ensure_list, [_PROFILE_YAML_SCHEMA]),
-        vol.Optional(CONF_SIMULATED_LIGHTS, default=False): cv.boolean,
-        vol.Optional(CONF_SIMULATED_DEVICES): vol.All(cv.ensure_list, [_DEVICE_SCHEMA]),
+        vol.Optional("development", default=dict): vol.Schema(
+            {
+                vol.Optional(CONF_SIMULATED_LIGHTS, default=False): cv.boolean,
+                vol.Optional(CONF_SIMULATED_DEVICES): vol.All(cv.ensure_list, [_DEVICE_SCHEMA]),
+            }
+        ),
     }
 )
 
@@ -140,8 +144,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         sim_devices: list[dict[str, Any]] = []
     else:
         profiles = raw.get(CONF_LIGHTS, [])
-        simulated = raw.get(CONF_SIMULATED_LIGHTS, False)
-        sim_devices = raw.get(CONF_SIMULATED_DEVICES, [])
+        dev = raw.get("development", {})
+        simulated = dev.get(CONF_SIMULATED_LIGHTS, False)
+        sim_devices = dev.get(CONF_SIMULATED_DEVICES, [])
 
     for profile in profiles:
         hass.async_create_task(
@@ -237,6 +242,10 @@ async def async_remove_config_subentry(hass: HomeAssistant, entry: ConfigEntry, 
 
 
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    device_reg = dr.async_get(hass)
+    device = device_reg.async_get_device(identifiers={(entry.domain, entry.entry_id)})
+    if device is not None:
+        device_reg.async_update_device(device.id, name=f"{entry.title} Light Adaptation Controller")
     coordinator = entry.runtime_data
     await _async_sync_light_subentries(coordinator, entry)
 

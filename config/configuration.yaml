@@ -18,7 +18,8 @@ logger:
     aiodhcpwatcher: critical
 
 adaptive_lighting_redux:
-  simulated_lights: true
+  development:
+    simulated_lights: true
   lights:
     - name: Profile 1
       min_color_temp: 2700
