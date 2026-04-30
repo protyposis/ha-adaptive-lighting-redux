@@ -261,7 +261,7 @@ def plot(
         horizon_azimuths = horizon.azimuths_deg
         horizon_heights = horizon.heights_deg
     except (HorizonRequestError, HorizonDataError, HorizonError) as exc:
-        unavailable.append(f"PVGIS visible sunrise/sunset ({exc})")
+        unavailable.append("PVGIS visible sunrise/sunset")
 
     # ── Sample every minute over 24 hours ─────────────────────────────────────
     local_midnight = datetime(day.year, day.month, day.day, 0, 0, tzinfo=plot_tz)
@@ -401,7 +401,7 @@ def plot(
     subtitle = f"{label}  ·  {day.isoformat()}  ·  {lat:.4f}°N, {lon:.4f}°E  ·  timezone: {timezone_name}"
     fig.suptitle(
         f"Adaptive Lighting Redux — min=1%, max=100%\n{subtitle}",
-        fontsize=12,
+        fontsize=14,
         y=0.995,
     )
     ax_top.legend(fontsize=10)
@@ -410,11 +410,11 @@ def plot(
 
     if unavailable:
         note = "Not applicable at this location/date: " + ", ".join(unavailable)
-        fig.text(0.5, 0.905, note, ha="center", va="top", fontsize=7.5, color="#888", style="italic")
+        fig.text(0.5, 0.95, note, ha="center", va="top", fontsize=7.5, color="#888", style="italic")
 
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
-    fig.subplots_adjust(top=0.88)
+    fig.subplots_adjust(top=0.91)
     fig.savefig(out, dpi=150)
     print(f"Saved {out}")
     if visible_events is not None:
