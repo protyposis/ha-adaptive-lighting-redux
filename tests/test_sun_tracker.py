@@ -130,6 +130,14 @@ def test_sun_position_at_night_is_negative():
     assert result.sun_position < 0
 
 
+def test_sun_position_between_dawn_and_sunrise_is_not_positive():
+    """Dawn < sunrise: position in that gap must still be ≤ 0 (nighttime)."""
+    tracker = make_tracker()
+    events = make_events()  # dawn=4, sunrise=5
+    result = tracker.compute(at_hour(4.5), events)
+    assert result.sun_position <= 0.0
+
+
 def test_sun_position_at_midday_is_between_zero_and_one():
     tracker = make_tracker()
     events = make_events()

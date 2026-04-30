@@ -111,45 +111,40 @@ class SunTracker:
         Compute normalized sun position in [-1, 1].
 
         Uses a piecewise parabola anchored at solar events:
-          - Between sunrise and noon: parabola from 0 → 1 → ...
-          - Between noon and sunset: parabola from ... → 1 → 0
-          - Between sunset and midnight/next sunrise: negative parabola
-          - Between midnight and sunrise: negative parabola
+          - Between sunrise and noon: parabola 0 → 1
+          - Between noon and sunset:  parabola 1 → 0
+          - After sunset:             negative parabola 0 → -1 → 0 toward next sunrise
+          - Before sunrise:           negative parabola 0 → -1 → 0 from previous sunset
+
+        The night arc uses sunrise/sunset as its zero-crossings.  Dawn and dusk
+        are civil-twilight markers used only for display, not for position math.
 
         Formula: p = k * (1 - ((t - h) / (h - x))^2)
           where h = midpoint of interval, k = +1 (day) or -1 (night),
-          x = start of interval, t = now (as timestamp).
+          x = one zero-crossing, t = now (as timestamp).
         """
-        # Convert to float timestamps for arithmetic
         t = _ts(now)
-        dawn = _ts(events.dawn)
         sunrise = _ts(events.sunrise)
         noon = _ts(events.noon)
         sunset = _ts(events.sunset)
 
         # --- Daytime: sunrise → sunset ---
         if sunrise <= t <= sunset:
-            # Two sub-parabolas: sunrise→noon (rising) and noon→sunset (falling)
             if t <= noon:
-                # Rising: 0 at sunrise, peaks at 1 at noon
                 return _parabola(t, x=sunrise, h=noon, k=1.0)
             else:
-                # Falling: peaks at 1 at noon, 0 at sunset
                 return _parabola(t, x=sunset, h=noon, k=1.0)
 
-        # --- Nighttime: sunset → next sunrise (use symmetric around midnight) ---
-        # Use a parabolic arc from 0 at sunset to -1 at midnight to 0 at sunrise
+        # --- Nighttime: arc from 0 at sunset/sunrise, nadir at midpoint ---
+        # Approximate the other day's sunrise/sunset as ±24 h away.
         if t > sunset:
-            # Between sunset and end of day (or dusk)
-            # Normalize: 0 at sunset, -1 at midpoint toward dawn
-            duration = (dawn + 86400 - sunset) if dawn < sunset else (dawn - sunset)
-            mid = sunset + duration / 2
+            next_sunrise = sunrise + 86400
+            mid = (sunset + next_sunrise) / 2
             return _parabola(t, x=sunset, h=mid, k=-1.0)
         else:
-            # Before sunrise (early morning)
-            duration = (dawn - (sunset - 86400)) if sunset > dawn else (dawn - sunset)
-            mid = dawn - duration / 2
-            return _parabola(t, x=dawn, h=mid, k=-1.0)
+            prev_sunset = sunset - 86400
+            mid = (prev_sunset + sunrise) / 2
+            return _parabola(t, x=sunrise, h=mid, k=-1.0)
 
     @staticmethod
     def _compute_brightness(sun_pos: float, cfg: SunConfig) -> int:
