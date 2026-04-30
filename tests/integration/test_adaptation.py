@@ -27,13 +27,13 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_COLOR_TEMP,
-    CONF_PROFILE_NAME,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET,
@@ -55,7 +55,7 @@ from custom_components.adaptive_lighting_redux.const import (
     BrightnessMode,
 )
 
-_PROFILE_OPTIONS = {
+_CONTROLLER_OPTIONS = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
     CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
@@ -78,9 +78,9 @@ _LIGHT_2 = "light.room_b"
 def entry_two_lights(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
-        title="Test Profile",
-        data={CONF_PROFILE_NAME: "Test Profile"},
-        options=_PROFILE_OPTIONS,
+        title="Test Controller",
+        data={CONF_CONTROLLER_NAME: "Test Controller"},
+        options=_CONTROLLER_OPTIONS,
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_LIGHT,
@@ -225,9 +225,9 @@ async def test_interceptor_injects_adaptive_values_on_turn_on(
 
     al_entry = MockConfigEntry(
         domain=DOMAIN,
-        title="Demo Profile",
-        data={CONF_PROFILE_NAME: "Demo Profile"},
-        options=_PROFILE_OPTIONS,
+        title="Demo Controller",
+        data={CONF_CONTROLLER_NAME: "Demo Controller"},
+        options=_CONTROLLER_OPTIONS,
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_LIGHT,
@@ -286,9 +286,9 @@ async def test_interceptor_respects_explicit_brightness_on_turn_on(
 
     al_entry = MockConfigEntry(
         domain=DOMAIN,
-        title="Demo Profile",
-        data={CONF_PROFILE_NAME: "Demo Profile"},
-        options={**_PROFILE_OPTIONS, CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED},
+        title="Demo Controller",
+        data={CONF_CONTROLLER_NAME: "Demo Controller"},
+        options={**_CONTROLLER_OPTIONS, CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED},
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_LIGHT,

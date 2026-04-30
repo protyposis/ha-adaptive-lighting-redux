@@ -12,7 +12,7 @@ custom_components/adaptive_lighting_redux/   # Integration source
 tests/                                 # Unit tests (no HA instance needed)
 tests/integration/                     # Integration tests (runnable locally via scripts/test-integration)
 config/                                # HA dev config (config/* gitignored except configuration.yaml)
-config/configuration.yaml             # Pre-configured dev instance: 4 simulated lights + 2 AL profiles
+config/configuration.yaml             # Pre-configured dev instance: 4 simulated lights + 2 AL controllers
 scripts/setup                          # Creates .venv + syncs deps from uv.lock (pyproject.toml)
 scripts/develop                        # Launches HA dev instance against config/
 scripts/restart-ha                     # Kills HA, restarts it, polls until API responds (use this always)
@@ -97,7 +97,7 @@ The script uses the same `.venv/` as the dev environment (Python 3.14). Run `scr
 
 ## Configuration Architecture
 
-- **Level 1 — Profile** (`ConfigEntry`): global settings (temperature range, brightness range, curve, offsets, sleep mode, intervals).
+- **Level 1 — Controller** (`ConfigEntry`): global settings (temperature range, brightness range, curve, offsets, sleep mode, intervals).
 - **Level 2 — Light** (`ConfigSubentry`): per-bulb overrides and device workarounds.
 
 ## Dependency Policy
@@ -180,9 +180,9 @@ Manual state is reset when a light turns off (detected in `_async_handle_state_c
 
 A `None` or missing `supported_color_modes` attribute is treated as on/off-only (no brightness, no color temp adaptation).
 
-### Two-level config (Profile → Light subentries)
+### Two-level config (Controller → Light subentries)
 
-A `ConfigEntry` represents a profile (global adaptive settings). Each attached light is a `ConfigSubentry`. This maps cleanly to HA's UI flow and allows per-bulb overrides without separate config entries.
+A `ConfigEntry` represents a controller (global adaptive settings). Each attached light is a `ConfigSubentry`. This maps cleanly to HA's UI flow and allows per-bulb overrides without separate config entries.
 
 ## Reference: Original AL Repository
 

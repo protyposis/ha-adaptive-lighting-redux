@@ -1,10 +1,10 @@
 """Config flow for Adaptive Lighting Redux.
 
 Two-level architecture:
-  Level 1: Profile config entry — light cycle settings, manual control mode.
+  Level 1: Controller config entry — light cycle settings, manual control mode.
   Level 2: Per-light subentry (ConfigSubentry) — target light + per-light overrides.
 
-A light entity can only belong to ONE profile (enforced by checking all existing subentries).
+A light entity can only belong to ONE controller (enforced by checking all existing subentries).
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
     CONF_LIGHTS,
@@ -46,7 +47,6 @@ from .const import (
     CONF_OVERRIDE_MAX_COLOR_TEMP,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_OVERRIDE_MIN_COLOR_TEMP,
-    CONF_PROFILE_NAME,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET,
@@ -67,8 +67,8 @@ from .const import (
     DEFAULT_TRANSITION,
     DOMAIN,
     ENTRY_TYPE_SIMULATED,
+    SUBENTRY_TYPE_CONTROLLER,
     SUBENTRY_TYPE_LIGHT,
-    SUBENTRY_TYPE_PROFILE,
     AdaptMode,
     BrightnessMode,
     WorkaroundType,
@@ -77,11 +77,11 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
-def _profile_schema(defaults: dict | None = None, *, sectioned: bool = False) -> vol.Schema:
+def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False) -> vol.Schema:
     d = defaults or {}
 
     general_fields: dict[object, object] = {
-        vol.Required(CONF_PROFILE_NAME, default=d.get(CONF_PROFILE_NAME, "")): selector.TextSelector(),
+        vol.Required(CONF_CONTROLLER_NAME, default=d.get(CONF_CONTROLLER_NAME, "")): selector.TextSelector(),
         vol.Required(
             CONF_ADAPT_MODE, default=d.get(CONF_ADAPT_MODE, AdaptMode.ADAPT_UNSPECIFIED)
         ): selector.SelectSelector(
@@ -288,7 +288,7 @@ def _friendly_title(hass: HomeAssistant, entity_id: str) -> str:
 
 
 def _get_all_attached_light_ids(hass: HomeAssistant, exclude_entry_id: str | None = None) -> set[str]:
-    """Return all light entity IDs already attached to any AL profile subentry."""
+    """Return all light entity IDs already attached to any AL controller."""
     attached: set[str] = set()
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.entry_id == exclude_entry_id:
@@ -302,7 +302,7 @@ def _get_all_attached_light_ids(hass: HomeAssistant, exclude_entry_id: str | Non
 
 
 class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
-    """Config flow for creating a new Adaptive Lighting profile."""
+    """Config flow for creating a new Adaptive Lighting controller."""
 
     VERSION = 1
     MINOR_VERSION = 0
@@ -312,20 +312,20 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
 
         if user_input is not None:
             flat = _flatten_sections(user_input)
-            name = flat.get(CONF_PROFILE_NAME, "").strip()
+            name = flat.get(CONF_CONTROLLER_NAME, "").strip()
             if not name:
-                errors[CONF_PROFILE_NAME] = "name_required"
+                errors[CONF_CONTROLLER_NAME] = "name_required"
             else:
-                await self.async_set_unique_id(f"al_profile_{name}")
+                await self.async_set_unique_id(f"al_controller_{name}")
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=name,
-                    data={CONF_PROFILE_NAME: name},
+                    data={CONF_CONTROLLER_NAME: name},
                     options=_options_from_input(flat),
                     subentries=[
                         ConfigSubentryData(
                             data={},
-                            subentry_type=SUBENTRY_TYPE_PROFILE,
+                            subentry_type=SUBENTRY_TYPE_CONTROLLER,
                             title="Controller",
                             unique_id=None,
                         )
@@ -334,7 +334,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_profile_schema(user_input, sectioned=True),
+            data_schema=_controller_schema(user_input, sectioned=True),
             errors=errors,
         )
 
@@ -343,20 +343,30 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             await self.async_set_unique_id(ENTRY_TYPE_SIMULATED)
             self._abort_if_unique_id_configured()
             return self.async_create_entry(title="Simulated Lights", data=import_data)
-        name = import_data[CONF_PROFILE_NAME]
+        name = import_data[CONF_CONTROLLER_NAME]
         lights = import_data.get(CONF_LIGHTS, [])
-        options = {k: v for k, v in import_data.items() if k not in {CONF_PROFILE_NAME, CONF_LIGHTS} and v is not None}
-        await self.async_set_unique_id(f"al_profile_{name}")
+        options = {
+            k: v for k, v in import_data.items() if k not in {CONF_CONTROLLER_NAME, CONF_LIGHTS} and v is not None
+        }
+        await self.async_set_unique_id(f"al_controller_{name}")
         for entry in self.hass.config_entries.async_entries(DOMAIN):
-            if entry.unique_id == f"al_profile_{name}" and entry.source != SOURCE_IMPORT:
+            if entry.unique_id == f"al_controller_{name}" and entry.source != SOURCE_IMPORT:
                 return self.async_abort(reason="already_configured")
         self._abort_if_unique_id_configured(
-            updates={"data": {CONF_PROFILE_NAME: name, CONF_LIGHTS: lights}, "options": options}
+            updates={"data": {CONF_CONTROLLER_NAME: name, CONF_LIGHTS: lights}, "options": options}
         )
         return self.async_create_entry(
             title=name,
-            data={CONF_PROFILE_NAME: name, CONF_LIGHTS: lights},
+            data={CONF_CONTROLLER_NAME: name, CONF_LIGHTS: lights},
             options=options,
+            subentries=[
+                ConfigSubentryData(
+                    data={},
+                    subentry_type=SUBENTRY_TYPE_CONTROLLER,
+                    title="Controller",
+                    unique_id=None,
+                )
+            ],
         )
 
     @classmethod
@@ -377,39 +387,38 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
 
 
 class AdaptiveLightingOptionsFlow(OptionsFlow):
-    """Options flow for editing an existing profile."""
+    """Options flow for editing an existing Adaptive Lighting controller."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
 
         if user_input is not None:
             flat = _flatten_sections(user_input)
-            name = flat.get(CONF_PROFILE_NAME, "").strip()
+            name = flat.get(CONF_CONTROLLER_NAME, "").strip()
             if not name:
-                errors[CONF_PROFILE_NAME] = "name_required"
+                errors[CONF_CONTROLLER_NAME] = "name_required"
             else:
                 if name != self.config_entry.title:
                     self.hass.config_entries.async_update_entry(self.config_entry, title=name)
                 return self.async_create_entry(data=_options_from_input(flat))
 
         current = dict(self.config_entry.options)
-        current.setdefault(CONF_PROFILE_NAME, self.config_entry.title)
+        current.setdefault(CONF_CONTROLLER_NAME, self.config_entry.title)
         return self.async_show_form(
             step_id="init",
-            data_schema=_profile_schema(current, sectioned=True),
+            data_schema=_controller_schema(current, sectioned=True),
             errors=errors,
         )
 
 
 class LightSubentryFlow(ConfigSubentryFlow):
-    """Subentry flow for attaching a light to an AL profile."""
+    """Subentry flow for attaching a light to an AL controller."""
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
 
         if user_input is not None:
             entity_id = user_input.get(CONF_LIGHT_ENTITY_ID, "")
-            # Enforce one-profile-per-light rule
             attached = _get_all_attached_light_ids(self.hass)
             if entity_id in attached:
                 errors[CONF_LIGHT_ENTITY_ID] = "light_already_attached"
@@ -463,7 +472,7 @@ _OPTIONAL_TIME_KEYS = {CONF_SUNRISE_TIME, CONF_SUNSET_TIME}
 
 
 def _options_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
-    skip = {CONF_PROFILE_NAME}
+    skip = {CONF_CONTROLLER_NAME}
     result: dict[str, Any] = {k: v for k, v in user_input.items() if k not in skip and v is not None}
     for key in _OPTIONAL_TIME_KEYS:
         if key not in result:

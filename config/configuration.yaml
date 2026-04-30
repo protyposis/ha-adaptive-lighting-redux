@@ -21,7 +21,7 @@ adaptive_lighting_redux:
   development:
     simulated_lights: true
   lights:
-    - name: Profile 1
+    - name: Controller 1
       min_color_temp: 2700
       max_color_temp: 6500
       min_brightness: 1
@@ -36,7 +36,7 @@ adaptive_lighting_redux:
         - light_entity_id: light.demo_white_ct
         - light_entity_id: light.demo_rgbw
 
-    - name: Profile 2
+    - name: Controller 2
       min_color_temp: 2700
       max_color_temp: 5500
       min_brightness: 1

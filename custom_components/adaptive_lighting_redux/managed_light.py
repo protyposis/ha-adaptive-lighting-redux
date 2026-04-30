@@ -1,7 +1,7 @@
 """
 ManagedLight: per-light runtime object.
 
-Owns all state for a single light entity managed by one AL profile:
+Owns all state for a single light entity managed by one AL controller:
   - config overrides (from subentry)
   - sleep mode flag
   - is_on / is_available

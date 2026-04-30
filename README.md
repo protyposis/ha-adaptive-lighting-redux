@@ -5,7 +5,7 @@ Adaptive Lighting Redux is a Home Assistant custom integration that automaticall
 ## Features
 
 - Automatic adjustment of light color temperature (Kelvin) and brightness (percentage).
-- Multiple profiles allowing different settings for different areas of your home.
+- Multiple controllers allowing different settings for different areas of your home.
 - Flexible brightness curves (Default, Linear, Tanh).
 - Manual control detection to prevent the integration from fighting against your manual adjustments.
 - Sleep mode for ultra-low brightness and extra-warm colors during the night.
@@ -32,13 +32,13 @@ Adaptive Lighting Redux is a Home Assistant custom integration that automaticall
 
 Adaptive Lighting Redux uses a two-level configuration architecture.
 
-### 1. Profile Level
+### 1. Controller Level
 
-A profile defines the global behavior for a group of lights. You create a profile via the Home Assistant UI (Settings -> Devices & Services -> Add Integration -> Adaptive Lighting Redux).
+A controller defines the global behavior for a group of lights. You create a controller via the Home Assistant UI (Settings -> Devices & Services -> Add Integration -> Adaptive Lighting Redux).
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| Profile name | string | | Unique name for this profile. |
+| Controller name | string | | Unique name for this controller. |
 | Warmest color temperature | int | 2700 | Color temperature in Kelvin used at night. |
 | Coolest color temperature | int | 6500 | Color temperature in Kelvin used at solar noon. |
 | Minimum brightness | int | 1 | Minimum brightness percentage (1-100). |
@@ -56,7 +56,7 @@ A profile defines the global behavior for a group of lights. You create a profil
 
 ### 2. Light Level (Subentries)
 
-After creating a profile, you can attach individual lights to it. Each light can have its own specific workarounds or overrides that take precedence over profile settings.
+After creating a controller, you can attach individual lights to it. Each light can have its own specific workarounds or overrides that take precedence over controller settings.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -77,7 +77,7 @@ The `adapt_mode` setting determines how Adaptive Lighting Redux behaves when it 
 
 ## Sleep Mode
 
-Sleep mode is a special state that can be activated for a profile. When active, it forces the lights to the `sleep_color_temp` and `sleep_brightness` values. This is typically used for nighttime or when you need minimal, non-disruptive lighting.
+Sleep mode is a special state that can be activated for a controller. When active, it forces the lights to the `sleep_color_temp` and `sleep_brightness` values. This is typically used for nighttime or when you need minimal, non-disruptive lighting.
 
 ## Services
 

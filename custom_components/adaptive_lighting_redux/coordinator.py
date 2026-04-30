@@ -63,9 +63,9 @@ from .const import (
 )
 from .dispatcher import (
     ALDispatcher,
+    ControllerTick,
     LightStateChanged,
     ManualServiceCall,
-    ProfileTick,
     SleepModeChanged,
 )
 from .hass_utils import setup_service_call_interceptor
@@ -160,7 +160,7 @@ class AdaptiveLightingCoordinator:
                 )
             )
 
-        self._dispatcher_unsubs.append(self.dispatcher.subscribe(ProfileTick, self._on_profile_tick))
+        self._dispatcher_unsubs.append(self.dispatcher.subscribe(ControllerTick, self._on_controller_tick))
 
         await async_setup_services(self.hass, self)
 
@@ -502,13 +502,13 @@ class AdaptiveLightingCoordinator:
         else:
             self._stop_timer()
 
-    def _on_profile_tick(self, event: ProfileTick) -> None:
+    def _on_controller_tick(self, event: ControllerTick) -> None:
         for entity_id, light in self._lights.items():
             if not light.is_on:
                 continue
             self.hass.async_create_task(self._async_apply_tick(entity_id, light, event))
 
-    async def _async_apply_tick(self, entity_id: str, light: ManagedLight, tick: ProfileTick) -> None:
+    async def _async_apply_tick(self, entity_id: str, light: ManagedLight, tick: ControllerTick) -> None:
         if not self._is_enabled(entity_id):
             return
         caps = light.capabilities
@@ -529,14 +529,14 @@ class AdaptiveLightingCoordinator:
 
     @callback
     def _async_handle_interval(self, now: datetime) -> None:
-        """Compute solar events and fire a ProfileTick."""
+        """Compute solar events and fire a ControllerTick."""
 
         async def _fire() -> None:
             solar_events = await self.hass.async_add_executor_job(self._get_solar_events)
             if solar_events is None:
                 return
             transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
-            self.dispatcher.dispatch(ProfileTick(now=now, solar_events=solar_events, transition=transition))
+            self.dispatcher.dispatch(ControllerTick(now=now, solar_events=solar_events, transition=transition))
 
         self.hass.async_create_task(_fire())
 
@@ -723,7 +723,7 @@ class AdaptiveLightingCoordinator:
             self._notify_manual_state_listeners()
 
     @property
-    def profile_name(self) -> str:
+    def controller_name(self) -> str:
         return self.entry.title or self.entry_id
 
 

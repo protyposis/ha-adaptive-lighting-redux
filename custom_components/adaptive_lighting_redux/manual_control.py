@@ -72,7 +72,7 @@ class ServiceCallInfo:
 
 class ManualControlTracker:
     """
-    Tracks manual control state for all lights managed by one AL profile.
+    Tracks manual control state for all lights managed by one AL controller.
 
     Thread safety: designed for asyncio single-thread; no locking needed.
     """

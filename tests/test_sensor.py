@@ -15,7 +15,7 @@ def _make_sensor(
     color_manual: bool = False,
     sleep: bool = False,
     is_on: bool = True,
-    profile_enabled: bool = True,
+    controller_enabled: bool = True,
     light_enabled: bool = True,
     supported_color_modes: frozenset[str] | None = None,
     entity_id: str = "light.test",
@@ -36,7 +36,7 @@ def _make_sensor(
     hass = MagicMock()
     hass.data = {
         DOMAIN: {
-            "profile_enabled": {"entry_1": profile_enabled},
+            "controller_enabled": {"entry_1": controller_enabled},
             "light_enabled": {"sub_1": light_enabled},
         }
     }
@@ -88,8 +88,8 @@ def test_native_value_idle_when_light_off() -> None:
     assert _make_sensor(is_on=False).native_value == "idle"
 
 
-def test_native_value_disabled_when_profile_off() -> None:
-    assert _make_sensor(profile_enabled=False).native_value == "disabled"
+def test_native_value_disabled_when_controller_off() -> None:
+    assert _make_sensor(controller_enabled=False).native_value == "disabled"
 
 
 def test_native_value_disabled_when_light_off() -> None:

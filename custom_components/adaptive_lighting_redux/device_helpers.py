@@ -11,14 +11,14 @@ from homeassistant.helpers.event import async_track_state_change_event
 from .const import DOMAIN
 
 _MANUFACTURER = "Adaptive Lighting Redux"
-_MODEL_PROFILE = "Adaptive Lighting Controller"
+_MODEL_CONTROLLER = "Adaptive Lighting Controller"
 
 
-def profile_device_info(entry_id: str, title: str) -> DeviceInfo:
+def controller_device_info(entry_id: str, title: str) -> DeviceInfo:
     return DeviceInfo(
         identifiers={(DOMAIN, entry_id)},
         manufacturer=_MANUFACTURER,
-        model=_MODEL_PROFILE,
+        model=_MODEL_CONTROLLER,
         name=f"{title} Light Adaptation Controller",
     )
 

@@ -8,10 +8,10 @@ DOMAIN = "adaptive_lighting_redux"
 VERSION = "0.1.0"
 
 # ── Config entry keys ────────────────────────────────────────────────────────
-# Profile-level (stored in ConfigEntry.data)
-CONF_PROFILE_NAME = "name"
+# Controller-level (stored in ConfigEntry.data)
+CONF_CONTROLLER_NAME = "name"
 
-# Light cycle (profile-level options)
+# Light cycle (controller-level options)
 CONF_MIN_COLOR_TEMP = "min_color_temp"  # int, Kelvin, warmest (e.g. 2700)
 CONF_MAX_COLOR_TEMP = "max_color_temp"  # int, Kelvin, coolest (e.g. 6500)
 CONF_MIN_BRIGHTNESS = "min_brightness"  # int, percent 1-100
@@ -26,13 +26,13 @@ CONF_SLEEP_BRIGHTNESS = "sleep_brightness"  # int, percent 1-100
 CONF_TRANSITION = "transition"  # int, seconds
 CONF_INTERVAL = "interval"  # int, seconds
 
-# Manual control detection (profile-level)
+# Manual control detection (controller-level)
 CONF_ADAPT_MODE = "adapt_mode"  # AdaptMode enum, default ADAPT_UNSPECIFIED
 
 # Per-light subentry (stored in ConfigSubentry.data)
 CONF_LIGHT_ENTITY_ID = "light_entity_id"
 CONF_WORKAROUND = "workaround"  # WorkaroundType enum
-# Overrides (all optional, None = use profile value)
+# Overrides (all optional, None = use controller value)
 CONF_OVERRIDE_MIN_COLOR_TEMP = "override_min_color_temp"
 CONF_OVERRIDE_MAX_COLOR_TEMP = "override_max_color_temp"
 CONF_OVERRIDE_MIN_BRIGHTNESS = "override_min_brightness"
@@ -90,5 +90,5 @@ SERVICE_TURN_ON = "turn_on"
 # ── Misc ──────────────────────────────────────────────────────────────────────
 AL_CONTEXT_ID_PREFIX = "adaptive_lighting_redux_"  # Prefix for HA context IDs we create
 SUBENTRY_TYPE_LIGHT = "light"
-SUBENTRY_TYPE_PROFILE = "profile"
+SUBENTRY_TYPE_CONTROLLER = "controller"
 ENTRY_TYPE_SIMULATED = "simulated_lights"

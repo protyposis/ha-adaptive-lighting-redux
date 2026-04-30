@@ -2,13 +2,13 @@
   "config": {
     "step": {
       "user": {
-        "title": "Create Adaptive Lighting Profile",
-        "description": "Set up a new adaptive lighting profile. Add individual lights to it after creation.",
+        "title": "Create Adaptive Lighting Controller",
+        "description": "Set up a new adaptive lighting controller. Add individual lights to it after creation.",
         "sections": {
           "general": {
             "name": "General settings",
             "data": {
-              "name": "Profile name",
+              "name": "Controller name",
               "adapt_mode": "When you adjust a light manually…"
             },
             "data_description": {
@@ -67,25 +67,25 @@
       }
     },
     "abort": {
-      "already_configured": "A profile with this name already exists."
+      "already_configured": "A controller with this name already exists."
     },
     "error": {
-      "name_required": "Profile name cannot be empty."
+      "name_required": "Controller name cannot be empty."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Edit Profile",
+        "title": "Edit Controller",
         "sections": {
           "general": {
             "name": "General settings",
             "data": {
-              "profile_name": "Profile name",
+              "controller_name": "Controller name",
               "adapt_mode": "When you adjust a light manually…"
             },
             "data_description": {
-              "profile_name": "Rename this profile.",
+              "controller_name": "Rename this controller.",
               "adapt_mode": "Choose what happens when you manually change a light's brightness or color."
             }
           },
@@ -147,11 +147,11 @@
       },
       "step": {
         "user": {
-          "title": "Add light to profile",
-          "description": "Choose a light to control with this profile. A light can only belong to one profile at a time.",
+          "title": "Add light to controller",
+          "description": "Choose a light to control with this controller. A light can only belong to one controller at a time.",
           "data": {
             "light_entity_id": "Light",
-            "workaround": "Device profile",
+            "workaround": "Device controller",
             "override_min_color_temp": "Night color temperature (K)",
             "override_max_color_temp": "Midday color temperature (K)",
             "override_min_brightness": "Minimum brightness",
@@ -159,19 +159,19 @@
             "override_adapt_mode": "When you adjust this light manually…"
           },
           "data_description": {
-            "workaround": "Only change this if auto-detection picks the wrong profile or the light has known compatibility issues.",
-            "override_min_color_temp": "Overrides the profile's night temperature for this light only. Leave empty to use the profile value.",
-            "override_max_color_temp": "Overrides the profile's midday temperature for this light only. Leave empty to use the profile value.",
-            "override_min_brightness": "Overrides the profile's minimum brightness for this light only. Leave empty to use the profile value.",
-            "override_max_brightness": "Overrides the profile's maximum brightness for this light only. Leave empty to use the profile value.",
-            "override_adapt_mode": "Overrides the profile's manual-control behavior for this light only. Leave empty to use the profile value."
+            "workaround": "Only change this if auto-detection picks the wrong controller or the light has known compatibility issues.",
+            "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
+            "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value.",
+            "override_min_brightness": "Overrides the controller's minimum brightness for this light only. Leave empty to use the controller value.",
+            "override_max_brightness": "Overrides the controller's maximum brightness for this light only. Leave empty to use the controller value.",
+            "override_adapt_mode": "Overrides the controller's manual-control behavior for this light only. Leave empty to use the controller value."
           }
         },
         "reconfigure": {
           "title": "Edit light",
           "data": {
             "light_entity_id": "Light",
-            "workaround": "Device profile",
+            "workaround": "Device controller",
             "override_min_color_temp": "Night color temperature (K)",
             "override_max_color_temp": "Midday color temperature (K)",
             "override_min_brightness": "Minimum brightness",
@@ -179,17 +179,17 @@
             "override_adapt_mode": "When you adjust this light manually…"
           },
           "data_description": {
-            "workaround": "Only change this if auto-detection picks the wrong profile or the light has known compatibility issues.",
-            "override_min_color_temp": "Overrides the profile's night temperature for this light only. Leave empty to use the profile value.",
-            "override_max_color_temp": "Overrides the profile's midday temperature for this light only. Leave empty to use the profile value.",
-            "override_min_brightness": "Overrides the profile's minimum brightness for this light only. Leave empty to use the profile value.",
-            "override_max_brightness": "Overrides the profile's maximum brightness for this light only. Leave empty to use the profile value.",
-            "override_adapt_mode": "Overrides the profile's manual-control behavior for this light only. Leave empty to use the profile value."
+            "workaround": "Only change this if auto-detection picks the wrong controller or the light has known compatibility issues.",
+            "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
+            "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value.",
+            "override_min_brightness": "Overrides the controller's minimum brightness for this light only. Leave empty to use the controller value.",
+            "override_max_brightness": "Overrides the controller's maximum brightness for this light only. Leave empty to use the controller value.",
+            "override_adapt_mode": "Overrides the controller's manual-control behavior for this light only. Leave empty to use the controller value."
           }
         }
       },
       "error": {
-        "light_already_attached": "This light is already managed by another Adaptive Lighting profile."
+        "light_already_attached": "This light is already managed by another Adaptive Lighting controller."
       }
     }
   },
@@ -209,7 +209,7 @@
       }
     },
     "switch": {
-      "al_profile": {
+      "al_controller": {
         "name": "Adaptive lighting"
       },
       "al_light": {
@@ -227,7 +227,7 @@
     },
     "adapt_mode_optional": {
       "options": {
-        "": "Use profile setting",
+        "": "Use controller setting",
         "adapt_all": "Keep adapting and override manual changes",
         "adapt_unspecified": "Pause only the adjusted attribute",
         "adapt_none": "Pause all adaptation"

@@ -28,7 +28,7 @@ The single most active theme. Sub-requests within this cluster:
 **Implementation notes:**
 - External-app detection (#435, #1193) requires polling state after a debounce window or using `detect_non_ha_changes`. Architecturally expensive — defer.
 - Brightness-only take-over: already implemented. Add README section.
-- Persistent manual state across off→on: add `CONF_KEEP_MANUAL_CONTROL_ON_TURN_OFF` boolean to profile config; in `_async_handle_state_change` skip `reset_manual()` on turn-off when flag is set.
+- Persistent manual state across off→on: add `CONF_KEEP_MANUAL_CONTROL_ON_TURN_OFF` boolean to controller config; in `_async_handle_state_change` skip `reset_manual()` on turn-off when flag is set.
 - Timed expiry: add `CONF_MANUAL_CONTROL_RESET_AFTER` (int, 0 = disabled); schedule a one-shot `async_call_later` on manual set.
 
 **Status:** ⬜ Partially implemented — external app detection deferred; persistence and timed-expiry flags pending
@@ -46,7 +46,7 @@ Users want more control over how CT and brightness evolve through the day. Sub-r
 - **Identical curve options for brightness and CT** (#1007) — users expect the same set of curve shapes for both axes.
 
 **Implementation notes:**
-- Add `CONF_COLOR_TEMP_MODE` (`default`/`linear`/`tanh`) to profile config alongside existing `CONF_BRIGHTNESS_MODE`. Wire through `SunConfig` → `SunTracker.compute()`. Pure change in `sun_tracker.py` and `adaptation_engine.py`.
+- Add `CONF_COLOR_TEMP_MODE` (`default`/`linear`/`tanh`) to controller config alongside existing `CONF_BRIGHTNESS_MODE`. Wire through `SunConfig` → `SunTracker.compute()`. Pure change in `sun_tracker.py` and `adaptation_engine.py`.
 - Add `CONF_SUNRISE_DURATION_MINUTES` / `CONF_SUNSET_DURATION_MINUTES` to control the half-width of the ramp window around each event. ~3h.
 - CT cap: document the existing `override_max_color_temp` subentry field in the README.
 
@@ -83,7 +83,7 @@ High 👍-to-comment ratio — many users silently upvote without discussing. On
 - **Solar power sensor proxy** (#904) — solar panel output wattage as a proxy for daylight intensity.
 
 **Implementation notes:**
-- Add optional `CONF_LUX_SENSOR_ENTITY_ID` to profile config.
+- Add optional `CONF_LUX_SENSOR_ENTITY_ID` to controller config.
 - In `coordinator.async_refresh()`, if configured, read the sensor state and compute `lux_factor ∈ [0.0, 1.0]`.
 - Pass `lux_factor` into `AdaptationEngine.compute()` as a scalar applied to final brightness. Engine stays pure (no HA dependency, accepts a float).
 - Weather variant: same pattern, read `cloud_coverage` from a `weather.*` entity. ~4h total.
@@ -106,8 +106,8 @@ Sleep mode works but has a cluster of rough edges. Sub-requests:
 **Implementation notes:**
 - `sleep_turn_off`: in `LightController.async_apply()`, when `sleep_active` and `sleep_brightness == 0` (or flag set), emit `light.turn_off`. Add `CONF_SLEEP_TURN_OFF` boolean. ~1h.
 - Sleep transition: pass `sleep_transition` as `transition_override` in `coordinator.set_sleep_mode()` → `async_refresh()`. ~1h.
-- `only_once` + sleep: track `pending_sleep_mode_change` on the profile; `handle_state_changed` applies sleep values on next off→on instead of immediately.
-- Named presets: generalises sleep mode into a `preset: str | None` field on `ManagedLight` + dict of preset configs in profile options + `set_preset` service. ~1 day.
+- `only_once` + sleep: track `pending_sleep_mode_change` on the controller; `handle_state_changed` applies sleep values on next off→on instead of immediately.
+- Named presets: generalises sleep mode into a `preset: str | None` field on `ManagedLight` + dict of preset configs in controller options + `set_preset` service. ~1 day.
 
 **Status:** ⬜ Not started
 
@@ -116,16 +116,16 @@ Sleep mode works but has a cluster of rough edges. Sub-requests:
 ### 6. Per-Light Config Overrides (Offset, Correction)
 **Score: 54** (💬37 + 👍17) · **5 issues**: [#1428](https://github.com/basnijholt/adaptive-lighting/issues/1428) [#1073](https://github.com/basnijholt/adaptive-lighting/issues/1073) [#102](https://github.com/basnijholt/adaptive-lighting/issues/102) [#1370](https://github.com/basnijholt/adaptive-lighting/issues/1370) [#88](https://github.com/basnijholt/adaptive-lighting/issues/88)
 
-Users want to bias individual lights relative to the profile curve rather than replacing the curve entirely. Sub-requests:
+Users want to bias individual lights relative to the controller curve rather than replacing the curve entirely. Sub-requests:
 
-- **Brightness scaling / offset** (#102, #1073) — e.g. bathroom always 20% dimmer than the profile value.
+- **Brightness scaling / offset** (#102, #1073) — e.g. bathroom always 20% dimmer than the controller value.
 - **CT correction** (#1428) — bulb measures 200 K off; apply a fixed offset to compensate for miscalibration.
 - **Min/max offset** (#1370) — shift the brightness/CT envelope without replacing the absolute values.
 - **Invert brightness** (#88) — for lights in rooms with lots of daylight: be dim in the morning, bright at night. 19 comments — high standalone engagement.
 
 **Implementation notes:**
 - `LightOverrides` (in `managed_light.py`) already holds absolute override values. Add: `brightness_offset_pct` (−50…+50) and `color_temp_offset_kelvin` (−500…+500).
-- Apply in `AdaptationEngine.compute()` after profile values are computed, clamp to valid range.
+- Apply in `AdaptationEngine.compute()` after controller values are computed, clamp to valid range.
 - Brightness inversion: add `CONF_INVERT_BRIGHTNESS: bool`. If set, `final_brightness = max_brightness - (computed_brightness - min_brightness)`.
 - Pure change in `adaptation_engine.py` + config flow + subentry schema. ~2–3h.
 
@@ -161,7 +161,7 @@ Issue #78 has 43 comments — the most-commented individual issue in the repo. W
 - When brightness is manually set, CT should still track it.
 
 **Implementation notes:**
-- Add `CONF_DIM_TO_WARM: bool` to profile config (or `brightness_mode: dim_to_warm`).
+- Add `CONF_DIM_TO_WARM: bool` to controller config (or `brightness_mode: dim_to_warm`).
 - In `AdaptationEngine.compute()`, when enabled, override time-derived CT: `ct = lerp(min_ct, max_ct, brightness_pct / 100)`.
 - When `brightness_manual` is set, still compute CT from the current brightness value — this is the expected UX.
 - Pure change in `adaptation_engine.py`. ~3–4h.
@@ -191,14 +191,14 @@ Visible flash when AL updates an already-on light or when a periodic refresh fir
 ### 10. Zigbee / Network Congestion on Simultaneous Updates
 **Score: 43** (💬41 + 👍2) · **2 issues**: [#996](https://github.com/basnijholt/adaptive-lighting/issues/996) [#939](https://github.com/basnijholt/adaptive-lighting/issues/939)
 
-Many lights updating simultaneously at the timer tick floods Zigbee coordinators. Users resort to running duplicate AL profiles with staggered intervals as a workaround.
+Many lights updating simultaneously at the timer tick floods Zigbee coordinators. Users resort to running duplicate AL controllers with staggered intervals as a workaround.
 
 - **Z2M congestion** (#996) — 35 comments; Z2MQTT can't keep up; lights partially miss commands.
 - **Explicit jitter option** (#939) — request for `update_jitter_seconds` config that distributes updates randomly within a window.
 
 **Implementation notes:**
-- Add `CONF_UPDATE_JITTER` (int, 0–30 s, default 0) to profile config.
-- In `_on_profile_tick`, before each `light_controller.async_apply()` call, add `await asyncio.sleep(random.uniform(0, jitter_seconds))`.
+- Add `CONF_UPDATE_JITTER` (int, 0–30 s, default 0) to controller config.
+- In `_on_controller_tick`, before each `light_controller.async_apply()` call, add `await asyncio.sleep(random.uniform(0, jitter_seconds))`.
 - Pure change in `coordinator.py` + config constants. ~2h.
 
 **Status:** ⬜ Not started
@@ -223,17 +223,17 @@ Lights using `ColorMode.RGBWW`, `RGBW`, or `RGB` don't support `color_temp_kelvi
 
 ---
 
-### 12. Profile Templates / Duplicate Settings
+### 12. Controller Templates / Duplicate Settings
 **Score: 34** (💬21 + 👍13) · **5 issues**: [#1035](https://github.com/basnijholt/adaptive-lighting/issues/1035) [#1339](https://github.com/basnijholt/adaptive-lighting/issues/1339) [#796](https://github.com/basnijholt/adaptive-lighting/issues/796) [#812](https://github.com/basnijholt/adaptive-lighting/issues/812) [#132](https://github.com/basnijholt/adaptive-lighting/issues/132)
 
-Users with many rooms set up identical or near-identical profiles and want a way to copy or inherit them.
+Users with many rooms set up identical or near-identical controllers and want a way to copy or inherit them.
 
-- **Duplicate profile** (#1035, #1339) — copy an existing config entry to start a new one pre-populated.
-- **Global defaults / master profile** (#796, #132) — a base profile whose values are inherited by child profiles.
+- **Duplicate controller** (#1035, #1339) — copy an existing config entry to start a new one pre-populated.
+- **Global defaults / master controller** (#796, #132) — a base controller whose values are inherited by child controllers.
 
 **Implementation notes:**
 - HA's config flow supports pre-populating a new flow from existing entry data. Wire a "Duplicate" option into the config entry options menu. ~2h.
-- Global defaults: requires a two-tier config model (base profile → inheriting profile); higher effort.
+- Global defaults: requires a two-tier config model (base controller → inheriting controller); higher effort.
 
 **Status:** ⬜ Duplicate entry: ~2h; global defaults: deferred
 
@@ -252,7 +252,7 @@ Quick wins: well-scoped, isolated changes with the best effort-to-impact ratio.
 | LHF-5 | **Color temp curve mode** | #62 #892 #1237 | 93 | ~2h | Add `CONF_COLOR_TEMP_MODE` mirroring `CONF_BRIGHTNESS_MODE`; wire through `SunConfig` |
 | LHF-6 | **Per-light brightness offset** | #102 #1370 | 54 | ~2h | Add `brightness_offset_pct` to `LightOverrides`; apply + clamp in `AdaptationEngine` |
 | LHF-7 | **Persistent manual control across off→on** | #1051 | 5 | ~1h | `CONF_KEEP_MANUAL_ON_TURN_OFF` flag; skip `reset_manual()` on turn-off when set |
-| LHF-8 | **Duplicate profile** | #1035 #1339 | 34 | ~2h | Pre-populate new config flow from existing entry data |
+| LHF-8 | **Duplicate controller** | #1035 #1339 | 34 | ~2h | Pre-populate new config flow from existing entry data |
 | LHF-9 | **Document CT cap** | #989 #795 | 19 | 30 min | `override_max_color_temp` already works; add README section |
 | LHF-10 | **Document brightness-only manual control** | #889 #290 | 16 | 30 min | `adapt_unspecified` already does this; add README section |
 

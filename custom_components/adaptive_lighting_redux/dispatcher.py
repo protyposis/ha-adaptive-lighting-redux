@@ -1,5 +1,5 @@
 """
-Internal synchronous event dispatcher for AL profile ↔ light communication.
+Internal synchronous event dispatcher for AL controller ↔ light communication.
 
 Keeps HA's hass.bus out of the hot path. All events are dispatched in the
 same asyncio task that fires them — no queuing, no re-ordering.
@@ -24,8 +24,8 @@ from .sun_tracker import SolarEvents
 
 
 @dataclass(frozen=True)
-class ProfileTick:
-    """Fired once per interval by the profile timer."""
+class ControllerTick:
+    """Fired once per interval by the controller timer."""
 
     now: datetime
     solar_events: SolarEvents
@@ -68,7 +68,7 @@ class ConfigUpdated:
     entity_id: str
 
 
-ALEvent = ProfileTick | LightStateChanged | ManualServiceCall | SleepModeChanged | ConfigUpdated
+ALEvent = ControllerTick | LightStateChanged | ManualServiceCall | SleepModeChanged | ConfigUpdated
 
 _E = TypeVar("_E", bound=ALEvent)
 

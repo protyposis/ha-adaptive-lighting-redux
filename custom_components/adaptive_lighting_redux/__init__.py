@@ -19,6 +19,7 @@ from .config_flow import _friendly_title
 from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
     CONF_LIGHTS,
@@ -31,7 +32,6 @@ from .const import (
     CONF_OVERRIDE_MAX_COLOR_TEMP,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_OVERRIDE_MIN_COLOR_TEMP,
-    CONF_PROFILE_NAME,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET,
@@ -77,9 +77,9 @@ _LIGHT_YAML_SCHEMA = vol.Schema(
     }
 )
 
-_PROFILE_YAML_SCHEMA = vol.Schema(
+_CONTROLLER_YAML_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_PROFILE_NAME): cv.string,
+        vol.Required(CONF_CONTROLLER_NAME): cv.string,
         vol.Optional(CONF_MIN_COLOR_TEMP, default=DEFAULT_MIN_COLOR_TEMP): vol.All(
             vol.Coerce(int), vol.Range(min=1000, max=10000)
         ),
@@ -116,7 +116,7 @@ _PROFILE_YAML_SCHEMA = vol.Schema(
 
 _DOMAIN_YAML_SCHEMA = vol.Schema(
     {
-        vol.Optional(CONF_LIGHTS, default=list): vol.All(cv.ensure_list, [_PROFILE_YAML_SCHEMA]),
+        vol.Optional(CONF_LIGHTS, default=list): vol.All(cv.ensure_list, [_CONTROLLER_YAML_SCHEMA]),
         vol.Optional("development", default=dict): vol.Schema(
             {
                 vol.Optional(CONF_SIMULATED_LIGHTS, default=False): cv.boolean,
@@ -129,7 +129,7 @@ _DOMAIN_YAML_SCHEMA = vol.Schema(
 CONFIG_SCHEMA = vol.Schema(
     {
         DOMAIN: vol.Any(
-            vol.All(cv.ensure_list, [_PROFILE_YAML_SCHEMA]),
+            vol.All(cv.ensure_list, [_CONTROLLER_YAML_SCHEMA]),
             _DOMAIN_YAML_SCHEMA,
         )
     },
@@ -140,21 +140,21 @@ CONFIG_SCHEMA = vol.Schema(
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     raw = config.get(DOMAIN, [])
     if isinstance(raw, list):
-        profiles = raw
+        controllers = raw
         simulated = False
         sim_devices: list[dict[str, Any]] = []
     else:
-        profiles = raw.get(CONF_LIGHTS, [])
+        controllers = raw.get(CONF_LIGHTS, [])
         dev = raw.get("development", {})
         simulated = dev.get(CONF_SIMULATED_LIGHTS, False)
         sim_devices = dev.get(CONF_SIMULATED_DEVICES, [])
 
-    for profile in profiles:
+    for controller in controllers:
         hass.async_create_task(
             hass.config_entries.flow.async_init(
                 DOMAIN,
                 context={"source": SOURCE_IMPORT},
-                data=dict(profile),
+                data=dict(controller),
             )
         )
 

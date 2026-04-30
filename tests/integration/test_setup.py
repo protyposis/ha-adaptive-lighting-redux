@@ -12,13 +12,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_COLOR_TEMP,
-    CONF_PROFILE_NAME,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET,
@@ -35,13 +35,13 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
+    SUBENTRY_TYPE_CONTROLLER,
     SUBENTRY_TYPE_LIGHT,
-    SUBENTRY_TYPE_PROFILE,
     AdaptMode,
     BrightnessMode,
 )
 
-PROFILE_OPTIONS = {
+CONTROLLER_OPTIONS = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
     CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
@@ -58,54 +58,54 @@ PROFILE_OPTIONS = {
 
 
 @pytest.fixture
-def profile_entry(hass: HomeAssistant) -> MockConfigEntry:
+def controller_entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
-        title="Test Profile",
-        data={CONF_PROFILE_NAME: "Test Profile"},
-        options=PROFILE_OPTIONS,
+        title="Test Controller",
+        data={CONF_CONTROLLER_NAME: "Test Controller"},
+        options=CONTROLLER_OPTIONS,
     )
     entry.add_to_hass(hass)
     return entry
 
 
-async def test_entry_loads_successfully(hass: HomeAssistant, profile_entry: MockConfigEntry) -> None:
+async def test_entry_loads_successfully(hass: HomeAssistant, controller_entry: MockConfigEntry) -> None:
     with patch("homeassistant.helpers.sun.get_astral_location"):
-        await hass.config_entries.async_setup(profile_entry.entry_id)
+        await hass.config_entries.async_setup(controller_entry.entry_id)
         await hass.async_block_till_done()
 
-    assert profile_entry.state == ConfigEntryState.LOADED
+    assert controller_entry.state == ConfigEntryState.LOADED
 
 
-async def test_entry_unloads_successfully(hass: HomeAssistant, profile_entry: MockConfigEntry) -> None:
+async def test_entry_unloads_successfully(hass: HomeAssistant, controller_entry: MockConfigEntry) -> None:
     with patch("homeassistant.helpers.sun.get_astral_location"):
-        await hass.config_entries.async_setup(profile_entry.entry_id)
+        await hass.config_entries.async_setup(controller_entry.entry_id)
         await hass.async_block_till_done()
 
-    assert await hass.config_entries.async_unload(profile_entry.entry_id)
-    assert profile_entry.state == ConfigEntryState.NOT_LOADED
+    assert await hass.config_entries.async_unload(controller_entry.entry_id)
+    assert controller_entry.state == ConfigEntryState.NOT_LOADED
 
 
-async def test_domain_data_registered(hass: HomeAssistant, profile_entry: MockConfigEntry) -> None:
+async def test_domain_data_registered(hass: HomeAssistant, controller_entry: MockConfigEntry) -> None:
     with patch("homeassistant.helpers.sun.get_astral_location"):
-        await hass.config_entries.async_setup(profile_entry.entry_id)
+        await hass.config_entries.async_setup(controller_entry.entry_id)
         await hass.async_block_till_done()
 
     assert DOMAIN in hass.data
     assert "coordinators" in hass.data[DOMAIN]
-    assert profile_entry.entry_id in hass.data[DOMAIN]["coordinators"]
+    assert controller_entry.entry_id in hass.data[DOMAIN]["coordinators"]
 
 
 @pytest.fixture
-def profile_entry_with_light(hass: HomeAssistant) -> MockConfigEntry:
+def controller_entry_with_light(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
-        title="Test Profile",
-        data={CONF_PROFILE_NAME: "Test Profile"},
-        options=PROFILE_OPTIONS,
+        title="Test Controller",
+        data={CONF_CONTROLLER_NAME: "Test Controller"},
+        options=CONTROLLER_OPTIONS,
         subentries_data=[
             {
-                "subentry_type": SUBENTRY_TYPE_PROFILE,
+                "subentry_type": SUBENTRY_TYPE_CONTROLLER,
                 "title": "Controller",
                 "data": {},
                 "unique_id": None,
@@ -122,24 +122,24 @@ def profile_entry_with_light(hass: HomeAssistant) -> MockConfigEntry:
     return entry
 
 
-async def test_subentry_structure(hass: HomeAssistant, profile_entry_with_light: MockConfigEntry) -> None:
+async def test_subentry_structure(hass: HomeAssistant, controller_entry_with_light: MockConfigEntry) -> None:
     with patch("homeassistant.helpers.sun.get_astral_location"):
-        await hass.config_entries.async_setup(profile_entry_with_light.entry_id)
+        await hass.config_entries.async_setup(controller_entry_with_light.entry_id)
         await hass.async_block_till_done()
 
-    subentries = list(profile_entry_with_light.subentries.values())
+    subentries = list(controller_entry_with_light.subentries.values())
     types = [s.subentry_type for s in subentries]
 
-    assert SUBENTRY_TYPE_PROFILE in types
+    assert SUBENTRY_TYPE_CONTROLLER in types
     assert SUBENTRY_TYPE_LIGHT in types
 
-    profile_subentry = next(s for s in subentries if s.subentry_type == SUBENTRY_TYPE_PROFILE)
-    assert profile_subentry.title == "Controller"
-    assert subentries[0].subentry_type == SUBENTRY_TYPE_PROFILE
+    controller_subentry = next(s for s in subentries if s.subentry_type == SUBENTRY_TYPE_CONTROLLER)
+    assert controller_subentry.title == "Controller"
+    assert subentries[0].subentry_type == SUBENTRY_TYPE_CONTROLLER
 
 
-async def test_profile_entry_not_associated_with_light_device(
-    hass: HomeAssistant, profile_entry_with_light: MockConfigEntry
+async def test_controller_entry_not_associated_with_light_device(
+    hass: HomeAssistant, controller_entry_with_light: MockConfigEntry
 ) -> None:
     fake_light_entry = MockConfigEntry(domain="fake", title="Fake Lights")
     fake_light_entry.add_to_hass(hass)
@@ -162,32 +162,31 @@ async def test_profile_entry_not_associated_with_light_device(
     )
 
     with patch("homeassistant.helpers.sun.get_astral_location"):
-        await hass.config_entries.async_setup(profile_entry_with_light.entry_id)
+        await hass.config_entries.async_setup(controller_entry_with_light.entry_id)
         await hass.async_block_till_done()
 
     light_device = device_reg.async_get(fake_device.id)
     assert light_device is not None
-    assert profile_entry_with_light.entry_id not in light_device.config_entries, (
-        "Profile entry must not be attached to the light device — "
+    assert controller_entry_with_light.entry_id not in light_device.config_entries, (
+        "Controller entry must not be attached to the light device — "
         "this causes a redundant sub-section header on the device card"
     )
 
 
-async def test_removing_one_profile_does_not_delete_other_profile_devices(
+async def test_removing_one_controller_does_not_delete_other_controller_devices(
     hass: HomeAssistant,
 ) -> None:
-    """Regression test: deleting a profile must not remove devices owned by other profiles."""
     entry_a = MockConfigEntry(
         domain=DOMAIN,
-        title="Profile A",
-        data={CONF_PROFILE_NAME: "Profile A"},
-        options=PROFILE_OPTIONS,
+        title="Controller A",
+        data={CONF_CONTROLLER_NAME: "Controller A"},
+        options=CONTROLLER_OPTIONS,
     )
     entry_b = MockConfigEntry(
         domain=DOMAIN,
-        title="Profile B",
-        data={CONF_PROFILE_NAME: "Profile B"},
-        options=PROFILE_OPTIONS,
+        title="Controller B",
+        data={CONF_CONTROLLER_NAME: "Controller B"},
+        options=CONTROLLER_OPTIONS,
     )
     entry_a.add_to_hass(hass)
     entry_b.add_to_hass(hass)
@@ -200,12 +199,12 @@ async def test_removing_one_profile_does_not_delete_other_profile_devices(
 
     device_a = device_reg.async_get_device(identifiers={(DOMAIN, entry_a.entry_id)})
     device_b = device_reg.async_get_device(identifiers={(DOMAIN, entry_b.entry_id)})
-    assert device_a is not None, "Profile A device should exist after setup"
-    assert device_b is not None, "Profile B device should exist after setup"
+    assert device_a is not None, "Controller A device should exist after setup"
+    assert device_b is not None, "Controller B device should exist after setup"
 
     with patch("homeassistant.helpers.sun.get_astral_location"):
         await hass.config_entries.async_remove(entry_a.entry_id)
         await hass.async_block_till_done()
 
     device_b_after = device_reg.async_get_device(identifiers={(DOMAIN, entry_b.entry_id)})
-    assert device_b_after is not None, "Profile B device must not be deleted when Profile A is removed"
+    assert device_b_after is not None, "Controller B device must not be deleted when Controller A is removed"

@@ -12,20 +12,20 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import slugify
 
-from .const import CONF_LIGHT_ENTITY_ID, DOMAIN, SUBENTRY_TYPE_LIGHT, SUBENTRY_TYPE_PROFILE
-from .device_helpers import bind_to_light_device, profile_device_info
+from .const import CONF_LIGHT_ENTITY_ID, DOMAIN, SUBENTRY_TYPE_CONTROLLER, SUBENTRY_TYPE_LIGHT
+from .device_helpers import bind_to_light_device, controller_device_info
 
 if TYPE_CHECKING:
     from .coordinator import AdaptiveLightingCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-_PROFILE_ENABLED_KEY = "profile_enabled"
+_CONTROLLER_ENABLED_KEY = "controller_enabled"
 _LIGHT_ENABLED_KEY = "light_enabled"
 
-_PROFILE_DESCRIPTION = SwitchEntityDescription(
-    key="al_profile",
-    translation_key="al_profile",
+_CONTROLLER_DESCRIPTION = SwitchEntityDescription(
+    key="al_controller",
+    translation_key="al_controller",
     entity_category=EntityCategory.CONFIG,
     icon="mdi:theme-light-dark",
 )
@@ -44,9 +44,9 @@ def _domain_data(hass: HomeAssistant) -> dict[str, Any]:
     return hass.data[DOMAIN]  # type: ignore[return-value]
 
 
-def is_profile_enabled(hass: HomeAssistant, entry_id: str) -> bool:
-    profiles: dict[str, bool] = _domain_data(hass).get(_PROFILE_ENABLED_KEY, {})
-    return profiles.get(entry_id, True)
+def is_controller_enabled(hass: HomeAssistant, entry_id: str) -> bool:
+    controllers: dict[str, bool] = _domain_data(hass).get(_CONTROLLER_ENABLED_KEY, {})
+    return controllers.get(entry_id, True)
 
 
 def is_light_enabled(hass: HomeAssistant, subentry_id: str) -> bool:
@@ -55,7 +55,7 @@ def is_light_enabled(hass: HomeAssistant, subentry_id: str) -> bool:
 
 
 def is_adaptation_enabled(hass: HomeAssistant, entry_id: str, subentry_id: str) -> bool:
-    return is_profile_enabled(hass, entry_id) and is_light_enabled(hass, subentry_id)
+    return is_controller_enabled(hass, entry_id) and is_light_enabled(hass, subentry_id)
 
 
 async def async_setup_entry(
@@ -79,9 +79,11 @@ async def async_setup_entry(
 
     coordinator.register_new_subentry_handler(_add_for_subentry)
 
-    profile_subentry = next((s for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_PROFILE), None)
-    profile_subentry_id = profile_subentry.subentry_id if profile_subentry else None
-    async_add_entities([ALProfileSwitch(hass, entry)], config_subentry_id=profile_subentry_id)
+    controller_subentry = next(
+        (s for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_CONTROLLER), None
+    )
+    controller_subentry_id = controller_subentry.subentry_id if controller_subentry else None
+    async_add_entities([ALControllerSwitch(hass, entry)], config_subentry_id=controller_subentry_id)
 
     for subentry in entry.subentries.values():
         if subentry.subentry_type != SUBENTRY_TYPE_LIGHT:
@@ -101,8 +103,8 @@ async def async_setup_entry(
             )
 
 
-class ALProfileSwitch(RestoreEntity, SwitchEntity):
-    entity_description = _PROFILE_DESCRIPTION
+class ALControllerSwitch(RestoreEntity, SwitchEntity):
+    entity_description = _CONTROLLER_DESCRIPTION
     _attr_has_entity_name = True
     _attr_should_poll = False
 
@@ -110,30 +112,30 @@ class ALProfileSwitch(RestoreEntity, SwitchEntity):
         self._hass = hass
         self._coordinator: AdaptiveLightingCoordinator = entry.runtime_data
         self._entry_id = entry.entry_id
-        self._attr_unique_id = f"alx_profile_{entry.title}"
+        self._attr_unique_id = f"alx_controller_{entry.title}"
         self.entity_id = f"switch.alx_{slugify(entry.title)}"
-        self._attr_device_info = profile_device_info(entry.entry_id, entry.title)
+        self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
         enabled = last.state != "off" if last is not None else True
-        profiles: dict[str, bool] = _domain_data(self._hass).setdefault(_PROFILE_ENABLED_KEY, {})
-        profiles[self._entry_id] = enabled
+        controllers: dict[str, bool] = _domain_data(self._hass).setdefault(_CONTROLLER_ENABLED_KEY, {})
+        controllers[self._entry_id] = enabled
         self.async_write_ha_state()
 
     @property
     def is_on(self) -> bool:
-        return is_profile_enabled(self._hass, self._entry_id)
+        return is_controller_enabled(self._hass, self._entry_id)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        profiles: dict[str, bool] = _domain_data(self._hass).setdefault(_PROFILE_ENABLED_KEY, {})
-        profiles[self._entry_id] = True
+        controllers: dict[str, bool] = _domain_data(self._hass).setdefault(_CONTROLLER_ENABLED_KEY, {})
+        controllers[self._entry_id] = True
         self.async_write_ha_state()
         self._coordinator.notify_status_listeners()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        profiles: dict[str, bool] = _domain_data(self._hass).setdefault(_PROFILE_ENABLED_KEY, {})
-        profiles[self._entry_id] = False
+        controllers: dict[str, bool] = _domain_data(self._hass).setdefault(_CONTROLLER_ENABLED_KEY, {})
+        controllers[self._entry_id] = False
         self.async_write_ha_state()
         self._coordinator.notify_status_listeners()
 

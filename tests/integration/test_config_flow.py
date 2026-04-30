@@ -8,12 +8,12 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_COLOR_TEMP,
-    CONF_PROFILE_NAME,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET,
@@ -32,14 +32,14 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
-    SUBENTRY_TYPE_PROFILE,
+    SUBENTRY_TYPE_CONTROLLER,
     AdaptMode,
     BrightnessMode,
 )
 
-PROFILE_INPUT = {
+CONTROLLER_INPUT = {
     "general": {
-        CONF_PROFILE_NAME: "Living Room",
+        CONF_CONTROLLER_NAME: "Living Room",
         CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
     },
     "daylight": {
@@ -63,7 +63,7 @@ PROFILE_INPUT = {
 
 _OPTIONS_SECTIONED = {
     "general": {
-        CONF_PROFILE_NAME: "Living Room",
+        CONF_CONTROLLER_NAME: "Living Room",
         CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
     },
     "daylight": {
@@ -97,33 +97,33 @@ async def test_config_flow_empty_name_returns_error(hass: HomeAssistant) -> None
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        user_input={**PROFILE_INPUT, "general": {**PROFILE_INPUT["general"], CONF_PROFILE_NAME: ""}},
+        user_input={**CONTROLLER_INPUT, "general": {**CONTROLLER_INPUT["general"], CONF_CONTROLLER_NAME: ""}},
     )
     assert result.get("type") == FlowResultType.FORM
     errors = result.get("errors")
     assert errors is not None
-    assert errors[CONF_PROFILE_NAME] == "name_required"
+    assert errors[CONF_CONTROLLER_NAME] == "name_required"
 
 
 async def test_config_flow_creates_entry(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        user_input=PROFILE_INPUT,
+        user_input=CONTROLLER_INPUT,
     )
     assert result.get("type") == FlowResultType.CREATE_ENTRY
     assert result.get("title") == "Living Room"
     data = result.get("data")
     assert data is not None
-    assert data[CONF_PROFILE_NAME] == "Living Room"
+    assert data[CONF_CONTROLLER_NAME] == "Living Room"
 
 
 async def test_config_flow_duplicate_name_aborts(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    await hass.config_entries.flow.async_configure(result["flow_id"], user_input=PROFILE_INPUT)
+    await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
 
     result2 = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result2 = await hass.config_entries.flow.async_configure(result2["flow_id"], user_input=PROFILE_INPUT)
+    result2 = await hass.config_entries.flow.async_configure(result2["flow_id"], user_input=CONTROLLER_INPUT)
     assert result2.get("type") == FlowResultType.ABORT
     assert result2.get("reason") == "already_configured"
 
@@ -132,7 +132,7 @@ async def _create_entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Living Room",
-        data={CONF_PROFILE_NAME: "Living Room"},
+        data={CONF_CONTROLLER_NAME: "Living Room"},
         options={
             CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
             CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
@@ -167,13 +167,13 @@ async def test_options_flow_saves_changes(hass: HomeAssistant) -> None:
     assert entry.options[CONF_ADAPT_MODE] == AdaptMode.ADAPT_ALL
 
 
-async def test_options_flow_renames_profile(hass: HomeAssistant) -> None:
+async def test_options_flow_renames_controller(hass: HomeAssistant) -> None:
     entry = await _create_entry(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
 
     updated = {
         **_OPTIONS_SECTIONED,
-        "general": {**_OPTIONS_SECTIONED["general"], CONF_PROFILE_NAME: "Bedroom"},
+        "general": {**_OPTIONS_SECTIONED["general"], CONF_CONTROLLER_NAME: "Bedroom"},
     }
     result = await hass.config_entries.options.async_configure(result["flow_id"], user_input=updated)
     assert result.get("type") == FlowResultType.CREATE_ENTRY
@@ -186,13 +186,13 @@ async def test_options_flow_empty_name_returns_error(hass: HomeAssistant) -> Non
 
     updated = {
         **_OPTIONS_SECTIONED,
-        "general": {**_OPTIONS_SECTIONED["general"], CONF_PROFILE_NAME: ""},
+        "general": {**_OPTIONS_SECTIONED["general"], CONF_CONTROLLER_NAME: ""},
     }
     result = await hass.config_entries.options.async_configure(result["flow_id"], user_input=updated)
     assert result.get("type") == FlowResultType.FORM
     errors = result.get("errors")
     assert errors is not None
-    assert errors[CONF_PROFILE_NAME] == "name_required"
+    assert errors[CONF_CONTROLLER_NAME] == "name_required"
 
 
 async def test_options_flow_clears_sunrise_sunset_times(hass: HomeAssistant) -> None:
@@ -215,7 +215,7 @@ async def test_options_flow_clears_sunrise_sunset_times(hass: HomeAssistant) -> 
 
 async def test_config_flow_creates_controller_subentry_first(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=PROFILE_INPUT)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
     assert result.get("type") == FlowResultType.CREATE_ENTRY
 
     entry_result = result.get("result")
@@ -224,5 +224,5 @@ async def test_config_flow_creates_controller_subentry_first(hass: HomeAssistant
     assert entry is not None
     subentries = list(entry.subentries.values())
     assert len(subentries) >= 1
-    assert subentries[0].subentry_type == SUBENTRY_TYPE_PROFILE
+    assert subentries[0].subentry_type == SUBENTRY_TYPE_CONTROLLER
     assert subentries[0].title == "Controller"
