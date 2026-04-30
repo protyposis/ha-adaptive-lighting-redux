@@ -24,8 +24,8 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
-from astral import Observer, SunDirection
-from astral.sun import blue_hour, golden_hour, sun
+from astral import Depression, Observer, SunDirection
+from astral.sun import blue_hour, dawn, dusk, golden_hour, midnight, sun
 
 # Make the package importable when run from the repo root or scripts/
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -53,24 +53,89 @@ def solar_events_for(observer: Observer, day: date) -> SolarEvents:
     )
 
 
-def all_solar_events(observer: Observer, day: date) -> dict[str, datetime]:
-    """Return all named astral solar events in chronological order for the day."""
+def _try_event(fn: object, *args: object, **kwargs: object) -> datetime | None:
+    """Call an astral function; return None if the event doesn't occur."""
+    try:
+        return fn(*args, **kwargs)  # type: ignore[operator]
+    except ValueError:
+        return None
+
+
+def twilight_bands(
+    observer: Observer, day: date
+) -> tuple[list[tuple[float, float, str]], dict[str, datetime], list[str]]:
+    """Return shaded band spans, labeled boundary events, and unavailable event names."""
+    civil_dawn_dt = _try_event(dawn, observer, date=day, depression=Depression.CIVIL, tzinfo=timezone.utc)
+    nautical_dawn_dt = _try_event(dawn, observer, date=day, depression=Depression.NAUTICAL, tzinfo=timezone.utc)
+    astro_dawn_dt = _try_event(dawn, observer, date=day, depression=Depression.ASTRONOMICAL, tzinfo=timezone.utc)
     s = sun(observer, date=day, tzinfo=timezone.utc)
-    bh_rise = blue_hour(observer, date=day, direction=SunDirection.RISING, tzinfo=timezone.utc)
-    bh_set = blue_hour(observer, date=day, direction=SunDirection.SETTING, tzinfo=timezone.utc)
-    gh_rise = golden_hour(observer, date=day, direction=SunDirection.RISING, tzinfo=timezone.utc)
-    gh_set = golden_hour(observer, date=day, direction=SunDirection.SETTING, tzinfo=timezone.utc)
-    return {
-        "dawn": s["dawn"],
-        "blue hour end": bh_rise[1],
-        "sunrise": s["sunrise"],
-        "golden hour end": gh_rise[1],
-        "noon": s["noon"],
-        "golden hour start": gh_set[0],
-        "sunset": s["sunset"],
-        "blue hour start": bh_set[0],
-        "dusk": s["dusk"],
-    }
+    civil_dusk_dt = _try_event(dusk, observer, date=day, depression=Depression.CIVIL, tzinfo=timezone.utc)
+    nautical_dusk_dt = _try_event(dusk, observer, date=day, depression=Depression.NAUTICAL, tzinfo=timezone.utc)
+    astro_dusk_dt = _try_event(dusk, observer, date=day, depression=Depression.ASTRONOMICAL, tzinfo=timezone.utc)
+
+    sunrise_h = _dt_to_h(s["sunrise"])
+    sunset_h = _dt_to_h(s["sunset"])
+
+    spans: list[tuple[float, float, str]] = []
+    if astro_dawn_dt and nautical_dawn_dt:
+        spans.append((_dt_to_h(astro_dawn_dt), _dt_to_h(nautical_dawn_dt), "#a0b0d0"))
+    if nautical_dawn_dt and civil_dawn_dt:
+        spans.append((_dt_to_h(nautical_dawn_dt), _dt_to_h(civil_dawn_dt), "#b8cce4"))
+    if civil_dawn_dt:
+        spans.append((_dt_to_h(civil_dawn_dt), sunrise_h, "#d6e8f5"))
+    if civil_dusk_dt:
+        spans.append((sunset_h, _dt_to_h(civil_dusk_dt), "#d6e8f5"))
+    if civil_dusk_dt and nautical_dusk_dt:
+        spans.append((_dt_to_h(civil_dusk_dt), _dt_to_h(nautical_dusk_dt), "#b8cce4"))
+    if nautical_dusk_dt and astro_dusk_dt:
+        spans.append((_dt_to_h(nautical_dusk_dt), _dt_to_h(astro_dusk_dt), "#a0b0d0"))
+
+    boundaries: dict[str, datetime] = {}
+    unavailable: list[str] = []
+    for name, dt in [
+        ("astronomical dawn", astro_dawn_dt),
+        ("nautical dawn", nautical_dawn_dt),
+        ("nautical dusk", nautical_dusk_dt),
+        ("astronomical dusk", astro_dusk_dt),
+    ]:
+        if dt is not None:
+            boundaries[name] = dt
+        else:
+            unavailable.append(name)
+
+    return spans, boundaries, unavailable
+
+
+def all_solar_events(
+    observer: Observer, day: date
+) -> tuple[dict[str, datetime], list[str]]:
+    """Return named solar events in chronological order, plus unavailable event names."""
+    s = sun(observer, date=day, tzinfo=timezone.utc)
+    bh_rise = _try_event(blue_hour, observer, date=day, direction=SunDirection.RISING, tzinfo=timezone.utc)
+    bh_set = _try_event(blue_hour, observer, date=day, direction=SunDirection.SETTING, tzinfo=timezone.utc)
+    gh_rise = _try_event(golden_hour, observer, date=day, direction=SunDirection.RISING, tzinfo=timezone.utc)
+    gh_set = _try_event(golden_hour, observer, date=day, direction=SunDirection.SETTING, tzinfo=timezone.utc)
+
+    events: dict[str, datetime] = {"civil dawn": s["dawn"], "sunrise": s["sunrise"], "noon": s["noon"], "sunset": s["sunset"], "civil dusk": s["dusk"]}
+    unavailable: list[str] = []
+
+    def _insert_after(anchor: str, name: str, dt: datetime | None) -> None:
+        if dt is None:
+            unavailable.append(name)
+            return
+        keys = list(events.keys())
+        idx = keys.index(anchor) + 1
+        items = list(events.items())
+        items.insert(idx, (name, dt))
+        events.clear()
+        events.update(items)
+
+    _insert_after("civil dawn", "blue hour end", bh_rise[1] if bh_rise else None)
+    _insert_after("sunrise", "golden hour end", gh_rise[1] if gh_rise else None)
+    _insert_after("noon", "golden hour start", gh_set[0] if gh_set else None)
+    _insert_after("golden hour start" if gh_set else "noon", "blue hour start", bh_set[0] if bh_set else None)
+
+    return events, unavailable
 
 
 def _dt_to_h(dt: datetime) -> float:
@@ -88,7 +153,9 @@ def plot(
     day = day or date.today()
     observer = Observer(latitude=lat, longitude=lon)
     events = solar_events_for(observer, day)
-    event_map = all_solar_events(observer, day)
+    event_map, unavailable_solar = all_solar_events(observer, day)
+    spans, twilight_boundaries, unavailable_twilight = twilight_bands(observer, day)
+    unavailable = unavailable_twilight + unavailable_solar
 
     # ── Sample every minute over 24 hours ─────────────────────────────────────
     minutes = list(range(0, 24 * 60))
@@ -116,6 +183,10 @@ def plot(
 
     fig, ax = plt.subplots(figsize=(14, 5))
 
+    # ── Twilight band shading ──────────────────────────────────────────────────
+    for start_h, end_h, band_color in spans:
+        ax.axvspan(start_h, end_h, color=band_color, alpha=0.35, zorder=1)
+
     for mode, color, mode_label in zip(modes, colors, mode_labels):
         cfg = SunConfig(**cfg_base, brightness_mode=mode)  # type: ignore[arg-type]
         tracker = SunTracker(cfg)
@@ -127,6 +198,18 @@ def plot(
         h = _dt_to_h(dt)
         ax.axvline(h, color="gray", linewidth=0.8, linestyle="--", alpha=0.5, zorder=2)
         ax.text(h, 97, name, fontsize=7.5, color="gray", rotation=90, ha="center", va="top", zorder=4)
+
+    # ── Twilight boundary markers ──────────────────────────────────────────────
+    for name, dt in twilight_boundaries.items():
+        h = _dt_to_h(dt)
+        ax.axvline(h, color="#4a5a7a", linewidth=0.8, linestyle=":", alpha=0.6, zorder=2)
+        ax.text(h, 97, name, fontsize=7.5, color="#4a5a7a", rotation=90, ha="center", va="top", zorder=4)
+
+    # ── Solar midnight marker ──────────────────────────────────────────────────
+    solar_midnight_dt = midnight(observer, date=day, tzinfo=timezone.utc)
+    solar_midnight_h = _dt_to_h(solar_midnight_dt)
+    ax.axvline(solar_midnight_h, color="#888", linewidth=0.8, linestyle=":", alpha=0.4, zorder=2)
+    ax.text(solar_midnight_h, 97, "solar midnight", fontsize=7.5, color="#888", rotation=90, ha="center", va="top", zorder=4)
 
     ax.set_xlim(0, 24)
     ax.set_ylim(0, 105)
@@ -142,6 +225,10 @@ def plot(
     )
     ax.legend(fontsize=10)
     ax.grid(axis="y", alpha=0.3)
+
+    if unavailable:
+        note = "Not applicable at this location/date: " + ", ".join(unavailable)
+        fig.text(0.5, 0.01, note, ha="center", va="bottom", fontsize=7.5, color="#888", style="italic")
 
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
