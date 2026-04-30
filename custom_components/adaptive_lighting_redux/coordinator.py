@@ -7,6 +7,7 @@ import contextlib
 import logging
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Literal
 
 from astral.sun import sun
@@ -69,7 +70,15 @@ from .dispatcher import (
     SleepModeChanged,
 )
 from .hass_utils import setup_service_call_interceptor
-from .horizon import HorizonError, HorizonProfile, fetch_pvgis_horizon, visible_sun_events_from_horizon
+from .horizon import (
+    HorizonDataError,
+    HorizonError,
+    HorizonProfile,
+    deserialize_horizon_profile,
+    fetch_pvgis_horizon,
+    serialize_horizon_profile,
+    visible_sun_events_from_horizon,
+)
 from .light_controller import LightController
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
@@ -457,7 +466,28 @@ class AdaptiveLightingCoordinator:
         if self._horizon_cache_key == cache_key and self._horizon_cache is not None:
             return self._horizon_cache
 
+        cache_file = (
+            Path(self.hass.config.path(".storage", "adaptive_lighting_redux"))
+            / f"pvgis_{cache_key[0]}_{cache_key[1]}.csv"
+        )
+
+        if cache_file.exists():
+            try:
+                profile = deserialize_horizon_profile(cache_file.read_text(encoding="utf-8"))
+                self._horizon_cache_key = cache_key
+                self._horizon_cache = profile
+                return profile
+            except HorizonDataError, OSError:
+                _LOGGER.debug("Horizon disk cache unreadable, re-fetching from PVGIS: %s", cache_file)
+
         horizon = fetch_pvgis_horizon(latitude=latitude, longitude=longitude, timeout_seconds=20)
+
+        try:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(serialize_horizon_profile(horizon), encoding="utf-8")
+        except OSError:
+            _LOGGER.debug("Could not write horizon disk cache: %s", cache_file)
+
         self._horizon_cache_key = cache_key
         self._horizon_cache = horizon
         return horizon

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Generate docs/brightness-curves.png — brightness per BrightnessMode over a full day.
-# Passes all arguments through to scripts/plot_brightness_curves.py.
+# Generate brightness-curve plots.
 #
 # Usage:
+#   scripts/plot-brightness-curves [--all-demos] [ARGS...]
+#
+#   --all-demos  generates all demo plots into docs/ in a single process
+#
+# Single-plot examples:
 #   scripts/plot-brightness-curves
-#   scripts/plot-brightness-curves --lat 59.9139 --lon 10.7522 --date 2026-06-21 --label "Oslo at summer solstice"
-#   scripts/plot-brightness-curves --lat 71.16 --lon 25.78 --label "North Cape at summer solstice" --date 2026-06-21
-#   scripts/plot-brightness-curves --lat 71.16 --lon 25.78 --label "North Cape at winter solstice" --date 2026-12-23
+#   scripts/plot-brightness-curves --lat 59.9139 --lon 10.7522 --timezone Europe/Oslo --date 2026-06-21 --label "Oslo, summer solstice"
 
 set -euo pipefail
 cd "$(dirname "$0")/.."

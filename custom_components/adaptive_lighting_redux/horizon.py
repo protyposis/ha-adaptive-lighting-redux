@@ -130,6 +130,28 @@ def fetch_pvgis_horizon(
     )
 
 
+def serialize_horizon_profile(profile: HorizonProfile) -> str:
+    lines = [f"{az:.6f}\t{h:.6f}" for az, h in zip(profile.azimuths_deg, profile.heights_deg, strict=True)]
+    return "\n".join(lines)
+
+
+def deserialize_horizon_profile(text: str) -> HorizonProfile:
+    azimuths: list[float] = []
+    heights: list[float] = []
+    for line in text.splitlines():
+        parts = line.strip().split("\t")
+        if len(parts) < 2:
+            continue
+        try:
+            azimuths.append(float(parts[0]))
+            heights.append(float(parts[1]))
+        except ValueError:
+            continue
+    if len(azimuths) < 2:
+        raise HorizonDataError("Cache file contains fewer than 2 valid horizon points.")
+    return HorizonProfile(azimuths_deg=tuple(azimuths), heights_deg=tuple(heights))
+
+
 def interpolate_horizon_height(sun_azimuth_deg: float, horizon: HorizonProfile) -> float:
     """Interpolate terrain horizon height for a compass solar azimuth."""
 

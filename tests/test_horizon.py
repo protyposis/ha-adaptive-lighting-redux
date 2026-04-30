@@ -8,9 +8,12 @@ from typing import Self
 import pytest
 
 from custom_components.adaptive_lighting_redux.horizon import (
+    HorizonDataError,
     HorizonProfile,
     _pvgis_azimuth_to_compass_deg,
+    deserialize_horizon_profile,
     interpolate_horizon_height,
+    serialize_horizon_profile,
     visible_sun_events,
     visible_sun_events_from_horizon,
 )
@@ -243,3 +246,36 @@ class MockResponse:
 
     def read(self) -> bytes:
         return self._body
+
+
+def test_serialize_roundtrip() -> None:
+    profile = HorizonProfile(
+        azimuths_deg=(0.0, 90.0, 180.0, 270.0),
+        heights_deg=(1.5, 3.0, 2.25, 0.75),
+    )
+    text = serialize_horizon_profile(profile)
+    restored = deserialize_horizon_profile(text)
+    assert restored.azimuths_deg == pytest.approx(profile.azimuths_deg)
+    assert restored.heights_deg == pytest.approx(profile.heights_deg)
+
+
+def test_serialize_format() -> None:
+    profile = HorizonProfile(azimuths_deg=(0.0, 180.0), heights_deg=(1.0, 2.0))
+    lines = serialize_horizon_profile(profile).splitlines()
+    assert len(lines) == 2
+    assert "\t" in lines[0]
+    az, h = lines[0].split("\t")
+    assert float(az) == pytest.approx(0.0)
+    assert float(h) == pytest.approx(1.0)
+
+
+def test_deserialize_skips_invalid_lines() -> None:
+    text = "not\ta\tnumber\n45.0\t2.5\n90.0\t3.0\n"
+    profile = deserialize_horizon_profile(text)
+    assert profile.azimuths_deg == pytest.approx((45.0, 90.0))
+    assert profile.heights_deg == pytest.approx((2.5, 3.0))
+
+
+def test_deserialize_raises_on_too_few_points() -> None:
+    with pytest.raises(HorizonDataError):
+        deserialize_horizon_profile("45.0\t2.5\n")

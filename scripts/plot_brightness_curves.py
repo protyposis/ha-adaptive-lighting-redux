@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import types as _types
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -50,18 +51,30 @@ from astral.sun import (
 )
 from matplotlib.axes import Axes
 
-# Make the package importable when run from the repo root or scripts/
-sys.path.insert(0, str(Path(__file__).parent.parent))
+# Stub out the HA-importing package __init__ so the pure submodules are importable directly.
+_repo_root = Path(__file__).parent.parent
+sys.path.insert(0, str(_repo_root))
+for _stub_name, _stub_path in (
+    ("custom_components", str(_repo_root / "custom_components")),
+    ("custom_components.adaptive_lighting_redux", str(_repo_root / "custom_components" / "adaptive_lighting_redux")),
+):
+    if _stub_name not in sys.modules:
+        _stub = _types.ModuleType(_stub_name)
+        _stub.__path__ = [_stub_path]  # type: ignore[attr-defined]
+        sys.modules[_stub_name] = _stub
 
-from custom_components.adaptive_lighting_redux.horizon import (
+from custom_components.adaptive_lighting_redux.horizon import (  # noqa: E402
     HorizonDataError,
     HorizonError,
+    HorizonProfile,
     HorizonRequestError,
     VisibleSunEvents,
+    deserialize_horizon_profile,
     fetch_pvgis_horizon,
+    serialize_horizon_profile,
     visible_sun_events_from_horizon,
 )
-from custom_components.adaptive_lighting_redux.sun_tracker import (
+from custom_components.adaptive_lighting_redux.sun_tracker import (  # noqa: E402
     SolarEvents,
     SunConfig,
     SunTracker,
@@ -72,6 +85,24 @@ DEFAULT_LAT = 46.6167  # Klagenfurt, Austria
 DEFAULT_LON = 14.3000
 DEFAULT_LABEL = "Klagenfurt, Austria"
 DEFAULT_TIMEZONE = "UTC"
+
+_PVGIS_CACHE_DIR = Path.home() / ".cache" / "adaptive_lighting_redux"
+
+
+def _fetch_horizon_cached(lat: float, lon: float) -> HorizonProfile:
+    cache_file = _PVGIS_CACHE_DIR / f"pvgis_{round(lat, 6)}_{round(lon, 6)}.csv"
+    if cache_file.exists():
+        try:
+            return deserialize_horizon_profile(cache_file.read_text(encoding="utf-8"))
+        except HorizonDataError, OSError:
+            pass
+    profile = fetch_pvgis_horizon(lat, lon)
+    try:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(serialize_horizon_profile(profile), encoding="utf-8")
+    except OSError:
+        pass
+    return profile
 
 
 @dataclass(frozen=True)
@@ -218,7 +249,7 @@ def plot(
     horizon_azimuths: tuple[float, ...] = ()
     horizon_heights: tuple[float, ...] = ()
     try:
-        horizon = fetch_pvgis_horizon(lat, lon)
+        horizon = _fetch_horizon_cached(lat, lon)
         visible_events = visible_sun_events_from_horizon(
             latitude=lat,
             longitude=lon,
@@ -487,8 +518,79 @@ def _format_optional_dt(value: datetime | None) -> str:
     return value.isoformat()
 
 
+@dataclass(frozen=True)
+class _Demo:
+    out: Path
+    lat: float = DEFAULT_LAT
+    lon: float = DEFAULT_LON
+    timezone_name: str = DEFAULT_TIMEZONE
+    day: date | None = None
+    label: str = DEFAULT_LABEL
+
+
+_DEMOS: list[_Demo] = [
+    _Demo(
+        lat=48.2082,
+        lon=16.3738,
+        timezone_name="Europe/Vienna",
+        day=date(2026, 3, 20),
+        label="Vienna, spring equinox",
+        out=Path("docs/vienna-spring.png"),
+    ),
+    _Demo(
+        lat=47.3769,
+        lon=8.5417,
+        timezone_name="Europe/Zurich",
+        day=date(2026, 6, 21),
+        label="Zurich, summer solstice",
+        out=Path("docs/zurich-summer-solstice.png"),
+    ),
+    _Demo(
+        lat=71.1695,
+        lon=25.7830,
+        timezone_name="Europe/Oslo",
+        day=date(2026, 6, 21),
+        label="North Cape, summer solstice",
+        out=Path("docs/north-cape-summer.png"),
+    ),
+    _Demo(
+        lat=71.1695,
+        lon=25.7830,
+        timezone_name="Europe/Oslo",
+        day=date(2026, 12, 21),
+        label="North Cape, winter solstice",
+        out=Path("docs/north-cape-winter.png"),
+    ),
+    _Demo(
+        lat=-0.1807,
+        lon=-78.4678,
+        timezone_name="America/Guayaquil",
+        day=date(2026, 3, 20),
+        label="Quito, Ecuador (spring equinox)",
+        out=Path("docs/quito.png"),
+    ),
+    _Demo(
+        lat=-90.0,
+        lon=0.0,
+        timezone_name="Antarctica/South_Pole",
+        day=date(2026, 6, 21),
+        label="South Pole Station, winter solstice",
+        out=Path("docs/south-pole-winter-solstice.png"),
+    ),
+    _Demo(
+        lat=36.105,
+        lon=-112.095,
+        timezone_name="America/Phoenix",
+        day=date(2026, 6, 21),
+        label="Phantom Ranch (Grand Canyon), summer solstice",
+        out=Path("docs/phantom-ranch-summer-solstice.png"),
+    ),
+]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--all-demos", action="store_true")
     parser.add_argument("--lat", type=float, default=DEFAULT_LAT)
     parser.add_argument("--lon", type=float, default=DEFAULT_LON)
     parser.add_argument("--timezone", dest="timezone_name", type=str, default=DEFAULT_TIMEZONE)
@@ -496,6 +598,18 @@ def main() -> None:
     parser.add_argument("--label", type=str, default=DEFAULT_LABEL)
     parser.add_argument("--out", type=Path, default=Path("docs/brightness-curves.png"))
     args = parser.parse_args()
+
+    if args.all_demos:
+        for demo in _DEMOS:
+            plot(
+                lat=demo.lat,
+                lon=demo.lon,
+                timezone_name=demo.timezone_name,
+                day=demo.day,
+                label=demo.label,
+                out=demo.out,
+            )
+        return
 
     plot(
         lat=args.lat,
