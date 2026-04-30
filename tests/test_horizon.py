@@ -1,0 +1,245 @@
+"""Unit tests for PVGIS horizon and visible sun-event helpers."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from typing import Self
+
+import pytest
+
+from custom_components.adaptive_lighting_redux.horizon import (
+    HorizonProfile,
+    _pvgis_azimuth_to_compass_deg,
+    interpolate_horizon_height,
+    visible_sun_events,
+    visible_sun_events_from_horizon,
+)
+
+
+def _h(s: str) -> tuple[float, ...]:
+    return tuple(float(v) for v in s.split())
+
+
+HORIZON_HEIGHTS: dict[str, tuple[float, ...]] = {
+    "vienna": _h(
+        "2.3 2.3 2.3 2.3 2.3 1.1 1.1 1.1 1.1 0.8 1.5 1.5"
+        " 1.5 1.5 1.5 0.8 0.8 0.8 0.8 0.8 1.1 1.1 1.1 1.5"
+        " 1.5 1.5 4.6 4.6 4.6 4.6 4.6 4.6 4.6 3.8 3.8 3.8"
+        " 3.8 3.8 3.8 3.8 3.8 3.8 3.8 3.8 2.3 2.3 2.3 2.3"
+    ),
+    "zurich": _h(
+        "1.9 2.7 3.1 3.8 5.7 6.9 7.6 7.3 6.9 6.5 5.3 5.3"
+        " 5.0 4.6 3.8 3.4 2.7 1.9 2.3 1.9 1.9 1.9 1.9 1.9"
+        " 1.9 1.9 2.7 3.1 3.4 4.2 4.2 5.3 4.6 3.8 2.7 2.3"
+        " 2.3 1.5 1.1 0.8 0.8 1.5 1.5 2.3 2.7 2.7 1.9 1.5"
+    ),
+    "north_cape": _h(
+        "0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0"
+        " 0.0 0.0 0.0 0.0 0.4 0.4 0.4 0.4 0.4 0.0 0.0 0.0"
+        " 0.0 0.0 0.0 0.0 0.0 0.0 0.4 0.0 0.0 0.0 0.0 0.0"
+        " 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0"
+    ),
+    "quito": _h(
+        "0.8 0.4 0.8 0.8 1.5 2.3 2.3 3.1 3.8 3.4 3.4 3.1"
+        " 3.4 4.2 4.6 4.6 4.2 4.2 4.2 4.2 2.7 2.3 2.7 1.9"
+        " 1.5 1.5 0.4 0.8 1.9 2.3 2.3 1.9 2.7 3.8 4.6 6.9"
+        " 7.6 8.0 8.0 7.3 5.7 4.2 2.7 1.5 1.1 1.5 1.9 1.9"
+    ),
+    "south_pole": (0.0,) * 48,
+    "phantom_ranch": _h(
+        "18.0 16.4 15.7 11.1  6.5  8.8 30.9 30.9 30.9 30.9 30.9 30.9"
+        " 30.9 30.9 30.9 34.4 35.1 35.1 35.1 35.1 35.1 35.1 27.1 16.4"
+        " 16.4 16.4 16.4 16.4 16.4 16.4 13.0 12.2 15.7 15.7 18.7 18.7"
+        " 19.9 22.5 23.3 26.0 28.3 28.6 26.7 25.2 22.2 21.4 21.4 21.0"
+    ),
+}
+
+
+def test_pvgis_azimuth_converts_to_compass_degrees() -> None:
+    assert _pvgis_azimuth_to_compass_deg(0) == 180
+    assert _pvgis_azimuth_to_compass_deg(-90) == 90
+    assert _pvgis_azimuth_to_compass_deg(90) == 270
+
+
+def test_interpolate_horizon_height_between_points() -> None:
+    horizon = HorizonProfile(
+        azimuths_deg=(0.0, 90.0, 180.0, 270.0),
+        heights_deg=(0.0, 9.0, 18.0, 27.0),
+    )
+
+    assert interpolate_horizon_height(45.0, horizon) == pytest.approx(4.5)
+
+
+def test_interpolate_horizon_height_wraps_around_north() -> None:
+    horizon = HorizonProfile(
+        azimuths_deg=(10.0, 180.0, 350.0),
+        heights_deg=(10.0, 20.0, 30.0),
+    )
+
+    assert interpolate_horizon_height(0.0, horizon) == pytest.approx(20.0)
+
+
+def test_visible_sun_events_flat_horizon_matches_ideal_events() -> None:
+    horizon = HorizonProfile(
+        azimuths_deg=tuple(float(deg) for deg in range(0, 360, 45)),
+        heights_deg=(0.0,) * 8,
+    )
+
+    events = visible_sun_events_from_horizon(
+        latitude=46.6167,
+        longitude=14.3,
+        day=date(2026, 6, 21),
+        timezone_name="UTC",
+        horizon=horizon,
+        step_seconds=120,
+    )
+
+    assert events.sunrise.visible_time is not None
+    assert events.sunset.visible_time is not None
+    assert events.sunrise.ideal_time is not None
+    assert events.sunset.ideal_time is not None
+    assert _seconds_between(events.sunrise.visible_time, events.sunrise.ideal_time) < 180
+    assert _seconds_between(events.sunset.visible_time, events.sunset.ideal_time) < 180
+    assert events.sunrise.visible_azimuth_deg is not None
+    assert events.sunset.visible_azimuth_deg is not None
+
+
+@pytest.mark.parametrize(
+    (
+        "horizon_name",
+        "latitude",
+        "longitude",
+        "timezone_name",
+        "day",
+        "expected_sunrise",
+        "expected_sunset",
+    ),
+    [
+        (
+            "vienna",
+            48.2082,
+            16.3738,
+            "Europe/Vienna",
+            date(2026, 3, 20),
+            "2026-03-20T06:09:37.792271+01:00",
+            "2026-03-20T17:40:26.563497+01:00",
+        ),
+        (
+            "zurich",
+            47.3769,
+            8.5417,
+            "Europe/Zurich",
+            date(2026, 6, 21),
+            "2026-06-21T06:21:26.141064+02:00",
+            "2026-06-21T21:13:48.996155+02:00",
+        ),
+        (
+            "north_cape",
+            71.1695,
+            25.7830,
+            "Europe/Oslo",
+            date(2026, 6, 21),
+            None,
+            None,
+        ),
+        (
+            "north_cape",
+            71.1695,
+            25.7830,
+            "Europe/Oslo",
+            date(2026, 12, 21),
+            None,
+            None,
+        ),
+        (
+            "quito",
+            -0.1807,
+            -78.4678,
+            "America/Guayaquil",
+            date(2026, 3, 20),
+            "2026-03-20T06:34:02.728485-05:00",
+            "2026-03-20T17:51:11.921307-05:00",
+        ),
+        (
+            "south_pole",
+            -90.0,
+            0.0,
+            "Antarctica/South_Pole",
+            date(2026, 6, 21),
+            None,
+            None,
+        ),
+        (
+            "phantom_ranch",
+            36.105,
+            -112.095,
+            "America/Phoenix",
+            date(2026, 6, 21),
+            "2026-06-21T07:58:36.003141-07:00",
+            "2026-06-21T17:41:09.820977-07:00",
+        ),
+    ],
+)
+def test_visible_sun_events_with_mocked_pvgis_response(
+    monkeypatch: pytest.MonkeyPatch,
+    horizon_name: str,
+    latitude: float,
+    longitude: float,
+    timezone_name: str,
+    day: date,
+    expected_sunrise: str | None,
+    expected_sunset: str | None,
+) -> None:
+    monkeypatch.setattr(
+        "custom_components.adaptive_lighting_redux.horizon.urlopen",
+        lambda *args, **kwargs: MockResponse(_pvgis_response(HORIZON_HEIGHTS[horizon_name])),
+    )
+
+    events, horizon = visible_sun_events(
+        latitude=latitude,
+        longitude=longitude,
+        day=day,
+        timezone_name=timezone_name,
+        step_seconds=30,
+    )
+
+    assert len(horizon.heights_deg) == 48
+    _assert_optional_datetime(events.sunrise.visible_time, expected_sunrise)
+    _assert_optional_datetime(events.sunset.visible_time, expected_sunset)
+
+
+def _seconds_between(left: datetime, right: datetime) -> float:
+    return abs((left.astimezone(UTC) - right.astimezone(UTC)).total_seconds())
+
+
+def _assert_optional_datetime(actual: datetime | None, expected: str | None) -> None:
+    if expected is None:
+        assert actual is None
+        return
+    assert actual is not None
+    assert _seconds_between(actual, datetime.fromisoformat(expected)) < 1
+
+
+def _pvgis_response(heights: tuple[float, ...]) -> bytes:
+    rows = ["A\t\tH_hor"]
+    for index, height in enumerate(heights):
+        compass_azimuth = index * 7.5
+        pvgis_azimuth = compass_azimuth - 180.0
+        rows.append(f"{pvgis_azimuth:.1f}\t\t{height:.1f}")
+    return "\n".join(rows).encode()
+
+
+class MockResponse:
+    status = 200
+
+    def __init__(self, body: bytes) -> None:
+        self._body = body
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return self._body

@@ -69,6 +69,7 @@ from .dispatcher import (
     SleepModeChanged,
 )
 from .hass_utils import setup_service_call_interceptor
+from .horizon import HorizonError, HorizonProfile, fetch_pvgis_horizon, visible_sun_events_from_horizon
 from .light_controller import LightController
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
@@ -119,6 +120,8 @@ class AdaptiveLightingCoordinator:
         self._intercept_unsubscribers: list[_Unsub] = []
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
+        self._horizon_cache_key: tuple[float, float] | None = None
+        self._horizon_cache: HorizonProfile | None = None
 
         # Registered by sensor.py / switch.py; called when new subentries arrive at runtime.
         self._new_subentry_handlers: list[Callable[[ConfigSubentry], None]] = []
@@ -394,7 +397,9 @@ class AdaptiveLightingCoordinator:
         """Build today's solar events from Home Assistant's astral location."""
         try:
             location, _elevation = sun_helper.get_astral_location(self.hass)
-            solar = sun(location.observer, date=date.today(), tzinfo=location.timezone)
+            today = date.today()
+            solar = sun(location.observer, date=today, tzinfo=location.timezone)
+            visible_sunrise, visible_sunset = self._get_visible_sun_events(today)
             return SolarEvents(
                 dawn=dt_util.as_utc(solar["dawn"]),
                 sunrise=dt_util.as_utc(solar["sunrise"])
@@ -417,10 +422,45 @@ class AdaptiveLightingCoordinator:
                     )
                 ),
                 dusk=dt_util.as_utc(solar["dusk"]),
+                visible_sunrise=visible_sunrise,
+                visible_sunset=visible_sunset,
             )
         except Exception:
             _LOGGER.exception("Failed to compute solar events for %s", self.entry_id)
             return None
+
+    def _get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
+        """Build terrain-aware visible sun events from Home Assistant location."""
+        try:
+            location, _elevation = sun_helper.get_astral_location(self.hass)
+            latitude = float(location.observer.latitude)
+            longitude = float(location.observer.longitude)
+            horizon = self._get_horizon(latitude, longitude)
+            visible = visible_sun_events_from_horizon(
+                latitude=latitude,
+                longitude=longitude,
+                day=day,
+                timezone_name=str(location.timezone),
+                horizon=horizon,
+                step_seconds=60,
+            )
+            return (
+                dt_util.as_utc(visible.sunrise.visible_time) if visible.sunrise.visible_time is not None else None,
+                dt_util.as_utc(visible.sunset.visible_time) if visible.sunset.visible_time is not None else None,
+            )
+        except HorizonError as exc:
+            _LOGGER.debug("Visible sunrise/sunset unavailable for %s: %s", self.entry_id, exc)
+            return None, None
+
+    def _get_horizon(self, latitude: float, longitude: float) -> HorizonProfile:
+        cache_key = (round(latitude, 6), round(longitude, 6))
+        if self._horizon_cache_key == cache_key and self._horizon_cache is not None:
+            return self._horizon_cache
+
+        horizon = fetch_pvgis_horizon(latitude=latitude, longitude=longitude, timeout_seconds=20)
+        self._horizon_cache_key = cache_key
+        self._horizon_cache = horizon
+        return horizon
 
     def _get_sun_config(self, entity_id: str) -> SunConfig:
         """Return effective sun config for a light."""

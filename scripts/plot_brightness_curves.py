@@ -10,6 +10,7 @@ Usage:
 Options:
     --lat FLOAT       Latitude  (default: 46.6167, Klagenfurt AT)
     --lon FLOAT       Longitude (default: 14.3000, Klagenfurt AT)
+    --timezone TEXT   IANA timezone for visible sunrise/sunset (default: UTC)
     --date DATE       ISO date, e.g. 2026-06-21 (default: today UTC)
     --label TEXT      Description shown in chart subtitle, e.g. "Oslo at summer solstice"
     --out PATH        Output file (default: docs/brightness-curves.png)
@@ -19,17 +20,47 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import date, datetime, timezone
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 from astral import Depression, Observer, SunDirection
-from astral.sun import blue_hour, dawn, dusk, elevation as solar_elevation, golden_hour, midnight, noon as astral_noon, sunrise as astral_sunrise, sunset as astral_sunset
+from astral.sun import (
+    blue_hour,
+    dawn,
+    dusk,
+    golden_hour,
+    midnight,
+)
+from astral.sun import (
+    elevation as solar_elevation,
+)
+from astral.sun import (
+    noon as astral_noon,
+)
+from astral.sun import (
+    sunrise as astral_sunrise,
+)
+from astral.sun import (
+    sunset as astral_sunset,
+)
+from matplotlib.axes import Axes
 
 # Make the package importable when run from the repo root or scripts/
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from custom_components.adaptive_lighting_redux.horizon import (
+    HorizonDataError,
+    HorizonError,
+    HorizonRequestError,
+    VisibleSunEvents,
+    fetch_pvgis_horizon,
+    visible_sun_events_from_horizon,
+)
 from custom_components.adaptive_lighting_redux.sun_tracker import (
     SolarEvents,
     SunConfig,
@@ -40,65 +71,82 @@ from custom_components.adaptive_lighting_redux.sun_tracker import (
 DEFAULT_LAT = 46.6167  # Klagenfurt, Austria
 DEFAULT_LON = 14.3000
 DEFAULT_LABEL = "Klagenfurt, Austria"
+DEFAULT_TIMEZONE = "UTC"
+
+
+@dataclass(frozen=True)
+class SolarEventCandidates:
+    dawn: datetime | None
+    sunrise: datetime | None
+    noon: datetime
+    sunset: datetime | None
+    dusk: datetime | None
 
 
 def solar_events_for(observer: Observer, day: date) -> SolarEvents:
     s = _sun_individual(observer, day)
-    noon_dt = s["noon"]  # always present
-    sunrise_dt = s["sunrise"] or noon_dt
-    sunset_dt = s["sunset"] or noon_dt
-    dawn_dt = s["dawn"] or sunrise_dt
-    dusk_dt = s["dusk"] or sunset_dt
+    noon_dt = s.noon
+    sunrise_dt = s.sunrise or noon_dt
+    sunset_dt = s.sunset or noon_dt
+    dawn_dt = s.dawn or sunrise_dt
+    dusk_dt = s.dusk or sunset_dt
     return SolarEvents(dawn=dawn_dt, sunrise=sunrise_dt, noon=noon_dt, sunset=sunset_dt, dusk=dusk_dt)
 
 
-def _try_event(fn: object, *args: object, **kwargs: object) -> datetime | None:
-    """Call an astral function; return None if the event doesn't occur."""
+def _try_datetime(fn: Callable[[], datetime]) -> datetime | None:
     try:
-        return fn(*args, **kwargs)  # type: ignore[operator]
+        return fn()
     except ValueError:
         return None
 
 
-def _sun_individual(observer: Observer, day: date) -> dict[str, datetime | None]:
-    """Compute each core sun event independently; returns None for events that don't occur."""
-    noon_dt: datetime = astral_noon(observer, date=day, tzinfo=timezone.utc)
-    return {
-        "dawn": _try_event(dawn, observer, date=day, tzinfo=timezone.utc),
-        "sunrise": _try_event(astral_sunrise, observer, date=day, tzinfo=timezone.utc),
-        "noon": noon_dt,
-        "sunset": _try_event(astral_sunset, observer, date=day, tzinfo=timezone.utc),
-        "dusk": _try_event(dusk, observer, date=day, tzinfo=timezone.utc),
-    }
+def _try_window(fn: Callable[[], tuple[datetime, datetime]]) -> tuple[datetime, datetime] | None:
+    try:
+        return fn()
+    except ValueError:
+        return None
+
+
+def _sun_individual(observer: Observer, day: date) -> SolarEventCandidates:
+    noon_dt: datetime = astral_noon(observer, date=day, tzinfo=UTC)
+    return SolarEventCandidates(
+        dawn=_try_datetime(lambda: dawn(observer, date=day, tzinfo=UTC)),
+        sunrise=_try_datetime(lambda: astral_sunrise(observer, date=day, tzinfo=UTC)),
+        noon=noon_dt,
+        sunset=_try_datetime(lambda: astral_sunset(observer, date=day, tzinfo=UTC)),
+        dusk=_try_datetime(lambda: dusk(observer, date=day, tzinfo=UTC)),
+    )
 
 
 def twilight_bands(
-    observer: Observer, day: date
+    observer: Observer, day: date, plot_tz: ZoneInfo
 ) -> tuple[list[tuple[float, float, str]], dict[str, datetime], list[str]]:
-    """Return shaded band spans, labeled boundary events, and unavailable event names."""
-    civil_dawn_dt = _try_event(dawn, observer, date=day, depression=Depression.CIVIL, tzinfo=timezone.utc)
-    nautical_dawn_dt = _try_event(dawn, observer, date=day, depression=Depression.NAUTICAL, tzinfo=timezone.utc)
-    astro_dawn_dt = _try_event(dawn, observer, date=day, depression=Depression.ASTRONOMICAL, tzinfo=timezone.utc)
-    civil_dusk_dt = _try_event(dusk, observer, date=day, depression=Depression.CIVIL, tzinfo=timezone.utc)
-    nautical_dusk_dt = _try_event(dusk, observer, date=day, depression=Depression.NAUTICAL, tzinfo=timezone.utc)
-    astro_dusk_dt = _try_event(dusk, observer, date=day, depression=Depression.ASTRONOMICAL, tzinfo=timezone.utc)
+    civil_dawn_dt = _try_datetime(lambda: dawn(observer, date=day, depression=Depression.CIVIL, tzinfo=UTC))
+    nautical_dawn_dt = _try_datetime(lambda: dawn(observer, date=day, depression=Depression.NAUTICAL, tzinfo=UTC))
+    astro_dawn_dt = _try_datetime(lambda: dawn(observer, date=day, depression=Depression.ASTRONOMICAL, tzinfo=UTC))
+    civil_dusk_dt = _try_datetime(lambda: dusk(observer, date=day, depression=Depression.CIVIL, tzinfo=UTC))
+    nautical_dusk_dt = _try_datetime(lambda: dusk(observer, date=day, depression=Depression.NAUTICAL, tzinfo=UTC))
+    astro_dusk_dt = _try_datetime(lambda: dusk(observer, date=day, depression=Depression.ASTRONOMICAL, tzinfo=UTC))
     s_indiv = _sun_individual(observer, day)
-    sunrise_dt_tb = s_indiv["sunrise"]
-    sunset_dt_tb = s_indiv["sunset"]
+    sunrise_dt_tb = s_indiv.sunrise
+    sunset_dt_tb = s_indiv.sunset
+
+    def h(dt: datetime) -> float:
+        return _dt_to_h(dt, plot_tz)
 
     spans: list[tuple[float, float, str]] = []
     if astro_dawn_dt and nautical_dawn_dt:
-        spans.append((_dt_to_h(astro_dawn_dt), _dt_to_h(nautical_dawn_dt), "#a0b0d0"))
+        spans.append((h(astro_dawn_dt), h(nautical_dawn_dt), "#a0b0d0"))
     if nautical_dawn_dt and civil_dawn_dt:
-        spans.append((_dt_to_h(nautical_dawn_dt), _dt_to_h(civil_dawn_dt), "#b8cce4"))
+        spans.append((h(nautical_dawn_dt), h(civil_dawn_dt), "#b8cce4"))
     if civil_dawn_dt and sunrise_dt_tb:
-        spans.append((_dt_to_h(civil_dawn_dt), _dt_to_h(sunrise_dt_tb), "#d6e8f5"))
+        spans.append((h(civil_dawn_dt), h(sunrise_dt_tb), "#d6e8f5"))
     if civil_dusk_dt and sunset_dt_tb:
-        spans.append((_dt_to_h(sunset_dt_tb), _dt_to_h(civil_dusk_dt), "#d6e8f5"))
+        spans.append((h(sunset_dt_tb), h(civil_dusk_dt), "#d6e8f5"))
     if civil_dusk_dt and nautical_dusk_dt:
-        spans.append((_dt_to_h(civil_dusk_dt), _dt_to_h(nautical_dusk_dt), "#b8cce4"))
+        spans.append((h(civil_dusk_dt), h(nautical_dusk_dt), "#b8cce4"))
     if nautical_dusk_dt and astro_dusk_dt:
-        spans.append((_dt_to_h(nautical_dusk_dt), _dt_to_h(astro_dusk_dt), "#a0b0d0"))
+        spans.append((h(nautical_dusk_dt), h(astro_dusk_dt), "#a0b0d0"))
 
     boundaries: dict[str, datetime] = {}
     unavailable: list[str] = []
@@ -116,18 +164,15 @@ def twilight_bands(
     return spans, boundaries, unavailable
 
 
-def all_solar_events(
-    observer: Observer, day: date
-) -> tuple[dict[str, datetime], list[str]]:
-    """Return named solar events in chronological order, plus unavailable event names."""
+def all_solar_events(observer: Observer, day: date) -> tuple[dict[str, datetime], list[str]]:
     s = _sun_individual(observer, day)
-    bh_rise = _try_event(blue_hour, observer, date=day, direction=SunDirection.RISING, tzinfo=timezone.utc)
-    bh_set = _try_event(blue_hour, observer, date=day, direction=SunDirection.SETTING, tzinfo=timezone.utc)
-    gh_rise = _try_event(golden_hour, observer, date=day, direction=SunDirection.RISING, tzinfo=timezone.utc)
-    gh_set = _try_event(golden_hour, observer, date=day, direction=SunDirection.SETTING, tzinfo=timezone.utc)
+    bh_rise = _try_window(lambda: blue_hour(observer, date=day, direction=SunDirection.RISING, tzinfo=UTC))
+    bh_set = _try_window(lambda: blue_hour(observer, date=day, direction=SunDirection.SETTING, tzinfo=UTC))
+    gh_rise = _try_window(lambda: golden_hour(observer, date=day, direction=SunDirection.RISING, tzinfo=UTC))
+    gh_set = _try_window(lambda: golden_hour(observer, date=day, direction=SunDirection.SETTING, tzinfo=UTC))
 
     unavailable: list[str] = []
-    timed: list[tuple[str, datetime]] = [("noon", s["noon"])]  # noon always present
+    timed: list[tuple[str, datetime]] = [("noon", s.noon)]
 
     def _add(name: str, dt: datetime | None) -> None:
         if dt is not None:
@@ -135,44 +180,64 @@ def all_solar_events(
         else:
             unavailable.append(name)
 
-    _add("civil dawn", s["dawn"])
+    _add("civil dawn", s.dawn)
     _add("blue hour end", bh_rise[1] if bh_rise else None)
-    _add("sunrise", s["sunrise"])
+    _add("standard sunrise", s.sunrise)
     _add("golden hour end", gh_rise[1] if gh_rise else None)
     _add("golden hour start", gh_set[0] if gh_set else None)
     _add("blue hour start", bh_set[0] if bh_set else None)
-    _add("sunset", s["sunset"])
-    _add("civil dusk", s["dusk"])
+    _add("standard sunset", s.sunset)
+    _add("civil dusk", s.dusk)
 
     timed.sort(key=lambda x: x[1])
     return dict(timed), unavailable
 
 
-def _dt_to_h(dt: datetime) -> float:
-    return dt.hour + dt.minute / 60 + dt.second / 3600
+def _dt_to_h(dt: datetime, tz: ZoneInfo) -> float:
+    local = dt.astimezone(tz)
+    return local.hour + local.minute / 60 + local.second / 3600
 
 
 def plot(
     *,
     lat: float = DEFAULT_LAT,
     lon: float = DEFAULT_LON,
+    timezone_name: str = DEFAULT_TIMEZONE,
     day: date | None = None,
     label: str = DEFAULT_LABEL,
     out: Path = Path("docs/brightness-curves.png"),
 ) -> None:
     day = day or date.today()
+    plot_tz = ZoneInfo(timezone_name)
     observer = Observer(latitude=lat, longitude=lon)
     events = solar_events_for(observer, day)
     event_map, unavailable_solar = all_solar_events(observer, day)
-    spans, twilight_boundaries, unavailable_twilight = twilight_bands(observer, day)
+    spans, twilight_boundaries, unavailable_twilight = twilight_bands(observer, day, plot_tz)
     unavailable = unavailable_twilight + unavailable_solar
+    visible_events: VisibleSunEvents | None = None
+    horizon_azimuths: tuple[float, ...] = ()
+    horizon_heights: tuple[float, ...] = ()
+    try:
+        horizon = fetch_pvgis_horizon(lat, lon)
+        visible_events = visible_sun_events_from_horizon(
+            latitude=lat,
+            longitude=lon,
+            day=day,
+            timezone_name=timezone_name,
+            horizon=horizon,
+            step_seconds=60,
+        )
+        horizon_azimuths = horizon.azimuths_deg
+        horizon_heights = horizon.heights_deg
+    except (HorizonRequestError, HorizonDataError, HorizonError) as exc:
+        unavailable.append(f"PVGIS visible sunrise/sunset ({exc})")
 
     # ── Sample every minute over 24 hours ─────────────────────────────────────
-    minutes = list(range(0, 24 * 60))
-    hours = [m / 60 for m in minutes]
-    times = [datetime(day.year, day.month, day.day, m // 60, m % 60, tzinfo=timezone.utc) for m in minutes]
-    hours.append(24.0)
-    times.append(datetime(day.year, day.month, day.day, 0, 0, tzinfo=timezone.utc))
+    local_midnight = datetime(day.year, day.month, day.day, 0, 0, tzinfo=plot_tz)
+    times = [local_midnight + timedelta(minutes=m) for m in range(24 * 60 + 1)]
+    hours = [m / 60 for m in range(24 * 60 + 1)]
+    x_start = 0.0
+    x_end = 24.0
 
     cfg_base = dict(
         min_color_temp=2700,
@@ -191,19 +256,18 @@ def plot(
         "tanh  (S-curve)",
     ]
 
-    fig, (ax_top, ax_bottom) = plt.subplots(
-        2,
+    fig, (ax_top, ax_bottom, ax_horizon) = plt.subplots(
+        3,
         1,
-        figsize=(14, 7),
-        sharex=True,
-        gridspec_kw={"height_ratios": [2.2, 1.4]},
+        figsize=(14, 10),
+        gridspec_kw={"height_ratios": [1, 1, 1]},
     )
 
     # ── Twilight band shading ──────────────────────────────────────────────────
     for start_h, end_h, band_color in spans:
         ax_top.axvspan(start_h, end_h, color=band_color, alpha=0.35, zorder=1)
 
-    for mode, color, mode_label in zip(modes, colors, mode_labels):
+    for mode, color, mode_label in zip(modes, colors, mode_labels, strict=True):
         cfg = SunConfig(**cfg_base, brightness_mode=mode)  # type: ignore[arg-type]
         tracker = SunTracker(cfg)
         brightness = [tracker.compute(t, events).brightness_pct for t in times]
@@ -223,49 +287,91 @@ def plot(
         style = "-" if level == 0 else "--"
         color = "#666" if level == 0 else "#8c8c8c"
         ax_bottom.axhline(level, color=color, linewidth=0.9, linestyle=style, alpha=0.8, zorder=1)
-        ax_bottom.text(23.9, level + 0.35, label_text, fontsize=7, color=color, ha="right", va="bottom")
+        ax_bottom.text(x_end - 0.1, level + 0.35, label_text, fontsize=7, color=color, ha="right", va="bottom")
 
     # Requested semantic labels relative to the horizon line.
-    noon_h = _dt_to_h(events.noon)
+    noon_h = _dt_to_h(events.noon, plot_tz)
     ax_bottom.text(noon_h, 1.5, "day", fontsize=9, color="#333", ha="center", va="bottom")
     ax_bottom.text(noon_h, -1.5, "night", fontsize=9, color="#333", ha="center", va="top")
 
     # ── Solar event markers ────────────────────────────────────────────────────
+    _sunrise_sunset = {"standard sunrise", "standard sunset"}
     for name, dt in event_map.items():
-        h = _dt_to_h(dt)
+        if name in _sunrise_sunset:
+            continue
+        h = _dt_to_h(dt, plot_tz)
         ax_top.axvline(h, color="gray", linewidth=0.8, linestyle="--", alpha=0.5, zorder=2)
         ax_top.text(h, 97, name, fontsize=7.5, color="gray", rotation=90, ha="center", va="top", zorder=4)
         ax_bottom.axvline(h, color="gray", linewidth=0.8, linestyle="--", alpha=0.5, zorder=2)
 
+    _mark_sun_event_times([ax_top, ax_bottom], event_map, visible_events, "sunrise", plot_tz)
+    _mark_sun_event_times([ax_top, ax_bottom], event_map, visible_events, "sunset", plot_tz)
+
     # ── Twilight boundary markers ──────────────────────────────────────────────
     for name, dt in twilight_boundaries.items():
-        h = _dt_to_h(dt)
+        h = _dt_to_h(dt, plot_tz)
         ax_top.axvline(h, color="#4a5a7a", linewidth=0.8, linestyle=":", alpha=0.6, zorder=2)
         ax_top.text(h, 97, name, fontsize=7.5, color="#4a5a7a", rotation=90, ha="center", va="top", zorder=4)
         ax_bottom.axvline(h, color="#4a5a7a", linewidth=0.8, linestyle=":", alpha=0.6, zorder=2)
 
     # ── Solar midnight marker ──────────────────────────────────────────────────
-    solar_midnight_dt = midnight(observer, date=day, tzinfo=timezone.utc)
-    solar_midnight_h = _dt_to_h(solar_midnight_dt)
+    solar_midnight_dt = midnight(observer, date=day, tzinfo=UTC)
+    solar_midnight_h = _dt_to_h(solar_midnight_dt, plot_tz)
     ax_top.axvline(solar_midnight_h, color="#888", linewidth=0.8, linestyle=":", alpha=0.4, zorder=2)
-    ax_top.text(solar_midnight_h, 97, "solar midnight", fontsize=7.5, color="#888", rotation=90, ha="center", va="top", zorder=4)
+    ax_top.text(
+        solar_midnight_h, 97, "solar midnight", fontsize=7.5, color="#888", rotation=90, ha="center", va="top", zorder=4
+    )
     ax_bottom.axvline(solar_midnight_h, color="#888", linewidth=0.8, linestyle=":", alpha=0.4, zorder=2)
 
-    ax_top.set_xlim(0, 24)
+    # ── Horizon plot: PVGIS terrain height by compass azimuth ─────────────────
+    if horizon_azimuths and horizon_heights:
+        closed_azimuths = (*horizon_azimuths, 360.0)
+        closed_heights = (*horizon_heights, horizon_heights[0])
+        ax_horizon.plot(closed_azimuths, closed_heights, color="#8a5a2b", linewidth=1.8, marker="o", markersize=3)
+        _mark_sun_event_angles(ax_horizon, visible_events, "sunrise")
+        _mark_sun_event_angles(ax_horizon, visible_events, "sunset")
+        handles, labels = ax_horizon.get_legend_handles_labels()
+        if handles and labels:
+            ax_horizon.legend(fontsize=8, loc="upper right")
+    else:
+        ax_horizon.text(180, 0.5, "PVGIS horizon unavailable", fontsize=9, color="#888", ha="center")
+
+    ax_horizon.set_xlim(0, 360)
+    if horizon_heights:
+        ax_horizon.set_ylim(0, max(15.0, max(horizon_heights) + 2.0))
+    else:
+        ax_horizon.set_ylim(0, 15)
+    ax_horizon.xaxis.set_major_locator(ticker.MultipleLocator(45))
+    ax_horizon.xaxis.set_minor_locator(ticker.MultipleLocator(15))
+    ax_horizon.set_xlabel("Compass azimuth (degree)", fontsize=11)
+    ax_horizon.set_ylabel("Horizon height (deg)", fontsize=11)
+    ax_horizon.set_title("Terrain horizon (PVGIS)", fontsize=11)
+    ax_horizon.grid(axis="both", alpha=0.25)
+
+    hour_label = f"Hour of day ({timezone_name})"
+
+    for ax in (ax_top, ax_bottom):
+        ax.set_xlim(x_start, x_end)
+        ax.xaxis.set_major_locator(ticker.MultipleLocator(2))
+        ax.xaxis.set_minor_locator(ticker.MultipleLocator(1))
+
     ax_top.set_ylim(0, 105)
     ax_top.yaxis.set_major_locator(ticker.MultipleLocator(10))
     ax_top.set_ylabel("Brightness (%)", fontsize=11)
+    ax_top.set_xlabel(hour_label, fontsize=11)
+    ax_top.set_title("Brightness by mode", fontsize=11)
 
     ax_bottom.set_ylim(min(-24, min(elevations) - 2), max(30, max(elevations) + 2))
-    ax_bottom.xaxis.set_major_locator(ticker.MultipleLocator(2))
-    ax_bottom.xaxis.set_minor_locator(ticker.MultipleLocator(1))
     ax_bottom.yaxis.set_major_locator(ticker.MultipleLocator(6))
-    ax_bottom.set_xlabel("Hour of day (UTC)", fontsize=11)
+    ax_bottom.set_xlabel(hour_label, fontsize=11)
     ax_bottom.set_ylabel("Solar elevation (deg)", fontsize=11)
-    subtitle = f"{label}  ·  {day.isoformat()}  ·  {lat:.4f}°N, {lon:.4f}°E"
-    ax_top.set_title(
-        f"Adaptive Lighting — brightness curves by mode (min=1%, max=100%)\n{subtitle}",
+    ax_bottom.set_title("Solar elevation", fontsize=11)
+
+    subtitle = f"{label}  ·  {day.isoformat()}  ·  {lat:.4f}°N, {lon:.4f}°E  ·  timezone: {timezone_name}"
+    fig.suptitle(
+        f"Adaptive Lighting Redux — min=1%, max=100%\n{subtitle}",
         fontsize=12,
+        y=0.995,
     )
     ax_top.legend(fontsize=10)
     ax_top.grid(axis="y", alpha=0.3)
@@ -273,24 +379,132 @@ def plot(
 
     if unavailable:
         note = "Not applicable at this location/date: " + ", ".join(unavailable)
-        fig.text(0.5, 0.01, note, ha="center", va="bottom", fontsize=7.5, color="#888", style="italic")
+        fig.text(0.5, 0.905, note, ha="center", va="top", fontsize=7.5, color="#888", style="italic")
 
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
+    fig.subplots_adjust(top=0.88)
     fig.savefig(out, dpi=150)
     print(f"Saved {out}")
+    if visible_events is not None:
+        print(f"Ideal sunrise: {_format_optional_dt(visible_events.sunrise.ideal_time)}")
+        print(f"Visible sunrise: {_format_optional_dt(visible_events.sunrise.visible_time)}")
+        print(f"Ideal sunset: {_format_optional_dt(visible_events.sunset.ideal_time)}")
+        print(f"Visible sunset: {_format_optional_dt(visible_events.sunset.visible_time)}")
+
+
+_SUNRISE_COLOR = "#d98c00"
+_SUNSET_COLOR = "#7a4fd9"
+_STANDARD_LINESTYLE = ":"
+_VISIBLE_LINESTYLE = "--"
+_EVENT_LINEWIDTH = 0.9
+_EVENT_ALPHA = 0.75
+
+
+def _sun_event_color(event_name: str) -> str:
+    return _SUNRISE_COLOR if event_name == "sunrise" else _SUNSET_COLOR
+
+
+def _mark_sun_event_angles(ax: Axes, visible_events: VisibleSunEvents | None, event_name: str) -> None:
+    if visible_events is None:
+        return
+    color = _sun_event_color(event_name)
+    event = visible_events.sunrise if event_name == "sunrise" else visible_events.sunset
+    _mark_angle(
+        ax=ax,
+        azimuth=event.visible_azimuth_deg,
+        height=event.horizon_height_deg,
+        label=f"visible {event_name}",
+        color=color,
+        linestyle=_VISIBLE_LINESTYLE,
+    )
+    _mark_angle(
+        ax=ax,
+        azimuth=event.ideal_azimuth_deg,
+        height=event.ideal_horizon_height_deg,
+        label=f"standard {event_name}",
+        color=color,
+        linestyle=_STANDARD_LINESTYLE,
+    )
+
+
+def _mark_sun_event_times(
+    axes: list[Axes],
+    event_map: dict[str, datetime],
+    visible_events: VisibleSunEvents | None,
+    event_name: str,
+    plot_tz: ZoneInfo,
+) -> None:
+    color = _sun_event_color(event_name)
+    standard_label = f"standard {event_name}"
+    if standard_label in event_map:
+        h = _dt_to_h(event_map[standard_label], plot_tz)
+        for ax in axes:
+            ax.axvline(
+                h, color=color, linewidth=_EVENT_LINEWIDTH, linestyle=_STANDARD_LINESTYLE, alpha=_EVENT_ALPHA, zorder=2
+            )
+        axes[0].text(h, 97, standard_label, fontsize=7.5, color=color, rotation=90, ha="center", va="top", zorder=4)
+
+    if visible_events is None:
+        return
+    event = visible_events.sunrise if event_name == "sunrise" else visible_events.sunset
+    if event.visible_time is None:
+        return
+    h = _dt_to_h(event.visible_time, plot_tz)
+    visible_label = f"visible {event_name}"
+    for ax in axes:
+        ax.axvline(
+            h, color=color, linewidth=_EVENT_LINEWIDTH, linestyle=_VISIBLE_LINESTYLE, alpha=_EVENT_ALPHA, zorder=2
+        )
+    axes[0].text(h, 97, visible_label, fontsize=7.5, color=color, rotation=90, ha="center", va="top", zorder=4)
+
+
+def _mark_angle(
+    *,
+    ax: Axes,
+    azimuth: float | None,
+    height: float | None,
+    label: str,
+    color: str,
+    linestyle: str,
+) -> None:
+    if azimuth is None or height is None:
+        return
+    ax.axvline(
+        azimuth,
+        color=color,
+        linewidth=1.0,
+        linestyle=linestyle,
+        alpha=0.8,
+        label=f"{label} ({azimuth:.1f}°)",
+    )
+    ax.scatter([azimuth], [height], color=color, zorder=4)
+
+
+def _format_optional_dt(value: datetime | None) -> str:
+    if value is None:
+        return "unavailable"
+    return value.isoformat()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--lat", type=float, default=DEFAULT_LAT)
     parser.add_argument("--lon", type=float, default=DEFAULT_LON)
+    parser.add_argument("--timezone", dest="timezone_name", type=str, default=DEFAULT_TIMEZONE)
     parser.add_argument("--date", dest="day", type=date.fromisoformat, default=None)
     parser.add_argument("--label", type=str, default=DEFAULT_LABEL)
     parser.add_argument("--out", type=Path, default=Path("docs/brightness-curves.png"))
     args = parser.parse_args()
 
-    plot(lat=args.lat, lon=args.lon, day=args.day, label=args.label, out=args.out)
+    plot(
+        lat=args.lat,
+        lon=args.lon,
+        timezone_name=args.timezone_name,
+        day=args.day,
+        label=args.label,
+        out=args.out,
+    )
 
 
 if __name__ == "__main__":

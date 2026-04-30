@@ -24,6 +24,8 @@ class SolarEvents:
     noon: datetime
     sunset: datetime
     dusk: datetime
+    visible_sunrise: datetime | None = None
+    visible_sunset: datetime | None = None
 
     def __post_init__(self) -> None:
         """Validate ordering."""
