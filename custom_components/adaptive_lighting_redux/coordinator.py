@@ -224,6 +224,7 @@ class AdaptiveLightingCoordinator:
         now = dt_util.utcnow()
         configured_transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
         transition = transition_override if transition_override is not None else configured_transition
+        sun_pos = SunTracker.sun_position(now, today_events)
 
         targets = entity_ids or self.managed_entity_ids
         for entity_id in targets:
@@ -244,8 +245,7 @@ class AdaptiveLightingCoordinator:
             if caps is None:
                 continue
 
-            tracker = SunTracker(self._get_sun_config(entity_id))
-            adaptive_values = tracker.compute(now, today_events)
+            adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(sun_pos)
             decision = self._build_decision(
                 entity_id=entity_id,
                 light=light,
@@ -442,8 +442,6 @@ class AdaptiveLightingCoordinator:
             else int(options.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS)),
             sleep_color_temp=int(options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
             sleep_brightness=int(options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
-            sunrise_offset_minutes=int(options.get(CONF_SUNRISE_OFFSET, DEFAULT_SUNRISE_OFFSET)),
-            sunset_offset_minutes=int(options.get(CONF_SUNSET_OFFSET, DEFAULT_SUNSET_OFFSET)),
             brightness_mode=_coerce_brightness_mode(options.get(CONF_BRIGHTNESS_MODE, BrightnessMode.DEFAULT)),
         )
 
@@ -516,8 +514,7 @@ class AdaptiveLightingCoordinator:
             caps = await light.async_fetch_capabilities(self.hass)
         if caps is None:
             return
-        tracker = SunTracker(self._get_sun_config(entity_id))
-        adaptive_values = tracker.compute(tick.now, tick.solar_events)
+        adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(tick.sun_position)
         decision = self._build_decision(
             entity_id=entity_id,
             light=light,
@@ -536,7 +533,10 @@ class AdaptiveLightingCoordinator:
             if solar_events is None:
                 return
             transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
-            self.dispatcher.dispatch(ControllerTick(now=now, solar_events=solar_events, transition=transition))
+            sun_pos = SunTracker.sun_position(now, solar_events)
+            self.dispatcher.dispatch(
+                ControllerTick(now=now, solar_events=solar_events, transition=transition, sun_position=sun_pos)
+            )
 
         self.hass.async_create_task(_fire())
 
@@ -567,6 +567,7 @@ class AdaptiveLightingCoordinator:
             return
 
         now = dt_util.utcnow()
+        sun_pos = SunTracker.sun_position(now, today_events)
 
         for entity_id in entity_ids:
             light = self._lights.get(entity_id)
@@ -595,8 +596,7 @@ class AdaptiveLightingCoordinator:
             if light.capabilities is None:
                 await light.async_fetch_capabilities(self.hass)
 
-            tracker = SunTracker(self._get_sun_config(entity_id))
-            adaptive_values = tracker.compute(now, today_events)
+            adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(sun_pos)
 
             patch = light.build_turn_on_patch(
                 adapt_mode=self._get_adapt_mode(entity_id),

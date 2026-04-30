@@ -36,8 +36,6 @@ def make_config(**overrides) -> SunConfig:
         max_brightness=100,
         sleep_color_temp=1000,
         sleep_brightness=1,
-        sunrise_offset_minutes=0,
-        sunset_offset_minutes=0,
         brightness_mode="default",
     )
     defaults.update(overrides)
@@ -86,8 +84,6 @@ def test_sun_config_invalid_color_temp_order():
             max_brightness=100,
             sleep_color_temp=1000,
             sleep_brightness=1,
-            sunrise_offset_minutes=0,
-            sunset_offset_minutes=0,
         )
 
 
@@ -100,8 +96,6 @@ def test_sun_config_invalid_brightness_range():
             max_brightness=10,  # max < min
             sleep_color_temp=1000,
             sleep_brightness=1,
-            sunrise_offset_minutes=0,
-            sunset_offset_minutes=0,
         )
 
 

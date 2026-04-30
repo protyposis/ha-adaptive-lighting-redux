@@ -44,8 +44,6 @@ class SunConfig:
     max_brightness: int  # percent 1-100
     sleep_color_temp: int  # Kelvin (e.g. 1000)
     sleep_brightness: int  # percent 1-100
-    sunrise_offset_minutes: int  # offset applied to sunrise/sunset timestamps
-    sunset_offset_minutes: int
     brightness_mode: Literal["default", "linear", "tanh"] = "default"
 
     def __post_init__(self) -> None:
@@ -92,8 +90,11 @@ class SunTracker:
         Returns:
             AdaptiveValues with brightness_pct, color_temp_kelvin, sun_position.
         """
+        return self.compute_from_position(self.sun_position(now, events))
+
+    def compute_from_position(self, sun_pos: float) -> AdaptiveValues:
+        """Compute adaptive values from a pre-computed sun position."""
         cfg = self._config
-        sun_pos = self._sun_position(now, events)
         brightness = self._compute_brightness(sun_pos, cfg)
         color_temp = self._compute_color_temp(sun_pos, cfg)
         return AdaptiveValues(
@@ -105,7 +106,7 @@ class SunTracker:
     # ── Internal helpers ──────────────────────────────────────────────────────
 
     @staticmethod
-    def _sun_position(now: datetime, events: SolarEvents) -> float:
+    def sun_position(now: datetime, events: SolarEvents) -> float:
         """
         Compute normalized sun position in [-1, 1].
 

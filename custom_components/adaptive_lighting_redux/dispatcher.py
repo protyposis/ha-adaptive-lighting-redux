@@ -30,6 +30,7 @@ class ControllerTick:
     now: datetime
     solar_events: SolarEvents
     transition: int
+    sun_position: float
 
 
 @dataclass(frozen=True)

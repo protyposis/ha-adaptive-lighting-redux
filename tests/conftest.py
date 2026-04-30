@@ -43,7 +43,5 @@ def default_sun_config():
         max_brightness=100,
         sleep_color_temp=1000,
         sleep_brightness=1,
-        sunrise_offset_minutes=0,
-        sunset_offset_minutes=0,
         brightness_mode="default",
     )
