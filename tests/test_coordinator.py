@@ -24,11 +24,15 @@ from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
 
 
 def make_hass() -> MagicMock:
+    def async_create_task(coro):
+        coro.close()
+        return MagicMock()
+
     hass = MagicMock()
     hass.states = MagicMock()
     hass.states.get = MagicMock(return_value=None)
     hass.services = MagicMock()
-    hass.async_create_task = MagicMock()
+    hass.async_create_task = MagicMock(side_effect=async_create_task)
     hass.async_add_executor_job = AsyncMock(side_effect=lambda fn, *args: fn(*args))
     hass.data = {}
     return hass
