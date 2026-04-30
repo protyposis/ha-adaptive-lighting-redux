@@ -182,10 +182,19 @@ def plot(
     ]
 
     fig, ax = plt.subplots(figsize=(14, 5))
+    ax2 = ax.twinx()  # right-hand axis for sun position
 
     # ── Twilight band shading ──────────────────────────────────────────────────
     for start_h, end_h, band_color in spans:
         ax.axvspan(start_h, end_h, color=band_color, alpha=0.35, zorder=1)
+
+    # Compute sun position once (mode-independent)
+    sun_pos = [SunTracker.sun_position(t, events) for t in times]
+    ax2.plot(hours, sun_pos, color="#999", linewidth=1, linestyle="--", label="sun position", zorder=2)
+    ax2.set_ylim(-1.05, 1.05)
+    ax2.set_ylabel("Sun position (−1 … 1)", fontsize=10, color="#888")
+    ax2.tick_params(axis="y", labelcolor="#888")
+    ax2.axhline(0, color="#bbb", linewidth=0.6, linestyle="-", zorder=1)
 
     for mode, color, mode_label in zip(modes, colors, mode_labels):
         cfg = SunConfig(**cfg_base, brightness_mode=mode)  # type: ignore[arg-type]
@@ -224,6 +233,10 @@ def plot(
         fontsize=12,
     )
     ax.legend(fontsize=10)
+    # Merge ax2 handle into the same legend
+    handles1, labels1 = ax.get_legend_handles_labels()
+    handles2, labels2 = ax2.get_legend_handles_labels()
+    ax.legend(handles1 + handles2, labels1 + labels2, fontsize=10)
     ax.grid(axis="y", alpha=0.3)
 
     if unavailable:
