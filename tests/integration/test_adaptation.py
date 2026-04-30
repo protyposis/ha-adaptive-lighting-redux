@@ -12,6 +12,7 @@ from homeassistant.const import (
     ATTR_SERVICE_DATA,
     EVENT_CALL_SERVICE,
     SERVICE_TURN_ON,
+    STATE_OFF,
     STATE_ON,
 )
 from homeassistant.core import Context, HomeAssistant, State
@@ -163,14 +164,30 @@ async def test_sensor_updates_to_manual_after_brightness_change(
         )
         registry = er.async_get(hass)
         sensor_entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{subentry_id}_al_status")
+        switch_entity_id = registry.async_get_entity_id("switch", DOMAIN, f"{subentry_id}_light")
         assert sensor_entity_id is not None
+        assert switch_entity_id is not None
 
         _set_light_state(hass, _LIGHT_1, STATE_ON, old_state_str="off")
         await hass.async_block_till_done()
 
         state = hass.states.get(sensor_entity_id)
         assert state is not None
-        assert state.state == "adapting"
+        assert state.state == "adapting_all"
+
+        await hass.services.async_call("switch", "turn_off", {ATTR_ENTITY_ID: switch_entity_id}, blocking=True)
+        await hass.async_block_till_done()
+
+        state = hass.states.get(sensor_entity_id)
+        assert state is not None
+        assert state.state == "disabled"
+
+        await hass.services.async_call("switch", "turn_on", {ATTR_ENTITY_ID: switch_entity_id}, blocking=True)
+        await hass.async_block_till_done()
+
+        state = hass.states.get(sensor_entity_id)
+        assert state is not None
+        assert state.state == "adapting_all"
 
         _set_light_state(hass, _LIGHT_1, STATE_ON, brightness=128, old_state_str=STATE_ON)
         _fire_light_turn_on(hass, _LIGHT_1, brightness=128)
@@ -178,7 +195,14 @@ async def test_sensor_updates_to_manual_after_brightness_change(
 
         state = hass.states.get(sensor_entity_id)
         assert state is not None
-        assert state.state == "manual_brightness_only"
+        assert state.state == "adapting_color"
+
+        _set_light_state(hass, _LIGHT_1, STATE_OFF, old_state_str=STATE_ON)
+        await hass.async_block_till_done()
+
+        state = hass.states.get(sensor_entity_id)
+        assert state is not None
+        assert state.state == "idle"
 
 
 async def test_interceptor_injects_adaptive_values_on_turn_on(

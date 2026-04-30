@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from adaptive_lighting_redux.const import WorkaroundType
+from adaptive_lighting_redux.capability_checker import CM_BRIGHTNESS, CM_COLOR_TEMP, LightCapabilities
+from adaptive_lighting_redux.const import DOMAIN, WorkaroundType
 from adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from adaptive_lighting_redux.manual_control import ManualState
 from adaptive_lighting_redux.sensor import ALStatusSensor
@@ -13,6 +14,10 @@ def _make_sensor(
     brightness_manual: bool = False,
     color_manual: bool = False,
     sleep: bool = False,
+    is_on: bool = True,
+    profile_enabled: bool = True,
+    light_enabled: bool = True,
+    supported_color_modes: frozenset[str] | None = None,
     entity_id: str = "light.test",
 ) -> ALStatusSensor:
     light = ManagedLight(
@@ -22,37 +27,73 @@ def _make_sensor(
     )
     light._manual = ManualState(brightness_manual=brightness_manual, color_manual=color_manual)
     light.sleep_mode = sleep
+    light.is_on = is_on
+    if supported_color_modes is not None:
+        light._capabilities = LightCapabilities(entity_id=entity_id, supported_color_modes=supported_color_modes)
 
     coordinator = MagicMock()
     coordinator.get_light.return_value = light
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {
+            "profile_enabled": {"entry_1": profile_enabled},
+            "light_enabled": {"sub_1": light_enabled},
+        }
+    }
 
     return ALStatusSensor(
-        hass=MagicMock(),
+        hass=hass,
         coordinator=coordinator,
         light_entity_id=entity_id,
+        entry_id="entry_1",
         subentry_id="sub_1",
     )
 
 
 def test_native_value_adapting() -> None:
-    assert _make_sensor().native_value == "adapting"
+    assert _make_sensor().native_value == "adapting_all"
 
 
-def test_native_value_sleep_overrides_manual() -> None:
+def test_native_value_sleep_does_not_change_status() -> None:
     s = _make_sensor(brightness_manual=True, color_manual=True, sleep=True)
-    assert s.native_value == "sleep"
+    assert s.native_value == "paused"
 
 
 def test_native_value_manual_both() -> None:
-    assert _make_sensor(brightness_manual=True, color_manual=True).native_value == "manual"
+    assert _make_sensor(brightness_manual=True, color_manual=True).native_value == "paused"
 
 
 def test_native_value_brightness_manual_only() -> None:
-    assert _make_sensor(brightness_manual=True).native_value == "manual_brightness_only"
+    assert _make_sensor(brightness_manual=True).native_value == "adapting_color"
+
+
+def test_native_value_brightness_manual_only_without_color_support_pauses() -> None:
+    assert (
+        _make_sensor(brightness_manual=True, supported_color_modes=frozenset({CM_BRIGHTNESS})).native_value == "paused"
+    )
 
 
 def test_native_value_color_manual_only() -> None:
-    assert _make_sensor(color_manual=True).native_value == "manual_color_only"
+    assert _make_sensor(color_manual=True).native_value == "adapting_brightness"
+
+
+def test_native_value_color_temp_light_can_adapt_color() -> None:
+    assert (
+        _make_sensor(brightness_manual=True, supported_color_modes=frozenset({CM_COLOR_TEMP})).native_value
+        == "adapting_color"
+    )
+
+
+def test_native_value_idle_when_light_off() -> None:
+    assert _make_sensor(is_on=False).native_value == "idle"
+
+
+def test_native_value_disabled_when_profile_off() -> None:
+    assert _make_sensor(profile_enabled=False).native_value == "disabled"
+
+
+def test_native_value_disabled_when_light_off() -> None:
+    assert _make_sensor(light_enabled=False).native_value == "disabled"
 
 
 def test_extra_state_attributes_adapting() -> None:

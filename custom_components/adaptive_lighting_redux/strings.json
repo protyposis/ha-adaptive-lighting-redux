@@ -172,11 +172,13 @@
       "al_status": {
         "name": "Adaptation status",
         "state": {
-          "adapting": "Adapting",
-          "sleep": "Sleep mode",
-          "manual": "Manual (all)",
-          "manual_color_only": "Manual (color only)",
-          "manual_brightness_only": "Manual (brightness only)"
+          "adapting_all": "Adapting",
+          "adapting_brightness": "Adapting brightness",
+          "adapting_color": "Adapting color",
+          "paused": "Paused",
+          "idle": "Idle",
+          "disabled": "Disabled",
+          "unsupported": "Not supported"
         }
       }
     },

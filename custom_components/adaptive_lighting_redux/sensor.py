@@ -13,6 +13,7 @@ from homeassistant.util import slugify
 from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT
 from .coordinator import AdaptiveLightingCoordinator
 from .device_helpers import bind_to_light_device
+from .switch import is_adaptation_enabled
 
 type ALConfigEntry = ConfigEntry[AdaptiveLightingCoordinator]
 
@@ -37,7 +38,11 @@ async def async_setup_entry(
             async_add_entities(
                 [
                     ALStatusSensor(
-                        hass=hass, coordinator=coordinator, light_entity_id=entity_id, subentry_id=subentry.subentry_id
+                        hass=hass,
+                        coordinator=coordinator,
+                        light_entity_id=entity_id,
+                        entry_id=entry.entry_id,
+                        subentry_id=subentry.subentry_id,
                     )
                 ],
                 config_subentry_id=subentry.subentry_id,
@@ -57,6 +62,7 @@ async def async_setup_entry(
                     hass=hass,
                     coordinator=coordinator,
                     light_entity_id=entity_id,
+                    entry_id=entry.entry_id,
                     subentry_id=subentry.subentry_id,
                 )
             ],
@@ -75,11 +81,14 @@ class ALStatusSensor(SensorEntity):
         hass: HomeAssistant,
         coordinator: AdaptiveLightingCoordinator,
         light_entity_id: str,
+        entry_id: str,
         subentry_id: str,
     ) -> None:
         self._hass = hass
         self._coordinator = coordinator
         self._light_entity_id = light_entity_id
+        self._entry_id = entry_id
+        self._subentry_id = subentry_id
         self._attr_unique_id = f"{subentry_id}_{_DESCRIPTION.key}"
         light_name = slugify(light_entity_id.removeprefix("light."))
         self.entity_id = f"sensor.alx_{light_name}"
@@ -96,21 +105,27 @@ class ALStatusSensor(SensorEntity):
 
     @property
     def native_value(self) -> str:
+        if not is_adaptation_enabled(self._hass, self._entry_id, self._subentry_id):
+            return "disabled"
         light = self._coordinator.get_light(self._light_entity_id)
-        if light is None:
-            return "adapting"
+        if light is None or not light.is_on:
+            return "idle"
         caps = light.capabilities
         if caps is not None and caps.is_onoff_only:
             return "unsupported"
-        if light.sleep_mode:
-            return "sleep"
+        adapts_brightness = caps is None or caps.supports_brightness
+        adapts_color = caps is None or caps.supports_color_temp
         if light.manual.all_manual:
-            return "manual"
-        if light.manual.brightness_manual:
-            return "manual_brightness_only"
-        if light.manual.color_manual:
-            return "manual_color_only"
-        return "adapting"
+            return "paused"
+        adapting_brightness = adapts_brightness and not light.manual.brightness_manual
+        adapting_color = adapts_color and not light.manual.color_manual
+        if adapting_brightness and adapting_color:
+            return "adapting_all"
+        if adapting_brightness:
+            return "adapting_brightness"
+        if adapting_color:
+            return "adapting_color"
+        return "paused"
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:

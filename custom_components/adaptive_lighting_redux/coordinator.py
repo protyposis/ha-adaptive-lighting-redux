@@ -210,6 +210,9 @@ class AdaptiveLightingCoordinator:
         for listener in self._manual_state_listeners:
             listener()
 
+    def notify_status_listeners(self) -> None:
+        self._notify_manual_state_listeners()
+
     async def async_refresh(
         self, entity_ids: list[str] | None = None, *, transition_override: int | None = None
     ) -> None:
@@ -633,7 +636,7 @@ class AdaptiveLightingCoordinator:
         old_state_str = old_state.state if old_state is not None else None
         attributes = new_state.attributes if new_state is not None else {}
 
-        just_turned_on = light.handle_state_changed(new_state_str, old_state_str, attributes)
+        light.handle_state_changed(new_state_str, old_state_str, attributes)
 
         if entity_id in self._group_members:
             new_members_raw = attributes.get(ATTR_ENTITY_ID)
@@ -651,7 +654,7 @@ class AdaptiveLightingCoordinator:
 
         self._update_timer()
 
-        if just_turned_on:
+        if new_state_str != old_state_str:
             self._notify_manual_state_listeners()
 
         self.dispatcher.dispatch(

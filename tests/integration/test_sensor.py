@@ -85,7 +85,7 @@ async def test_sensor_entity_registered(hass: HomeAssistant, entry_with_light: M
     assert registry.async_get_entity_id("sensor", DOMAIN, sensor_uid) is not None
 
 
-async def test_sensor_state_adapting(hass: HomeAssistant, entry_with_light: MockConfigEntry) -> None:
+async def test_sensor_state_idle(hass: HomeAssistant, entry_with_light: MockConfigEntry) -> None:
     with patch("homeassistant.helpers.sun.get_astral_location"):
         await hass.config_entries.async_setup(entry_with_light.entry_id)
         await hass.async_block_till_done()
@@ -98,4 +98,4 @@ async def test_sensor_state_adapting(hass: HomeAssistant, entry_with_light: Mock
 
     state = hass.states.get(entity_id)
     assert state is not None
-    assert state.state == "adapting"
+    assert state.state == "idle"

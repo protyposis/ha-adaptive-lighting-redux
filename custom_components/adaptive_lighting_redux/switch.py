@@ -108,6 +108,7 @@ class ALProfileSwitch(RestoreEntity, SwitchEntity):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._hass = hass
+        self._coordinator: AdaptiveLightingCoordinator = entry.runtime_data
         self._entry_id = entry.entry_id
         self._attr_unique_id = f"alx_profile_{entry.title}"
         self.entity_id = f"switch.alx_{slugify(entry.title)}"
@@ -128,11 +129,13 @@ class ALProfileSwitch(RestoreEntity, SwitchEntity):
         profiles: dict[str, bool] = _domain_data(self._hass).setdefault(_PROFILE_ENABLED_KEY, {})
         profiles[self._entry_id] = True
         self.async_write_ha_state()
+        self._coordinator.notify_status_listeners()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         profiles: dict[str, bool] = _domain_data(self._hass).setdefault(_PROFILE_ENABLED_KEY, {})
         profiles[self._entry_id] = False
         self.async_write_ha_state()
+        self._coordinator.notify_status_listeners()
 
 
 class ALLightSwitch(RestoreEntity, SwitchEntity):
@@ -149,6 +152,7 @@ class ALLightSwitch(RestoreEntity, SwitchEntity):
         light_entity_id: str,
     ) -> None:
         self._hass = hass
+        self._coordinator: AdaptiveLightingCoordinator = entry.runtime_data
         self._subentry_id = subentry_id
         self._light_entity_id = light_entity_id
         light_name = slugify(light_entity_id.removeprefix("light."))
@@ -171,8 +175,10 @@ class ALLightSwitch(RestoreEntity, SwitchEntity):
         lights: dict[str, bool] = _domain_data(self._hass).setdefault(_LIGHT_ENABLED_KEY, {})
         lights[self._subentry_id] = True
         self.async_write_ha_state()
+        self._coordinator.notify_status_listeners()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         lights: dict[str, bool] = _domain_data(self._hass).setdefault(_LIGHT_ENABLED_KEY, {})
         lights[self._subentry_id] = False
         self.async_write_ha_state()
+        self._coordinator.notify_status_listeners()
