@@ -63,6 +63,7 @@ from .const import (
 )
 from .dispatcher import (
     ALDispatcher,
+    ConfigUpdated,
     ControllerConfigUpdated,
     ControllerTick,
     LightStateChanged,
@@ -163,6 +164,7 @@ class AdaptiveLightingCoordinator:
         self._dispatcher_unsubs.append(
             self.dispatcher.subscribe(ControllerConfigUpdated, self._on_controller_config_updated)
         )
+        self._dispatcher_unsubs.append(self.dispatcher.subscribe(ConfigUpdated, self._on_config_updated))
 
         await async_setup_services(self.hass, self)
 
@@ -294,6 +296,31 @@ class AdaptiveLightingCoordinator:
         self._get_light_owners().pop(entity_id, None)
         self.light_controller.remove_workaround(entity_id)
         self._update_timer()
+
+    async def async_update_light(self, subentry: ConfigSubentry) -> None:
+        """Re-apply subentry data to an existing managed light."""
+        entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID)
+        if not entity_id:
+            return
+        existing = self._lights.get(entity_id)
+        if existing is None:
+            return
+
+        rebuilt = from_subentry(subentry.data, entity_id)
+        if rebuilt.overrides == existing.overrides and rebuilt.workaround == existing.workaround:
+            return
+
+        existing.overrides = rebuilt.overrides
+        existing.workaround = rebuilt.workaround
+
+        workaround = (
+            resolve_workaround_type(self.hass, entity_id)
+            if rebuilt.workaround == WorkaroundType.AUTO
+            else rebuilt.workaround
+        )
+        self.light_controller.set_workaround(entity_id, workaround)
+
+        self.dispatcher.dispatch(ConfigUpdated(entity_id=entity_id))
 
     async def async_set_manual_control(self, entity_ids: list[str], manual_control: bool) -> None:
         """Set or clear manual control flags for target lights."""
@@ -501,6 +528,12 @@ class AdaptiveLightingCoordinator:
             return
         self._stop_timer()
         self._start_timer()
+
+    def _on_config_updated(self, event: ConfigUpdated) -> None:
+        light = self._lights.get(event.entity_id)
+        if light is None or not light.is_on:
+            return
+        self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
 
     def _on_controller_tick(self, event: ControllerTick) -> None:
         for entity_id, light in self._lights.items():

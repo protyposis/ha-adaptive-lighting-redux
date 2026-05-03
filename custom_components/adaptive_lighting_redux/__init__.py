@@ -334,3 +334,6 @@ async def _async_sync_light_subentries(coordinator: AdaptiveLightingCoordinator,
         subentry = current_subentries[entity_id]
         await coordinator.async_add_light(subentry)
         _async_add_subentry_entities(coordinator, subentry)
+
+    for entity_id in current_entity_ids & managed_entity_ids:
+        await coordinator.async_update_light(current_subentries[entity_id])

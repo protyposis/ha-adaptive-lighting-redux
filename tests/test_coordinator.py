@@ -15,12 +15,15 @@ from custom_components.adaptive_lighting_redux.capability_checker import LightCa
 from custom_components.adaptive_lighting_redux.const import (
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
+    CONF_OVERRIDE_MAX_BRIGHTNESS,
+    CONF_OVERRIDE_MIN_BRIGHTNESS,
+    CONF_WORKAROUND,
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
     WorkaroundType,
 )
 from custom_components.adaptive_lighting_redux.coordinator import AdaptiveLightingCoordinator
-from custom_components.adaptive_lighting_redux.dispatcher import ControllerConfigUpdated
+from custom_components.adaptive_lighting_redux.dispatcher import ConfigUpdated, ControllerConfigUpdated
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
 from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
@@ -346,3 +349,90 @@ def test_stop_timer_clears_current_interval() -> None:
     unsub.assert_called_once_with()
     assert coordinator._current_interval_seconds is None
     assert coordinator._interval_unsubscriber is None
+
+
+@pytest.mark.asyncio
+async def test_async_update_light_rebuilds_overrides_and_dispatches() -> None:
+    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    light = make_managed_light("light.test")
+    light.overrides = LightOverrides(min_brightness=10)
+    coordinator._lights["light.test"] = light
+
+    received: list[ConfigUpdated] = []
+    coordinator.dispatcher.subscribe(ConfigUpdated, received.append)
+    coordinator.light_controller.set_workaround = MagicMock()
+
+    subentry = SimpleNamespace(
+        subentry_id="subentry:light.test",
+        subentry_type=SUBENTRY_TYPE_LIGHT,
+        data={
+            CONF_LIGHT_ENTITY_ID: "light.test",
+            CONF_OVERRIDE_MIN_BRIGHTNESS: 25,
+            CONF_OVERRIDE_MAX_BRIGHTNESS: 75,
+            CONF_WORKAROUND: WorkaroundType.TRADFRI,
+        },
+    )
+
+    await coordinator.async_update_light(subentry)
+
+    assert light.overrides.min_brightness == 25
+    assert light.overrides.max_brightness == 75
+    assert light.workaround == WorkaroundType.TRADFRI
+    coordinator.light_controller.set_workaround.assert_called_once_with("light.test", WorkaroundType.TRADFRI)
+    assert received == [ConfigUpdated(entity_id="light.test")]
+
+
+@pytest.mark.asyncio
+async def test_async_update_light_noop_when_unchanged() -> None:
+    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    light = make_managed_light("light.test")
+    light.overrides = LightOverrides(min_brightness=25)
+    light.workaround = WorkaroundType.NONE
+    coordinator._lights["light.test"] = light
+
+    received: list[ConfigUpdated] = []
+    coordinator.dispatcher.subscribe(ConfigUpdated, received.append)
+    coordinator.light_controller.set_workaround = MagicMock()
+
+    subentry = SimpleNamespace(
+        subentry_id="subentry:light.test",
+        subentry_type=SUBENTRY_TYPE_LIGHT,
+        data={CONF_LIGHT_ENTITY_ID: "light.test", CONF_OVERRIDE_MIN_BRIGHTNESS: 25},
+    )
+
+    await coordinator.async_update_light(subentry)
+
+    coordinator.light_controller.set_workaround.assert_not_called()
+    assert received == []
+
+
+@pytest.mark.asyncio
+async def test_async_update_light_skips_unknown_entity() -> None:
+    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    received: list[ConfigUpdated] = []
+    coordinator.dispatcher.subscribe(ConfigUpdated, received.append)
+
+    subentry = SimpleNamespace(
+        subentry_id="subentry:light.unknown",
+        subentry_type=SUBENTRY_TYPE_LIGHT,
+        data={CONF_LIGHT_ENTITY_ID: "light.unknown"},
+    )
+
+    await coordinator.async_update_light(subentry)
+    assert received == []
+
+
+def test_on_config_updated_refreshes_only_when_light_on() -> None:
+    hass = make_hass()
+    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
+    light = make_managed_light("light.test", is_on=False)
+    coordinator._lights["light.test"] = light
+    coordinator.async_refresh = AsyncMock()
+
+    coordinator._on_config_updated(ConfigUpdated(entity_id="light.test"))
+    coordinator.async_refresh.assert_not_called()
+
+    light.is_on = True
+    coordinator._on_config_updated(ConfigUpdated(entity_id="light.test"))
+
+    hass.async_create_task.assert_called_once()
