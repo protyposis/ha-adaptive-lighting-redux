@@ -12,7 +12,7 @@ light:
     name: "Demo Nested Group"
     unique_id: demo_nested_group
     entities:
-      - light.demo_cross_controller_group
+      - light.demo_group
       - light.demo_tradfri
 
 logger:
