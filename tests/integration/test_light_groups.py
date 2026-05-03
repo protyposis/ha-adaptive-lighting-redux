@@ -1,0 +1,394 @@
+from __future__ import annotations
+
+from unittest.mock import MagicMock, patch
+
+from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_COLOR_TEMP_KELVIN, LightEntity
+from homeassistant.components.light.const import ColorMode
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_ENTITIES, CONF_NAME, CONF_PLATFORM, CONF_UNIQUE_ID, STATE_OFF, STATE_ON
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry, setup_test_component_platform
+
+from custom_components.adaptive_lighting_redux.const import (
+    CONF_ADAPT_MODE,
+    CONF_BRIGHTNESS_MODE,
+    CONF_CONTROLLER_NAME,
+    CONF_INTERVAL,
+    CONF_LIGHT_ENTITY_ID,
+    CONF_MAX_BRIGHTNESS,
+    CONF_MAX_COLOR_TEMP,
+    CONF_MIN_BRIGHTNESS,
+    CONF_MIN_COLOR_TEMP,
+    CONF_SLEEP_BRIGHTNESS,
+    CONF_SLEEP_COLOR_TEMP,
+    CONF_SUNRISE_OFFSET,
+    CONF_SUNSET_OFFSET,
+    CONF_TRANSITION,
+    DEFAULT_INTERVAL,
+    DEFAULT_MAX_BRIGHTNESS,
+    DEFAULT_MAX_COLOR_TEMP,
+    DEFAULT_MIN_BRIGHTNESS,
+    DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_SLEEP_BRIGHTNESS,
+    DEFAULT_SLEEP_COLOR_TEMP,
+    DEFAULT_SUNRISE_OFFSET,
+    DEFAULT_SUNSET_OFFSET,
+    DEFAULT_TRANSITION,
+    DOMAIN,
+    SUBENTRY_TYPE_LIGHT,
+    AdaptMode,
+    BrightnessMode,
+)
+
+_BASE_CONTROLLER_OPTIONS: dict[str, object] = {
+    CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+    CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+    CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+    CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+    CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
+    CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
+    CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+    CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
+    CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+    CONF_TRANSITION: DEFAULT_TRANSITION,
+    CONF_INTERVAL: DEFAULT_INTERVAL,
+    CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+}
+
+
+class RecordingLight(LightEntity):
+    _attr_should_poll = False
+
+    def __init__(self, entity_id: str, *, is_on: bool = False) -> None:
+        self.entity_id = entity_id
+        self._attr_unique_id = entity_id.replace(".", "_")
+        self._attr_name = entity_id.removeprefix("light.").replace("_", " ").title()
+        self._attr_supported_color_modes = {ColorMode.COLOR_TEMP}
+        self._attr_color_mode = ColorMode.COLOR_TEMP
+        self._attr_is_on = is_on
+        self._attr_brightness = 0 if not is_on else 180
+        self._attr_color_temp_kelvin = 4000
+        self.turn_on_calls: list[dict[str, object]] = []
+        self.turn_off_calls: list[dict[str, object]] = []
+
+    async def async_turn_on(self, **kwargs: object) -> None:
+        call = dict(kwargs)
+        self.turn_on_calls.append(call)
+        self._attr_is_on = True
+        brightness = call.get(ATTR_BRIGHTNESS)
+        if isinstance(brightness, int):
+            self._attr_brightness = brightness
+        elif self._attr_brightness in (None, 0):
+            self._attr_brightness = 255
+        color_temp = call.get(ATTR_COLOR_TEMP_KELVIN)
+        if isinstance(color_temp, int):
+            self._attr_color_temp_kelvin = color_temp
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: object) -> None:
+        self.turn_off_calls.append(dict(kwargs))
+        self._attr_is_on = False
+        self.async_write_ha_state()
+
+
+def _controller_entry(
+    hass: HomeAssistant,
+    *,
+    title: str,
+    options: dict[str, object],
+    entity_ids: list[str],
+) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=title,
+        data={CONF_CONTROLLER_NAME: title},
+        options=options,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_LIGHT,
+                "title": entity_id,
+                "unique_id": None,
+                "data": {CONF_LIGHT_ENTITY_ID: entity_id},
+            }
+            for entity_id in entity_ids
+        ],
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _mock_location() -> MagicMock:
+    location = MagicMock()
+    location.observer.latitude = 52.0
+    location.observer.longitude = 4.0
+    location.timezone = "UTC"
+    return location
+
+
+async def _setup_lights_and_groups(
+    hass: HomeAssistant,
+    lights: list[RecordingLight],
+    groups: list[dict[str, object]],
+) -> None:
+    setup_test_component_platform(hass, "light", lights)
+    config: list[dict[str, object]] = [{CONF_PLATFORM: "test"}, *groups]
+    assert await async_setup_component(hass, "light", {"light": config})
+    await hass.async_block_till_done()
+
+
+async def _setup_entries(hass: HomeAssistant, entries: list[MockConfigEntry]) -> None:
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(_mock_location(), 0),
+    ):
+        for entry in entries:
+            if entry.state is ConfigEntryState.NOT_LOADED:
+                await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+async def _expected_turn_on_patch(entry: MockConfigEntry, entity_id: str) -> dict[str, object]:
+    patch_data = await entry.runtime_data.async_compute_adaptive_patch(entity_id)
+    assert patch_data is not None
+    return dict(patch_data)
+
+
+def _assert_turn_on_payload(light: RecordingLight, expected: dict[str, object]) -> None:
+    assert light.turn_on_calls == [expected]
+
+
+def _group_config(name: str, unique_id: str, members: list[str]) -> dict[str, object]:
+    return {
+        CONF_PLATFORM: "group",
+        CONF_NAME: name,
+        CONF_UNIQUE_ID: unique_id,
+        CONF_ENTITIES: members,
+    }
+
+
+async def test_cross_controller_group_turn_on_fires_per_child_with_per_controller_params(
+    hass: HomeAssistant,
+) -> None:
+    bulb_a1 = RecordingLight("light.bulb_a1")
+    bulb_a2 = RecordingLight("light.bulb_a2")
+    bulb_b1 = RecordingLight("light.bulb_b1")
+    await _setup_lights_and_groups(
+        hass,
+        [bulb_a1, bulb_a2, bulb_b1],
+        [_group_config("Mixed Group", "mixed_group", ["light.bulb_a1", "light.bulb_a2", "light.bulb_b1"])],
+    )
+
+    entry_a = _controller_entry(
+        hass,
+        title="Controller A",
+        options={
+            **_BASE_CONTROLLER_OPTIONS,
+            CONF_MIN_BRIGHTNESS: 10,
+            CONF_MAX_BRIGHTNESS: 20,
+            CONF_MIN_COLOR_TEMP: 2200,
+            CONF_MAX_COLOR_TEMP: 3200,
+        },
+        entity_ids=["light.bulb_a1", "light.bulb_a2"],
+    )
+    entry_b = _controller_entry(
+        hass,
+        title="Controller B",
+        options={
+            **_BASE_CONTROLLER_OPTIONS,
+            CONF_MIN_BRIGHTNESS: 80,
+            CONF_MAX_BRIGHTNESS: 100,
+            CONF_MIN_COLOR_TEMP: 5000,
+            CONF_MAX_COLOR_TEMP: 6500,
+        },
+        entity_ids=["light.bulb_b1"],
+    )
+    await _setup_entries(hass, [entry_a, entry_b])
+
+    expected_a1 = await _expected_turn_on_patch(entry_a, "light.bulb_a1")
+    expected_a2 = await _expected_turn_on_patch(entry_a, "light.bulb_a2")
+    expected_b1 = await _expected_turn_on_patch(entry_b, "light.bulb_b1")
+
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {"entity_id": "light.mixed_group"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    _assert_turn_on_payload(bulb_a1, expected_a1)
+    _assert_turn_on_payload(bulb_a2, expected_a2)
+    _assert_turn_on_payload(bulb_b1, expected_b1)
+    assert expected_a1 != expected_b1
+
+
+async def test_group_toggle_splits_off_and_on_children_correctly(hass: HomeAssistant) -> None:
+    on_leaf = RecordingLight("light.on_leaf", is_on=True)
+    off_leaf = RecordingLight("light.off_leaf", is_on=False)
+    await _setup_lights_and_groups(
+        hass,
+        [on_leaf, off_leaf],
+        [_group_config("Toggle Group", "toggle_group", ["light.on_leaf", "light.off_leaf"])],
+    )
+
+    entry = _controller_entry(
+        hass,
+        title="Toggle Controller",
+        options=dict(_BASE_CONTROLLER_OPTIONS),
+        entity_ids=["light.on_leaf", "light.off_leaf"],
+    )
+    await _setup_entries(hass, [entry])
+
+    expected_off_leaf = await _expected_turn_on_patch(entry, "light.off_leaf")
+
+    await hass.services.async_call(
+        "light",
+        "toggle",
+        {"entity_id": "light.toggle_group"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    assert on_leaf.turn_on_calls == []
+    assert on_leaf.turn_off_calls == [{}]
+    _assert_turn_on_payload(off_leaf, expected_off_leaf)
+    assert off_leaf.turn_off_calls == []
+    on_state = hass.states.get("light.on_leaf")
+    off_state = hass.states.get("light.off_leaf")
+    assert on_state is not None
+    assert off_state is not None
+    assert on_state.state == STATE_OFF
+    assert off_state.state == STATE_ON
+
+
+async def test_user_supplied_brightness_in_group_call_marks_each_child_manual(hass: HomeAssistant) -> None:
+    bulb_a = RecordingLight("light.manual_a")
+    bulb_b = RecordingLight("light.manual_b")
+    await _setup_lights_and_groups(
+        hass,
+        [bulb_a, bulb_b],
+        [_group_config("Manual Group", "manual_group", ["light.manual_a", "light.manual_b"])],
+    )
+
+    entry = _controller_entry(
+        hass,
+        title="Manual Controller",
+        options=dict(_BASE_CONTROLLER_OPTIONS),
+        entity_ids=["light.manual_a", "light.manual_b"],
+    )
+    await _setup_entries(hass, [entry])
+
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {"entity_id": "light.manual_group", "brightness": 77},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    coordinator = entry.runtime_data
+    light_a = coordinator.get_light("light.manual_a")
+    light_b = coordinator.get_light("light.manual_b")
+    assert light_a is not None
+    assert light_b is not None
+    assert light_a.manual.brightness_manual is True
+    assert light_b.manual.brightness_manual is True
+    assert light_a.manual.color_manual is False
+    assert light_b.manual.color_manual is False
+    assert bulb_a.turn_on_calls[0][ATTR_BRIGHTNESS] == 77
+    assert bulb_b.turn_on_calls[0][ATTR_BRIGHTNESS] == 77
+    assert ATTR_COLOR_TEMP_KELVIN in bulb_a.turn_on_calls[0]
+    assert ATTR_COLOR_TEMP_KELVIN in bulb_b.turn_on_calls[0]
+
+    bulb_a.turn_on_calls.clear()
+    bulb_b.turn_on_calls.clear()
+
+    await coordinator.async_refresh(["light.manual_a", "light.manual_b"])
+    await hass.async_block_till_done()
+
+    assert len(bulb_a.turn_on_calls) == 1
+    assert len(bulb_b.turn_on_calls) == 1
+    assert ATTR_BRIGHTNESS not in bulb_a.turn_on_calls[0]
+    assert ATTR_BRIGHTNESS not in bulb_b.turn_on_calls[0]
+    assert ATTR_COLOR_TEMP_KELVIN in bulb_a.turn_on_calls[0]
+    assert ATTR_COLOR_TEMP_KELVIN in bulb_b.turn_on_calls[0]
+
+
+async def test_nested_group_resolves_to_leaves(hass: HomeAssistant) -> None:
+    bulb_1 = RecordingLight("light.nested_bulb_1")
+    bulb_2 = RecordingLight("light.nested_bulb_2")
+    bulb_3 = RecordingLight("light.nested_bulb_3")
+    await _setup_lights_and_groups(
+        hass,
+        [bulb_1, bulb_2, bulb_3],
+        [
+            _group_config("Subgroup", "subgroup", ["light.nested_bulb_2", "light.nested_bulb_3"]),
+            _group_config("Top Group", "top_group", ["light.nested_bulb_1", "light.subgroup"]),
+        ],
+    )
+
+    entry = _controller_entry(
+        hass,
+        title="Nested Controller",
+        options=dict(_BASE_CONTROLLER_OPTIONS),
+        entity_ids=["light.nested_bulb_1", "light.nested_bulb_2", "light.nested_bulb_3"],
+    )
+    await _setup_entries(hass, [entry])
+
+    expected_1 = await _expected_turn_on_patch(entry, "light.nested_bulb_1")
+    expected_2 = await _expected_turn_on_patch(entry, "light.nested_bulb_2")
+    expected_3 = await _expected_turn_on_patch(entry, "light.nested_bulb_3")
+
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {"entity_id": "light.top_group"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    _assert_turn_on_payload(bulb_1, expected_1)
+    _assert_turn_on_payload(bulb_2, expected_2)
+    _assert_turn_on_payload(bulb_3, expected_3)
+
+
+async def test_group_with_target_area_selector_routes_per_child(hass: HomeAssistant) -> None:
+    managed_a = RecordingLight("light.area_managed_a")
+    managed_b = RecordingLight("light.area_managed_b")
+    foreign = RecordingLight("light.area_foreign")
+    await _setup_lights_and_groups(
+        hass,
+        [managed_a, managed_b, foreign],
+        [_group_config("Area Group", "area_group", ["light.area_managed_a", "light.area_managed_b"])],
+    )
+
+    entry = _controller_entry(
+        hass,
+        title="Area Controller",
+        options=dict(_BASE_CONTROLLER_OPTIONS),
+        entity_ids=["light.area_managed_a", "light.area_managed_b"],
+    )
+    await _setup_entries(hass, [entry])
+
+    area = ar.async_get(hass).async_create("Living Room")
+    entity_registry = er.async_get(hass)
+    entity_registry.async_update_entity("light.area_group", area_id=area.id)
+    entity_registry.async_update_entity("light.area_foreign", area_id=area.id)
+
+    expected_a = await _expected_turn_on_patch(entry, "light.area_managed_a")
+    expected_b = await _expected_turn_on_patch(entry, "light.area_managed_b")
+
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {"area_id": area.id},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    _assert_turn_on_payload(managed_a, expected_a)
+    _assert_turn_on_payload(managed_b, expected_b)
+    assert foreign.turn_on_calls == [{}]
