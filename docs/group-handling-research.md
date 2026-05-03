@@ -171,3 +171,16 @@ A native group entity may report averaged or majority-voted brightness and color
 | HA-initiated manual change (service call) | ✅ detected via context ID, manual flag set |
 | Hardware-initiated manual change | ❌ undetectable without attribute polling |
 | False manual from attribute averaging | ✅ not applicable — no attribute comparison |
+
+---
+
+## Final Implementation Notes
+
+Wave 3 shipped the HA light-platform group path, not the earlier idea of treating external groups as a single opaque light. Cross-controller routing now works end-to-end: the global service-call interceptor in `__init__.py` expands group targets, each coordinator computes its own patch via `async_compute_adaptive_patch`, and ownership is tracked in `hass.data[DOMAIN]["light_owners"]`. The old external-group-as-single-light approach was removed in Wave 1.
+
+Relevant commits:
+- `2fa1f7b` — Extend dev config with cross-controller and nested light groups
+- `0f7feea` — Add integration tests for HA light group support
+- `8f0bbdc` — Make services group-aware via expand_light_groups
+- `c40ff43` — Migrate coordinator to global interceptor and owner index
+- `36c8ae9` — Add global service-call interceptor with HA group routing

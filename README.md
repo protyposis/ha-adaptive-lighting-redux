@@ -67,6 +67,8 @@ After creating a controller, you can attach individual lights to it. Each light 
 | Override max brightness | int | None | Use a specific maximum brightness for this bulb. |
 | Override manual control | enum | None | Specific detection mode for this bulb. |
 
+HA light groups are supported too. Turning on a group adapts each member light using the controller that owns that member, so cross-controller groups work as expected. Turning on a single member light still behaves normally. Group entities themselves cannot be attached as managed lights; the config flow rejects them.
+
 ## Manual Control Modes
 
 The `adapt_mode` setting determines how Adaptive Lighting Redux behaves when it detects that a light has been manually adjusted (either through the UI, a physical switch, or another automation).
