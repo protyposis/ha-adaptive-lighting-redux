@@ -130,7 +130,6 @@ async def _async_intercept_light_service(
             return INTERCEPT_PASS
 
         has_brightness, has_color = _manual_attr_flags(data)
-        light.reset_manual()
         if has_brightness or has_color:
             light.mark_manual(brightness=has_brightness, color=has_color)
 
@@ -167,8 +166,6 @@ async def _async_intercept_light_service(
 
         light_state = hass.states.get(entity_id)
         light_is_on = light_state is not None and light_state.state == STATE_ON
-        if not light_is_on:
-            light.reset_manual()
         if has_brightness or has_color:
             light.mark_manual(brightness=has_brightness, color=has_color)
 

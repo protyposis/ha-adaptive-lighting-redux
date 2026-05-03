@@ -108,10 +108,37 @@ async def test_single_managed_leaf_no_group_mutates_in_place_with_adaptive_patch
         "entity_id": "light.kitchen",
         "params": {"brightness": 200, "color_temp_kelvin": 4000, "transition": 0},
     }
-    light.reset_manual.assert_called_once_with()
+    light.reset_manual.assert_not_called()
     light.mark_manual.assert_called_once_with(brightness=True, color=False)
     coordinator.async_compute_adaptive_patch.assert_awaited_once_with("light.kitchen")
     hass.services.async_call.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_single_managed_leaf_without_user_attrs_does_not_touch_manual_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = make_hass()
+    data: dict[str, object] = {"entity_id": "light.kitchen", "params": {}}
+    light = make_light()
+    coordinator = make_coordinator(
+        hass,
+        "entry-1",
+        {"light.kitchen": light},
+        {"light.kitchen": {"brightness": 200, "color_temp_kelvin": 4000}},
+    )
+    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["light_owners"] = {"light.kitchen": "entry-1"}
+    call = make_service_call(hass, "turn_on", data)
+
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.kitchen"])
+    monkeypatch.setattr(integration, "is_light_group", lambda *_args: False)
+
+    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+
+    assert result == INTERCEPT_PASS
+    light.reset_manual.assert_not_called()
+    light.mark_manual.assert_not_called()
 
 
 @pytest.mark.asyncio
