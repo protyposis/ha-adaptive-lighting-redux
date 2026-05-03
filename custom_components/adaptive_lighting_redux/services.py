@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN, SERVICE_APPLY, SERVICE_SET_MANUAL_CONTROL
+from .group_expansion import expand_light_groups
 
 if TYPE_CHECKING:
     from .coordinator import AdaptiveLightingCoordinator
@@ -42,22 +43,26 @@ async def async_setup_services(hass: HomeAssistant, coordinator: AdaptiveLightin
 
     async def async_handle_apply(call: ServiceCall) -> None:
         entity_ids = list(call.data.get("entity_id") or [])
-        targets = _group_entity_ids(store.get(_COORDINATORS, {}).values(), entity_ids)
         if entity_ids:
-            for target_coordinator, target_entity_ids in targets:
+            coordinators = _get_coordinators(store)
+            for entry_id, target_entity_ids in _group_entity_ids_by_owner(store, entity_ids, hass).items():
+                target_coordinator = coordinators.get(entry_id)
+                if target_coordinator is None:
+                    continue
                 await target_coordinator.async_refresh(target_entity_ids)
             return
 
-        for target_coordinator in store.get(_COORDINATORS, {}).values():
+        for target_coordinator in _get_coordinators(store).values():
             await target_coordinator.async_refresh()
 
     async def async_handle_set_manual_control(call: ServiceCall) -> None:
         entity_ids = list(call.data["entity_id"])
         manual_control = bool(call.data["manual_control"])
-        for target_coordinator, target_entity_ids in _group_entity_ids(
-            store.get(_COORDINATORS, {}).values(),
-            entity_ids,
-        ):
+        coordinators = _get_coordinators(store)
+        for entry_id, target_entity_ids in _group_entity_ids_by_owner(store, entity_ids, hass).items():
+            target_coordinator = coordinators.get(entry_id)
+            if target_coordinator is None:
+                continue
             await target_coordinator.async_set_manual_control(
                 target_entity_ids,
                 manual_control,
@@ -107,3 +112,26 @@ def _group_entity_ids(
         if coordinator_entity_ids:
             grouped.append((coordinator, coordinator_entity_ids))
     return grouped
+
+
+def _group_entity_ids_by_owner(
+    store: dict[str, object],
+    entity_ids: list[str],
+    hass: HomeAssistant,
+) -> dict[str, list[str]]:
+    """Expand light groups and bucket entity IDs by owning coordinator."""
+    owners = store.get("light_owners", {})
+    owner_map = owners if isinstance(owners, dict) else {}
+
+    grouped: dict[str, list[str]] = {}
+    for entity_id in expand_light_groups(hass, entity_ids):
+        entry_id = owner_map.get(entity_id)
+        if entry_id is None:
+            continue
+        grouped.setdefault(entry_id, []).append(entity_id)
+    return grouped
+
+
+def _get_coordinators(store: dict[str, object]) -> dict[str, AdaptiveLightingCoordinator]:
+    coordinators = store.get(_COORDINATORS, {})
+    return coordinators if isinstance(coordinators, dict) else {}
