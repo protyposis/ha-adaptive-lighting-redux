@@ -90,8 +90,6 @@ from .workarounds import resolve_workaround_type
 _LOGGER = logging.getLogger(__name__)
 
 type _EntityId = str
-type _GroupEntityId = str
-type _MemberEntityId = str
 type _Unsub = Callable[[], None]
 
 _COLOR_ATTRS = {
@@ -119,10 +117,6 @@ class AdaptiveLightingCoordinator:
         self._lights: dict[_EntityId, ManagedLight] = {}
         self._active_lights: set[_EntityId] = set()
         self._subentry_ids: dict[_EntityId, str] = {}
-
-        self._group_members: dict[_GroupEntityId, list[_MemberEntityId]] = {}
-        self._member_to_groups: dict[_MemberEntityId, list[_GroupEntityId]] = {}
-        self._member_unsubs: dict[_GroupEntityId, list[_Unsub]] = {}
 
         self._interval_unsubscriber: _Unsub | None = None
         self._service_call_unsubscriber: _Unsub | None = None
@@ -192,13 +186,6 @@ class AdaptiveLightingCoordinator:
             light.detach()
         self._lights.clear()
         self._active_lights.clear()
-
-        for unsubs in self._member_unsubs.values():
-            for unsub in unsubs:
-                unsub()
-        self._member_unsubs.clear()
-        self._group_members.clear()
-        self._member_to_groups.clear()
 
         for unsub in self._dispatcher_unsubs:
             unsub()
@@ -296,8 +283,6 @@ class AdaptiveLightingCoordinator:
             self._async_handle_state_change,
         )
 
-        self._register_group_members(entity_id)
-
         if refresh:
             await self.async_refresh([entity_id], transition_override=0)
 
@@ -312,12 +297,11 @@ class AdaptiveLightingCoordinator:
         self._active_lights.discard(entity_id)
         self._subentry_ids.pop(entity_id, None)
         self.light_controller.remove_workaround(entity_id)
-        self._unregister_group_members(entity_id)
         self._update_timer()
 
     async def async_set_manual_control(self, entity_ids: list[str], manual_control: bool) -> None:
         """Set or clear manual control flags for target lights."""
-        for entity_id in self._expand_groups(entity_ids):
+        for entity_id in entity_ids:
             light = self._lights.get(entity_id)
             if light is None:
                 continue
@@ -338,65 +322,6 @@ class AdaptiveLightingCoordinator:
 
     def get_light(self, entity_id: str) -> ManagedLight | None:
         return self._lights.get(entity_id)
-
-    def _register_group_members(self, group_entity_id: _GroupEntityId) -> None:
-        state = self.hass.states.get(group_entity_id)
-        if state is None:
-            return
-        raw = state.attributes.get(ATTR_ENTITY_ID)
-        members: list[_MemberEntityId] = list(raw) if isinstance(raw, (list, tuple)) else []
-        if not members:
-            return
-
-        self._group_members[group_entity_id] = members
-        for member in members:
-            self._member_to_groups.setdefault(member, [])
-            if group_entity_id not in self._member_to_groups[member]:
-                self._member_to_groups[member].append(group_entity_id)
-
-        self._member_unsubs[group_entity_id] = [
-            async_track_state_change_event(
-                self.hass,
-                [member],
-                self._async_handle_member_state_change,
-            )
-            for member in members
-        ]
-
-    def _unregister_group_members(self, group_entity_id: _GroupEntityId) -> None:
-        for unsub in self._member_unsubs.pop(group_entity_id, []):
-            unsub()
-        for member in self._group_members.pop(group_entity_id, []):
-            groups = self._member_to_groups.get(member, [])
-            with contextlib.suppress(ValueError):
-                groups.remove(group_entity_id)
-            if not groups:
-                self._member_to_groups.pop(member, None)
-
-    @callback
-    def _async_handle_member_state_change(self, event: Event[EventStateChangedData]) -> None:
-        member_id: _MemberEntityId = event.data["entity_id"]
-        old_state: State | None = event.data.get("old_state")
-        new_state: State | None = event.data.get("new_state")
-        old_str = old_state.state if old_state is not None else None
-        new_str = new_state.state if new_state is not None else None
-
-        if new_str != STATE_ON or old_str == STATE_ON:
-            return
-
-        for group_entity_id in self._member_to_groups.get(member_id, []):
-            if self._lights.get(group_entity_id) is not None:
-                self.hass.async_create_task(self.async_refresh([group_entity_id], transition_override=0))
-
-    def _expand_groups(self, entity_ids: list[_EntityId]) -> list[_EntityId]:
-        expanded: list[_EntityId] = []
-        for entity_id in entity_ids:
-            members = self._group_members.get(entity_id)
-            if members:
-                expanded.extend(members)
-            else:
-                expanded.append(entity_id)
-        return expanded
 
     def _is_enabled(self, entity_id: str) -> bool:
         subentry_id = self._subentry_ids.get(entity_id, "")
@@ -708,15 +633,6 @@ class AdaptiveLightingCoordinator:
 
         light.handle_state_changed(new_state_str, old_state_str, attributes)
 
-        if entity_id in self._group_members:
-            new_members_raw = attributes.get(ATTR_ENTITY_ID)
-            new_members: list[_MemberEntityId] = (
-                list(new_members_raw) if isinstance(new_members_raw, (list, tuple)) else []
-            )
-            if new_members != self._group_members.get(entity_id):
-                self._unregister_group_members(entity_id)
-                self._register_group_members(entity_id)
-
         if light.is_on:
             self._active_lights.add(entity_id)
         else:
@@ -765,7 +681,7 @@ class AdaptiveLightingCoordinator:
         )
 
         changed = False
-        for entity_id in self._expand_groups(entity_ids):
+        for entity_id in entity_ids:
             light = self._lights.get(entity_id)
             if light is None:
                 continue

@@ -172,6 +172,15 @@ async def test_async_set_manual_control_marks_lights() -> None:
 
 
 @pytest.mark.asyncio
+async def test_set_manual_control_ignores_unknown_entity() -> None:
+    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+
+    await coordinator.async_set_manual_control(["light.group_x"], True)
+
+    assert coordinator._lights == {}
+
+
+@pytest.mark.asyncio
 async def test_async_remove_light_cleans_up() -> None:
     coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
     light = make_managed_light("light.test")
@@ -199,160 +208,3 @@ async def test_sleep_mode_set_and_applied() -> None:
 
     assert light.sleep_mode is True
     coordinator.async_refresh.assert_awaited_once_with(["light.test"])
-
-
-def test_register_group_members_populates_indexes() -> None:
-    hass = make_hass()
-    hass.states.get.return_value = make_state(
-        "light.group1",
-        "on",
-        {"entity_id": ["light.m1", "light.m2"]},
-    )
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
-
-    with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.async_track_state_change_event",
-        return_value=MagicMock(),
-    ):
-        coordinator._register_group_members("light.group1")
-
-    assert coordinator._group_members["light.group1"] == ["light.m1", "light.m2"]
-    assert "light.group1" in coordinator._member_to_groups["light.m1"]
-    assert "light.group1" in coordinator._member_to_groups["light.m2"]
-    assert len(coordinator._member_unsubs["light.group1"]) == 2
-
-
-def test_register_group_members_skips_non_groups() -> None:
-    hass = make_hass()
-    hass.states.get.return_value = make_state("light.solo", "on", {})
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
-
-    coordinator._register_group_members("light.solo")
-
-    assert "light.solo" not in coordinator._group_members
-
-
-def test_unregister_group_members_cleans_up() -> None:
-    hass = make_hass()
-    hass.states.get.return_value = make_state(
-        "light.group1",
-        "on",
-        {"entity_id": ["light.m1", "light.m2"]},
-    )
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
-    unsub1, unsub2 = MagicMock(), MagicMock()
-
-    with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.async_track_state_change_event",
-        side_effect=[unsub1, unsub2],
-    ):
-        coordinator._register_group_members("light.group1")
-
-    coordinator._unregister_group_members("light.group1")
-
-    unsub1.assert_called_once_with()
-    unsub2.assert_called_once_with()
-    assert "light.group1" not in coordinator._group_members
-    assert "light.m1" not in coordinator._member_to_groups
-    assert "light.m2" not in coordinator._member_to_groups
-
-
-def test_expand_groups_replaces_group_with_members() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
-    coordinator._group_members["light.group1"] = ["light.m1", "light.m2"]
-
-    result = coordinator._expand_groups(["light.group1", "light.solo"])
-
-    assert result == ["light.m1", "light.m2", "light.solo"]
-
-
-@pytest.mark.asyncio
-async def test_set_manual_control_expands_groups() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
-    m1 = make_managed_light("light.m1")
-    m2 = make_managed_light("light.m2")
-    coordinator._lights["light.m1"] = m1
-    coordinator._lights["light.m2"] = m2
-    coordinator._group_members["light.group1"] = ["light.m1", "light.m2"]
-
-    await coordinator.async_set_manual_control(["light.group1"], True)
-
-    assert m1.manual.brightness_manual is True
-    assert m2.manual.brightness_manual is True
-
-
-@pytest.mark.asyncio
-async def test_member_state_change_triggers_group_refresh() -> None:
-    hass = make_hass()
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
-    group_light = make_managed_light("light.group1")
-    coordinator._lights["light.group1"] = group_light
-    coordinator._member_to_groups["light.m1"] = ["light.group1"]
-    coordinator.async_refresh = AsyncMock()
-
-    old_state = make_state("light.m1", "off")
-    new_state = make_state("light.m1", "on")
-    event = MagicMock()
-    event.data = {"entity_id": "light.m1", "old_state": old_state, "new_state": new_state}
-
-    coordinator._async_handle_member_state_change(event)
-    hass.async_create_task.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_member_state_change_no_trigger_if_already_on() -> None:
-    hass = make_hass()
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
-    group_light = make_managed_light("light.group1")
-    coordinator._lights["light.group1"] = group_light
-    coordinator._member_to_groups["light.m1"] = ["light.group1"]
-
-    old_state = make_state("light.m1", "on")
-    new_state = make_state("light.m1", "on")
-    event = MagicMock()
-    event.data = {"entity_id": "light.m1", "old_state": old_state, "new_state": new_state}
-
-    coordinator._async_handle_member_state_change(event)
-    hass.async_create_task.assert_not_called()
-
-
-def test_group_membership_refreshed_on_state_change() -> None:
-    hass = make_hass()
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
-    group_light = make_managed_light("light.group1")
-    coordinator._lights["light.group1"] = group_light
-
-    hass.states.get.return_value = make_state(
-        "light.group1",
-        "on",
-        {"entity_id": ["light.m1", "light.m2"]},
-    )
-    with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.async_track_state_change_event",
-        return_value=MagicMock(),
-    ):
-        coordinator._register_group_members("light.group1")
-
-    assert coordinator._group_members["light.group1"] == ["light.m1", "light.m2"]
-
-    hass.states.get.return_value = make_state(
-        "light.group1",
-        "on",
-        {"entity_id": ["light.m1", "light.m3"]},
-    )
-    event = MagicMock()
-    event.data = {
-        "entity_id": "light.group1",
-        "old_state": make_state("light.group1", "on", {"entity_id": ["light.m1", "light.m2"]}),
-        "new_state": make_state("light.group1", "on", {"entity_id": ["light.m1", "light.m3"]}),
-    }
-
-    with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.async_track_state_change_event",
-        return_value=MagicMock(),
-    ):
-        coordinator._async_handle_state_change(event)
-
-    assert coordinator._group_members["light.group1"] == ["light.m1", "light.m3"]
-    assert "light.m2" not in coordinator._member_to_groups
-    assert "light.group1" in coordinator._member_to_groups.get("light.m3", [])
