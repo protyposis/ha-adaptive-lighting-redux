@@ -355,6 +355,61 @@ async def test_nested_group_resolves_to_leaves(hass: HomeAssistant) -> None:
     _assert_turn_on_payload(bulb_3, expected_3)
 
 
+async def test_dev_config_topology_smoke(hass: HomeAssistant) -> None:
+    white_ct = RecordingLight("light.demo_white_ct")
+    rgbw = RecordingLight("light.demo_rgbw")
+    white_only = RecordingLight("light.demo_white_only")
+    tradfri = RecordingLight("light.demo_tradfri")
+    await _setup_lights_and_groups(
+        hass,
+        [white_ct, rgbw, white_only, tradfri],
+        [
+            _group_config(
+                "Demo Cross-Controller Group",
+                "demo_group",
+                ["light.demo_white_ct", "light.demo_rgbw", "light.demo_white_only"],
+            ),
+            _group_config(
+                "Demo Nested Group",
+                "demo_nested_group",
+                ["light.demo_cross_controller_group", "light.demo_tradfri"],
+            ),
+        ],
+    )
+
+    entry_a = _controller_entry(
+        hass,
+        title="Controller A",
+        options=dict(_BASE_CONTROLLER_OPTIONS),
+        entity_ids=["light.demo_white_ct", "light.demo_rgbw"],
+    )
+    entry_b = _controller_entry(
+        hass,
+        title="Controller B",
+        options=dict(_BASE_CONTROLLER_OPTIONS),
+        entity_ids=["light.demo_white_only", "light.demo_tradfri"],
+    )
+    await _setup_entries(hass, [entry_a, entry_b])
+
+    expected_white_ct = await _expected_turn_on_patch(entry_a, "light.demo_white_ct")
+    expected_rgbw = await _expected_turn_on_patch(entry_a, "light.demo_rgbw")
+    expected_white_only = await _expected_turn_on_patch(entry_b, "light.demo_white_only")
+    expected_tradfri = await _expected_turn_on_patch(entry_b, "light.demo_tradfri")
+
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {"entity_id": "light.demo_nested_group"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    _assert_turn_on_payload(white_ct, expected_white_ct)
+    _assert_turn_on_payload(rgbw, expected_rgbw)
+    _assert_turn_on_payload(white_only, expected_white_only)
+    _assert_turn_on_payload(tradfri, expected_tradfri)
+
+
 async def test_group_with_target_area_selector_routes_per_child(hass: HomeAssistant) -> None:
     managed_a = RecordingLight("light.area_managed_a")
     managed_b = RecordingLight("light.area_managed_b")

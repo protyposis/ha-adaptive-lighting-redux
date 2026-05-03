@@ -2,11 +2,18 @@ default_config:
 
 light:
   - platform: group
-    name: "Demo Group"
+    name: "Demo Cross-Controller Group"
     unique_id: demo_group
     entities:
       - light.demo_white_ct
+      - light.demo_rgbw
       - light.demo_white_only
+  - platform: group
+    name: "Demo Nested Group"
+    unique_id: demo_nested_group
+    entities:
+      - light.demo_cross_controller_group
+      - light.demo_tradfri
 
 logger:
   default: warning
