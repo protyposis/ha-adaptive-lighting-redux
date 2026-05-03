@@ -4,6 +4,12 @@ from unittest.mock import MagicMock
 
 from adaptive_lighting_redux.capability_checker import CM_BRIGHTNESS, CM_COLOR_TEMP, LightCapabilities
 from adaptive_lighting_redux.const import DOMAIN, WorkaroundType
+from adaptive_lighting_redux.dispatcher import (
+    ConfigUpdated,
+    ControllerConfigUpdated,
+    LightStateChanged,
+    SleepModeChanged,
+)
 from adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from adaptive_lighting_redux.manual_control import ManualState
 from adaptive_lighting_redux.sensor import ALStatusSensor
@@ -114,3 +120,63 @@ def test_extra_state_attributes_manual() -> None:
 
 def test_unique_id() -> None:
     assert _make_sensor().unique_id == "sub_1_al_status"
+
+
+def test_on_sleep_mode_changed_writes_state_for_own_light() -> None:
+    sensor = _make_sensor()
+    sensor.async_write_ha_state = MagicMock()
+
+    sensor._on_sleep_mode_changed(SleepModeChanged(entity_id="light.test", enabled=True))
+    sensor.async_write_ha_state.assert_called_once_with()
+
+
+def test_on_sleep_mode_changed_ignores_other_light() -> None:
+    sensor = _make_sensor()
+    sensor.async_write_ha_state = MagicMock()
+
+    sensor._on_sleep_mode_changed(SleepModeChanged(entity_id="light.other", enabled=True))
+    sensor.async_write_ha_state.assert_not_called()
+
+
+def test_on_config_updated_writes_state_for_own_light() -> None:
+    sensor = _make_sensor()
+    sensor.async_write_ha_state = MagicMock()
+
+    sensor._on_config_updated(ConfigUpdated(entity_id="light.test"))
+    sensor.async_write_ha_state.assert_called_once_with()
+
+
+def test_on_config_updated_ignores_other_light() -> None:
+    sensor = _make_sensor()
+    sensor.async_write_ha_state = MagicMock()
+
+    sensor._on_config_updated(ConfigUpdated(entity_id="light.other"))
+    sensor.async_write_ha_state.assert_not_called()
+
+
+def test_on_controller_config_updated_always_writes_state() -> None:
+    sensor = _make_sensor()
+    sensor.async_write_ha_state = MagicMock()
+
+    sensor._on_controller_config_updated(ControllerConfigUpdated())
+    sensor.async_write_ha_state.assert_called_once_with()
+
+
+def test_on_light_state_changed_writes_state_for_own_light() -> None:
+    sensor = _make_sensor()
+    sensor.async_write_ha_state = MagicMock()
+
+    sensor._on_light_state_changed(
+        LightStateChanged(entity_id="light.test", new_state="on", old_state="off", attributes={})
+    )
+    sensor.async_write_ha_state.assert_called_once_with()
+
+
+def test_on_light_state_changed_ignores_other_light() -> None:
+    sensor = _make_sensor()
+    sensor.async_write_ha_state = MagicMock()
+
+    sensor._on_light_state_changed(
+        LightStateChanged(entity_id="light.other", new_state="on", old_state="off", attributes={})
+    )
+    sensor.async_write_ha_state.assert_not_called()

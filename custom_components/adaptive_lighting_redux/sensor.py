@@ -13,6 +13,7 @@ from homeassistant.util import slugify
 from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT
 from .coordinator import AdaptiveLightingCoordinator
 from .device_helpers import bind_to_light_device
+from .dispatcher import ConfigUpdated, ControllerConfigUpdated, LightStateChanged, SleepModeChanged
 from .switch import is_adaptation_enabled
 
 type ALConfigEntry = ConfigEntry[AdaptiveLightingCoordinator]
@@ -97,6 +98,27 @@ class ALStatusSensor(SensorEntity):
     async def async_added_to_hass(self) -> None:
         self._unsub_manual = self._coordinator.async_add_manual_state_listener(self.async_write_ha_state)
         bind_to_light_device(self._hass, self.entity_id, self._light_entity_id)
+
+        dispatcher = self._coordinator.dispatcher
+        self.async_on_remove(dispatcher.subscribe(SleepModeChanged, self._on_sleep_mode_changed))
+        self.async_on_remove(dispatcher.subscribe(ConfigUpdated, self._on_config_updated))
+        self.async_on_remove(dispatcher.subscribe(ControllerConfigUpdated, self._on_controller_config_updated))
+        self.async_on_remove(dispatcher.subscribe(LightStateChanged, self._on_light_state_changed))
+
+    def _on_sleep_mode_changed(self, event: SleepModeChanged) -> None:
+        if event.entity_id == self._light_entity_id:
+            self.async_write_ha_state()
+
+    def _on_config_updated(self, event: ConfigUpdated) -> None:
+        if event.entity_id == self._light_entity_id:
+            self.async_write_ha_state()
+
+    def _on_controller_config_updated(self, _event: ControllerConfigUpdated) -> None:
+        self.async_write_ha_state()
+
+    def _on_light_state_changed(self, event: LightStateChanged) -> None:
+        if event.entity_id == self._light_entity_id:
+            self.async_write_ha_state()
 
     async def async_will_remove_from_hass(self) -> None:
         if self._unsub_manual is not None:
