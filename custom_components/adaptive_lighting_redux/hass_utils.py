@@ -5,7 +5,7 @@ import asyncio
 import inspect
 import logging
 from collections.abc import Awaitable, Callable, Coroutine
-from typing import Protocol
+from typing import Literal, Protocol
 
 from homeassistant.core import (
     EntityServiceResponse,
@@ -18,7 +18,12 @@ from homeassistant.util.read_only_dict import ReadOnlyDict
 
 _LOGGER = logging.getLogger(__name__)
 
-InterceptFunc = Callable[[ServiceCall, dict[str, object]], Awaitable[None] | None]
+type InterceptResult = Literal["pass", "suppress"]
+
+INTERCEPT_PASS: InterceptResult = "pass"
+INTERCEPT_SUPPRESS: InterceptResult = "suppress"
+
+InterceptFunc = Callable[[ServiceCall, dict[str, object]], Awaitable[InterceptResult | None] | InterceptResult | None]
 
 _ServiceFunc = Callable[
     [ServiceCall],
@@ -67,7 +72,9 @@ def setup_service_call_interceptor(
             data["params"] = dict(params)
         result = intercept_func(call, data)
         if asyncio.iscoroutine(result):
-            await result
+            result = await result
+        if result == INTERCEPT_SUPPRESS:
+            return
         call.data = ReadOnlyDict(data)
         if inspect.iscoroutinefunction(original_target):
             await original_target(call)
