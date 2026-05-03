@@ -163,6 +163,7 @@
         }
       },
       "error": {
+        "light_is_group": "This is a light group entity. Add the individual lights instead — Adaptive Lighting will handle group turn-on automatically by routing to each child.",
         "light_already_attached": "This light is already managed by another Adaptive Lighting controller."
       }
     }

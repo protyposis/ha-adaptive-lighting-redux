@@ -73,6 +73,7 @@ from .const import (
     BrightnessMode,
     WorkaroundType,
 )
+from .group_expansion import is_light_group
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -301,6 +302,10 @@ def _get_all_attached_light_ids(hass: HomeAssistant, exclude_entry_id: str | Non
     return attached
 
 
+def _is_group_entity(hass: HomeAssistant, entity_id: str) -> bool:
+    return is_light_group(hass, entity_id)
+
+
 class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
     """Config flow for creating a new Adaptive Lighting controller."""
 
@@ -420,7 +425,9 @@ class LightSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             entity_id = user_input.get(CONF_LIGHT_ENTITY_ID, "")
             attached = _get_all_attached_light_ids(self.hass)
-            if entity_id in attached:
+            if _is_group_entity(self.hass, entity_id):
+                errors[CONF_LIGHT_ENTITY_ID] = "light_is_group"
+            elif entity_id in attached:
                 errors[CONF_LIGHT_ENTITY_ID] = "light_already_attached"
             else:
                 return self.async_create_entry(
@@ -440,12 +447,18 @@ class LightSubentryFlow(ConfigSubentryFlow):
 
         if user_input is not None:
             entity_id = user_input.get(CONF_LIGHT_ENTITY_ID, "")
-            return self.async_update_and_abort(
-                self._get_entry(),
-                self._get_reconfigure_subentry(),
-                title=_friendly_title(self.hass, entity_id),
-                data=user_input,
-            )
+            attached = _get_all_attached_light_ids(self.hass, self._get_entry().entry_id)
+            if _is_group_entity(self.hass, entity_id):
+                errors[CONF_LIGHT_ENTITY_ID] = "light_is_group"
+            elif entity_id in attached:
+                errors[CONF_LIGHT_ENTITY_ID] = "light_already_attached"
+            else:
+                return self.async_update_and_abort(
+                    self._get_entry(),
+                    self._get_reconfigure_subentry(),
+                    title=_friendly_title(self.hass, entity_id),
+                    data=user_input,
+                )
 
         current = dict(self._get_reconfigure_subentry().data)
         return self.async_show_form(

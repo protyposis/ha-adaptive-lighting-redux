@@ -3,6 +3,7 @@
 # pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 from __future__ import annotations
 
+import logging
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
@@ -58,10 +59,13 @@ from .const import (
     BrightnessMode,
     WorkaroundType,
 )
+from .group_expansion import is_light_group
 from .simulated_light import _DEVICE_SCHEMA, CONF_SIMULATED_DEVICES, CONF_SIMULATED_LIGHTS
 
 if TYPE_CHECKING:
     from .coordinator import AdaptiveLightingCoordinator
+
+_LOGGER = logging.getLogger(__name__)
 
 type AdaptiveLightingConfigEntry = ConfigEntry
 
@@ -268,6 +272,9 @@ async def _async_reconcile_yaml_lights(
 
     for eid, light_cfg in yaml_by_id.items():
         if eid not in existing_by_id:
+            if is_light_group(hass, eid):
+                _LOGGER.warning("Refusing to attach light group %s to controller %s", eid, entry.title)
+                continue
             hass.config_entries.async_add_subentry(
                 entry,
                 ConfigSubentry(

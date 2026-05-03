@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from homeassistant.config_entries import SOURCE_USER
+from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
+from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.const import (
@@ -10,6 +12,7 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_BRIGHTNESS_MODE,
     CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
+    CONF_LIGHT_ENTITY_ID,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
@@ -33,6 +36,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_TRANSITION,
     DOMAIN,
     SUBENTRY_TYPE_CONTROLLER,
+    SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
 )
@@ -152,6 +156,57 @@ async def _create_entry(hass: HomeAssistant) -> MockConfigEntry:
     return entry
 
 
+async def _create_entry_with_light_subentry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Living Room",
+        data={CONF_CONTROLLER_NAME: "Living Room"},
+        options={
+            CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+            CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+            CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+            CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+            CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
+            CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
+            CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+            CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
+            CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+            CONF_TRANSITION: DEFAULT_TRANSITION,
+            CONF_INTERVAL: DEFAULT_INTERVAL,
+            CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+        },
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_CONTROLLER,
+                "title": "Controller",
+                "unique_id": None,
+                "data": {},
+            },
+            {
+                "subentry_type": SUBENTRY_TYPE_LIGHT,
+                "title": "Kitchen",
+                "unique_id": None,
+                "data": {CONF_LIGHT_ENTITY_ID: "light.kitchen"},
+            },
+        ],
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _setup_group_light(hass: HomeAssistant) -> str:
+    entity_id = "light.group_x"
+    entity_reg = er.async_get(hass)
+    entity_reg.async_get_or_create(
+        "light",
+        "group",
+        "group_x",
+        suggested_object_id="group_x",
+    )
+    hass.states.async_set(entity_id, "on", {ATTR_ENTITY_ID: ["light.a"]})
+    return entity_id
+
+
 async def test_options_flow_saves_changes(hass: HomeAssistant) -> None:
     entry = await _create_entry(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -226,3 +281,46 @@ async def test_config_flow_creates_controller_subentry_first(hass: HomeAssistant
     assert len(subentries) >= 1
     assert subentries[0].subentry_type == SUBENTRY_TYPE_CONTROLLER
     assert subentries[0].title == "Controller"
+
+
+async def test_light_subentry_rejects_group_entity(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+    group_entity_id = _setup_group_light(hass)
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+    )
+
+    assert result.get("type") == FlowResultType.FORM
+    errors = result.get("errors")
+    assert errors is not None
+    assert errors["light_entity_id"] == "light_is_group"
+
+
+async def test_light_subentry_reconfigure_rejects_group_entity(hass: HomeAssistant) -> None:
+    entry = await _create_entry_with_light_subentry(hass)
+    group_entity_id = _setup_group_light(hass)
+    subentry_id = next(
+        subentry_id
+        for subentry_id, subentry in entry.subentries.items()
+        if subentry.subentry_type == SUBENTRY_TYPE_LIGHT
+    )
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id, "subentry_id": subentry_id},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+    )
+
+    assert result.get("type") == FlowResultType.FORM
+    errors = result.get("errors")
+    assert errors is not None
+    assert errors["light_entity_id"] == "light_is_group"
