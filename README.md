@@ -6,7 +6,7 @@ Adaptive Lighting Redux is a Home Assistant custom integration that automaticall
 
 - Automatic adjustment of light color temperature (Kelvin) and brightness (percentage).
 - Multiple controllers allowing different settings for different areas of your home.
-- Flexible brightness curves (Default, Linear, Tanh).
+- Flexible brightness curves (Default, Linear, Tanh). See [Brightness Curves](#brightness-curves) for shape details.
 - Manual control detection to prevent the integration from fighting against your manual adjustments.
 - Sleep mode for ultra-low brightness and extra-warm colors during the night.
 - Device-specific workarounds for common hardware issues (IKEA Tradfri).
@@ -68,6 +68,16 @@ After creating a controller, you can attach individual lights to it. Each light 
 | Override manual control | enum | None | Specific detection mode for this bulb. |
 
 HA light groups are supported too. Turning on a group adapts each member light using the controller that owns that member, so cross-controller groups work as expected. Turning on a single member light still behaves normally. Group entities themselves cannot be attached as managed lights; the config flow rejects them.
+
+## Brightness Curves
+
+The `brightness_mode` setting selects how brightness varies between `min_brightness` and `max_brightness` as the sun moves between night and solar noon. `max_brightness` is the upper *endpoint* of the curve, not a proportional cap — different curves reach (or approach) it at different sun positions.
+
+- **default**: Holds `max_brightness` flat throughout the day; only ramps down toward `min_brightness` at night. Pick this if you want the lights at full configured brightness whenever the sun is up.
+- **linear**: Linearly interpolates between `min_brightness` and `max_brightness` across the full sun cycle. Output is `(min + max) / 2` at sunrise/sunset and reaches `max` at solar noon.
+- **tanh**: Smooth S-curve centered on the midpoint of `[min, max]`. Output is `(min + max) / 2` at sunrise/sunset and only *approaches* `max_brightness` near solar noon — it never holds at the endpoint for long.
+
+If two controllers with different curves seem to disagree at the same moment, that is the curve shape, not a bug: e.g. with `default` (max 100) and `tanh` (max 80), midday you may see 100% on one and ~70% on the other; near dawn/dusk you may see ~98% vs ~38%.
 
 ## Manual Control Modes
 
