@@ -519,6 +519,32 @@ class AdaptiveLightingCoordinator:
         if decision.has_changes:
             await self.light_controller.async_apply(decision)
 
+    async def async_compute_adaptive_patch(self, entity_id: str) -> dict[str, object] | None:
+        """Compute the current adaptive light.turn_on patch for one managed light."""
+        light = self._lights.get(entity_id)
+        if light is None:
+            return None
+
+        if not self._is_enabled(entity_id):
+            return None
+
+        today_events = await self.hass.async_add_executor_job(self._get_solar_events)
+        if today_events is None:
+            return None
+
+        if light.capabilities is None:
+            await light.async_fetch_capabilities(self.hass)
+
+        adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
+            SunTracker.sun_position(dt_util.utcnow(), today_events)
+        )
+        return light.build_turn_on_patch(
+            adapt_mode=self._get_adapt_mode(entity_id),
+            adaptive_values=adaptive_values,
+            sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
+            sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
+        )
+
     @callback
     def _async_handle_interval(self, now: datetime) -> None:
         """Compute solar events and fire a ControllerTick."""

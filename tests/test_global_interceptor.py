@@ -1,0 +1,344 @@
+"""Unit tests for the global light service interceptor."""
+
+# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportPrivateUsage=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false, reportArgumentType=false
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.core import Context, ServiceCall
+
+import custom_components.adaptive_lighting_redux as integration
+from custom_components.adaptive_lighting_redux.const import AL_CONTEXT_ID_PREFIX, DOMAIN
+from custom_components.adaptive_lighting_redux.hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS
+from custom_components.adaptive_lighting_redux.light_controller import LightController
+
+
+def make_hass() -> SimpleNamespace:
+    return SimpleNamespace(
+        data={DOMAIN: {"coordinators": {}}},
+        services=SimpleNamespace(async_call=AsyncMock()),
+        states=SimpleNamespace(get=MagicMock(return_value=None)),
+    )
+
+
+def make_light() -> SimpleNamespace:
+    return SimpleNamespace(
+        capabilities=object(),
+        mark_manual=MagicMock(),
+        reset_manual=MagicMock(),
+        async_fetch_capabilities=AsyncMock(),
+    )
+
+
+def make_coordinator(
+    hass: SimpleNamespace,
+    entry_id: str,
+    lights: dict[str, SimpleNamespace],
+    patch_by_entity: dict[str, dict[str, object]],
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        entry_id=entry_id,
+        _lights=lights,
+        get_light=lambda entity_id: lights.get(entity_id),
+        light_controller=LightController(hass),
+        async_compute_adaptive_patch=AsyncMock(side_effect=lambda entity_id: dict(patch_by_entity[entity_id])),
+    )
+
+
+def make_service_call(
+    hass: SimpleNamespace,
+    service: str,
+    data: dict[str, object],
+    *,
+    context: Context | None = None,
+) -> ServiceCall:
+    return ServiceCall(hass, "light", service, data, context=context)
+
+
+@pytest.mark.asyncio
+async def test_passes_through_al_context_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass = make_hass()
+    data = {"entity_id": "light.kitchen", "params": {"brightness": 123}}
+    call = make_service_call(
+        hass,
+        "turn_on",
+        data,
+        context=Context(id=f"{AL_CONTEXT_ID_PREFIX}00000001"),
+    )
+
+    def fail_extract(*_args: object, **_kwargs: object) -> list[str]:
+        raise AssertionError("extract_target_entity_ids should not run for AL contexts")
+
+    monkeypatch.setattr(integration, "extract_target_entity_ids", fail_extract)
+
+    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+
+    assert result == INTERCEPT_PASS
+    assert data == {"entity_id": "light.kitchen", "params": {"brightness": 123}}
+    hass.services.async_call.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_single_managed_leaf_no_group_defers_without_mutation(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass = make_hass()
+    data = {"entity_id": "light.kitchen", "params": {"brightness": 50}}
+    original = {"entity_id": "light.kitchen", "params": {"brightness": 50}}
+    light = make_light()
+    coordinator = make_coordinator(
+        hass,
+        "entry-1",
+        {"light.kitchen": light},
+        {"light.kitchen": {"brightness": 200, "color_temp_kelvin": 4000}},
+    )
+    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["light_owners"] = {"light.kitchen": "entry-1"}
+    call = make_service_call(hass, "turn_on", data)
+
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.kitchen"])
+    monkeypatch.setattr(integration, "is_light_group", lambda *_args: False)
+
+    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+
+    # Wave 2e moves mutation here; current global interceptor defers to per-coord.
+    assert result == INTERCEPT_PASS
+    assert data == original
+    coordinator.async_compute_adaptive_patch.assert_not_awaited()
+    hass.services.async_call.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_group_call_suppresses_and_fans_out_to_owned_children(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass = make_hass()
+    light_a = make_light()
+    light_b = make_light()
+    coordinator = make_coordinator(
+        hass,
+        "entry-1",
+        {"light.a": light_a, "light.b": light_b},
+        {
+            "light.a": {"brightness": 201, "color_temp_kelvin": 3100},
+            "light.b": {"brightness": 202, "color_temp_kelvin": 3200},
+        },
+    )
+    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
+    data = {"entity_id": ["light.group_all"]}
+    call = make_service_call(hass, "turn_on", data, context=Context(user_id="user-1", id="ctx-1"))
+
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.a", "light.b"])
+    monkeypatch.setattr(integration, "is_light_group", lambda _hass, entity_id: entity_id == "light.group_all")
+
+    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+
+    assert result == INTERCEPT_SUPPRESS
+    assert hass.services.async_call.await_count == 2
+
+    first_call = hass.services.async_call.await_args_list[0]
+    second_call = hass.services.async_call.await_args_list[1]
+
+    assert first_call.args == (
+        "light",
+        "turn_on",
+        {"entity_id": "light.a", "brightness": 201, "color_temp_kelvin": 3100, "transition": 0},
+    )
+    assert second_call.args == (
+        "light",
+        "turn_on",
+        {"entity_id": "light.b", "brightness": 202, "color_temp_kelvin": 3200, "transition": 0},
+    )
+
+    for awaited in hass.services.async_call.await_args_list:
+        assert awaited.kwargs["blocking"] is False
+        child_context = awaited.kwargs["context"]
+        assert child_context.id.startswith(AL_CONTEXT_ID_PREFIX)
+        assert child_context.user_id == "user-1"
+        assert child_context.parent_id == "ctx-1"
+
+
+@pytest.mark.asyncio
+async def test_cross_controller_group_routes_each_leaf_to_owning_coordinator(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass = make_hass()
+    coordinator_a = make_coordinator(
+        hass,
+        "entry-a",
+        {"light.a": make_light()},
+        {"light.a": {"brightness": 110, "color_temp_kelvin": 4100}},
+    )
+    coordinator_b = make_coordinator(
+        hass,
+        "entry-b",
+        {"light.b": make_light()},
+        {"light.b": {"brightness": 220, "color_temp_kelvin": 5200}},
+    )
+    hass.data[DOMAIN]["coordinators"] = {"entry-a": coordinator_a, "entry-b": coordinator_b}
+    hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-a", "light.b": "entry-b"}
+    call = make_service_call(hass, "turn_on", {"entity_id": "light.group_all"})
+
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.a", "light.b"])
+    monkeypatch.setattr(integration, "is_light_group", lambda _hass, entity_id: entity_id == "light.group_all")
+
+    result = await integration._async_intercept_light_service(hass, "turn_on", call, {"entity_id": "light.group_all"})
+
+    assert result == INTERCEPT_SUPPRESS
+    coordinator_a.async_compute_adaptive_patch.assert_awaited_once_with("light.a")
+    coordinator_b.async_compute_adaptive_patch.assert_awaited_once_with("light.b")
+    assert hass.services.async_call.await_args_list[0].args[2]["brightness"] == 110
+    assert hass.services.async_call.await_args_list[1].args[2]["brightness"] == 220
+
+
+@pytest.mark.asyncio
+async def test_foreign_leaves_in_group_get_passthrough_with_original_user_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = make_hass()
+    coordinator = make_coordinator(
+        hass,
+        "entry-1",
+        {"light.al": make_light()},
+        {"light.al": {"brightness": 150, "color_temp_kelvin": 3500}},
+    )
+    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["light_owners"] = {"light.al": "entry-1"}
+    original_context = Context(user_id="user-77", parent_id="parent-44", id="ctx-22")
+    data = {"entity_id": "light.group_all", "brightness": 88}
+    call = make_service_call(hass, "turn_on", data, context=original_context)
+
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.al", "light.foreign"])
+    monkeypatch.setattr(integration, "is_light_group", lambda _hass, entity_id: entity_id == "light.group_all")
+
+    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+
+    assert result == INTERCEPT_SUPPRESS
+    assert hass.services.async_call.await_count == 2
+    foreign_call = hass.services.async_call.await_args_list[1]
+    assert foreign_call.args == ("light", "turn_on", {"entity_id": "light.foreign", "brightness": 88})
+    assert foreign_call.kwargs["context"] is original_context
+    assert foreign_call.kwargs["context"].user_id == "user-77"
+    assert foreign_call.kwargs["context"].parent_id == "parent-44"
+
+
+@pytest.mark.asyncio
+async def test_toggle_on_group_splits_off_and_on_children(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass = make_hass()
+    coordinator = make_coordinator(
+        hass,
+        "entry-1",
+        {"light.on_leaf": make_light(), "light.off_leaf": make_light()},
+        {"light.off_leaf": {"brightness": 199, "color_temp_kelvin": 2999}},
+    )
+    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["light_owners"] = {"light.on_leaf": "entry-1", "light.off_leaf": "entry-1"}
+    hass.states.get.side_effect = lambda entity_id: SimpleNamespace(
+        state=STATE_ON if entity_id == "light.on_leaf" else STATE_OFF
+    )
+    data = {"entity_id": "light.group_all"}
+    call = make_service_call(hass, "toggle", data, context=Context(id="ctx-toggle"))
+
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.on_leaf", "light.off_leaf"])
+    monkeypatch.setattr(integration, "is_light_group", lambda _hass, entity_id: entity_id == "light.group_all")
+
+    result = await integration._async_intercept_light_service(hass, "toggle", call, data)
+
+    assert result == INTERCEPT_SUPPRESS
+    assert hass.services.async_call.await_args_list[0].args == (
+        "light",
+        "toggle",
+        {"entity_id": "light.on_leaf"},
+    )
+    assert hass.services.async_call.await_args_list[1].args == (
+        "light",
+        "turn_on",
+        {"entity_id": "light.off_leaf", "brightness": 199, "color_temp_kelvin": 2999, "transition": 0},
+    )
+
+
+@pytest.mark.asyncio
+async def test_explicit_brightness_in_group_call_marks_each_owned_child_manual(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = make_hass()
+    events: list[str] = []
+
+    def record_mark(entity_id: str) -> MagicMock:
+        return MagicMock(side_effect=lambda **_kwargs: events.append(f"mark:{entity_id}"))
+
+    light_a = make_light()
+    light_a.mark_manual = record_mark("light.a")
+    light_b = make_light()
+    light_b.mark_manual = record_mark("light.b")
+
+    coordinator = make_coordinator(
+        hass,
+        "entry-1",
+        {"light.a": light_a, "light.b": light_b},
+        {
+            "light.a": {"color_temp_kelvin": 3200},
+            "light.b": {"color_temp_kelvin": 3300},
+        },
+    )
+    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
+
+    async def capture_call(domain: str, service: str, service_data: dict[str, object], **kwargs: object) -> None:
+        _ = domain, service, kwargs
+        events.append(f"call:{service_data['entity_id']}")
+
+    hass.services.async_call = AsyncMock(side_effect=capture_call)
+    data = {"entity_id": "light.group_all", "brightness": 100}
+    call = make_service_call(hass, "turn_on", data)
+
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.a", "light.b"])
+    monkeypatch.setattr(integration, "is_light_group", lambda _hass, entity_id: entity_id == "light.group_all")
+
+    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+
+    assert result == INTERCEPT_SUPPRESS
+    light_a.mark_manual.assert_called_once_with(brightness=True, color=False)
+    light_b.mark_manual.assert_called_once_with(brightness=True, color=False)
+    assert events == ["mark:light.a", "call:light.a", "mark:light.b", "call:light.b"]
+
+
+@pytest.mark.asyncio
+async def test_global_interceptor_refcount_install_uninstall(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass = make_hass()
+    install_events: list[str] = []
+
+    def fake_setup_service_call_interceptor(
+        _hass: object,
+        domain: str,
+        service: str,
+        _intercept_func: object,
+    ) -> object:
+        install_events.append(f"install:{domain}.{service}")
+
+        def unsubscribe() -> None:
+            install_events.append(f"uninstall:{domain}.{service}")
+
+        return unsubscribe
+
+    monkeypatch.setattr(integration, "setup_service_call_interceptor", fake_setup_service_call_interceptor)
+
+    integration._ensure_global_state(hass)
+    await integration._async_install_global_interceptor(hass)
+    await integration._async_install_global_interceptor(hass)
+
+    assert install_events == ["install:light.turn_on", "install:light.toggle"]
+    assert hass.data[DOMAIN]["interceptor_refcount"] == 2
+
+    await integration._async_uninstall_global_interceptor(hass)
+    assert install_events == ["install:light.turn_on", "install:light.toggle"]
+    assert hass.data[DOMAIN]["interceptor_refcount"] == 1
+
+    await integration._async_uninstall_global_interceptor(hass)
+
+    assert install_events == [
+        "install:light.turn_on",
+        "install:light.toggle",
+        "uninstall:light.turn_on",
+        "uninstall:light.toggle",
+    ]
+    assert hass.data[DOMAIN]["interceptor_refcount"] == 0
+    assert hass.data[DOMAIN]["interceptor_unsubs"] is None

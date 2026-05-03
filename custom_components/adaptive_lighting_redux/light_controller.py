@@ -12,19 +12,23 @@ import logging
 from homeassistant.core import Context, HomeAssistant
 
 from .adaptation_engine import AdaptationDecision
-from .const import AL_CONTEXT_ID_PREFIX, WorkaroundType
+from .const import AL_CONTEXT_ID_PREFIX, DOMAIN, WorkaroundType
 from .workarounds import NoWorkaround, WorkaroundPlugin, _HassLike, _ServicesLike, get_workaround
 
 _LOGGER = logging.getLogger(__name__)
 
-_context_counter = 0
 
-
-def _make_al_context() -> Context:
+def _make_al_context(
+    hass: HomeAssistant,
+    *,
+    user_id: str | None = None,
+    parent_id: str | None = None,
+) -> Context:
     """Create a unique HA Context with an AL-prefixed ID."""
-    global _context_counter
-    _context_counter += 1
-    return Context(id=f"{AL_CONTEXT_ID_PREFIX}{_context_counter:08d}")
+    store = hass.data.setdefault(DOMAIN, {})
+    counter = int(store.get("al_context_counter", 0)) + 1
+    store["al_context_counter"] = counter
+    return Context(user_id=user_id, parent_id=parent_id, id=f"{AL_CONTEXT_ID_PREFIX}{counter:08d}")
 
 
 class LightController:
@@ -59,7 +63,7 @@ class LightController:
 
         entity_id = decision.entity_id
         service_data = decision.service_data
-        context = _make_al_context()
+        context = _make_al_context(self._hass)
 
         workaround = self._workarounds.get(entity_id)
         if workaround is None:
@@ -73,6 +77,31 @@ class LightController:
         )
 
         await self._apply_with_context(workaround, entity_id, service_data, context)
+
+    async def async_apply_turn_on_with_patch(
+        self,
+        entity_id: str,
+        patch: dict[str, object],
+        *,
+        transition: int,
+    ) -> None:
+        """Apply a precomputed light.turn_on patch with an AL context."""
+        service_data = dict(patch)
+        service_data["transition"] = transition
+        workaround = self._workarounds.get(entity_id)
+        if workaround is None:
+            workaround = NoWorkaround()
+        await self._apply_with_context(workaround, entity_id, service_data, _make_al_context(self._hass))
+
+    async def async_fire_toggle(self, entity_id: str) -> None:
+        """Fire light.toggle for a single leaf with an AL context."""
+        await self._hass.services.async_call(
+            "light",
+            "toggle",
+            {"entity_id": entity_id},
+            blocking=False,
+            context=_make_al_context(self._hass),
+        )
 
     async def _apply_with_context(
         self,
