@@ -63,6 +63,7 @@ from .const import (
 )
 from .dispatcher import (
     ALDispatcher,
+    ControllerConfigUpdated,
     ControllerTick,
     LightStateChanged,
     ManualServiceCall,
@@ -121,6 +122,7 @@ class AdaptiveLightingCoordinator:
         self._subentry_ids: dict[_EntityId, str] = {}
 
         self._interval_unsubscriber: _Unsub | None = None
+        self._current_interval_seconds: int | None = None
         self._service_call_unsubscriber: _Unsub | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
@@ -158,6 +160,9 @@ class AdaptiveLightingCoordinator:
         )
 
         self._dispatcher_unsubs.append(self.dispatcher.subscribe(ControllerTick, self._on_controller_tick))
+        self._dispatcher_unsubs.append(
+            self.dispatcher.subscribe(ControllerConfigUpdated, self._on_controller_config_updated)
+        )
 
         await async_setup_services(self.hass, self)
 
@@ -469,6 +474,7 @@ class AdaptiveLightingCoordinator:
         if self._interval_unsubscriber is not None:
             return
         interval_seconds = int(self.entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
+        self._current_interval_seconds = interval_seconds
         self._interval_unsubscriber = async_track_time_interval(
             self.hass,
             self._async_handle_interval,
@@ -479,12 +485,22 @@ class AdaptiveLightingCoordinator:
         if self._interval_unsubscriber is not None:
             self._interval_unsubscriber()
             self._interval_unsubscriber = None
+        self._current_interval_seconds = None
 
     def _update_timer(self) -> None:
         if self._active_lights:
             self._start_timer()
         else:
             self._stop_timer()
+
+    def _on_controller_config_updated(self, _event: ControllerConfigUpdated) -> None:
+        if self._interval_unsubscriber is None:
+            return
+        new_interval = int(self.entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
+        if new_interval == self._current_interval_seconds:
+            return
+        self._stop_timer()
+        self._start_timer()
 
     def _on_controller_tick(self, event: ControllerTick) -> None:
         for entity_id, light in self._lights.items():

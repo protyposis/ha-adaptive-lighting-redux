@@ -13,12 +13,14 @@ from homeassistant.const import STATE_ON
 from custom_components.adaptive_lighting_redux.adaptation_engine import AdaptationDecision
 from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
 from custom_components.adaptive_lighting_redux.const import (
+    CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
     WorkaroundType,
 )
 from custom_components.adaptive_lighting_redux.coordinator import AdaptiveLightingCoordinator
+from custom_components.adaptive_lighting_redux.dispatcher import ControllerConfigUpdated
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
 from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
@@ -278,3 +280,69 @@ async def test_sleep_mode_set_and_applied() -> None:
 
     assert light.sleep_mode is True
     coordinator.async_refresh.assert_awaited_once_with(["light.test"])
+
+
+def test_controller_config_updated_bounces_timer_on_interval_change() -> None:
+    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    first_unsub = MagicMock()
+    second_unsub = MagicMock()
+
+    with patch(
+        "custom_components.adaptive_lighting_redux.coordinator.async_track_time_interval",
+        side_effect=[first_unsub, second_unsub],
+    ) as track:
+        coordinator._start_timer()
+        assert coordinator._current_interval_seconds == 90
+
+        object.__setattr__(coordinator.entry, "options", {CONF_INTERVAL: 30})
+        coordinator._on_controller_config_updated(ControllerConfigUpdated())
+
+    first_unsub.assert_called_once_with()
+    assert track.call_count == 2
+    assert coordinator._current_interval_seconds == 30
+    assert coordinator._interval_unsubscriber is second_unsub
+
+
+def test_controller_config_updated_noop_when_interval_unchanged() -> None:
+    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    unsub = MagicMock()
+
+    with patch(
+        "custom_components.adaptive_lighting_redux.coordinator.async_track_time_interval",
+        return_value=unsub,
+    ) as track:
+        coordinator._start_timer()
+        coordinator._on_controller_config_updated(ControllerConfigUpdated())
+
+    unsub.assert_not_called()
+    assert track.call_count == 1
+    assert coordinator._interval_unsubscriber is unsub
+
+
+def test_controller_config_updated_noop_when_timer_not_running() -> None:
+    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+
+    with patch(
+        "custom_components.adaptive_lighting_redux.coordinator.async_track_time_interval",
+    ) as track:
+        coordinator._on_controller_config_updated(ControllerConfigUpdated())
+
+    track.assert_not_called()
+    assert coordinator._interval_unsubscriber is None
+
+
+def test_stop_timer_clears_current_interval() -> None:
+    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    unsub = MagicMock()
+
+    with patch(
+        "custom_components.adaptive_lighting_redux.coordinator.async_track_time_interval",
+        return_value=unsub,
+    ):
+        coordinator._start_timer()
+        assert coordinator._current_interval_seconds == 90
+        coordinator._stop_timer()
+
+    unsub.assert_called_once_with()
+    assert coordinator._current_interval_seconds is None
+    assert coordinator._interval_unsubscriber is None

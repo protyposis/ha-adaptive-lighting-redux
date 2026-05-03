@@ -69,7 +69,14 @@ class ConfigUpdated:
     entity_id: str
 
 
-ALEvent = ControllerTick | LightStateChanged | ManualServiceCall | SleepModeChanged | ConfigUpdated
+@dataclass(frozen=True)
+class ControllerConfigUpdated:
+    """Fired when controller-level options are reloaded."""
+
+
+ALEvent = (
+    ControllerTick | LightStateChanged | ManualServiceCall | SleepModeChanged | ConfigUpdated | ControllerConfigUpdated
+)
 
 _E = TypeVar("_E", bound=ALEvent)
 

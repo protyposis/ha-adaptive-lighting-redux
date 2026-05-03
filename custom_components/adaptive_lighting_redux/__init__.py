@@ -60,6 +60,7 @@ from .const import (
     BrightnessMode,
     WorkaroundType,
 )
+from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
 from .interceptor import ensure_global_state, install_global_interceptor, uninstall_global_interceptor
 from .simulated_light import _DEVICE_SCHEMA, CONF_SIMULATED_DEVICES, CONF_SIMULATED_LIGHTS
@@ -271,6 +272,7 @@ async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None
         device_reg.async_update_device(device.id, name=f"{entry.title} Light Adaptation Controller")
     coordinator = entry.runtime_data
     await _async_sync_light_subentries(coordinator, entry)
+    coordinator.dispatcher.dispatch(ControllerConfigUpdated())
 
 
 async def _async_reconcile_yaml_lights(
