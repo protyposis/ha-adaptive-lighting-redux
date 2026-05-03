@@ -1,0 +1,265 @@
+"""Global light service interceptor helpers."""
+
+# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
+
+from homeassistant.const import ATTR_ENTITY_ID, STATE_ON
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+
+from .const import AL_CONTEXT_ID_PREFIX, DOMAIN
+from .group_expansion import extract_target_entity_ids, is_light_group
+from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
+from .light_controller import _make_al_context
+
+if TYPE_CHECKING:
+    from .coordinator import AdaptiveLightingCoordinator
+
+_INTERCEPT_TARGET_KEYS = {"entity_id", "area_id", "device_id", "label_id", "floor_id"}
+_COLOR_ATTRS = {
+    "color_temp",
+    "color_temp_kelvin",
+    "color_name",
+    "hs_color",
+    "hue_color",
+    "kelvin",
+    "rgb_color",
+    "rgbw_color",
+    "rgbww_color",
+    "xy_color",
+}
+
+
+@callback
+def ensure_global_state(hass: HomeAssistant) -> None:
+    """Idempotently initialize hass.data[DOMAIN] containers."""
+    store = hass.data.setdefault(DOMAIN, {})
+    store.setdefault("light_owners", {})
+    store.setdefault("interceptor_refcount", 0)
+    store.setdefault("interceptor_unsubs", None)
+    store.setdefault("al_context_counter", 0)
+
+
+async def install_global_interceptor(hass: HomeAssistant) -> None:
+    """Register the single global light.turn_on + light.toggle interceptor."""
+    ensure_global_state(hass)
+    store = hass.data[DOMAIN]
+    refcount = int(store["interceptor_refcount"])
+    if refcount == 0:
+        store["interceptor_unsubs"] = [
+            setup_service_call_interceptor(
+                hass,
+                "light",
+                "turn_on",
+                lambda call, data: _async_intercept_light_service(hass, "turn_on", call, data),
+            ),
+            setup_service_call_interceptor(
+                hass,
+                "light",
+                "toggle",
+                lambda call, data: _async_intercept_light_service(hass, "toggle", call, data),
+            ),
+        ]
+    store["interceptor_refcount"] = refcount + 1
+
+
+async def uninstall_global_interceptor(hass: HomeAssistant) -> None:
+    """Unregister the global interceptor when the last entry unloads."""
+    ensure_global_state(hass)
+    store = hass.data[DOMAIN]
+    refcount = int(store["interceptor_refcount"])
+    if refcount <= 0:
+        store["interceptor_refcount"] = 0
+        return
+
+    refcount -= 1
+    store["interceptor_refcount"] = refcount
+    if refcount != 0:
+        return
+
+    raw_unsubs = store.get("interceptor_unsubs")
+    unsubs = raw_unsubs if isinstance(raw_unsubs, list) else []
+    for unsub in unsubs:
+        unsub()
+    store["interceptor_unsubs"] = None
+
+
+async def _async_intercept_light_service(
+    hass: HomeAssistant,
+    service: str,
+    call: ServiceCall,
+    data: dict[str, object],
+) -> InterceptResult:
+    """Globally intercept light.turn_on and light.toggle calls."""
+    context_id = call.context.id if call.context else ""
+    if context_id.startswith(AL_CONTEXT_ID_PREFIX):
+        return INTERCEPT_PASS
+
+    targets = extract_target_entity_ids(hass, data)
+    ensure_global_state(hass)
+    store = hass.data[DOMAIN]
+    owners: dict[str, str] = store["light_owners"]
+    al_managed_leaves = [entity_id for entity_id in targets if entity_id in owners]
+    foreign_leaves = [entity_id for entity_id in targets if entity_id not in owners]
+    was_group_call = any(
+        is_light_group(hass, entity_id) for entity_id in _entity_ids_from_value(call.data.get(ATTR_ENTITY_ID))
+    )
+    has_target_selector = any(key in call.data for key in _INTERCEPT_TARGET_KEYS - {ATTR_ENTITY_ID})
+
+    if not al_managed_leaves and not was_group_call:
+        return INTERCEPT_PASS
+
+    if len(al_managed_leaves) == 1 and len(targets) == 1 and not was_group_call and not has_target_selector:
+        if service == "toggle":
+            return INTERCEPT_PASS
+
+        coordinators = store.get("coordinators", {})
+        entity_id = al_managed_leaves[0]
+        coordinator = _lookup_owner_coordinator(coordinators, owners, entity_id)
+        if coordinator is None:
+            return INTERCEPT_PASS
+
+        light = coordinator.get_light(entity_id)
+        if light is None:
+            return INTERCEPT_PASS
+
+        light_state = hass.states.get(entity_id)
+        if light_state is not None and light_state.state == STATE_ON:
+            return INTERCEPT_PASS
+
+        has_brightness, has_color = _manual_attr_flags(data)
+        light.reset_manual()
+        if has_brightness or has_color:
+            light.mark_manual(brightness=has_brightness, color=has_color)
+
+        if light.capabilities is None:
+            await light.async_fetch_capabilities(hass)
+
+        patch = await coordinator.async_compute_adaptive_patch(entity_id)
+        if patch is None:
+            return INTERCEPT_PASS
+
+        params = _mutable_service_data(data)
+        params.update(patch)
+        params["transition"] = 0
+        return INTERCEPT_PASS
+
+    coordinators = store.get("coordinators", {})
+    base_service_data = _service_data_without_targets(data)
+    has_brightness, has_color = _manual_attr_flags(data)
+
+    for entity_id in al_managed_leaves:
+        owner_entry_id = owners.get(entity_id)
+        if owner_entry_id is None or not isinstance(coordinators, dict):
+            foreign_leaves.append(entity_id)
+            continue
+        coordinator = coordinators.get(owner_entry_id)
+        if coordinator is None:
+            foreign_leaves.append(entity_id)
+            continue
+
+        light = coordinator.get_light(entity_id)
+        if light is None:
+            foreign_leaves.append(entity_id)
+            continue
+
+        light_state = hass.states.get(entity_id)
+        light_is_on = light_state is not None and light_state.state == STATE_ON
+        if not light_is_on:
+            light.reset_manual()
+        if has_brightness or has_color:
+            light.mark_manual(brightness=has_brightness, color=has_color)
+
+        al_context = _make_al_context(
+            hass,
+            user_id=call.context.user_id,
+            parent_id=call.context.id,
+        )
+
+        if service == "toggle" and light_is_on:
+            await hass.services.async_call(
+                "light",
+                "toggle",
+                {"entity_id": entity_id},
+                blocking=False,
+                context=al_context,
+            )
+            continue
+
+        patch = await coordinator.async_compute_adaptive_patch(entity_id)
+        child_data = dict(base_service_data)
+        child_data["entity_id"] = entity_id
+        if patch is not None:
+            child_data.update(patch)
+        child_data["transition"] = 0
+        await hass.services.async_call(
+            "light",
+            "turn_on",
+            child_data,
+            blocking=False,
+            context=al_context,
+        )
+
+    for entity_id in foreign_leaves:
+        child_data = dict(base_service_data)
+        child_data["entity_id"] = entity_id
+        await hass.services.async_call(
+            "light",
+            call.service,
+            child_data,
+            blocking=False,
+            context=call.context,
+        )
+
+    return INTERCEPT_SUPPRESS
+
+
+def _entity_ids_from_value(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        return [entity_id for entity_id in value if isinstance(entity_id, str)]
+    return []
+
+
+def _params_dict(data: Mapping[str, object]) -> dict[str, object]:
+    params = data.get("params")
+    if isinstance(params, dict):
+        return params
+    return {}
+
+
+def _mutable_service_data(data: dict[str, object]) -> dict[str, object]:
+    params = data.get("params")
+    if isinstance(params, dict):
+        return params
+    return data
+
+
+def _manual_attr_flags(data: Mapping[str, object]) -> tuple[bool, bool]:
+    params = _params_dict(data)
+    combined_keys = set(data) | set(params)
+    return (
+        "brightness" in combined_keys or "brightness_pct" in combined_keys,
+        any(attr in combined_keys for attr in _COLOR_ATTRS),
+    )
+
+
+def _lookup_owner_coordinator(
+    coordinators: object,
+    owners: dict[str, str],
+    entity_id: str,
+) -> AdaptiveLightingCoordinator | None:
+    owner_entry_id = owners.get(entity_id)
+    if owner_entry_id is None or not isinstance(coordinators, dict):
+        return None
+    coordinator = coordinators.get(owner_entry_id)
+    return coordinator if coordinator is not None else None
+
+
+def _service_data_without_targets(data: Mapping[str, object]) -> dict[str, object]:
+    child_data = {key: value for key, value in data.items() if key not in _INTERCEPT_TARGET_KEYS and key != "params"}
+    child_data.update({key: value for key, value in _params_dict(data).items() if key not in _INTERCEPT_TARGET_KEYS})
+    return child_data

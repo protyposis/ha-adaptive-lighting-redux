@@ -10,7 +10,7 @@ import pytest
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import Context, ServiceCall
 
-import custom_components.adaptive_lighting_redux as integration
+import custom_components.adaptive_lighting_redux.interceptor as integration
 from custom_components.adaptive_lighting_redux.const import AL_CONTEXT_ID_PREFIX, DOMAIN
 from custom_components.adaptive_lighting_redux.hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS
 from custom_components.adaptive_lighting_redux.light_controller import LightController
@@ -326,18 +326,18 @@ async def test_global_interceptor_refcount_install_uninstall(monkeypatch: pytest
 
     monkeypatch.setattr(integration, "setup_service_call_interceptor", fake_setup_service_call_interceptor)
 
-    integration._ensure_global_state(hass)
-    await integration._async_install_global_interceptor(hass)
-    await integration._async_install_global_interceptor(hass)
+    integration.ensure_global_state(hass)
+    await integration.install_global_interceptor(hass)
+    await integration.install_global_interceptor(hass)
 
     assert install_events == ["install:light.turn_on", "install:light.toggle"]
     assert hass.data[DOMAIN]["interceptor_refcount"] == 2
 
-    await integration._async_uninstall_global_interceptor(hass)
+    await integration.uninstall_global_interceptor(hass)
     assert install_events == ["install:light.turn_on", "install:light.toggle"]
     assert hass.data[DOMAIN]["interceptor_refcount"] == 1
 
-    await integration._async_uninstall_global_interceptor(hass)
+    await integration.uninstall_global_interceptor(hass)
 
     assert install_events == [
         "install:light.turn_on",
