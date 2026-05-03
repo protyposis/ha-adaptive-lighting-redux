@@ -184,6 +184,23 @@ A `None` or missing `supported_color_modes` attribute is treated as on/off-only 
 
 A `ConfigEntry` represents a controller (global adaptive settings). Each attached light is a `ConfigSubentry`. This maps cleanly to HA's UI flow and allows per-bulb overrides without separate config entries.
 
+### Event flow (internal dispatcher)
+
+User-visible state changes MUST push via `ALDispatcher` (`dispatcher.py`). Polling and interval reads are reserved for time-driven adaptation (`ControllerTick`) only. Adding new state without a dispatcher event is a regression — sensors and other subscribers will silently go stale.
+
+| Event | Payload | Published by | Subscribed by |
+|---|---|---|---|
+| `ControllerTick` | `now`, `solar_events`, `transition`, `sun_position` | `coordinator` interval timer | `coordinator._on_controller_tick` (drives periodic refresh) |
+| `LightStateChanged` | `entity_id`, `new_state`, `old_state`, `attributes` | `coordinator._async_handle_state_change` (HA state listener) | `coordinator` (manual reset on off→on, active-set update), `sensor` (redraw) |
+| `ManualServiceCall` | `entity_id`, `context_id`, `has_brightness`, `has_color`, `light_was_on` | `coordinator` interceptor adapter | `coordinator` (mark manual flags) |
+| `SleepModeChanged` | `entity_id`, `enabled` | `coordinator.set_sleep_mode` | `coordinator` (per-light sleep flag), `sensor` (redraw) |
+| `ConfigUpdated` | `entity_id` | `coordinator.async_update_light` (after `__init__._async_sync_light_subentries` for kept subentries) | `coordinator` (immediate per-light refresh if on), `sensor` (redraw) |
+| `ControllerConfigUpdated` | _(none)_ | `__init__.async_update_listener` (after subentry sync) | `coordinator` (bounce interval timer if changed), `sensor` (redraw) |
+
+Subscriber lifetimes:
+- `coordinator` subscribes in `async_setup` and stores unsubs in `self._dispatcher_unsubs`, drained in `async_shutdown`.
+- Entities (sensor, switch) subscribe in `async_added_to_hass` and wrap each unsub in `self.async_on_remove(unsub)` to avoid listener leaks across reloads.
+
 ## Reference: Original AL Repository
 
 The original Adaptive Lighting integration (`hacs-community/adaptive-lighting`) is a useful reference for **implementation approaches** — e.g. how to intercept service calls, how to read HA internals, how HA entities behave in edge cases.
