@@ -82,10 +82,11 @@ async def test_passes_through_al_context_unchanged(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.asyncio
-async def test_single_managed_leaf_no_group_defers_without_mutation(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_single_managed_leaf_no_group_mutates_in_place_with_adaptive_patch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     hass = make_hass()
     data = {"entity_id": "light.kitchen", "params": {"brightness": 50}}
-    original = {"entity_id": "light.kitchen", "params": {"brightness": 50}}
     light = make_light()
     coordinator = make_coordinator(
         hass,
@@ -102,10 +103,14 @@ async def test_single_managed_leaf_no_group_defers_without_mutation(monkeypatch:
 
     result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
 
-    # Wave 2e moves mutation here; current global interceptor defers to per-coord.
     assert result == INTERCEPT_PASS
-    assert data == original
-    coordinator.async_compute_adaptive_patch.assert_not_awaited()
+    assert data == {
+        "entity_id": "light.kitchen",
+        "params": {"brightness": 200, "color_temp_kelvin": 4000, "transition": 0},
+    }
+    light.reset_manual.assert_called_once_with()
+    light.mark_manual.assert_called_once_with(brightness=True, color=False)
+    coordinator.async_compute_adaptive_patch.assert_awaited_once_with("light.kitchen")
     hass.services.async_call.assert_not_awaited()
 
 

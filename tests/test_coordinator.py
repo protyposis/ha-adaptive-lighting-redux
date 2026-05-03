@@ -14,6 +14,7 @@ from custom_components.adaptive_lighting_redux.adaptation_engine import Adaptati
 from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
 from custom_components.adaptive_lighting_redux.const import (
     CONF_LIGHT_ENTITY_ID,
+    DOMAIN,
     SUBENTRY_TYPE_LIGHT,
     WorkaroundType,
 )
@@ -48,6 +49,7 @@ def make_entry(subentries: dict | None = None, options: dict | None = None) -> S
 
 def make_subentry(entity_id: str, *, subentry_type: str = SUBENTRY_TYPE_LIGHT) -> SimpleNamespace:
     return SimpleNamespace(
+        subentry_id=f"subentry:{entity_id}",
         subentry_type=subentry_type,
         data={CONF_LIGHT_ENTITY_ID: entity_id},
     )
@@ -163,26 +165,59 @@ async def test_async_set_manual_control_marks_lights() -> None:
     light = make_managed_light("light.test")
     coordinator._lights["light.test"] = light
 
-    await coordinator.async_set_manual_control(["light.test"], True)
+    with patch(
+        "custom_components.adaptive_lighting_redux.coordinator.expand_light_groups",
+        return_value=["light.test"],
+    ):
+        await coordinator.async_set_manual_control(["light.test"], True)
     assert light.manual.brightness_manual is True
     assert light.manual.color_manual is True
 
-    await coordinator.async_set_manual_control(["light.test"], False)
+    with patch(
+        "custom_components.adaptive_lighting_redux.coordinator.expand_light_groups",
+        return_value=["light.test"],
+    ):
+        await coordinator.async_set_manual_control(["light.test"], False)
     assert light.manual == ManualState()
 
 
 @pytest.mark.asyncio
-async def test_set_manual_control_ignores_unknown_entity() -> None:
+async def test_async_set_manual_control_expands_light_groups_via_pure_helper() -> None:
     coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    light = make_managed_light("light.leaf")
+    coordinator._lights["light.leaf"] = light
 
-    await coordinator.async_set_manual_control(["light.group_x"], True)
+    with patch(
+        "custom_components.adaptive_lighting_redux.coordinator.expand_light_groups",
+        return_value=["light.leaf"],
+    ) as expand_groups:
+        await coordinator.async_set_manual_control(["light.group_x"], True)
 
-    assert coordinator._lights == {}
+    expand_groups.assert_called_once_with(coordinator.hass, ["light.group_x"])
+    assert light.manual.brightness_manual is True
+    assert light.manual.color_manual is True
+
+
+@pytest.mark.asyncio
+async def test_async_add_light_registers_owner_in_global_index() -> None:
+    hass = make_hass()
+    hass.data = {DOMAIN: {"light_owners": {}}}
+    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
+
+    with patch(
+        "custom_components.adaptive_lighting_redux.coordinator.async_track_state_change_event",
+        return_value=MagicMock(),
+    ):
+        await coordinator.async_add_light(make_subentry("light.test"), refresh=False)
+
+    assert hass.data[DOMAIN]["light_owners"] == {"light.test": "entry-1"}
 
 
 @pytest.mark.asyncio
 async def test_async_remove_light_cleans_up() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    hass = make_hass()
+    hass.data = {DOMAIN: {"light_owners": {"light.test": "entry-1"}}}
+    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
     light = make_managed_light("light.test")
     unsubscribe = MagicMock()
     light.state_unsub = unsubscribe
@@ -195,6 +230,41 @@ async def test_async_remove_light_cleans_up() -> None:
     unsubscribe.assert_called_once_with()
     assert "light.test" not in coordinator._lights
     assert "light.test" not in coordinator._active_lights
+    assert hass.data[DOMAIN]["light_owners"] == {}
+
+
+@pytest.mark.asyncio
+async def test_async_remove_light_clears_owner() -> None:
+    hass = make_hass()
+    hass.data = {DOMAIN: {"light_owners": {"light.test": "entry-1"}}}
+    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
+    coordinator._lights["light.test"] = make_managed_light("light.test")
+
+    await coordinator.async_remove_light("light.test")
+
+    assert hass.data[DOMAIN]["light_owners"] == {}
+
+
+@pytest.mark.asyncio
+async def test_async_unload_clears_all_owned_entities_from_global_index() -> None:
+    hass = make_hass()
+    hass.data = {
+        DOMAIN: {
+            "light_owners": {
+                "light.a": "entry-1",
+                "light.b": "entry-1",
+                "light.foreign": "entry-2",
+            }
+        }
+    }
+    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
+    coordinator._lights["light.a"] = make_managed_light("light.a")
+    coordinator._lights["light.b"] = make_managed_light("light.b")
+
+    with patch("custom_components.adaptive_lighting_redux.coordinator._async_remove_coordinator", return_value=False):
+        await coordinator.async_unload()
+
+    assert hass.data[DOMAIN]["light_owners"] == {"light.foreign": "entry-2"}
 
 
 @pytest.mark.asyncio

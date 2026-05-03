@@ -78,7 +78,10 @@ _INTERCEPT_TARGET_KEYS = {"entity_id", "area_id", "device_id", "label_id", "floo
 _COLOR_ATTRS = {
     "color_temp",
     "color_temp_kelvin",
+    "color_name",
     "hs_color",
+    "hue_color",
+    "kelvin",
     "rgb_color",
     "rgbw_color",
     "rgbww_color",
@@ -210,7 +213,7 @@ def _async_update_subentry_title(
         return
 
     @callback
-    def _on_state_change(event: Event[EventStateChangedData]) -> None:
+    def _on_state_change(_event: Event[EventStateChangedData]) -> None:
         cancel()
         updated_title = _friendly_title(hass, entity_id)
         hass.config_entries.async_update_subentry(entry, subentry, title=updated_title)
@@ -344,6 +347,38 @@ async def _async_intercept_light_service(
         return INTERCEPT_PASS
 
     if len(al_managed_leaves) == 1 and len(targets) == 1 and not was_group_call and not has_target_selector:
+        if service == "toggle":
+            return INTERCEPT_PASS
+
+        coordinators = store.get("coordinators", {})
+        entity_id = al_managed_leaves[0]
+        coordinator = _lookup_owner_coordinator(coordinators, owners, entity_id)
+        if coordinator is None:
+            return INTERCEPT_PASS
+
+        light = coordinator.get_light(entity_id)
+        if light is None:
+            return INTERCEPT_PASS
+
+        light_state = hass.states.get(entity_id)
+        if light_state is not None and light_state.state == STATE_ON:
+            return INTERCEPT_PASS
+
+        has_brightness, has_color = _manual_attr_flags(data)
+        light.reset_manual()
+        if has_brightness or has_color:
+            light.mark_manual(brightness=has_brightness, color=has_color)
+
+        if light.capabilities is None:
+            await light.async_fetch_capabilities(hass)
+
+        patch = await coordinator.async_compute_adaptive_patch(entity_id)
+        if patch is None:
+            return INTERCEPT_PASS
+
+        params = _mutable_service_data(data)
+        params.update(patch)
+        params["transition"] = 0
         return INTERCEPT_PASS
 
     coordinators = store.get("coordinators", {})
@@ -416,12 +451,16 @@ async def _async_intercept_light_service(
     return INTERCEPT_SUPPRESS
 
 
-async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+async def async_remove_entry(_hass: HomeAssistant, entry: ConfigEntry) -> None:
     if hasattr(entry, "runtime_data"):
         await entry.runtime_data.async_unload()
 
 
-async def async_remove_config_subentry(hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry) -> None:
+async def async_remove_config_subentry(
+    _hass: HomeAssistant,
+    _entry: ConfigEntry,
+    _subentry: ConfigSubentry,
+) -> None:
     pass
 
 
@@ -510,6 +549,13 @@ def _params_dict(data: Mapping[str, object]) -> dict[str, object]:
     return {}
 
 
+def _mutable_service_data(data: dict[str, object]) -> dict[str, object]:
+    params = data.get("params")
+    if isinstance(params, dict):
+        return params
+    return data
+
+
 def _manual_attr_flags(data: Mapping[str, object]) -> tuple[bool, bool]:
     params = _params_dict(data)
     combined_keys = set(data) | set(params)
@@ -517,6 +563,18 @@ def _manual_attr_flags(data: Mapping[str, object]) -> tuple[bool, bool]:
         "brightness" in combined_keys or "brightness_pct" in combined_keys,
         any(attr in combined_keys for attr in _COLOR_ATTRS),
     )
+
+
+def _lookup_owner_coordinator(
+    coordinators: object,
+    owners: dict[str, str],
+    entity_id: str,
+) -> AdaptiveLightingCoordinator | None:
+    owner_entry_id = owners.get(entity_id)
+    if owner_entry_id is None or not isinstance(coordinators, dict):
+        return None
+    coordinator = coordinators.get(owner_entry_id)
+    return coordinator if coordinator is not None else None
 
 
 def _service_data_without_targets(data: Mapping[str, object]) -> dict[str, object]:

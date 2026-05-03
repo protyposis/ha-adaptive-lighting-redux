@@ -18,11 +18,9 @@ from homeassistant.const import (
     ATTR_SERVICE,
     ATTR_SERVICE_DATA,
     EVENT_CALL_SERVICE,
-    SERVICE_TOGGLE,
     SERVICE_TURN_ON,
-    STATE_ON,
 )
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, ServiceCall, State, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import sun as sun_helper
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -57,6 +55,7 @@ from .const import (
     DEFAULT_SUNRISE_OFFSET,
     DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
+    DOMAIN,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
@@ -69,7 +68,7 @@ from .dispatcher import (
     ManualServiceCall,
     SleepModeChanged,
 )
-from .hass_utils import setup_service_call_interceptor
+from .group_expansion import expand_light_groups
 from .horizon import (
     HorizonDataError,
     HorizonError,
@@ -95,7 +94,10 @@ type _Unsub = Callable[[], None]
 _COLOR_ATTRS = {
     "color_temp",
     "color_temp_kelvin",
+    "color_name",
     "hs_color",
+    "hue_color",
+    "kelvin",
     "rgb_color",
     "rgbw_color",
     "rgbww_color",
@@ -120,7 +122,6 @@ class AdaptiveLightingCoordinator:
 
         self._interval_unsubscriber: _Unsub | None = None
         self._service_call_unsubscriber: _Unsub | None = None
-        self._intercept_unsubscribers: list[_Unsub] = []
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
         self._horizon_cache_key: tuple[float, float] | None = None
@@ -156,16 +157,6 @@ class AdaptiveLightingCoordinator:
             self._async_handle_service_call,
         )
 
-        for svc in (SERVICE_TURN_ON, SERVICE_TOGGLE):
-            self._intercept_unsubscribers.append(
-                setup_service_call_interceptor(
-                    self.hass,
-                    "light",
-                    svc,
-                    self._async_intercept_turn_on,
-                )
-            )
-
         self._dispatcher_unsubs.append(self.dispatcher.subscribe(ControllerTick, self._on_controller_tick))
 
         await async_setup_services(self.hass, self)
@@ -178,9 +169,7 @@ class AdaptiveLightingCoordinator:
             self._service_call_unsubscriber()
             self._service_call_unsubscriber = None
 
-        for unsub in self._intercept_unsubscribers:
-            unsub()
-        self._intercept_unsubscribers.clear()
+        self._clear_owned_light_owners(list(self._lights))
 
         for light in self._lights.values():
             light.detach()
@@ -263,6 +252,7 @@ class AdaptiveLightingCoordinator:
         light = from_subentry(subentry.data, entity_id)
         self._lights[entity_id] = light
         self._subentry_ids[entity_id] = subentry.subentry_id
+        self._register_light_owner(entity_id)
 
         workaround = (
             resolve_workaround_type(self.hass, entity_id)
@@ -296,12 +286,13 @@ class AdaptiveLightingCoordinator:
 
         self._active_lights.discard(entity_id)
         self._subentry_ids.pop(entity_id, None)
+        self._get_light_owners().pop(entity_id, None)
         self.light_controller.remove_workaround(entity_id)
         self._update_timer()
 
     async def async_set_manual_control(self, entity_ids: list[str], manual_control: bool) -> None:
         """Set or clear manual control flags for target lights."""
-        for entity_id in entity_ids:
+        for entity_id in expand_light_groups(self.hass, entity_ids):
             light = self._lights.get(entity_id)
             if light is None:
                 continue
@@ -545,6 +536,29 @@ class AdaptiveLightingCoordinator:
             sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
         )
 
+    def _get_light_owners(self) -> dict[str, str]:
+        store = self.hass.data.setdefault(DOMAIN, {})
+        owners = store.setdefault("light_owners", {})
+        return owners if isinstance(owners, dict) else {}
+
+    def _register_light_owner(self, entity_id: str) -> None:
+        owners = self._get_light_owners()
+        existing_entry_id = owners.get(entity_id)
+        if existing_entry_id is not None and existing_entry_id != self.entry_id:
+            _LOGGER.warning(
+                "Light owner collision for %s: existing=%s new=%s",
+                entity_id,
+                existing_entry_id,
+                self.entry_id,
+            )
+        owners[entity_id] = self.entry_id
+
+    def _clear_owned_light_owners(self, entity_ids: list[str]) -> None:
+        owners = self._get_light_owners()
+        for entity_id in entity_ids:
+            if owners.get(entity_id) == self.entry_id:
+                owners.pop(entity_id, None)
+
     @callback
     def _async_handle_interval(self, now: datetime) -> None:
         """Compute solar events and fire a ControllerTick."""
@@ -560,87 +574,6 @@ class AdaptiveLightingCoordinator:
             )
 
         self.hass.async_create_task(_fire())
-
-    async def _async_intercept_turn_on(self, call: ServiceCall, data: dict[str, object]) -> None:
-        context_id: str = call.context.id if call.context else ""
-        if context_id.startswith(AL_CONTEXT_ID_PREFIX):
-            return
-
-        raw_entity_id = data.get(ATTR_ENTITY_ID)
-        if raw_entity_id is None:
-            return
-        entity_ids: list[str] = (
-            [raw_entity_id]
-            if isinstance(raw_entity_id, str)
-            else [str(e) for e in raw_entity_id]
-            if isinstance(raw_entity_id, (list, tuple))
-            else []
-        )
-
-        # Detect explicit brightness/color in the incoming call *before* any mutations.
-        # We check both top-level data and the preprocessed "params" sub-key.
-        params_snapshot = _params_dict(data)
-        call_has_brightness = "brightness" in params_snapshot or "brightness_pct" in params_snapshot
-        call_has_color = any(attr in params_snapshot for attr in _COLOR_ATTRS)
-
-        today_events = await self.hass.async_add_executor_job(self._get_solar_events)
-        if today_events is None:
-            return
-
-        now = dt_util.utcnow()
-        sun_pos = SunTracker.sun_position(now, today_events)
-
-        for entity_id in entity_ids:
-            light = self._lights.get(entity_id)
-            if light is None:
-                continue
-
-            if not self._is_enabled(entity_id):
-                continue
-
-            state = self.hass.states.get(entity_id)
-            if state is not None and state.state == STATE_ON:
-                continue
-
-            # Reset manual state for a fresh turn-on, then immediately re-mark
-            # any attributes the caller explicitly provided — those are manual.
-            light.reset_manual()
-            if call_has_brightness or call_has_color:
-                light.mark_manual(brightness=call_has_brightness, color=call_has_color)
-                _LOGGER.debug(
-                    "Intercepted turn-on for %s: caller specified brightness=%s color=%s, marking manual",
-                    entity_id,
-                    call_has_brightness,
-                    call_has_color,
-                )
-
-            if light.capabilities is None:
-                await light.async_fetch_capabilities(self.hass)
-
-            adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(sun_pos)
-
-            patch = light.build_turn_on_patch(
-                adapt_mode=self._get_adapt_mode(entity_id),
-                adaptive_values=adaptive_values,
-                sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
-                sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
-            )
-            if patch is None:
-                continue
-
-            params = _params_dict(data)
-            if "brightness" in patch:
-                params["brightness"] = patch["brightness"]
-            if "color_temp_kelvin" in patch:
-                params["color_temp_kelvin"] = patch["color_temp_kelvin"]
-            params["transition"] = 0
-
-            _LOGGER.debug(
-                "Intercepted turn-on for %s, injecting adaptive values: brightness=%s color_temp_kelvin=%s",
-                entity_id,
-                patch.get("brightness"),
-                patch.get("color_temp_kelvin"),
-            )
 
     @callback
     def _async_handle_state_change(self, event: Event[EventStateChangedData]) -> None:
@@ -707,7 +640,7 @@ class AdaptiveLightingCoordinator:
         )
 
         changed = False
-        for entity_id in entity_ids:
+        for entity_id in expand_light_groups(self.hass, entity_ids):
             light = self._lights.get(entity_id)
             if light is None:
                 continue
@@ -747,15 +680,3 @@ def _coerce_brightness_mode(value: object) -> Literal["default", "linear", "tanh
     if raw == BrightnessMode.TANH:
         return "tanh"
     return "default"
-
-
-def _params_dict(data: dict[str, object]) -> dict[str, object]:
-    """Return the mutable params sub-dict if present, otherwise the data dict itself.
-
-    HA's light domain moves non-entity kwargs under data["params"] before dispatching
-    to entity handlers. The interceptor must inject adaptive values into that sub-dict.
-    """
-    params = data.get("params")
-    if isinstance(params, dict):
-        return params
-    return data
