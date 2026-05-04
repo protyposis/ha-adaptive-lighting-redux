@@ -83,7 +83,7 @@ from .horizon import (
 from .light_controller import LightController
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
-from .services import _async_remove_coordinator, async_setup_services, async_unload_services
+from .services import _async_remove_coordinator, async_add_coordinator, async_unload_services
 from .sun_tracker import AdaptiveValues, SolarEvents, SunConfig, SunTracker
 from .switch import is_adaptation_enabled
 from .workarounds import resolve_workaround_type
@@ -166,7 +166,7 @@ class AdaptiveLightingCoordinator:
         )
         self._dispatcher_unsubs.append(self.dispatcher.subscribe(ConfigUpdated, self._on_config_updated))
 
-        await async_setup_services(self.hass, self)
+        async_add_coordinator(self.hass, self)
 
     async def async_unload(self) -> None:
         """Cancel timers, listeners, and services."""

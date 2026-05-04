@@ -63,6 +63,7 @@ from .const import (
 from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
 from .interceptor import ensure_global_state, install_global_interceptor, uninstall_global_interceptor
+from .services import async_register_services
 from .simulated_light import _DEVICE_SCHEMA, CONF_SIMULATED_DEVICES, CONF_SIMULATED_LIGHTS
 
 if TYPE_CHECKING:
@@ -145,6 +146,7 @@ CONFIG_SCHEMA = vol.Schema(
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    await async_register_services(hass)
     raw = config.get(DOMAIN, [])
     if isinstance(raw, list):
         controllers = raw

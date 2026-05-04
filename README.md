@@ -28,6 +28,16 @@ Adaptive Lighting Redux is a Home Assistant custom integration that automaticall
 2. Copy the folder into your Home Assistant's `custom_components` directory.
 3. Restart Home Assistant.
 
+## Removal
+
+1. Go to Settings → Devices & Services.
+2. Find **Adaptive Lighting Redux** and click it.
+3. Remove each attached light by clicking the three dots next to the light subentry and selecting Delete.
+4. Click the three dots next to the integration entry and select Delete.
+5. Restart Home Assistant.
+
+If you installed via HACS, also uninstall the integration from HACS after removing it from HA.
+
 ## Configuration
 
 Adaptive Lighting Redux uses a two-level configuration architecture.
@@ -131,3 +141,47 @@ Ensure your lights support reporting their state back to Home Assistant. If the 
 
 ### How do I reset manual control?
 You can use the `adaptive_lighting_redux.set_manual_control` service with `manual_control: false`, or simply toggle the light off and on.
+
+## How Data Is Updated
+
+Adaptive Lighting Redux uses a push-based update model. When a light turns on, adaptive values (brightness and color temperature) are injected directly into the `light.turn_on` call before it reaches the light — there is no visible two-step where the light first turns on at a default value and then adjusts.
+
+Periodic updates run on the configured **Update interval** (default 90 seconds). On each tick, the integration recalculates the current sun position and pushes new values to all lights that are on and not under manual control.
+
+## Use Cases
+
+- Maintaining a natural circadian rhythm by automatically shifting light color and brightness throughout the day.
+- Creating a gentle, warm night-light environment with sleep mode during late evening or overnight hours.
+- Managing multiple rooms independently with separate controllers, each with their own color temperature and brightness ranges.
+- Combining automated adaptation with manual overrides so that manual adjustments are respected without disabling the whole integration.
+
+## Supported Lights
+
+Any Home Assistant light entity that reports `supported_color_modes` is supported. This includes lights with:
+
+- Brightness-only control (`brightness` color mode)
+- Color temperature control (`color_temp` color mode)
+- Both brightness and color temperature
+
+Lights that support only on/off (no brightness or color temperature) are detected automatically and skipped — the integration will not attempt to send unsupported attributes to them.
+
+Light groups cannot be attached directly. The config flow expands a group to its individual members and attaches each one separately, so per-light adaptation works correctly.
+
+## Supported Functions
+
+| Function | Description |
+|---|---|
+| Brightness adaptation | Automatically adjusts brightness based on sun position |
+| Color temperature adaptation | Automatically adjusts color temperature (Kelvin) based on sun position |
+| Sleep mode | Forces minimum brightness and warmest color, overriding the sun curve |
+| Manual control detection | Pauses adaptation per-attribute when a manual change is detected |
+| Per-light overrides | Each light can override the controller's temperature and brightness ranges |
+| Per-light control mode | Selects the correct command sequence for lights with firmware quirks |
+| Force-apply service | Immediately pushes current adaptive values to one or more lights |
+| Manual control service | Locks or unlocks adaptation for specific lights via service call |
+
+## Known Limitations
+
+- **On/off-only lights**: Lights that support only on/off and do not report brightness or color temperature are not adapted. The adaptation status sensor will show "Not supported" for these lights.
+- **Firmware quirks**: Some lights (notably IKEA Tradfri) have firmware limitations that prevent simultaneous brightness and color transitions. Use the matching Control mode to work around this.
+- **Group entities**: Light group entities cannot be attached as managed lights. Add the individual member lights instead.

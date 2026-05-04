@@ -399,6 +399,30 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
     def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
         return config_entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED
 
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            flat = _flatten_sections(user_input)
+            name = flat.get(CONF_CONTROLLER_NAME, "").strip()
+            if not name:
+                errors[CONF_CONTROLLER_NAME] = "name_required"
+            else:
+                if name != self._get_reconfigure_entry().title:
+                    self.hass.config_entries.async_update_entry(self._get_reconfigure_entry(), title=name)
+                return self.async_update_reload_and_abort(
+                    self._get_reconfigure_entry(),
+                    options=_options_from_input(flat),
+                )
+
+        current = dict(self._get_reconfigure_entry().options)
+        current.setdefault(CONF_CONTROLLER_NAME, self._get_reconfigure_entry().title)
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_controller_schema(current, sectioned=True),
+            errors=errors,
+        )
+
     @staticmethod
     def async_get_options_flow(config_entry: ConfigEntry) -> AdaptiveLightingOptionsFlow:
         return AdaptiveLightingOptionsFlow()

@@ -14,7 +14,7 @@ from custom_components.adaptive_lighting_redux.const import (
     SERVICE_APPLY,
     SERVICE_SET_MANUAL_CONTROL,
 )
-from custom_components.adaptive_lighting_redux.services import async_setup_services
+from custom_components.adaptive_lighting_redux.services import async_add_coordinator, async_register_services
 
 
 class FakeServiceRegistry:
@@ -57,7 +57,8 @@ async def test_apply_calls_coordinator_refresh() -> None:
     hass = make_hass()
     coordinator = make_coordinator("entry-1", ["light.one"])
 
-    await async_setup_services(hass, coordinator)
+    await async_register_services(hass)
+    async_add_coordinator(hass, coordinator)
     await hass.services.async_call(DOMAIN, SERVICE_APPLY)
 
     coordinator.async_refresh.assert_awaited_once_with()
@@ -68,7 +69,8 @@ async def test_set_manual_control_delegates_to_coordinator(monkeypatch: pytest.M
     hass = make_hass()
     coordinator = make_coordinator("entry-1", ["light.one"])
 
-    await async_setup_services(hass, coordinator)
+    await async_register_services(hass)
+    async_add_coordinator(hass, coordinator)
     hass.data[DOMAIN]["light_owners"] = {"light.one": "entry-1"}
     monkeypatch.setattr(services_module, "expand_light_groups", lambda _hass, entity_ids: list(entity_ids))
     await hass.services.async_call(
@@ -86,8 +88,9 @@ async def test_multiple_coordinators_apply_to_correct_lights(monkeypatch: pytest
     coordinator_one = make_coordinator("entry-1", ["light.one", "light.shared"])
     coordinator_two = make_coordinator("entry-2", ["light.two"])
 
-    await async_setup_services(hass, coordinator_one)
-    await async_setup_services(hass, coordinator_two)
+    await async_register_services(hass)
+    async_add_coordinator(hass, coordinator_one)
+    async_add_coordinator(hass, coordinator_two)
     hass.data[DOMAIN]["light_owners"] = {"light.one": "entry-1", "light.two": "entry-2"}
     monkeypatch.setattr(services_module, "expand_light_groups", lambda _hass, entity_ids: list(entity_ids))
     await hass.services.async_call(
@@ -105,7 +108,8 @@ async def test_apply_expands_light_groups(monkeypatch: pytest.MonkeyPatch) -> No
     hass = make_hass()
     coordinator = make_coordinator("entry-1", ["light.a", "light.b"])
 
-    await async_setup_services(hass, coordinator)
+    await async_register_services(hass)
+    async_add_coordinator(hass, coordinator)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
     monkeypatch.setattr(
         services_module,
@@ -123,7 +127,8 @@ async def test_set_manual_control_expands_light_groups(monkeypatch: pytest.Monke
     hass = make_hass()
     coordinator = make_coordinator("entry-1", ["light.a", "light.b"])
 
-    await async_setup_services(hass, coordinator)
+    await async_register_services(hass)
+    async_add_coordinator(hass, coordinator)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
     monkeypatch.setattr(
         services_module,
@@ -146,8 +151,9 @@ async def test_apply_routes_to_owning_controller(monkeypatch: pytest.MonkeyPatch
     coordinator_one = make_coordinator("entry-1", ["light.a"])
     coordinator_two = make_coordinator("entry-2", ["light.b"])
 
-    await async_setup_services(hass, coordinator_one)
-    await async_setup_services(hass, coordinator_two)
+    await async_register_services(hass)
+    async_add_coordinator(hass, coordinator_one)
+    async_add_coordinator(hass, coordinator_two)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-2"}
     monkeypatch.setattr(
         services_module,
@@ -166,7 +172,8 @@ async def test_apply_ignores_unmanaged_leaves_after_expansion(monkeypatch: pytes
     hass = make_hass()
     coordinator = make_coordinator("entry-1", ["light.a"])
 
-    await async_setup_services(hass, coordinator)
+    await async_register_services(hass)
+    async_add_coordinator(hass, coordinator)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1"}
     monkeypatch.setattr(
         services_module,

@@ -8,5 +8,5 @@
   "version": "0.1.0",
   "requirements": [],
   "dependencies": ["sun"],
-  "codeowners": []
+  "codeowners": ["@protyposis"]
 }

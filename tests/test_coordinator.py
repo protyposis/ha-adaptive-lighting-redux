@@ -109,8 +109,8 @@ async def test_async_setup_loads_subentries() -> None:
             return_value=MagicMock(),
         ),
         patch(
-            "custom_components.adaptive_lighting_redux.services.async_setup_services",
-            new=AsyncMock(),
+            "custom_components.adaptive_lighting_redux.coordinator.async_add_coordinator",
+            new=MagicMock(),
         ),
     ):
         await coordinator.async_setup()

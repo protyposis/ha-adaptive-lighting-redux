@@ -4,8 +4,7 @@
       "user": {
         "title": "Create Adaptive Lighting Controller",
         "description": "Set up a new adaptive lighting controller. Add individual lights to it after creation.",
-        "sections": {
-          "general": {
+        "sections": {          "general": {
             "name": "General settings",
             "data": {
               "name": "Controller name",
@@ -64,10 +63,14 @@
             }
           }
         }
+      },
+      "reconfigure": {
+        "title": "Edit Adaptive Lighting Controller"
       }
     },
     "abort": {
-      "already_configured": "A controller with this name already exists."
+      "already_configured": "A controller with this name already exists.",
+      "reconfigure_successful": "Controller updated."
     },
     "error": {
       "name_required": "Controller name cannot be empty."
@@ -237,8 +240,12 @@
       }
     }
   },
-  "selector": {
-    "adapt_mode": {
+  "exceptions": {
+    "entity_not_managed": {
+      "message": "The following lights are not managed by any Adaptive Lighting controller: {entity_ids}."
+    }
+  },
+  "selector": {    "adapt_mode": {
       "options": {
         "adapt_all": "Keep adapting and override manual changes",
         "adapt_unspecified": "Pause only the adjusted attribute (recommended)",

@@ -579,3 +579,53 @@ async def test_light_subentry_auto_split_skipped_section_shows_other_controller_
     assert "light.kitchen" in skipped_section
     assert other_entry.title in skipped_section
     assert "light.member_new" in placeholders.get("members_to_add", "")
+
+
+async def test_reconfigure_flow_saves_changes(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    )
+    assert result.get("type") == FlowResultType.FORM
+    assert result.get("step_id") == "reconfigure"
+
+    updated = {
+        **_OPTIONS_SECTIONED,
+        "daylight": {**_OPTIONS_SECTIONED["daylight"], CONF_MIN_BRIGHTNESS: 5, CONF_MAX_BRIGHTNESS: 80},
+    }
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=updated)
+    assert result.get("type") == FlowResultType.ABORT
+    assert result.get("reason") == "reconfigure_successful"
+    assert entry.options[CONF_MIN_BRIGHTNESS] == 5
+    assert entry.options[CONF_MAX_BRIGHTNESS] == 80
+
+
+async def test_reconfigure_flow_renames_controller(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    )
+    updated = {
+        **_OPTIONS_SECTIONED,
+        "general": {**_OPTIONS_SECTIONED["general"], CONF_CONTROLLER_NAME: "Bedroom"},
+    }
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=updated)
+    assert result.get("type") == FlowResultType.ABORT
+    assert result.get("reason") == "reconfigure_successful"
+    assert entry.title == "Bedroom"
+
+
+async def test_reconfigure_flow_empty_name_returns_error(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    )
+    updated = {
+        **_OPTIONS_SECTIONED,
+        "general": {**_OPTIONS_SECTIONED["general"], CONF_CONTROLLER_NAME: ""},
+    }
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=updated)
+    assert result.get("type") == FlowResultType.FORM
+    errors = result.get("errors")
+    assert errors is not None
+    assert errors[CONF_CONTROLLER_NAME] == "name_required"

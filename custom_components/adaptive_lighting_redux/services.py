@@ -32,20 +32,26 @@ _SET_MANUAL_CONTROL_SCHEMA = vol.Schema(
 )
 
 
-async def async_setup_services(hass: HomeAssistant, coordinator: AdaptiveLightingCoordinator) -> None:
-    """Register domain services and add the coordinator to the registry."""
+def async_add_coordinator(hass: HomeAssistant, coordinator: AdaptiveLightingCoordinator) -> None:
+    """Add a coordinator to the service registry."""
     store = hass.data.setdefault(DOMAIN, {})
     coordinators: dict[str, AdaptiveLightingCoordinator] = store.setdefault(_COORDINATORS, {})
     coordinators[coordinator.entry_id] = coordinator
 
+
+async def async_register_services(hass: HomeAssistant) -> None:
+    """Register domain services. Safe to call multiple times."""
     if hass.services.has_service(DOMAIN, SERVICE_APPLY):
         return
+
+    store = hass.data.setdefault(DOMAIN, {})
 
     async def async_handle_apply(call: ServiceCall) -> None:
         entity_ids = list(call.data.get("entity_id") or [])
         if entity_ids:
+            grouped = _group_entity_ids_by_owner(store, entity_ids, hass)
             coordinators = _get_coordinators(store)
-            for entry_id, target_entity_ids in _group_entity_ids_by_owner(store, entity_ids, hass).items():
+            for entry_id, target_entity_ids in grouped.items():
                 target_coordinator = coordinators.get(entry_id)
                 if target_coordinator is None:
                     continue
@@ -58,8 +64,9 @@ async def async_setup_services(hass: HomeAssistant, coordinator: AdaptiveLightin
     async def async_handle_set_manual_control(call: ServiceCall) -> None:
         entity_ids = list(call.data["entity_id"])
         manual_control = bool(call.data["manual_control"])
+        grouped = _group_entity_ids_by_owner(store, entity_ids, hass)
         coordinators = _get_coordinators(store)
-        for entry_id, target_entity_ids in _group_entity_ids_by_owner(store, entity_ids, hass).items():
+        for entry_id, target_entity_ids in grouped.items():
             target_coordinator = coordinators.get(entry_id)
             if target_coordinator is None:
                 continue

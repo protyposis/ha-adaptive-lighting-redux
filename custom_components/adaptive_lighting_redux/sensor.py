@@ -18,11 +18,12 @@ from .switch import is_adaptation_enabled
 
 type ALConfigEntry = ConfigEntry[AdaptiveLightingCoordinator]
 
+PARALLEL_UPDATES = 0
+
 _DESCRIPTION = SensorEntityDescription(
     key="al_status",
     translation_key="al_status",
     entity_category=EntityCategory.DIAGNOSTIC,
-    icon="mdi:theme-light-dark",
 )
 
 

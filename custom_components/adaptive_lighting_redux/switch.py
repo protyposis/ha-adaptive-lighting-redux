@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+PARALLEL_UPDATES = 0
+
 _CONTROLLER_ENABLED_KEY = "controller_enabled"
 _LIGHT_ENABLED_KEY = "light_enabled"
 
@@ -28,21 +30,18 @@ _CONTROLLER_DESCRIPTION = SwitchEntityDescription(
     key="al_controller",
     translation_key="al_controller",
     entity_category=EntityCategory.CONFIG,
-    icon="mdi:theme-light-dark",
 )
 
 _LIGHT_DESCRIPTION = SwitchEntityDescription(
     key="al_light",
     translation_key="al_light",
     entity_category=EntityCategory.CONFIG,
-    icon="mdi:theme-light-dark",
 )
 
 _SLEEP_MODE_DESCRIPTION = SwitchEntityDescription(
     key="al_sleep_mode",
     translation_key="al_sleep_mode",
     entity_category=EntityCategory.CONFIG,
-    icon="mdi:sleep",
 )
 
 
