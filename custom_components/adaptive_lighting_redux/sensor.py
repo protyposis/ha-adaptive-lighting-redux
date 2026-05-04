@@ -158,4 +158,8 @@ class ALStatusSensor(SensorEntity):
             "sleep_mode": light.sleep_mode,
             "brightness_manual": light.manual.brightness_manual,
             "color_manual": light.manual.color_manual,
+            "control_mode": light.workaround.value,
+            "control_mode_resolved": self._coordinator.light_controller.get_workaround_type(
+                self._light_entity_id
+            ).value,
         }

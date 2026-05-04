@@ -39,6 +39,7 @@ def _make_sensor(
 
     coordinator = MagicMock()
     coordinator.get_light.return_value = light
+    coordinator.light_controller.get_workaround_type.return_value = WorkaroundType.NONE
     hass = MagicMock()
     hass.data = {
         DOMAIN: {
@@ -104,7 +105,13 @@ def test_native_value_disabled_when_light_off() -> None:
 
 def test_extra_state_attributes_adapting() -> None:
     attrs = _make_sensor().extra_state_attributes
-    assert attrs == {"sleep_mode": False, "brightness_manual": False, "color_manual": False}
+    assert attrs == {
+        "sleep_mode": False,
+        "brightness_manual": False,
+        "color_manual": False,
+        "control_mode": "none",
+        "control_mode_resolved": "none",
+    }
 
 
 def test_extra_state_attributes_sleep() -> None:
