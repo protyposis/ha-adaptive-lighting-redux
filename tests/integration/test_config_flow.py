@@ -394,7 +394,9 @@ async def test_light_subentry_auto_split_aborts_when_all_members_attached(
     assert (result.get("description_placeholders") or {}).get("group") == group_entity_id
 
 
-async def test_light_subentry_reconfigure_rejects_group_entity(hass: HomeAssistant) -> None:
+async def test_light_subentry_reconfigure_does_not_auto_split_group_entity(
+    hass: HomeAssistant,
+) -> None:
     entry = await _create_entry_with_light_subentry(hass)
     group_entity_id = _setup_group_light(hass)
     subentry_id = next(
