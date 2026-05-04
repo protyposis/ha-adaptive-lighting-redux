@@ -369,3 +369,61 @@ def test_resolve_returns_canonical_tradfri_when_no_z2m_bridge_in_chain() -> None
         ],
     )
     assert resolve_workaround_type(hass, "light.ikea_via_zha") == WorkaroundType.TRADFRI
+
+
+def test_resolve_returns_none_when_device_entry_is_none() -> None:
+    entity_entry = MagicMock()
+    entity_entry.device_id = "device_1"
+
+    device_registry = MagicMock()
+    device_registry.async_get = MagicMock(return_value=None)
+
+    entity_registry = MagicMock()
+    entity_registry.async_get = MagicMock(return_value=entity_entry)
+
+    import homeassistant.helpers.device_registry as dr_mod
+    import homeassistant.helpers.entity_registry as er_mod
+
+    er_mod.async_get = MagicMock(return_value=entity_registry)
+    dr_mod.async_get = MagicMock(return_value=device_registry)
+
+    hass = MagicMock()
+    assert resolve_workaround_type(hass, "light.ghost") == WorkaroundType.NONE
+
+
+@pytest.mark.asyncio
+async def test_tradfri_z2m_split_delay_is_applied() -> None:
+    hass = make_hass()
+    plugin = TradfriZ2MWorkaround(split_delay_ms=10)
+    await plugin.async_apply_refresh(
+        hass,
+        "light.ikea",
+        {"brightness": 180, "color_temp_kelvin": 4000},
+    )
+    assert hass.services.async_call.call_count == 2
+
+
+def test_coerce_transition_bool_returns_zero() -> None:
+    from adaptive_lighting_redux.workarounds import _coerce_transition
+
+    assert _coerce_transition(True) == 0
+    assert _coerce_transition(False) == 0
+
+
+def test_coerce_transition_float_truncates() -> None:
+    from adaptive_lighting_redux.workarounds import _coerce_transition
+
+    assert _coerce_transition(4.9) == 4
+    assert _coerce_transition(0.0) == 0
+
+
+def test_coerce_transition_none_returns_zero() -> None:
+    from adaptive_lighting_redux.workarounds import _coerce_transition
+
+    assert _coerce_transition(None) == 0
+
+
+def test_get_workaround_with_kwargs_passes_them() -> None:
+    plugin = get_workaround(WorkaroundType.TRADFRI_Z2M, split_delay_ms=99)
+    assert isinstance(plugin, TradfriZ2MWorkaround)
+    assert plugin._split_delay_ms == 99

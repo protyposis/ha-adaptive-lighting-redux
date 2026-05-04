@@ -4,14 +4,20 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from typing import Self
+from urllib.error import HTTPError, URLError
 
 import pytest
 
 from custom_components.adaptive_lighting_redux.horizon import (
     HorizonDataError,
     HorizonProfile,
+    HorizonRequestError,
+    _interpolate,
+    _interpolate_crossing_time,
     _pvgis_azimuth_to_compass_deg,
+    _unique_sorted_pairs,
     deserialize_horizon_profile,
+    fetch_pvgis_horizon,
     interpolate_horizon_height,
     serialize_horizon_profile,
     visible_sun_events,
@@ -279,3 +285,157 @@ def test_deserialize_skips_invalid_lines() -> None:
 def test_deserialize_raises_on_too_few_points() -> None:
     with pytest.raises(HorizonDataError):
         deserialize_horizon_profile("45.0\t2.5\n")
+
+
+def _monkeypatch_urlopen(monkeypatch: pytest.MonkeyPatch, side_effect: object) -> None:
+    monkeypatch.setattr(
+        "custom_components.adaptive_lighting_redux.horizon.urlopen",
+        side_effect,
+    )
+
+
+def test_fetch_pvgis_raises_on_http_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _raise(*_a: object, **_kw: object) -> None:
+        raise HTTPError(url="", code=500, msg="Internal Server Error", hdrs=None, fp=None)  # type: ignore[arg-type]
+
+    _monkeypatch_urlopen(monkeypatch, _raise)
+    with pytest.raises(HorizonRequestError, match="HTTP 500"):
+        fetch_pvgis_horizon(48.0, 16.0)
+
+
+def test_fetch_pvgis_raises_on_url_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _raise(*_a: object, **_kw: object) -> None:
+        raise URLError("Name resolution failed")
+
+    _monkeypatch_urlopen(monkeypatch, _raise)
+    with pytest.raises(HorizonRequestError, match="Name resolution failed"):
+        fetch_pvgis_horizon(48.0, 16.0)
+
+
+def test_fetch_pvgis_raises_on_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _raise(*_a: object, **_kw: object) -> None:
+        raise TimeoutError
+
+    _monkeypatch_urlopen(monkeypatch, _raise)
+    with pytest.raises(HorizonRequestError, match="timed out"):
+        fetch_pvgis_horizon(48.0, 16.0, timeout_seconds=5)
+
+
+def test_fetch_pvgis_raises_on_bad_http_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    class BadStatusResponse:
+        status = 404
+
+        def __enter__(self) -> BadStatusResponse:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b""
+
+    _monkeypatch_urlopen(monkeypatch, lambda *_a, **_kw: BadStatusResponse())
+    with pytest.raises(HorizonRequestError, match="404"):
+        fetch_pvgis_horizon(48.0, 16.0)
+
+
+def test_fetch_pvgis_raises_on_unicode_decode_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    class BadUtf8Response:
+        status = 200
+
+        def __enter__(self) -> BadUtf8Response:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b"\xff\xfe"
+
+    _monkeypatch_urlopen(monkeypatch, lambda *_a, **_kw: BadUtf8Response())
+    with pytest.raises(HorizonDataError, match="UTF-8"):
+        fetch_pvgis_horizon(48.0, 16.0)
+
+
+def test_fetch_pvgis_raises_on_empty_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    class HeaderOnlyResponse:
+        status = 200
+
+        def __enter__(self) -> HeaderOnlyResponse:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b"A\t\tH_hor\n"
+
+    _monkeypatch_urlopen(monkeypatch, lambda *_a, **_kw: HeaderOnlyResponse())
+    with pytest.raises(HorizonDataError, match="no usable horizon rows"):
+        fetch_pvgis_horizon(48.0, 16.0)
+
+
+def test_fetch_pvgis_raises_on_too_few_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = "A\t\tH_hor\n" + "\n".join(f"{i - 180:.1f}\t\t1.0" for i in range(7))
+
+    class FewRowsResponse:
+        status = 200
+
+        def __enter__(self) -> FewRowsResponse:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return rows.encode()
+
+    _monkeypatch_urlopen(monkeypatch, lambda *_a, **_kw: FewRowsResponse())
+    with pytest.raises(HorizonDataError, match="only 7"):
+        fetch_pvgis_horizon(48.0, 16.0)
+
+
+def test_interpolate_equal_x_returns_y1() -> None:
+    assert _interpolate(5.0, 5.0, 10.0, 5.0, 20.0) == pytest.approx(10.0)
+
+
+def test_interpolate_crossing_time_equal_margins_returns_current() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    t0 = datetime(2026, 6, 21, 6, 0, tzinfo=UTC)
+    t1 = t0 + timedelta(seconds=60)
+    result = _interpolate_crossing_time(t0, 1.0, t1, 1.0)
+    assert result == t1
+
+
+def test_interpolate_crossing_time_none_previous_returns_current() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    t0 = datetime(2026, 6, 21, 6, 0, tzinfo=UTC)
+    t1 = t0 + timedelta(seconds=60)
+    result = _interpolate_crossing_time(t0, None, t1, 1.0)
+    assert result == t1
+
+
+def test_unique_sorted_pairs_deduplicates_and_sorts() -> None:
+    pairs = [(90.0, 2.0), (45.0, 1.0), (90.0, 9.9), (180.0, 3.0)]
+    result = _unique_sorted_pairs(pairs)
+    assert result == ((45.0, 1.0), (90.0, 2.0), (180.0, 3.0))
+
+
+def test_visible_sun_events_from_horizon_step_seconds_zero_raises() -> None:
+    from datetime import date
+
+    horizon = HorizonProfile(
+        azimuths_deg=tuple(float(d) for d in range(0, 360, 45)),
+        heights_deg=(0.0,) * 8,
+    )
+    with pytest.raises(ValueError, match="positive"):
+        visible_sun_events_from_horizon(
+            latitude=48.0,
+            longitude=16.0,
+            day=date(2026, 6, 21),
+            timezone_name="UTC",
+            horizon=horizon,
+            step_seconds=0,
+        )
