@@ -225,6 +225,18 @@ class TradfriWorkaround:
             await asyncio.sleep(self._split_delay_ms / 1000)
 
 
+class TradfriNoTransitionWorkaround(TradfriWorkaround):
+    workaround_type = WorkaroundType.TRADFRI_NO_TRANSITION
+
+    async def async_apply_refresh(
+        self,
+        hass: _HassLike,
+        entity_id: str,
+        service_data: dict[str, object],
+    ) -> None:
+        await self._async_apply_split(hass, entity_id, service_data, force_transition=0)
+
+
 def _filter_keys(service_data: dict[str, object], keys: frozenset[str]) -> dict[str, object]:
     return {k: v for k, v in service_data.items() if k in keys}
 
@@ -244,6 +256,7 @@ def _coerce_transition(value: object) -> int:
 _WORKAROUND_REGISTRY: dict[WorkaroundType, type] = {
     WorkaroundType.NONE: NoWorkaround,
     WorkaroundType.TRADFRI: TradfriWorkaround,
+    WorkaroundType.TRADFRI_NO_TRANSITION: TradfriNoTransitionWorkaround,
 }
 
 

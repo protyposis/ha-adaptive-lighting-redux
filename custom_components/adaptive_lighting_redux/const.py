@@ -80,6 +80,7 @@ class WorkaroundType(StrEnum):
     AUTO = "auto"  # Detect automatically from device manufacturer/model
     NONE = "none"
     TRADFRI = "tradfri"  # Send brightness and color as separate commands
+    TRADFRI_NO_TRANSITION = "tradfri_no_transition"  # Tradfri but momentary refresh (no transition on adaptation)
 
 
 # ── Service names ─────────────────────────────────────────────────────────────

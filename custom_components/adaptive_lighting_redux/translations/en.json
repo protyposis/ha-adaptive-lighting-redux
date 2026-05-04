@@ -263,7 +263,8 @@
       "options": {
         "auto": "Auto-detect (recommended)",
         "none": "Default",
-        "tradfri": "IKEA Tradfri (separate brightness and color commands)"
+        "tradfri": "IKEA Tradfri (separate brightness and color commands)",
+        "tradfri_no_transition": "IKEA Tradfri without adaptation transitions (momentary refresh — recommend update interval ≥30s)"
       }
     }
   }

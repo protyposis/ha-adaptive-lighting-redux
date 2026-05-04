@@ -6,6 +6,7 @@ import pytest
 from adaptive_lighting_redux.const import WorkaroundType
 from adaptive_lighting_redux.workarounds import (
     NoWorkaround,
+    TradfriNoTransitionWorkaround,
     TradfriWorkaround,
     get_workaround,
     resolve_workaround_type,
@@ -160,6 +161,83 @@ def test_get_workaround_none() -> None:
 def test_get_workaround_tradfri() -> None:
     plugin = get_workaround(WorkaroundType.TRADFRI)
     assert isinstance(plugin, TradfriWorkaround)
+
+
+def test_get_workaround_tradfri_no_transition() -> None:
+    plugin = get_workaround(WorkaroundType.TRADFRI_NO_TRANSITION)
+    assert isinstance(plugin, TradfriNoTransitionWorkaround)
+
+
+@pytest.mark.asyncio
+async def test_tradfri_no_transition_refresh_strips_user_transition() -> None:
+    hass = make_hass()
+    plugin = TradfriNoTransitionWorkaround(split_delay_ms=0)
+    await plugin.async_apply_refresh(
+        hass,
+        "light.ikea",
+        {"brightness": 180, "color_temp_kelvin": 4000, "transition": 45},
+    )
+    assert hass.services.async_call.call_count == 2
+    for call in hass.services.async_call.call_args_list:
+        data = call[0][2]
+        assert data["transition"] == 0
+
+
+@pytest.mark.asyncio
+async def test_tradfri_no_transition_refresh_strips_transition_with_only_brightness() -> None:
+    hass = make_hass()
+    plugin = TradfriNoTransitionWorkaround(split_delay_ms=0)
+    await plugin.async_apply_refresh(hass, "light.ikea", {"brightness": 200, "transition": 30})
+    hass.services.async_call.assert_called_once()
+    data = hass.services.async_call.call_args_list[0][0][2]
+    assert data["transition"] == 0
+    assert data["brightness"] == 200
+
+
+@pytest.mark.asyncio
+async def test_tradfri_no_transition_initial_three_call_sequence_when_transition_and_brightness() -> None:
+    hass = make_hass()
+    plugin = TradfriNoTransitionWorkaround(split_delay_ms=0)
+    await plugin.async_apply_initial(
+        hass,
+        "light.ikea",
+        {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
+    )
+    assert hass.services.async_call.call_count == 3
+    calls = hass.services.async_call.call_args_list
+    assert calls[0][0][2] == {"entity_id": "light.ikea", "transition": 0, "brightness": 1}
+    assert calls[1][0][2] == {"entity_id": "light.ikea", "transition": 0, "color_temp_kelvin": 4000}
+    assert calls[2][0][2] == {"entity_id": "light.ikea", "transition": 10, "brightness": 200}
+
+
+@pytest.mark.asyncio
+async def test_tradfri_no_transition_initial_no_optimization_when_transition_zero() -> None:
+    hass = make_hass()
+    plugin = TradfriNoTransitionWorkaround(split_delay_ms=0)
+    await plugin.async_apply_initial(
+        hass,
+        "light.ikea",
+        {"brightness": 200, "color_temp_kelvin": 4000, "transition": 0},
+    )
+    assert hass.services.async_call.call_count == 2
+    for call in hass.services.async_call.call_args_list:
+        data = call[0][2]
+        assert data["transition"] == 0
+
+
+@pytest.mark.asyncio
+async def test_tradfri_no_transition_initial_honors_user_transition_without_brightness() -> None:
+    hass = make_hass()
+    plugin = TradfriNoTransitionWorkaround(split_delay_ms=0)
+    await plugin.async_apply_initial(
+        hass,
+        "light.ikea",
+        {"color_temp_kelvin": 4000, "transition": 10},
+    )
+    assert hass.services.async_call.call_count == 1
+    data = hass.services.async_call.call_args_list[0][0][2]
+    assert data["transition"] == 10
+    assert data["color_temp_kelvin"] == 4000
 
 
 def _make_hass_with_device(manufacturer: str, model: str) -> MagicMock:
