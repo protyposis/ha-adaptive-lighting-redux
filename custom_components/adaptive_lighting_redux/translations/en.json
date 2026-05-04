@@ -224,6 +224,9 @@
       },
       "al_light": {
         "name": "Adaptive lighting"
+      },
+      "al_sleep_mode": {
+        "name": "Sleep mode"
       }
     }
   },
