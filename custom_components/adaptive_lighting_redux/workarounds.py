@@ -48,7 +48,8 @@ def resolve_workaround_type(hass: HomeAssistant, entity_id: str) -> WorkaroundTy
     if entity_entry is None or entity_entry.device_id is None:
         return WorkaroundType.NONE
 
-    device = dr.async_get(hass).async_get(entity_entry.device_id)
+    device_reg = dr.async_get(hass)
+    device = device_reg.async_get(entity_entry.device_id)
     if device is None:
         return WorkaroundType.NONE
 
@@ -56,10 +57,27 @@ def resolve_workaround_type(hass: HomeAssistant, entity_id: str) -> WorkaroundTy
     model = (device.model or "").lower()
     combined = f"{manufacturer} {model}"
 
-    if "ikea" in combined and "tradfri" in combined:
-        return WorkaroundType.TRADFRI
+    if "ikea" not in combined or "tradfri" not in combined:
+        return WorkaroundType.NONE
 
-    return WorkaroundType.NONE
+    if _is_connected_via_zigbee2mqtt(device_reg, device):
+        return WorkaroundType.TRADFRI_Z2M
+
+    return WorkaroundType.TRADFRI
+
+
+def _is_connected_via_zigbee2mqtt(device_reg: dr.DeviceRegistry, device: dr.DeviceEntry) -> bool:
+    seen: set[str] = set()
+    current: dr.DeviceEntry | None = device
+    while current is not None and current.id not in seen:
+        seen.add(current.id)
+        for domain, identifier in current.identifiers:
+            if domain == "mqtt" and identifier.startswith("zigbee2mqtt_bridge_"):
+                return True
+        if current.via_device_id is None:
+            return False
+        current = device_reg.async_get(current.via_device_id)
+    return False
 
 
 @runtime_checkable
@@ -110,10 +128,12 @@ class NoWorkaround:
         await hass.services.async_call("light", "turn_on", data, blocking=False)
 
 
-class TradfriWorkaround:
+class TradfriZ2MWorkaround:
     """
-    IKEA Tradfri: brightness + color must be sent as separate sequential commands
-    (gateway has can_combine_commands=False; combined calls silently drop color).
+    IKEA Tradfri via Zigbee2MQTT 2.4.0+: brightness + color must be sent as
+    separate sequential commands (firmware drops the color update if combined),
+    but transitions remain enabled because Z2M 2.4.0 internally queues the two
+    transitions correctly so the firmware limitation stays hidden.
 
     Off-to-on path with user transition > 0 and brightness in the patch: the
     optimized 3-call sequence avoids a visible cold-bright flash at the wrong
@@ -123,7 +143,7 @@ class TradfriWorkaround:
       3. Transition to target brightness over the user-supplied transition.
     """
 
-    workaround_type = WorkaroundType.TRADFRI
+    workaround_type = WorkaroundType.TRADFRI_Z2M
 
     def __init__(self, split_delay_ms: int = 50) -> None:
         self._split_delay_ms = split_delay_ms
@@ -225,8 +245,15 @@ class TradfriWorkaround:
             await asyncio.sleep(self._split_delay_ms / 1000)
 
 
-class TradfriNoTransitionWorkaround(TradfriWorkaround):
-    workaround_type = WorkaroundType.TRADFRI_NO_TRANSITION
+class TradfriWorkaround(TradfriZ2MWorkaround):
+    """
+    IKEA Tradfri canonical mode (no transitions). Tradfri lights cannot
+    transition brightness and color in parallel and ignore commands during
+    color transitions, so this mode disables transitions entirely. Works with
+    every Zigbee bridge.
+    """
+
+    workaround_type = WorkaroundType.TRADFRI
 
     async def async_apply_refresh(
         self,
@@ -256,7 +283,7 @@ def _coerce_transition(value: object) -> int:
 _WORKAROUND_REGISTRY: dict[WorkaroundType, type] = {
     WorkaroundType.NONE: NoWorkaround,
     WorkaroundType.TRADFRI: TradfriWorkaround,
-    WorkaroundType.TRADFRI_NO_TRANSITION: TradfriNoTransitionWorkaround,
+    WorkaroundType.TRADFRI_Z2M: TradfriZ2MWorkaround,
 }
 
 

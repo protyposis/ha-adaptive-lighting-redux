@@ -6,8 +6,8 @@ import pytest
 from adaptive_lighting_redux.const import WorkaroundType
 from adaptive_lighting_redux.workarounds import (
     NoWorkaround,
-    TradfriNoTransitionWorkaround,
     TradfriWorkaround,
+    TradfriZ2MWorkaround,
     get_workaround,
     resolve_workaround_type,
 )
@@ -49,9 +49,9 @@ async def test_no_workaround_initial_single_call() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tradfri_refresh_splits_brightness_and_color() -> None:
+async def test_tradfri_z2m_refresh_splits_brightness_and_color() -> None:
     hass = make_hass()
-    plugin = TradfriWorkaround(split_delay_ms=0)
+    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     await plugin.async_apply_refresh(
         hass,
         "light.ikea",
@@ -70,25 +70,25 @@ async def test_tradfri_refresh_splits_brightness_and_color() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tradfri_refresh_no_split_when_only_brightness() -> None:
+async def test_tradfri_z2m_refresh_no_split_when_only_brightness() -> None:
     hass = make_hass()
-    plugin = TradfriWorkaround(split_delay_ms=0)
+    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     await plugin.async_apply_refresh(hass, "light.ikea", {"brightness": 180})
     hass.services.async_call.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_tradfri_refresh_no_split_when_only_color() -> None:
+async def test_tradfri_z2m_refresh_no_split_when_only_color() -> None:
     hass = make_hass()
-    plugin = TradfriWorkaround(split_delay_ms=0)
+    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     await plugin.async_apply_refresh(hass, "light.ikea", {"color_temp_kelvin": 4000})
     hass.services.async_call.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_tradfri_initial_no_optimization_when_transition_zero() -> None:
+async def test_tradfri_z2m_initial_no_optimization_when_transition_zero() -> None:
     hass = make_hass()
-    plugin = TradfriWorkaround(split_delay_ms=0)
+    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
         hass,
         "light.ikea",
@@ -100,9 +100,9 @@ async def test_tradfri_initial_no_optimization_when_transition_zero() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tradfri_initial_no_optimization_when_no_brightness() -> None:
+async def test_tradfri_z2m_initial_no_optimization_when_no_brightness() -> None:
     hass = make_hass()
-    plugin = TradfriWorkaround(split_delay_ms=0)
+    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
         hass,
         "light.ikea",
@@ -115,9 +115,9 @@ async def test_tradfri_initial_no_optimization_when_no_brightness() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tradfri_initial_three_call_sequence_when_transition_and_brightness() -> None:
+async def test_tradfri_z2m_initial_three_call_sequence_when_transition_and_brightness() -> None:
     hass = make_hass()
-    plugin = TradfriWorkaround(split_delay_ms=0)
+    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
         hass,
         "light.ikea",
@@ -137,9 +137,9 @@ async def test_tradfri_initial_three_call_sequence_when_transition_and_brightnes
 
 
 @pytest.mark.asyncio
-async def test_tradfri_initial_two_call_when_transition_and_only_brightness() -> None:
+async def test_tradfri_z2m_initial_two_call_when_transition_and_only_brightness() -> None:
     hass = make_hass()
-    plugin = TradfriWorkaround(split_delay_ms=0)
+    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
         hass,
         "light.ikea",
@@ -163,15 +163,15 @@ def test_get_workaround_tradfri() -> None:
     assert isinstance(plugin, TradfriWorkaround)
 
 
-def test_get_workaround_tradfri_no_transition() -> None:
-    plugin = get_workaround(WorkaroundType.TRADFRI_NO_TRANSITION)
-    assert isinstance(plugin, TradfriNoTransitionWorkaround)
+def test_get_workaround_tradfri_z2m() -> None:
+    plugin = get_workaround(WorkaroundType.TRADFRI_Z2M)
+    assert isinstance(plugin, TradfriZ2MWorkaround)
 
 
 @pytest.mark.asyncio
-async def test_tradfri_no_transition_refresh_strips_user_transition() -> None:
+async def test_tradfri_canonical_refresh_strips_user_transition() -> None:
     hass = make_hass()
-    plugin = TradfriNoTransitionWorkaround(split_delay_ms=0)
+    plugin = TradfriWorkaround(split_delay_ms=0)
     await plugin.async_apply_refresh(
         hass,
         "light.ikea",
@@ -184,9 +184,9 @@ async def test_tradfri_no_transition_refresh_strips_user_transition() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tradfri_no_transition_refresh_strips_transition_with_only_brightness() -> None:
+async def test_tradfri_canonical_refresh_strips_transition_with_only_brightness() -> None:
     hass = make_hass()
-    plugin = TradfriNoTransitionWorkaround(split_delay_ms=0)
+    plugin = TradfriWorkaround(split_delay_ms=0)
     await plugin.async_apply_refresh(hass, "light.ikea", {"brightness": 200, "transition": 30})
     hass.services.async_call.assert_called_once()
     data = hass.services.async_call.call_args_list[0][0][2]
@@ -195,9 +195,9 @@ async def test_tradfri_no_transition_refresh_strips_transition_with_only_brightn
 
 
 @pytest.mark.asyncio
-async def test_tradfri_no_transition_initial_three_call_sequence_when_transition_and_brightness() -> None:
+async def test_tradfri_canonical_initial_three_call_sequence_when_transition_and_brightness() -> None:
     hass = make_hass()
-    plugin = TradfriNoTransitionWorkaround(split_delay_ms=0)
+    plugin = TradfriWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
         hass,
         "light.ikea",
@@ -211,9 +211,9 @@ async def test_tradfri_no_transition_initial_three_call_sequence_when_transition
 
 
 @pytest.mark.asyncio
-async def test_tradfri_no_transition_initial_no_optimization_when_transition_zero() -> None:
+async def test_tradfri_canonical_initial_no_optimization_when_transition_zero() -> None:
     hass = make_hass()
-    plugin = TradfriNoTransitionWorkaround(split_delay_ms=0)
+    plugin = TradfriWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
         hass,
         "light.ikea",
@@ -226,9 +226,9 @@ async def test_tradfri_no_transition_initial_no_optimization_when_transition_zer
 
 
 @pytest.mark.asyncio
-async def test_tradfri_no_transition_initial_honors_user_transition_without_brightness() -> None:
+async def test_tradfri_canonical_initial_honors_user_transition_without_brightness() -> None:
     hass = make_hass()
-    plugin = TradfriNoTransitionWorkaround(split_delay_ms=0)
+    plugin = TradfriWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
         hass,
         "light.ikea",
@@ -310,3 +310,62 @@ def test_resolve_returns_none_when_entity_unknown() -> None:
     hass = MagicMock()
     result = resolve_workaround_type(hass, "light.unknown")
     assert result == WorkaroundType.NONE
+
+
+def _make_hass_with_via_chain(
+    manufacturer: str,
+    model: str,
+    chain: list[tuple[str, set[tuple[str, str]]]],
+) -> MagicMock:
+    """chain = [(device_id, identifiers), ...] starting at the light, walking via_device."""
+    entity_entry = MagicMock()
+    entity_entry.device_id = chain[0][0]
+
+    devices: dict[str, MagicMock] = {}
+    for index, (device_id, identifiers) in enumerate(chain):
+        device = MagicMock()
+        device.id = device_id
+        device.identifiers = identifiers
+        device.via_device_id = chain[index + 1][0] if index + 1 < len(chain) else None
+        if index == 0:
+            device.manufacturer = manufacturer
+            device.model = model
+        devices[device_id] = device
+
+    entity_registry = MagicMock()
+    entity_registry.async_get = MagicMock(return_value=entity_entry)
+
+    device_registry = MagicMock()
+    device_registry.async_get = MagicMock(side_effect=lambda did: devices.get(did))
+
+    import homeassistant.helpers.device_registry as dr_mod
+    import homeassistant.helpers.entity_registry as er_mod
+
+    er_mod.async_get = MagicMock(return_value=entity_registry)
+    dr_mod.async_get = MagicMock(return_value=device_registry)
+
+    return MagicMock()
+
+
+def test_resolve_detects_tradfri_z2m_via_bridge_ancestor() -> None:
+    hass = _make_hass_with_via_chain(
+        "IKEA of Sweden",
+        "TRADFRI bulb E27",
+        chain=[
+            ("light_dev", set()),
+            ("bridge_dev", {("mqtt", "zigbee2mqtt_bridge_0x00124b001234abcd")}),
+        ],
+    )
+    assert resolve_workaround_type(hass, "light.ikea_via_z2m") == WorkaroundType.TRADFRI_Z2M
+
+
+def test_resolve_returns_canonical_tradfri_when_no_z2m_bridge_in_chain() -> None:
+    hass = _make_hass_with_via_chain(
+        "IKEA of Sweden",
+        "TRADFRI bulb E27",
+        chain=[
+            ("light_dev", set()),
+            ("zha_dev", {("zha", "00:11:22:33:44:55:66:77")}),
+        ],
+    )
+    assert resolve_workaround_type(hass, "light.ikea_via_zha") == WorkaroundType.TRADFRI

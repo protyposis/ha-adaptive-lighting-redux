@@ -75,12 +75,12 @@ class BrightnessMode(StrEnum):
 
 
 class WorkaroundType(StrEnum):
-    """Device-specific workarounds."""
+    """Device-specific control modes."""
 
-    AUTO = "auto"  # Detect automatically from device manufacturer/model
+    AUTO = "auto"  # Detect automatically from device manufacturer/model and integration
     NONE = "none"
-    TRADFRI = "tradfri"  # Send brightness and color as separate commands
-    TRADFRI_NO_TRANSITION = "tradfri_no_transition"  # Tradfri but momentary refresh (no transition on adaptation)
+    TRADFRI = "tradfri"  # IKEA Tradfri canonical: split commands, no transitions
+    TRADFRI_Z2M = "tradfri_z2m"  # IKEA Tradfri via Zigbee2MQTT 2.4.0+: split commands, with transitions
 
 
 # ── Service names ─────────────────────────────────────────────────────────────
