@@ -151,7 +151,7 @@
           "description": "Choose a light to control with this controller. A light can only belong to one controller at a time.",
           "data": {
             "light_entity_id": "Light",
-            "workaround": "Device controller",
+            "workaround": "Control mode",
             "override_min_color_temp": "Night color temperature (K)",
             "override_max_color_temp": "Midday color temperature (K)",
             "override_min_brightness": "Minimum brightness",
@@ -159,7 +159,7 @@
             "override_adapt_mode": "When you adjust this light manually…"
           },
           "data_description": {
-            "workaround": "Only change this if auto-detection picks the wrong controller or the light has known compatibility issues.",
+            "workaround": "Only change this if auto-detection picks the wrong control mode or the light has known compatibility issues.",
             "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
             "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value.",
             "override_min_brightness": "Overrides the controller's minimum brightness for this light only. Leave empty to use the controller value.",
@@ -171,7 +171,7 @@
           "title": "Edit light",
           "data": {
             "light_entity_id": "Light",
-            "workaround": "Device controller",
+            "workaround": "Control mode",
             "override_min_color_temp": "Night color temperature (K)",
             "override_max_color_temp": "Midday color temperature (K)",
             "override_min_brightness": "Minimum brightness",
@@ -179,7 +179,7 @@
             "override_adapt_mode": "When you adjust this light manually…"
           },
           "data_description": {
-            "workaround": "Only change this if auto-detection picks the wrong controller or the light has known compatibility issues.",
+            "workaround": "Only change this if auto-detection picks the wrong control mode or the light has known compatibility issues.",
             "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
             "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value.",
             "override_min_brightness": "Overrides the controller's minimum brightness for this light only. Leave empty to use the controller value.",
@@ -263,8 +263,8 @@
       "options": {
         "auto": "Auto-detect (recommended)",
         "none": "Default",
-        "tradfri": "IKEA Tradfri for Zigbee2MQTT 2.4.0 (separate brightness and color transitions)",
-        "tradfri_no_transition": "IKEA Tradfri (no transitions, recommend update interval ~30s)"
+        "tradfri": "IKEA Tradfri",
+        "tradfri_z2m": "IKEA Tradfri for Zigbee2MQTT 2.4.0"
       }
     }
   }

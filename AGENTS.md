@@ -98,7 +98,7 @@ The script uses the same `.venv/` as the dev environment (Python 3.14). Run `scr
 ## Configuration Architecture
 
 - **Level 1 — Controller** (`ConfigEntry`): global settings (temperature range, brightness range, curve, offsets, sleep mode, intervals).
-- **Level 2 — Light** (`ConfigSubentry`): per-bulb overrides and device workarounds.
+- **Level 2 — Light** (`ConfigSubentry`): per-light overrides and control modes.
 
 ### Auto-split light groups
 

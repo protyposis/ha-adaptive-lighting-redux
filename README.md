@@ -9,7 +9,7 @@ Adaptive Lighting Redux is a Home Assistant custom integration that automaticall
 - Flexible brightness curves (Default, Linear, Tanh). See [Brightness Curves](#brightness-curves) for shape details.
 - Manual control detection to prevent the integration from fighting against your manual adjustments.
 - Sleep mode for ultra-low brightness and extra-warm colors during the night.
-- Device-specific workarounds for common hardware issues (IKEA Tradfri).
+- Device-specific control modes for common hardware quirks (IKEA Tradfri).
 
 ## Installation
 
@@ -56,16 +56,16 @@ A controller defines the global behavior for a group of lights. You create a con
 
 ### 2. Light Level (Subentries)
 
-After creating a controller, you can attach individual lights to it. Each light can have its own specific workarounds or overrides that take precedence over controller settings.
+After creating a controller, you can attach individual lights to it. Each light can have its own specific control mode or overrides that take precedence over controller settings.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| Device workaround | enum | none | Select `tradfri` if needed. |
-| Override warmest temp | int | None | Use a specific warmest Kelvin for this bulb. |
-| Override coolest temp | int | None | Use a specific coolest Kelvin for this bulb. |
-| Override min brightness | int | None | Use a specific minimum brightness for this bulb. |
-| Override max brightness | int | None | Use a specific maximum brightness for this bulb. |
-| Override manual control | enum | None | Specific detection mode for this bulb. |
+| Control mode | enum | auto | How commands are sent to this light. See [Control Modes](#control-modes). |
+| Override warmest temp | int | None | Use a specific warmest Kelvin for this light. |
+| Override coolest temp | int | None | Use a specific coolest Kelvin for this light. |
+| Override min brightness | int | None | Use a specific minimum brightness for this light. |
+| Override max brightness | int | None | Use a specific maximum brightness for this light. |
+| Override manual control | enum | None | Specific detection mode for this light. |
 
 HA light groups are supported too. Turning on a group adapts each member light using the controller that owns that member, so cross-controller groups work as expected. Turning on a single member light still behaves normally. Group entities themselves cannot be attached as managed lights; the config flow rejects them.
 
@@ -112,11 +112,14 @@ data:
   manual_control: true
 ```
 
-## Device Workarounds
+## Control Modes
 
-Some lighting hardware requires special handling:
+The Control mode setting on each attached light selects how Adaptive Lighting Redux talks to that light's firmware. This is unrelated to the Zigbee gateway you use (Z2M, ZHA, deCONZ, …) — it addresses limitations inside the light's own firmware.
 
-- **IKEA Tradfri**: These bulbs have a firmware limitation where they cannot process brightness and color temperature in a single command — the color update is silently dropped. This workaround sends them as two separate sequential commands. Applies regardless of the Zigbee gateway in use (Z2M, ZHA, deCONZ, etc.).
+- **Auto-detect (recommended)**: Auto-detect selects the best mode for a light based on the light's manufacturer, model, and integration.
+- **Default**: Default behavior suitable for most lights.
+- **IKEA Tradfri**: IKEA Tradfri lights cannot transition brightness and color in parallel due to limitations in their firmware, and they ignore commands during color transitions. This mode does not use transitions and works with all Zigbee bridges. Pair with a short update interval (30 seconds) so changes still look gradual.
+- **IKEA Tradfri for Zigbee2MQTT 2.4.0**: IKEA Tradfri lights cannot transition brightness and color in parallel due to limitations in their firmware, and they ignore commands during color transitions. This mode splits updates into two sequential commands so both transition smoothly, and relies on a workaround in Zigbee2MQTT to prevent ignored commands.
 
 ## FAQ / Troubleshooting
 
