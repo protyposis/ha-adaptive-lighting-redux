@@ -17,6 +17,8 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_COLOR_TEMP,
+    CONF_OVERRIDE_MAX_BRIGHTNESS,
+    CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET,
@@ -449,3 +451,37 @@ async def test_light_subentry_reconfigure_does_not_auto_split_group_entity(
     errors = result.get("errors")
     assert errors is not None
     assert errors["light_entity_id"] == "light_is_group"
+
+
+async def test_light_subentry_auto_split_propagates_form_data_to_each_member(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+    group_entity_id = _setup_group_light(hass, members=["light.member_a", "light.member_b"])
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={
+            CONF_LIGHT_ENTITY_ID: group_entity_id,
+            CONF_OVERRIDE_MIN_BRIGHTNESS: 5,
+            CONF_OVERRIDE_MAX_BRIGHTNESS: 80,
+        },
+    )
+    assert result.get("type") == FlowResultType.MENU
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={"next_step_id": "confirm"},
+    )
+    assert result.get("type") == FlowResultType.ABORT
+    assert result.get("reason") == "auto_split_complete"
+
+    light_subentries = [s for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_LIGHT]
+    by_id = {s.data[CONF_LIGHT_ENTITY_ID]: s.data for s in light_subentries}
+    assert set(by_id) == {"light.member_a", "light.member_b"}
+    for member_id, data in by_id.items():
+        assert data[CONF_LIGHT_ENTITY_ID] == member_id
+        assert data[CONF_OVERRIDE_MIN_BRIGHTNESS] == 5
+        assert data[CONF_OVERRIDE_MAX_BRIGHTNESS] == 80

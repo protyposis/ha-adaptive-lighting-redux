@@ -424,6 +424,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
     _split_group_entity_id: str | None = None
     _split_members_to_add: list[str] = []
     _split_members_skipped: list[str] = []
+    _split_user_input: dict[str, Any] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
@@ -443,6 +444,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
                 self._split_group_entity_id = entity_id
                 self._split_members_to_add = to_add
                 self._split_members_skipped = skipped
+                self._split_user_input = dict(user_input)
                 return await self.async_step_confirm_split()
             elif entity_id in attached:
                 errors[CONF_LIGHT_ENTITY_ID] = "light_already_attached"
@@ -517,16 +519,12 @@ class LightSubentryFlow(ConfigSubentryFlow):
             return self.async_abort(reason="auto_split_no_new_members")
 
         entry = self._get_entry()
+        base_data = dict(self._split_user_input)
         for member in members_to_add:
             self.hass.config_entries.async_add_subentry(
                 entry,
                 ConfigSubentry(
-                    data=MappingProxyType(
-                        {
-                            CONF_LIGHT_ENTITY_ID: member,
-                            CONF_WORKAROUND: WorkaroundType.AUTO.value,
-                        }
-                    ),
+                    data=MappingProxyType({**base_data, CONF_LIGHT_ENTITY_ID: member}),
                     subentry_type=SUBENTRY_TYPE_LIGHT,
                     title=_friendly_title(self.hass, member),
                     unique_id=None,
