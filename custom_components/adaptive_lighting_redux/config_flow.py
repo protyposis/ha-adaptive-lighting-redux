@@ -75,7 +75,7 @@ from .const import (
     BrightnessMode,
     WorkaroundType,
 )
-from .group_expansion import is_light_group
+from .group_expansion import expand_light_groups, is_light_group
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -432,7 +432,18 @@ class LightSubentryFlow(ConfigSubentryFlow):
             entity_id = user_input.get(CONF_LIGHT_ENTITY_ID, "")
             attached = _get_all_attached_light_ids(self.hass)
             if _is_group_entity(self.hass, entity_id):
-                errors[CONF_LIGHT_ENTITY_ID] = "light_is_group"
+                members = expand_light_groups(self.hass, [entity_id])
+                to_add = [m for m in members if m not in attached]
+                skipped = [m for m in members if m in attached]
+                if not to_add:
+                    return self.async_abort(
+                        reason="auto_split_no_new_members",
+                        description_placeholders={"group": entity_id},
+                    )
+                self._split_group_entity_id = entity_id
+                self._split_members_to_add = to_add
+                self._split_members_skipped = skipped
+                return await self.async_step_confirm_split()
             elif entity_id in attached:
                 errors[CONF_LIGHT_ENTITY_ID] = "light_already_attached"
             else:
