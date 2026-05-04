@@ -12,23 +12,11 @@ import logging
 from homeassistant.core import Context, HomeAssistant
 
 from .adaptation_engine import AdaptationDecision
-from .const import AL_CONTEXT_ID_PREFIX, DOMAIN, WorkaroundType
+from .al_context import make_al_context
+from .const import WorkaroundType
 from .workarounds import NoWorkaround, WorkaroundPlugin, _HassLike, _ServicesLike, get_workaround
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def _make_al_context(
-    hass: HomeAssistant,
-    *,
-    user_id: str | None = None,
-    parent_id: str | None = None,
-) -> Context:
-    """Create a unique HA Context with an AL-prefixed ID."""
-    store = hass.data.setdefault(DOMAIN, {})
-    counter = int(store.get("al_context_counter", 0)) + 1
-    store["al_context_counter"] = counter
-    return Context(user_id=user_id, parent_id=parent_id, id=f"{AL_CONTEXT_ID_PREFIX}{counter:08d}")
 
 
 class LightController:
@@ -61,7 +49,7 @@ class LightController:
 
         entity_id = decision.entity_id
         service_data = decision.service_data
-        context = _make_al_context(self._hass)
+        context = make_al_context(self._hass)
 
         workaround = self._workarounds.get(entity_id) or NoWorkaround()
 
@@ -86,7 +74,7 @@ class LightController:
         service_data = dict(patch)
         service_data["transition"] = transition
         workaround = self._workarounds.get(entity_id) or NoWorkaround()
-        context = _make_al_context(
+        context = make_al_context(
             self._hass,
             user_id=parent_context.user_id if parent_context is not None else None,
             parent_id=parent_context.id if parent_context is not None else None,
@@ -103,7 +91,7 @@ class LightController:
             "toggle",
             {"entity_id": entity_id},
             blocking=False,
-            context=_make_al_context(self._hass),
+            context=make_al_context(self._hass),
         )
 
     async def _apply_refresh_with_context(

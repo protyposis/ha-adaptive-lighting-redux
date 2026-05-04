@@ -9,10 +9,10 @@ from typing import TYPE_CHECKING
 from homeassistant.const import ATTR_ENTITY_ID, STATE_ON
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 
-from .const import AL_CONTEXT_ID_PREFIX, DOMAIN, WorkaroundType
+from .al_context import is_al_context, make_al_context
+from .const import DOMAIN, WorkaroundType
 from .group_expansion import extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
-from .light_controller import _make_al_context
 
 if TYPE_CHECKING:
     from .coordinator import AdaptiveLightingCoordinator
@@ -39,7 +39,6 @@ def ensure_global_state(hass: HomeAssistant) -> None:
     store.setdefault("light_owners", {})
     store.setdefault("interceptor_refcount", 0)
     store.setdefault("interceptor_unsubs", None)
-    store.setdefault("al_context_counter", 0)
 
 
 async def install_global_interceptor(hass: HomeAssistant) -> None:
@@ -94,7 +93,7 @@ async def _async_intercept_light_service(
 ) -> InterceptResult:
     """Globally intercept light.turn_on and light.toggle calls."""
     context_id = call.context.id if call.context else ""
-    if context_id.startswith(AL_CONTEXT_ID_PREFIX):
+    if is_al_context(hass, context_id):
         return INTERCEPT_PASS
 
     targets = extract_target_entity_ids(hass, data)
@@ -182,7 +181,7 @@ async def _async_intercept_light_service(
             light.mark_manual(brightness=has_brightness, color=has_color)
 
         if service == "toggle" and light_is_on:
-            al_context = _make_al_context(
+            al_context = make_al_context(
                 hass,
                 user_id=call.context.user_id,
                 parent_id=call.context.id,

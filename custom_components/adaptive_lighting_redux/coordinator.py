@@ -29,8 +29,8 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
+from .al_context import is_al_context
 from .const import (
-    AL_CONTEXT_ID_PREFIX,
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_INTERVAL,
@@ -671,7 +671,7 @@ class AdaptiveLightingCoordinator:
             return
 
         context_id: str = event.context.id if event.context else ""
-        if context_id.startswith(AL_CONTEXT_ID_PREFIX):
+        if is_al_context(self.hass, context_id):
             return
 
         raw_service_data = event.data.get(ATTR_SERVICE_DATA) or {}

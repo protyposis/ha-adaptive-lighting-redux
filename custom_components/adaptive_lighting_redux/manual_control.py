@@ -3,8 +3,9 @@ ManualControlTracker: per-light manual override state machine.
 
 Core design:
 - Every light has independent ManualState (brightness_manual, color_manual).
-- Detection: when a light.turn_on arrives, we check if its context_id starts
-  with AL_CONTEXT_ID_PREFIX. If not, it may be a manual change.
+- Detection: when a light.turn_on arrives, we ask the injected `is_al_context`
+  predicate whether the context_id was issued by AL. If not, it may be a manual
+  change.
 - AdaptMode controls how we respond:
     ADAPT_ALL:         always adapt (ignore manual state)
     ADAPT_UNSPECIFIED: adapt only attrs not marked manual
@@ -17,10 +18,11 @@ and calls into this tracker.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from .const import AL_CONTEXT_ID_PREFIX, AdaptMode
+from .const import AdaptMode
 
 # ── Data classes ──────────────────────────────────────────────────────────────
 
@@ -77,8 +79,9 @@ class ManualControlTracker:
     Thread safety: designed for asyncio single-thread; no locking needed.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, is_al_context: Callable[[str], bool] = lambda _id: False) -> None:
         self._states: dict[str, ManualState] = {}
+        self._is_al_context = is_al_context
 
     # ── State access ──────────────────────────────────────────────────────────
 
@@ -104,8 +107,7 @@ class ManualControlTracker:
     # ── Detection ─────────────────────────────────────────────────────────────
 
     def is_al_context(self, context_id: str) -> bool:
-        """Return True if this context_id was created by AL."""
-        return context_id.startswith(AL_CONTEXT_ID_PREFIX)
+        return self._is_al_context(context_id)
 
     def process_service_call(
         self,

@@ -11,7 +11,8 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import Context, ServiceCall
 
 import custom_components.adaptive_lighting_redux.interceptor as integration
-from custom_components.adaptive_lighting_redux.const import AL_CONTEXT_ID_PREFIX, DOMAIN
+from custom_components.adaptive_lighting_redux.al_context import is_al_context, make_al_context
+from custom_components.adaptive_lighting_redux.const import DOMAIN
 from custom_components.adaptive_lighting_redux.hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS
 from custom_components.adaptive_lighting_redux.light_controller import LightController
 
@@ -66,7 +67,7 @@ async def test_passes_through_al_context_unchanged(monkeypatch: pytest.MonkeyPat
         hass,
         "turn_on",
         data,
-        context=Context(id=f"{AL_CONTEXT_ID_PREFIX}00000001"),
+        context=make_al_context(hass),
     )
 
     def fail_extract(*_args: object, **_kwargs: object) -> list[str]:
@@ -185,7 +186,7 @@ async def test_group_call_suppresses_and_fans_out_to_owned_children(monkeypatch:
     for awaited in hass.services.async_call.await_args_list:
         assert awaited.kwargs["blocking"] is False
         child_context = awaited.kwargs["context"]
-        assert child_context.id.startswith(AL_CONTEXT_ID_PREFIX)
+        assert is_al_context(hass, child_context.id)
         assert child_context.user_id == "user-1"
         assert child_context.parent_id == "ctx-1"
 

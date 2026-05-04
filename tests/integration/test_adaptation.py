@@ -24,8 +24,8 @@ from pytest_homeassistant_custom_component.common import (
     setup_test_component_platform,
 )
 
+from custom_components.adaptive_lighting_redux.al_context import is_al_context
 from custom_components.adaptive_lighting_redux.const import (
-    AL_CONTEXT_ID_PREFIX,
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_CONTROLLER_NAME,
@@ -388,7 +388,7 @@ async def test_tradfri_turn_on_with_transition_emits_three_calls(
         if data.get(ATTR_DOMAIN) != "light" or data.get(ATTR_SERVICE) != SERVICE_TURN_ON:
             return
         ctx_id = event.context.id if event.context is not None else ""
-        if not ctx_id.startswith(AL_CONTEXT_ID_PREFIX):
+        if not is_al_context(hass, ctx_id):
             return
         captured.append(dict(data.get(ATTR_SERVICE_DATA, {})))
 

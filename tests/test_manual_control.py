@@ -4,16 +4,22 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from adaptive_lighting_redux.const import AL_CONTEXT_ID_PREFIX, AdaptMode
+from adaptive_lighting_redux.const import AdaptMode
 from adaptive_lighting_redux.manual_control import (
     ManualControlTracker,
     ManualState,
     ServiceCallInfo,
 )
 
+_AL_CTX = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+
+
+def _is_al(context_id: str) -> bool:
+    return context_id == _AL_CTX
+
 
 def al_ctx() -> str:
-    return f"{AL_CONTEXT_ID_PREFIX}12345"
+    return _AL_CTX
 
 
 def user_ctx() -> str:
@@ -74,7 +80,7 @@ def test_manual_state_reset():
 
 
 def test_al_context_recognized():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     assert tracker.is_al_context(al_ctx())
     assert not tracker.is_al_context(user_ctx())
 
@@ -83,7 +89,7 @@ def test_al_context_recognized():
 
 
 def test_al_call_resets_manual_state():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True, color=True)
     call = make_call(context_id=al_ctx(), has_brightness=True, has_color=True)
     tracker.process_service_call(call, AdaptMode.ADAPT_UNSPECIFIED)
@@ -92,7 +98,7 @@ def test_al_call_resets_manual_state():
 
 
 def test_user_call_on_on_light_marks_brightness():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     call = make_call(has_brightness=True, has_color=False, light_was_on=True)
     tracker.process_service_call(call, AdaptMode.ADAPT_UNSPECIFIED)
     state = tracker.get_state("light.test")
@@ -101,7 +107,7 @@ def test_user_call_on_on_light_marks_brightness():
 
 
 def test_user_call_on_on_light_marks_color():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     call = make_call(has_brightness=False, has_color=True, light_was_on=True)
     tracker.process_service_call(call, AdaptMode.ADAPT_UNSPECIFIED)
     state = tracker.get_state("light.test")
@@ -110,7 +116,7 @@ def test_user_call_on_on_light_marks_color():
 
 
 def test_adapt_all_never_marks_manual_on_turn_on():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     call = make_call(has_brightness=True, has_color=True, light_was_on=False)
     tracker.process_service_call(call, AdaptMode.ADAPT_ALL)
     state = tracker.get_state("light.test")
@@ -118,7 +124,7 @@ def test_adapt_all_never_marks_manual_on_turn_on():
 
 
 def test_adapt_none_marks_all_on_bare_turn_on():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     call = make_call(has_brightness=False, has_color=False, light_was_on=False)
     tracker.process_service_call(call, AdaptMode.ADAPT_NONE)
     state = tracker.get_state("light.test")
@@ -130,20 +136,20 @@ def test_adapt_none_marks_all_on_bare_turn_on():
 
 
 def test_adapt_all_always_adapts():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True, color=True)
     assert tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_ALL)
     assert tracker.should_adapt_color("light.test", AdaptMode.ADAPT_ALL)
 
 
 def test_adapt_none_never_adapts():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     assert not tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_NONE)
     assert not tracker.should_adapt_color("light.test", AdaptMode.ADAPT_NONE)
 
 
 def test_adapt_unspecified_respects_manual_flags():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True)
     assert not tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_UNSPECIFIED)
     assert tracker.should_adapt_color("light.test", AdaptMode.ADAPT_UNSPECIFIED)
@@ -153,7 +159,7 @@ def test_adapt_unspecified_respects_manual_flags():
 
 
 def test_auto_reset_expired():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True)
     state = tracker.get_state("light.test")
     # Manually backdate the timestamp
@@ -164,7 +170,7 @@ def test_auto_reset_expired():
 
 
 def test_auto_reset_not_expired():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", color=True)
     reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=300)
     assert not reset
@@ -172,7 +178,7 @@ def test_auto_reset_not_expired():
 
 
 def test_auto_reset_zero_disabled():
-    tracker = ManualControlTracker()
+    tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True)
     state = tracker.get_state("light.test")
     state.last_manual_at = datetime.now(tz=UTC) - timedelta(seconds=9999)
