@@ -61,6 +61,7 @@ from .const import (
     BrightnessMode,
     WorkaroundType,
 )
+from .device_helpers import attach_subentry_to_light_device
 from .dispatcher import (
     ALDispatcher,
     ConfigUpdated,
@@ -260,6 +261,7 @@ class AdaptiveLightingCoordinator:
         self._lights[entity_id] = light
         self._subentry_ids[entity_id] = subentry.subentry_id
         self._register_light_owner(entity_id)
+        attach_subentry_to_light_device(self.hass, self.entry_id, subentry.subentry_id, entity_id)
 
         workaround = (
             resolve_workaround_type(self.hass, entity_id)
