@@ -198,7 +198,8 @@
       },
       "abort": {
         "auto_split_complete": "Added {count} light(s) from group {group}.",
-        "auto_split_no_new_members": "All members of {group} are already configured."
+        "auto_split_no_new_members": "All members of {group} are already configured.",
+        "reconfigure_successful": "Light updated."
       }
     }
   },
