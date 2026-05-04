@@ -1,0 +1,126 @@
+# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
+from custom_components.adaptive_lighting_redux.const import WorkaroundType
+from custom_components.adaptive_lighting_redux.diagnostics import async_get_config_entry_diagnostics
+from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
+from custom_components.adaptive_lighting_redux.manual_control import ManualState
+
+
+def _make_light(
+    entity_id: str,
+    *,
+    is_on: bool = False,
+    sleep_mode: bool = False,
+    workaround: WorkaroundType = WorkaroundType.NONE,
+    caps: LightCapabilities | None = None,
+    brightness_manual: bool = False,
+    color_manual: bool = False,
+) -> ManagedLight:
+    light = ManagedLight(entity_id=entity_id, overrides=LightOverrides(), workaround=workaround)
+    light.is_on = is_on
+    light.sleep_mode = sleep_mode
+    light._capabilities = caps
+    light._manual = ManualState(brightness_manual=brightness_manual, color_manual=color_manual)
+    return light
+
+
+def _make_entry(entry_id: str, title: str, options: dict, lights: dict) -> SimpleNamespace:
+    class FakeCoordinator:
+        def __init__(self) -> None:
+            self.managed_entity_ids = list(lights.keys())
+            self._lights = lights
+
+        def get_light(self, entity_id: str) -> ManagedLight | None:
+            return self._lights.get(entity_id)
+
+    entry = SimpleNamespace(
+        entry_id=entry_id,
+        title=title,
+        options=options,
+        runtime_data=FakeCoordinator(),
+    )
+    return entry
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_returns_entry_metadata() -> None:
+    entry = _make_entry("entry-1", "Living Room", {"interval": 90}, {})
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+
+    assert result["entry_id"] == "entry-1"
+    assert result["title"] == "Living Room"
+    assert result["options"] == {"interval": 90}
+    assert result["lights"] == {}
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_light_with_no_capabilities() -> None:
+    light = _make_light("light.kitchen", is_on=True)
+    entry = _make_entry("e1", "T", {}, {"light.kitchen": light})
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+
+    info = result["lights"]["light.kitchen"]
+    assert info["is_on"] is True
+    assert info["sleep_mode"] is False
+    assert info["workaround"] == WorkaroundType.NONE.value
+    assert info["capabilities"] is None
+    assert info["manual"]["brightness_manual"] is False
+    assert info["manual"]["color_manual"] is False
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_light_with_capabilities() -> None:
+    from custom_components.adaptive_lighting_redux.capability_checker import CM_BRIGHTNESS, CM_COLOR_TEMP
+
+    caps = LightCapabilities(entity_id="light.bedroom", supported_color_modes=frozenset({CM_BRIGHTNESS, CM_COLOR_TEMP}))
+    light = _make_light("light.bedroom", is_on=False, caps=caps, brightness_manual=True)
+    entry = _make_entry("e1", "T", {}, {"light.bedroom": light})
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+
+    info = result["lights"]["light.bedroom"]
+    assert info["capabilities"] is not None
+    assert info["capabilities"]["supports_brightness"] is True
+    assert info["capabilities"]["supports_color_temp"] is True
+    assert info["capabilities"]["is_onoff_only"] is False
+    assert info["manual"]["brightness_manual"] is True
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
+    class FakeCoordinator:
+        managed_entity_ids = ["light.ghost"]
+
+        def get_light(self, entity_id: str) -> None:
+            return None
+
+    entry = SimpleNamespace(
+        entry_id="e1",
+        title="T",
+        options={},
+        runtime_data=FakeCoordinator(),
+    )
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    assert result["lights"]["light.ghost"] == {"managed": False}
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_sleep_mode_and_workaround() -> None:
+    light = _make_light(
+        "light.hall",
+        sleep_mode=True,
+        workaround=WorkaroundType.TRADFRI,
+        color_manual=True,
+    )
+    entry = _make_entry("e1", "T", {}, {"light.hall": light})
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+
+    info = result["lights"]["light.hall"]
+    assert info["sleep_mode"] is True
+    assert info["workaround"] == WorkaroundType.TRADFRI.value
+    assert info["manual"]["color_manual"] is True

@@ -1,0 +1,209 @@
+# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportPrivateUsage=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from custom_components.adaptive_lighting_redux.capability_checker import (
+    CM_BRIGHTNESS,
+    CM_COLOR_TEMP,
+    LightCapabilities,
+)
+from custom_components.adaptive_lighting_redux.const import AdaptMode, WorkaroundType
+from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight, from_subentry
+from custom_components.adaptive_lighting_redux.manual_control import ManualState
+from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues
+
+
+def _light(entity_id: str = "light.x") -> ManagedLight:
+    return ManagedLight(entity_id=entity_id, overrides=LightOverrides(), workaround=WorkaroundType.NONE)
+
+
+def _caps_both() -> LightCapabilities:
+    return LightCapabilities(entity_id="light.x", supported_color_modes=frozenset({CM_BRIGHTNESS, CM_COLOR_TEMP}))
+
+
+def _caps_brightness_only() -> LightCapabilities:
+    return LightCapabilities(entity_id="light.x", supported_color_modes=frozenset({CM_BRIGHTNESS}))
+
+
+def _values(brightness_pct: int = 70, color_temp_kelvin: int = 4000) -> AdaptiveValues:
+    return AdaptiveValues(brightness_pct=brightness_pct, color_temp_kelvin=color_temp_kelvin, sun_position=0.5)
+
+
+def test_build_turn_on_patch_returns_none_when_no_capabilities() -> None:
+    light = _light()
+    assert light.build_turn_on_patch(AdaptMode.ADAPT_ALL, _values(), 1, 1000) is None
+
+
+def test_build_turn_on_patch_adapt_all_both_caps() -> None:
+    light = _light()
+    light._capabilities = _caps_both()
+    patch = light.build_turn_on_patch(AdaptMode.ADAPT_ALL, _values(brightness_pct=50, color_temp_kelvin=3500), 1, 1000)
+
+    assert patch is not None
+    assert "brightness" in patch
+    assert patch["color_temp_kelvin"] == 3500
+
+
+def test_build_turn_on_patch_adapt_none_returns_none() -> None:
+    light = _light()
+    light._capabilities = _caps_both()
+    patch = light.build_turn_on_patch(AdaptMode.ADAPT_NONE, _values(), 1, 1000)
+    assert patch is None
+
+
+def test_build_turn_on_patch_brightness_only_cap_no_color() -> None:
+    light = _light()
+    light._capabilities = _caps_brightness_only()
+    patch = light.build_turn_on_patch(AdaptMode.ADAPT_ALL, _values(), 1, 1000)
+
+    assert patch is not None
+    assert "brightness" in patch
+    assert "color_temp_kelvin" not in patch
+
+
+def test_build_turn_on_patch_sleep_mode_uses_sleep_values() -> None:
+    light = _light()
+    light._capabilities = _caps_both()
+    light.sleep_mode = True
+    patch = light.build_turn_on_patch(AdaptMode.ADAPT_ALL, _values(brightness_pct=80, color_temp_kelvin=5000), 5, 1000)
+
+    assert patch is not None
+    assert patch["color_temp_kelvin"] == 1000
+    expected_brightness = round(5 / 100 * 255)
+    assert patch["brightness"] == expected_brightness
+
+
+def test_build_turn_on_patch_adapt_unspecified_skips_manual_attrs() -> None:
+    light = _light()
+    light._capabilities = _caps_both()
+    light._manual = ManualState(brightness_manual=True, color_manual=False)
+    patch = light.build_turn_on_patch(AdaptMode.ADAPT_UNSPECIFIED, _values(), 1, 1000)
+
+    assert patch is not None
+    assert "brightness" not in patch
+    assert "color_temp_kelvin" in patch
+
+
+def test_seed_from_ha_state_sets_is_on_and_available() -> None:
+    light = _light()
+    light.seed_from_ha_state("on", {})
+    assert light.is_on is True
+    assert light.is_available is True
+
+
+def test_seed_from_ha_state_off() -> None:
+    light = _light()
+    light.seed_from_ha_state("off", {})
+    assert light.is_on is False
+
+
+def test_seed_from_ha_state_none_does_not_set_is_on() -> None:
+    light = _light()
+    light.is_on = True
+    light.seed_from_ha_state(None, {})
+    assert light.is_on is True
+
+
+def test_seed_from_ha_state_none_still_updates_capabilities() -> None:
+    light = _light()
+    attrs: dict[str, object] = {"supported_color_modes": [CM_BRIGHTNESS]}
+    light.seed_from_ha_state(None, attrs)
+    assert light.capabilities is not None
+    assert light.capabilities.supports_brightness is True
+
+
+def test_detach_calls_unsub_and_clears() -> None:
+    light = _light()
+    unsub = MagicMock()
+    light.state_unsub = unsub
+    light.detach()
+
+    unsub.assert_called_once()
+    assert light.state_unsub is None
+
+
+def test_detach_is_idempotent_when_no_unsub() -> None:
+    light = _light()
+    light.state_unsub = None
+    light.detach()
+
+
+def test_handle_state_changed_off_to_on_returns_true() -> None:
+    light = _light()
+    light.is_on = False
+    just_turned_on = light.handle_state_changed("on", None, {})
+    assert just_turned_on is True
+    assert light.is_on is True
+
+
+def test_handle_state_changed_already_on_returns_false() -> None:
+    light = _light()
+    light.is_on = True
+    just_turned_on = light.handle_state_changed("on", None, {})
+    assert just_turned_on is False
+
+
+def test_handle_state_changed_turn_off_resets_manual() -> None:
+    light = _light()
+    light.is_on = True
+    light._manual = ManualState(brightness_manual=True, color_manual=True)
+    light.handle_state_changed("off", None, {})
+    assert light._manual.brightness_manual is False
+    assert light._manual.color_manual is False
+
+
+def test_handle_state_changed_none_marks_unavailable() -> None:
+    light = _light()
+    light.is_available = True
+    just_turned_on = light.handle_state_changed(None, None, {})
+    assert just_turned_on is False
+    assert light.is_available is False
+
+
+def test_from_subentry_creates_managed_light() -> None:
+    data = {"light_entity_id": "light.test", "workaround": WorkaroundType.NONE.value}
+    light = from_subentry(data, "light.test")
+    assert light.entity_id == "light.test"
+    assert light.workaround == WorkaroundType.NONE
+
+
+@pytest.mark.asyncio
+async def test_async_fetch_capabilities_updates_cache() -> None:
+    light = _light()
+    caps = _caps_both()
+    checker_mock = MagicMock()
+    checker_mock.async_fetch = AsyncMock(return_value=caps)
+
+    import custom_components.adaptive_lighting_redux.managed_light as ml_module
+
+    original = ml_module.CapabilityChecker
+    ml_module.CapabilityChecker = MagicMock(return_value=checker_mock)
+    try:
+        result = await light.async_fetch_capabilities(MagicMock())
+        assert result is caps
+        assert light._capabilities is caps
+    finally:
+        ml_module.CapabilityChecker = original
+
+
+@pytest.mark.asyncio
+async def test_async_fetch_capabilities_returns_cached_when_fetch_returns_none() -> None:
+    light = _light()
+    existing_caps = _caps_brightness_only()
+    light._capabilities = existing_caps
+
+    checker_mock = MagicMock()
+    checker_mock.async_fetch = AsyncMock(return_value=None)
+
+    import custom_components.adaptive_lighting_redux.managed_light as ml_module
+
+    original = ml_module.CapabilityChecker
+    ml_module.CapabilityChecker = MagicMock(return_value=checker_mock)
+    try:
+        result = await light.async_fetch_capabilities(MagicMock())
+        assert result is existing_caps
+    finally:
+        ml_module.CapabilityChecker = original
