@@ -304,6 +304,17 @@ def _get_all_attached_light_ids(hass: HomeAssistant, exclude_entry_id: str | Non
     return attached
 
 
+def _get_attached_light_owners(hass: HomeAssistant) -> dict[str, str]:
+    owners: dict[str, str] = {}
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        for subentry in entry.subentries.values():
+            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
+                light_id = subentry.data.get(CONF_LIGHT_ENTITY_ID)
+                if light_id:
+                    owners[light_id] = entry.title
+    return owners
+
+
 def _is_group_entity(hass: HomeAssistant, entity_id: str) -> bool:
     return is_light_group(hass, entity_id)
 
@@ -425,6 +436,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
     _split_members_to_add: list[str] = []
     _split_members_skipped: list[str] = []
     _split_user_input: dict[str, Any] = {}
+    _split_skipped_owners: dict[str, str] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
@@ -433,17 +445,26 @@ class LightSubentryFlow(ConfigSubentryFlow):
             entity_id = user_input.get(CONF_LIGHT_ENTITY_ID, "")
             attached = _get_all_attached_light_ids(self.hass)
             if _is_group_entity(self.hass, entity_id):
+                owners = _get_attached_light_owners(self.hass)
                 members = expand_light_groups(self.hass, [entity_id])
                 to_add = [m for m in members if m not in attached]
                 skipped = [m for m in members if m in attached]
+                skipped_owners = {m: owners[m] for m in skipped if m in owners}
                 if not to_add:
                     return self.async_abort(
-                        reason="auto_split_no_new_members",
-                        description_placeholders={"group": entity_id},
+                        reason="auto_split_all_attached_elsewhere",
+                        description_placeholders={
+                            "group": entity_id,
+                            "members_with_owners": "\n".join(
+                                f"- {m} — already on {skipped_owners.get(m, 'another controller')}" for m in skipped
+                            )
+                            or "(none)",
+                        },
                     )
                 self._split_group_entity_id = entity_id
                 self._split_members_to_add = to_add
                 self._split_members_skipped = skipped
+                self._split_skipped_owners = skipped_owners
                 self._split_user_input = dict(user_input)
                 return await self.async_step_confirm_split()
             elif entity_id in attached:
@@ -490,6 +511,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
         group_entity_id = self._split_group_entity_id
         members_to_add = self._split_members_to_add
         members_skipped = self._split_members_skipped
+        skipped_owners = self._split_skipped_owners
 
         if group_entity_id is None:
             return self.async_abort(reason="auto_split_no_new_members")
@@ -499,7 +521,8 @@ class LightSubentryFlow(ConfigSubentryFlow):
             "total": str(len(members_to_add) + len(members_skipped)),
             "members_to_add": "\n".join(f"- {m}" for m in members_to_add) or "(none)",
             "skipped_section": (
-                "Already attached (skipped):\n" + "\n".join(f"- {m}" for m in members_skipped)
+                "Already attached to another controller (skipped):\n"
+                + "\n".join(f"- {m} — on {skipped_owners.get(m, 'another controller')}" for m in members_skipped)
                 if members_skipped
                 else ""
             ),

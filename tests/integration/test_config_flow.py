@@ -362,7 +362,9 @@ async def test_light_subentry_auto_split_skips_already_attached_members(hass: Ho
     assert result.get("step_id") == "confirm_split"
     placeholders = result.get("description_placeholders") or {}
     assert "light.member_new" in placeholders.get("members_to_add", "")
-    assert "light.kitchen" in placeholders.get("skipped_section", "")
+    skipped_section = placeholders.get("skipped_section", "")
+    assert "light.kitchen" in skipped_section
+    assert "Living Room" in skipped_section
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
@@ -423,8 +425,11 @@ async def test_light_subentry_auto_split_aborts_when_all_members_attached(
     )
 
     assert result.get("type") == FlowResultType.ABORT
-    assert result.get("reason") == "auto_split_no_new_members"
-    assert (result.get("description_placeholders") or {}).get("group") == group_entity_id
+    assert result.get("reason") == "auto_split_all_attached_elsewhere"
+    placeholders = result.get("description_placeholders") or {}
+    assert placeholders.get("group") == group_entity_id
+    assert "light.kitchen" in placeholders.get("members_with_owners", "")
+    assert "Living Room" in placeholders.get("members_with_owners", "")
 
 
 async def test_light_subentry_reconfigure_does_not_auto_split_group_entity(
@@ -485,3 +490,92 @@ async def test_light_subentry_auto_split_propagates_form_data_to_each_member(has
         assert data[CONF_LIGHT_ENTITY_ID] == member_id
         assert data[CONF_OVERRIDE_MIN_BRIGHTNESS] == 5
         assert data[CONF_OVERRIDE_MAX_BRIGHTNESS] == 80
+
+
+async def test_light_subentry_auto_split_reports_owning_controller_when_all_attached_elsewhere(
+    hass: HomeAssistant,
+) -> None:
+    other_entry = await _create_entry_with_light_subentry(hass)
+    target_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Bedroom",
+        data={CONF_CONTROLLER_NAME: "Bedroom"},
+        options={
+            CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+            CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+            CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+            CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+            CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
+            CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
+            CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+            CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
+            CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+            CONF_TRANSITION: DEFAULT_TRANSITION,
+            CONF_INTERVAL: DEFAULT_INTERVAL,
+            CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+        },
+    )
+    target_entry.add_to_hass(hass)
+    group_entity_id = _setup_group_light(hass, members=["light.kitchen"])
+
+    result = await hass.config_entries.subentries.async_init(
+        (target_entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+    )
+
+    assert result.get("type") == FlowResultType.ABORT
+    assert result.get("reason") == "auto_split_all_attached_elsewhere"
+    placeholders = result.get("description_placeholders") or {}
+    members_with_owners = placeholders.get("members_with_owners", "")
+    assert "light.kitchen" in members_with_owners
+    assert other_entry.title in members_with_owners
+
+    target_lights = [s for s in target_entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_LIGHT]
+    assert target_lights == []
+
+
+async def test_light_subentry_auto_split_skipped_section_shows_other_controller_owner(
+    hass: HomeAssistant,
+) -> None:
+    other_entry = await _create_entry_with_light_subentry(hass)
+    target_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Bedroom",
+        data={CONF_CONTROLLER_NAME: "Bedroom"},
+        options={
+            CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+            CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+            CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+            CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+            CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
+            CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
+            CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+            CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
+            CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+            CONF_TRANSITION: DEFAULT_TRANSITION,
+            CONF_INTERVAL: DEFAULT_INTERVAL,
+            CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+        },
+    )
+    target_entry.add_to_hass(hass)
+    group_entity_id = _setup_group_light(hass, members=["light.kitchen", "light.member_new"])
+
+    result = await hass.config_entries.subentries.async_init(
+        (target_entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+    )
+
+    assert result.get("type") == FlowResultType.MENU
+    placeholders = result.get("description_placeholders") or {}
+    skipped_section = placeholders.get("skipped_section", "")
+    assert "light.kitchen" in skipped_section
+    assert other_entry.title in skipped_section
+    assert "light.member_new" in placeholders.get("members_to_add", "")

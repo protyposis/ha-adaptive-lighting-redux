@@ -203,6 +203,7 @@
       "abort": {
         "auto_split_complete": "Added {count} light(s) from group {group}.",
         "auto_split_no_new_members": "All members of {group} are already configured.",
+        "auto_split_all_attached_elsewhere": "All members of {group} are already managed by an Adaptive Lighting controller, so there is nothing to add here:\n\n{members_with_owners}\n\nA light can only belong to one controller at a time. Reconfigure or delete it from its current controller first if you want to move it.",
         "split_aborted": "Cancelled. No lights were added.",
         "reconfigure_successful": "Light updated."
       }
