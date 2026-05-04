@@ -10,6 +10,7 @@ A light entity can only belong to ONE controller (enforced by checking all exist
 from __future__ import annotations
 
 import logging
+from types import MappingProxyType
 from typing import Any
 
 import voluptuous as vol
@@ -19,6 +20,7 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
+    ConfigSubentry,
     ConfigSubentryData,
     ConfigSubentryFlow,
     OptionsFlow,
@@ -419,6 +421,10 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
 class LightSubentryFlow(ConfigSubentryFlow):
     """Subentry flow for attaching a light to an AL controller."""
 
+    _split_group_entity_id: str | None = None
+    _split_members_to_add: list[str] = []
+    _split_members_skipped: list[str] = []
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
 
@@ -465,6 +471,56 @@ class LightSubentryFlow(ConfigSubentryFlow):
             step_id="reconfigure",
             data_schema=_light_subentry_schema(self.hass, current),
             errors=errors,
+        )
+
+    async def async_step_confirm_split(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        group_entity_id = self._split_group_entity_id
+        members_to_add = self._split_members_to_add
+        members_skipped = self._split_members_skipped
+
+        if group_entity_id is None:
+            return self.async_abort(reason="auto_split_no_new_members")
+
+        placeholders = {
+            "group": group_entity_id,
+            "total": str(len(members_to_add) + len(members_skipped)),
+            "members_to_add": "\n".join(f"- {m}" for m in members_to_add) or "(none)",
+            "skipped_section": (
+                "Already attached (skipped):\n" + "\n".join(f"- {m}" for m in members_skipped)
+                if members_skipped
+                else ""
+            ),
+        }
+
+        if user_input is not None:
+            entry = self._get_entry()
+            for member in members_to_add:
+                self.hass.config_entries.async_add_subentry(
+                    entry,
+                    ConfigSubentry(
+                        data=MappingProxyType(
+                            {
+                                CONF_LIGHT_ENTITY_ID: member,
+                                CONF_WORKAROUND: WorkaroundType.AUTO.value,
+                            }
+                        ),
+                        subentry_type=SUBENTRY_TYPE_LIGHT,
+                        title=_friendly_title(self.hass, member),
+                        unique_id=None,
+                    ),
+                )
+            return self.async_abort(
+                reason="auto_split_complete",
+                description_placeholders={
+                    "group": group_entity_id,
+                    "count": str(len(members_to_add)),
+                },
+            )
+
+        return self.async_show_form(
+            step_id="confirm_split",
+            data_schema=vol.Schema({}),
+            description_placeholders=placeholders,
         )
 
 

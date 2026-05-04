@@ -186,11 +186,19 @@
             "override_max_brightness": "Overrides the controller's maximum brightness for this light only. Leave empty to use the controller value.",
             "override_adapt_mode": "Overrides the controller's manual-control behavior for this light only. Leave empty to use the controller value."
           }
+        },
+        "confirm_split": {
+          "title": "Add light group members",
+          "description": "{group} is a light group with {total} member(s).\n\nWill be added to this controller:\n{members_to_add}\n\n{skipped_section}"
         }
       },
       "error": {
         "light_is_group": "You tried to add a light group, which is not supported. Adaptive Lighting only adapts lights. To get your desired behavior, add all lights of the group individually.",
         "light_already_attached": "This light is already managed by another Adaptive Lighting controller."
+      },
+      "abort": {
+        "auto_split_complete": "Added {count} light(s) from group {group}.",
+        "auto_split_no_new_members": "All members of {group} are already configured."
       }
     }
   },
