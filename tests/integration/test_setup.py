@@ -141,24 +141,9 @@ async def test_subentry_structure(hass: HomeAssistant, controller_entry_with_lig
     assert subentries[0].subentry_type == SUBENTRY_TYPE_CONTROLLER
 
 
-async def test_controller_entry_attached_to_light_device_via_subentry(
+async def test_controller_entry_not_associated_with_light_device(
     hass: HomeAssistant, controller_entry_with_light: MockConfigEntry
 ) -> None:
-    """The controller entry is attached to the upstream bulb device via the per-light subentry id.
-
-    Originally we deliberately did NOT associate the controller entry with bulb devices, because a
-    naked entry membership (no subentry id) made the HA frontend render a redundant
-    "Adaptive Lighting Redux" sub-section header on every bulb's device card.
-
-    However, the integration overview page's per-subentry "Devices" deep-link is built by matching
-    `device.config_entries_subentries[entry_id]` against the subentry id, so without this attachment
-    there is no clickable link from a light subentry row to its bulb device. Since users need that
-    navigation, we accept the trade-off: attach the controller entry WITH the subentry id, which the
-    frontend renders as a subentry membership (clean) rather than a duplicate section header.
-
-    Invariant preserved: every controller-entry membership on a bulb device MUST carry a
-    non-None subentry id. A naked entry membership (the original bug) is forbidden.
-    """
     fake_light_entry = MockConfigEntry(domain="fake", title="Fake Lights")
     fake_light_entry.add_to_hass(hass)
 
@@ -185,22 +170,9 @@ async def test_controller_entry_attached_to_light_device_via_subentry(
 
     light_device = device_reg.async_get(fake_device.id)
     assert light_device is not None
-    assert controller_entry_with_light.entry_id in light_device.config_entries, (
-        "Controller entry must be attached to the bulb device so the integration overview's "
-        "per-subentry Devices link can deep-link to the device page."
-    )
-
-    light_subentry = next(
-        s for s in controller_entry_with_light.subentries.values() if s.subentry_type == SUBENTRY_TYPE_LIGHT
-    )
-    subentry_ids = light_device.config_entries_subentries.get(controller_entry_with_light.entry_id)
-    assert subentry_ids is not None, "Controller entry attachment must carry subentry membership"
-    assert light_subentry.subentry_id in subentry_ids, (
-        "The light subentry id must be present in the bulb device's subentry membership set"
-    )
-    assert None not in subentry_ids, (
-        "Controller entry must never be attached to a bulb device WITHOUT a subentry id "
-        "(would cause the redundant sub-section header bug on the device card)"
+    assert controller_entry_with_light.entry_id not in light_device.config_entries, (
+        "Controller entry must not be attached to the light device — "
+        "this causes a redundant sub-section header on the device card"
     )
 
 

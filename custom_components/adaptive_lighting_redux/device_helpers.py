@@ -4,7 +4,6 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_track_state_change_event
@@ -42,34 +41,5 @@ def bind_to_light_device(hass: HomeAssistant, own_entity_id: str, light_entity_i
     def _on_light_state(_event: Event[Any]) -> None:
         remove_listener()
         _try_bind(hass, own_entity_id, light_entity_id)
-
-    remove_listener = async_track_state_change_event(hass, [light_entity_id], _on_light_state)
-
-
-@callback
-def _try_attach_subentry(hass: HomeAssistant, entry_id: str, subentry_id: str, light_entity_id: str) -> bool:
-    entity_reg = er.async_get(hass)
-    light_entry = entity_reg.async_get(light_entity_id)
-    if light_entry is None or light_entry.device_id is None:
-        return False
-    device_reg = dr.async_get(hass)
-    if device_reg.async_get(light_entry.device_id) is None:
-        return False
-    device_reg.async_update_device(
-        light_entry.device_id,
-        add_config_entry_id=entry_id,
-        add_config_subentry_id=subentry_id,
-    )
-    return True
-
-
-def attach_subentry_to_light_device(hass: HomeAssistant, entry_id: str, subentry_id: str, light_entity_id: str) -> None:
-    if _try_attach_subentry(hass, entry_id, subentry_id, light_entity_id):
-        return
-
-    @callback
-    def _on_light_state(_event: Event[Any]) -> None:
-        remove_listener()
-        _try_attach_subentry(hass, entry_id, subentry_id, light_entity_id)
 
     remove_listener = async_track_state_change_event(hass, [light_entity_id], _on_light_state)

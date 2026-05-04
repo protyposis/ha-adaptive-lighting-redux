@@ -209,12 +209,9 @@ async def test_async_add_light_registers_owner_in_global_index() -> None:
     hass.data = {DOMAIN: {"light_owners": {}}}
     coordinator = AdaptiveLightingCoordinator(hass, make_entry())
 
-    with (
-        patch(
-            "custom_components.adaptive_lighting_redux.coordinator.async_track_state_change_event",
-            return_value=MagicMock(),
-        ),
-        patch("custom_components.adaptive_lighting_redux.coordinator.attach_subentry_to_light_device"),
+    with patch(
+        "custom_components.adaptive_lighting_redux.coordinator.async_track_state_change_event",
+        return_value=MagicMock(),
     ):
         await coordinator.async_add_light(make_subentry("light.test"), refresh=False)
 
