@@ -305,8 +305,11 @@ async def test_light_subentry_offers_split_for_group_entity(hass: HomeAssistant)
         user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
     )
 
-    assert result.get("type") == FlowResultType.FORM
+    assert result.get("type") == FlowResultType.MENU
     assert result.get("step_id") == "confirm_split"
+    menu_options = result.get("menu_options") or []
+    assert "confirm" in menu_options
+    assert "abort" in menu_options
     placeholders = result.get("description_placeholders") or {}
     assert placeholders.get("group") == group_entity_id
 
@@ -323,11 +326,12 @@ async def test_light_subentry_auto_split_creates_subentries_per_member(hass: Hom
         result["flow_id"],
         user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
     )
+    assert result.get("type") == FlowResultType.MENU
     assert result.get("step_id") == "confirm_split"
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={},
+        user_input={"next_step_id": "confirm"},
     )
 
     assert result.get("type") == FlowResultType.ABORT
@@ -352,6 +356,7 @@ async def test_light_subentry_auto_split_skips_already_attached_members(hass: Ho
         result["flow_id"],
         user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
     )
+    assert result.get("type") == FlowResultType.MENU
     assert result.get("step_id") == "confirm_split"
     placeholders = result.get("description_placeholders") or {}
     assert "light.member_new" in placeholders.get("members_to_add", "")
@@ -359,7 +364,7 @@ async def test_light_subentry_auto_split_skips_already_attached_members(hass: Ho
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={},
+        user_input={"next_step_id": "confirm"},
     )
 
     assert result.get("type") == FlowResultType.ABORT
@@ -372,6 +377,32 @@ async def test_light_subentry_auto_split_skips_already_attached_members(hass: Ho
     assert "light.kitchen" in light_ids
     assert "light.member_new" in light_ids
     assert sum(1 for v in light_ids if v == "light.kitchen") == 1
+
+
+async def test_light_subentry_auto_split_abort_creates_no_subentries(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+    group_entity_id = _setup_group_light(hass, members=["light.member_a", "light.member_b"])
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+    )
+    assert result.get("type") == FlowResultType.MENU
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={"next_step_id": "abort"},
+    )
+
+    assert result.get("type") == FlowResultType.ABORT
+    assert result.get("reason") == "split_aborted"
+
+    light_subentries = [s for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_LIGHT]
+    assert light_subentries == []
 
 
 async def test_light_subentry_auto_split_aborts_when_all_members_attached(

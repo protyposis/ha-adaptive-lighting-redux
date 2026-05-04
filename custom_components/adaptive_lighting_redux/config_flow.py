@@ -503,36 +503,45 @@ class LightSubentryFlow(ConfigSubentryFlow):
             ),
         }
 
-        if user_input is not None:
-            entry = self._get_entry()
-            for member in members_to_add:
-                self.hass.config_entries.async_add_subentry(
-                    entry,
-                    ConfigSubentry(
-                        data=MappingProxyType(
-                            {
-                                CONF_LIGHT_ENTITY_ID: member,
-                                CONF_WORKAROUND: WorkaroundType.AUTO.value,
-                            }
-                        ),
-                        subentry_type=SUBENTRY_TYPE_LIGHT,
-                        title=_friendly_title(self.hass, member),
-                        unique_id=None,
-                    ),
-                )
-            return self.async_abort(
-                reason="auto_split_complete",
-                description_placeholders={
-                    "group": group_entity_id,
-                    "count": str(len(members_to_add)),
-                },
-            )
-
-        return self.async_show_form(
+        return self.async_show_menu(
             step_id="confirm_split",
-            data_schema=vol.Schema({}),
+            menu_options=["confirm", "abort"],
             description_placeholders=placeholders,
         )
+
+    async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        group_entity_id = self._split_group_entity_id
+        members_to_add = self._split_members_to_add
+
+        if group_entity_id is None:
+            return self.async_abort(reason="auto_split_no_new_members")
+
+        entry = self._get_entry()
+        for member in members_to_add:
+            self.hass.config_entries.async_add_subentry(
+                entry,
+                ConfigSubentry(
+                    data=MappingProxyType(
+                        {
+                            CONF_LIGHT_ENTITY_ID: member,
+                            CONF_WORKAROUND: WorkaroundType.AUTO.value,
+                        }
+                    ),
+                    subentry_type=SUBENTRY_TYPE_LIGHT,
+                    title=_friendly_title(self.hass, member),
+                    unique_id=None,
+                ),
+            )
+        return self.async_abort(
+            reason="auto_split_complete",
+            description_placeholders={
+                "group": group_entity_id,
+                "count": str(len(members_to_add)),
+            },
+        )
+
+    async def async_step_abort(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return self.async_abort(reason="split_aborted")
 
 
 _SECTION_KEYS = {"general", "daylight", "sleep", "timing"}

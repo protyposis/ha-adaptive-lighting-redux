@@ -189,7 +189,11 @@
         },
         "confirm_split": {
           "title": "Add light group members",
-          "description": "{group} is a light group with {total} member(s).\n\nWill be added to this controller:\n{members_to_add}\n\n{skipped_section}"
+          "description": "{group} is a light group containing {total} light(s).\n\nAdaptive Lighting controls each bulb individually so the brightness and color temperature can be tailored to its capabilities. Adding a group as one entry would hide the per-bulb adaptation, which is why we add each member separately instead — the end result is the same group of lights, all controlled by this controller.\n\nWill be added to this controller:\n{members_to_add}\n\n{skipped_section}\n\nProceed?",
+          "menu_options": {
+            "confirm": "Add these lights",
+            "abort": "Cancel"
+          }
         }
       },
       "error": {
@@ -199,6 +203,7 @@
       "abort": {
         "auto_split_complete": "Added {count} light(s) from group {group}.",
         "auto_split_no_new_members": "All members of {group} are already configured.",
+        "split_aborted": "Cancelled. No lights were added.",
         "reconfigure_successful": "Light updated."
       }
     }
