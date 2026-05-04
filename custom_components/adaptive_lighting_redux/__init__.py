@@ -180,6 +180,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                     data=entry_data,
                 )
             )
+        else:
+            for entry in existing:
+                current = entry.data.get(CONF_SIMULATED_DEVICES)
+                if current != sim_devices:
+                    new_data: dict[str, Any] = {k: v for k, v in entry.data.items() if k != CONF_SIMULATED_DEVICES}
+                    if sim_devices:
+                        new_data[CONF_SIMULATED_DEVICES] = sim_devices
+                    hass.config_entries.async_update_entry(entry, data=new_data)
+                    hass.config_entries.async_schedule_reload(entry.entry_id)
 
     return True
 

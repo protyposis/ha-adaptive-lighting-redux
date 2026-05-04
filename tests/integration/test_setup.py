@@ -9,6 +9,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.adaptive_lighting_redux import async_setup
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
@@ -35,11 +36,13 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
+    ENTRY_TYPE_SIMULATED,
     SUBENTRY_TYPE_CONTROLLER,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
 )
+from custom_components.adaptive_lighting_redux.simulated_light import CONF_SIMULATED_DEVICES, CONF_SIMULATED_LIGHTS
 
 CONTROLLER_OPTIONS = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -208,3 +211,57 @@ async def test_removing_one_controller_does_not_delete_other_controller_devices(
 
     device_b_after = device_reg.async_get_device(identifiers={(DOMAIN, entry_b.entry_id)})
     assert device_b_after is not None, "Controller B device must not be deleted when Controller A is removed"
+
+
+_DEVICE_A = {"name": "Sim A", "unique_id": "sim_a", "color_modes": ["brightness"]}
+_DEVICE_B = {"name": "Sim B", "unique_id": "sim_b", "color_modes": ["brightness"]}
+
+
+async def test_simulated_devices_resync_updates_existing_entry(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Simulated Lights",
+        data={"entry_type": ENTRY_TYPE_SIMULATED, CONF_SIMULATED_DEVICES: [_DEVICE_A]},
+    )
+    entry.add_to_hass(hass)
+
+    yaml_config = {
+        DOMAIN: {"development": {CONF_SIMULATED_LIGHTS: True, CONF_SIMULATED_DEVICES: [_DEVICE_A, _DEVICE_B]}}
+    }
+    assert await async_setup(hass, yaml_config)
+    await hass.async_block_till_done()
+
+    assert entry.data[CONF_SIMULATED_DEVICES] == [_DEVICE_A, _DEVICE_B]
+
+
+async def test_simulated_devices_resync_noop_when_unchanged(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Simulated Lights",
+        data={"entry_type": ENTRY_TYPE_SIMULATED, CONF_SIMULATED_DEVICES: [_DEVICE_A]},
+    )
+    entry.add_to_hass(hass)
+    original_modified = entry.modified_at
+
+    yaml_config = {DOMAIN: {"development": {CONF_SIMULATED_LIGHTS: True, CONF_SIMULATED_DEVICES: [_DEVICE_A]}}}
+    assert await async_setup(hass, yaml_config)
+    await hass.async_block_till_done()
+
+    assert entry.modified_at == original_modified
+    assert entry.data[CONF_SIMULATED_DEVICES] == [_DEVICE_A]
+
+
+async def test_simulated_devices_resync_drops_key_when_yaml_omits_it(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Simulated Lights",
+        data={"entry_type": ENTRY_TYPE_SIMULATED, CONF_SIMULATED_DEVICES: [_DEVICE_A]},
+    )
+    entry.add_to_hass(hass)
+
+    yaml_config = {DOMAIN: {"development": {CONF_SIMULATED_LIGHTS: True}}}
+    assert await async_setup(hass, yaml_config)
+    await hass.async_block_till_done()
+
+    assert CONF_SIMULATED_DEVICES not in entry.data
+    assert entry.data["entry_type"] == ENTRY_TYPE_SIMULATED
