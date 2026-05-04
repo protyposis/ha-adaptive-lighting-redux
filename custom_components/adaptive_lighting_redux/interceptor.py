@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from homeassistant.const import ATTR_ENTITY_ID, STATE_ON
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 
-from .const import AL_CONTEXT_ID_PREFIX, DOMAIN
+from .const import AL_CONTEXT_ID_PREFIX, DOMAIN, WorkaroundType
 from .group_expansion import extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
 from .light_controller import _make_al_context
@@ -140,14 +140,26 @@ async def _async_intercept_light_service(
         if patch is None:
             return INTERCEPT_PASS
 
-        params = _mutable_service_data(data)
-        params.update(patch)
-        params["transition"] = 0
-        return INTERCEPT_PASS
+        user_transition = _user_transition(data)
+        plugin_type = coordinator.light_controller.get_workaround_type(entity_id)
+        if plugin_type == WorkaroundType.NONE:
+            params = _mutable_service_data(data)
+            params.update(patch)
+            params["transition"] = user_transition
+            return INTERCEPT_PASS
+
+        await coordinator.light_controller.async_apply_turn_on_with_patch(
+            entity_id,
+            patch,
+            transition=user_transition,
+            was_off=True,
+        )
+        return INTERCEPT_SUPPRESS
 
     coordinators = store.get("coordinators", {})
     base_service_data = _service_data_without_targets(data)
     has_brightness, has_color = _manual_attr_flags(data)
+    user_transition = _user_transition(data)
 
     for entity_id in al_managed_leaves:
         owner_entry_id = owners.get(entity_id)
@@ -169,13 +181,12 @@ async def _async_intercept_light_service(
         if has_brightness or has_color:
             light.mark_manual(brightness=has_brightness, color=has_color)
 
-        al_context = _make_al_context(
-            hass,
-            user_id=call.context.user_id,
-            parent_id=call.context.id,
-        )
-
         if service == "toggle" and light_is_on:
+            al_context = _make_al_context(
+                hass,
+                user_id=call.context.user_id,
+                parent_id=call.context.id,
+            )
             await hass.services.async_call(
                 "light",
                 "toggle",
@@ -186,17 +197,16 @@ async def _async_intercept_light_service(
             continue
 
         patch = await coordinator.async_compute_adaptive_patch(entity_id)
-        child_data = dict(base_service_data)
-        child_data["entity_id"] = entity_id
+        merged_patch: dict[str, object] = dict(base_service_data)
         if patch is not None:
-            child_data.update(patch)
-        child_data["transition"] = 0
-        await hass.services.async_call(
-            "light",
-            "turn_on",
-            child_data,
-            blocking=False,
-            context=al_context,
+            merged_patch.update(patch)
+        merged_patch.pop("transition", None)
+        await coordinator.light_controller.async_apply_turn_on_with_patch(
+            entity_id,
+            merged_patch,
+            transition=user_transition,
+            was_off=not light_is_on,
+            parent_context=call.context,
         )
 
     for entity_id in foreign_leaves:
@@ -260,3 +270,20 @@ def _service_data_without_targets(data: Mapping[str, object]) -> dict[str, objec
     child_data = {key: value for key, value in data.items() if key not in _INTERCEPT_TARGET_KEYS and key != "params"}
     child_data.update({key: value for key, value in _params_dict(data).items() if key not in _INTERCEPT_TARGET_KEYS})
     return child_data
+
+
+def _user_transition(data: Mapping[str, object]) -> int:
+    if "transition" in data:
+        return _coerce_transition(data.get("transition"))
+    params = data.get("params")
+    if isinstance(params, dict) and "transition" in params:
+        return _coerce_transition(params.get("transition"))
+    return 0
+
+
+def _coerce_transition(value: object) -> int:
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, (int, float)):
+        return int(value)
+    return 0

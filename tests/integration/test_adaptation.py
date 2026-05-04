@@ -15,7 +15,7 @@ from homeassistant.const import (
     STATE_OFF,
     STATE_ON,
 )
-from homeassistant.core import Context, HomeAssistant, State
+from homeassistant.core import Context, Event, HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
@@ -25,6 +25,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.adaptive_lighting_redux.const import (
+    AL_CONTEXT_ID_PREFIX,
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_CONTROLLER_NAME,
@@ -39,6 +40,7 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_SUNRISE_OFFSET,
     CONF_SUNSET_OFFSET,
     CONF_TRANSITION,
+    CONF_WORKAROUND,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
     DEFAULT_MAX_COLOR_TEMP,
@@ -53,6 +55,7 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
+    WorkaroundType,
 )
 
 _CONTROLLER_OPTIONS = {
@@ -334,3 +337,90 @@ async def test_interceptor_respects_explicit_brightness_on_turn_on(
     assert light is not None
     assert light.manual.brightness_manual is True, "Explicit brightness on turn-on must mark brightness as manual"
     assert light.manual.color_manual is False, "Color must not be marked manual when only brightness was specified"
+
+
+async def test_tradfri_turn_on_with_transition_emits_three_calls(
+    hass: HomeAssistant,
+) -> None:
+    bulb = DemoLight(
+        unique_id="demo_tradfri_bulb",
+        device_name="Demo Tradfri Bulb",
+        state=False,
+        supported_color_modes={ColorMode.COLOR_TEMP},
+    )
+    setup_test_component_platform(hass, "light", [bulb])
+    await async_setup_component(hass, "light", {"light": {"platform": "test"}})
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    entry_ref = registry.async_get_entity_id("light", "test", "demo_tradfri_bulb")
+    assert entry_ref is not None
+    light_entity_id = entry_ref
+
+    al_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Tradfri Controller",
+        data={CONF_CONTROLLER_NAME: "Tradfri Controller"},
+        options=_CONTROLLER_OPTIONS,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_LIGHT,
+                "title": "Demo Tradfri Bulb",
+                "unique_id": None,
+                "data": {
+                    CONF_LIGHT_ENTITY_ID: light_entity_id,
+                    CONF_WORKAROUND: WorkaroundType.TRADFRI.value,
+                },
+            },
+        ],
+    )
+    al_entry.add_to_hass(hass)
+
+    mock_location = MagicMock()
+    mock_location.observer.latitude = 52.0
+    mock_location.observer.longitude = 4.0
+    mock_location.timezone = "UTC"
+
+    captured: list[dict[str, object]] = []
+
+    def _capture(event: Event) -> None:
+        data = event.data
+        if data.get(ATTR_DOMAIN) != "light" or data.get(ATTR_SERVICE) != SERVICE_TURN_ON:
+            return
+        ctx_id = event.context.id if event.context is not None else ""
+        if not ctx_id.startswith(AL_CONTEXT_ID_PREFIX):
+            return
+        captured.append(dict(data.get(ATTR_SERVICE_DATA, {})))
+
+    hass.bus.async_listen(EVENT_CALL_SERVICE, _capture)
+
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(mock_location, 0),
+    ):
+        await hass.config_entries.async_setup(al_entry.entry_id)
+        await hass.async_block_till_done()
+
+        await hass.services.async_call(
+            "light",
+            SERVICE_TURN_ON,
+            {ATTR_ENTITY_ID: light_entity_id, "transition": 10},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+
+    assert len(captured) == 3, f"Expected 3 AL-context turn_on calls, got {len(captured)}: {captured}"
+
+    first, second, third = captured
+    assert first.get("brightness") == 1
+    assert first.get("transition") == 0
+    assert "color_temp_kelvin" not in first
+
+    assert "color_temp_kelvin" in second
+    assert second.get("transition") == 0
+    assert "brightness" not in second
+
+    assert third.get("transition") == 10
+    assert "brightness" in third
+    assert third.get("brightness") != 1
+    assert "color_temp_kelvin" not in third

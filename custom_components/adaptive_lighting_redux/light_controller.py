@@ -51,13 +51,11 @@ class LightController:
         """Remove workaround for an entity (e.g. when subentry deleted)."""
         self._workarounds.pop(entity_id, None)
 
-    async def async_apply(self, decision: AdaptationDecision) -> None:
-        """
-        Apply an adaptation decision to a light.
+    def get_workaround_type(self, entity_id: str) -> WorkaroundType:
+        plugin = self._workarounds.get(entity_id)
+        return plugin.workaround_type if plugin is not None else WorkaroundType.NONE
 
-        Uses the registered workaround (or default NoWorkaround) for the entity.
-        All calls use an AL context so they don't trigger manual control detection.
-        """
+    async def async_apply(self, decision: AdaptationDecision) -> None:
         if not decision.has_changes:
             return
 
@@ -65,9 +63,7 @@ class LightController:
         service_data = decision.service_data
         context = _make_al_context(self._hass)
 
-        workaround = self._workarounds.get(entity_id)
-        if workaround is None:
-            workaround = NoWorkaround()
+        workaround = self._workarounds.get(entity_id) or NoWorkaround()
 
         _LOGGER.debug(
             "Applying adaptation to %s: %s (context=%s)",
@@ -76,7 +72,7 @@ class LightController:
             context.id,
         )
 
-        await self._apply_with_context(workaround, entity_id, service_data, context)
+        await self._apply_refresh_with_context(workaround, entity_id, service_data, context)
 
     async def async_apply_turn_on_with_patch(
         self,
@@ -84,14 +80,21 @@ class LightController:
         patch: dict[str, object],
         *,
         transition: int,
+        was_off: bool,
+        parent_context: Context | None = None,
     ) -> None:
-        """Apply a precomputed light.turn_on patch with an AL context."""
         service_data = dict(patch)
         service_data["transition"] = transition
-        workaround = self._workarounds.get(entity_id)
-        if workaround is None:
-            workaround = NoWorkaround()
-        await self._apply_with_context(workaround, entity_id, service_data, _make_al_context(self._hass))
+        workaround = self._workarounds.get(entity_id) or NoWorkaround()
+        context = _make_al_context(
+            self._hass,
+            user_id=parent_context.user_id if parent_context is not None else None,
+            parent_id=parent_context.id if parent_context is not None else None,
+        )
+        if was_off:
+            await self._apply_initial_with_context(workaround, entity_id, service_data, context)
+        else:
+            await self._apply_refresh_with_context(workaround, entity_id, service_data, context)
 
     async def async_fire_toggle(self, entity_id: str) -> None:
         """Fire light.toggle for a single leaf with an AL context."""
@@ -103,7 +106,7 @@ class LightController:
             context=_make_al_context(self._hass),
         )
 
-    async def _apply_with_context(
+    async def _apply_refresh_with_context(
         self,
         workaround: WorkaroundPlugin,
         entity_id: str,
@@ -111,7 +114,17 @@ class LightController:
         context: Context,
     ) -> None:
         hass_proxy: _HassLike = _HassContextProxy(self._hass, context)
-        await workaround.async_apply(hass_proxy, entity_id, service_data)
+        await workaround.async_apply_refresh(hass_proxy, entity_id, service_data)
+
+    async def _apply_initial_with_context(
+        self,
+        workaround: WorkaroundPlugin,
+        entity_id: str,
+        service_data: dict[str, object],
+        context: Context,
+    ) -> None:
+        hass_proxy: _HassLike = _HassContextProxy(self._hass, context)
+        await workaround.async_apply_initial(hass_proxy, entity_id, service_data)
 
 
 class _HassContextProxy:

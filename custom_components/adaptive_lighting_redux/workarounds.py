@@ -1,11 +1,3 @@
-"""
-Bulb workaround plugins for Adaptive Lighting Redux.
-
-Each workaround implements the WorkaroundPlugin protocol.
-The LightController selects the appropriate plugin per light based on
-the subentry's WorkaroundType config.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -21,6 +13,19 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
+
+_BRIGHTNESS_KEYS = frozenset({"brightness", "brightness_pct"})
+_COLOR_KEYS = frozenset(
+    {
+        "color_temp_kelvin",
+        "color_temp",
+        "hs_color",
+        "rgb_color",
+        "rgbw_color",
+        "rgbww_color",
+        "xy_color",
+    }
+)
 
 
 class _ServicesLike(Protocol):
@@ -39,13 +44,6 @@ class _HassLike(Protocol):
 
 
 def resolve_workaround_type(hass: HomeAssistant, entity_id: str) -> WorkaroundType:
-    """Detect the correct WorkaroundType for a light entity from its device info.
-
-    Checks device manufacturer and model from the HA device registry.
-    Returns TRADFRI when both manufacturer and model contain "ikea" and "tradfri"
-    (case-insensitive). Returns NONE for anything else or when device info is
-    unavailable.
-    """
     entity_entry = er.async_get(hass).async_get(entity_id)
     if entity_entry is None or entity_entry.device_id is None:
         return WorkaroundType.NONE
@@ -66,30 +64,44 @@ def resolve_workaround_type(hass: HomeAssistant, entity_id: str) -> WorkaroundTy
 
 @runtime_checkable
 class WorkaroundPlugin(Protocol):
-    """Protocol that all workaround plugins must implement."""
-
     workaround_type: WorkaroundType
 
-    async def async_apply(
+    async def async_apply_refresh(
+        self,
+        hass: _HassLike,
+        entity_id: str,
+        service_data: dict[str, object],
+    ) -> None: ...
+
+    async def async_apply_initial(
+        self,
+        hass: _HassLike,
+        entity_id: str,
+        service_data: dict[str, object],
+    ) -> None: ...
+
+
+class NoWorkaround:
+    workaround_type = WorkaroundType.NONE
+
+    async def async_apply_refresh(
         self,
         hass: _HassLike,
         entity_id: str,
         service_data: dict[str, object],
     ) -> None:
-        """
-        Apply the turn_on call with workaround.
+        await self._async_apply_single(hass, entity_id, service_data)
 
-        Implementations call hass.services.async_call() as needed.
-        """
-
-
-class NoWorkaround:
-    """Default: send a single light.turn_on call."""
-
-    workaround_type = WorkaroundType.NONE
-
-    async def async_apply(
+    async def async_apply_initial(
         self,
+        hass: _HassLike,
+        entity_id: str,
+        service_data: dict[str, object],
+    ) -> None:
+        await self._async_apply_single(hass, entity_id, service_data)
+
+    @staticmethod
+    async def _async_apply_single(
         hass: _HassLike,
         entity_id: str,
         service_data: dict[str, object],
@@ -100,60 +112,134 @@ class NoWorkaround:
 
 class TradfriWorkaround:
     """
-    IKEA Tradfri workaround: send brightness and color/temp as separate sequential calls.
+    IKEA Tradfri: brightness + color must be sent as separate sequential commands
+    (gateway has can_combine_commands=False; combined calls silently drop color).
 
-    Some Tradfri bulbs don't support combining brightness + color temperature
-    in a single command (can_combine_commands=False at the gateway level).
-    Sending them separately ensures both are applied reliably.
+    Off-to-on path with user transition > 0 and brightness in the patch: the
+    optimized 3-call sequence avoids a visible cold-bright flash at the wrong
+    color temperature:
+      1. Snap to brightness=1 with transition=0 (light barely visible).
+      2. Snap to target color temperature with transition=0.
+      3. Transition to target brightness over the user-supplied transition.
     """
 
     workaround_type = WorkaroundType.TRADFRI
 
     def __init__(self, split_delay_ms: int = 50) -> None:
-        """
-        Args:
-            split_delay_ms: Delay in milliseconds between brightness and color commands.
-        """
         self._split_delay_ms = split_delay_ms
 
-    async def async_apply(
+    async def async_apply_refresh(
         self,
         hass: _HassLike,
         entity_id: str,
         service_data: dict[str, object],
     ) -> None:
-        """Send brightness first, then color/temp, with a small delay between."""
-        BRIGHTNESS_KEYS = {"brightness", "brightness_pct"}
-        COLOR_KEYS = {
-            "color_temp_kelvin",
-            "color_temp",
-            "hs_color",
-            "rgb_color",
-            "rgbw_color",
-            "rgbww_color",
-            "xy_color",
-        }
+        await self._async_apply_split(hass, entity_id, service_data, force_transition=None)
 
-        brightness_data = {k: v for k, v in service_data.items() if k in BRIGHTNESS_KEYS}
-        color_data = {k: v for k, v in service_data.items() if k in COLOR_KEYS}
-        # Pass-through keys (transition, effect, flash) go in both if present
-        passthrough = {k: v for k, v in service_data.items() if k not in BRIGHTNESS_KEYS and k not in COLOR_KEYS}
+    async def async_apply_initial(
+        self,
+        hass: _HassLike,
+        entity_id: str,
+        service_data: dict[str, object],
+    ) -> None:
+        transition_value = _coerce_transition(service_data.get("transition"))
+        brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
+        if transition_value > 0 and brightness_data:
+            await self._async_apply_three_call_sequence(
+                hass,
+                entity_id,
+                service_data,
+                final_transition=transition_value,
+            )
+            return
+        await self._async_apply_split(hass, entity_id, service_data, force_transition=None)
 
+    async def _async_apply_split(
+        self,
+        hass: _HassLike,
+        entity_id: str,
+        service_data: dict[str, object],
+        *,
+        force_transition: int | None,
+    ) -> None:
+        brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
+        color_data = _filter_keys(service_data, _COLOR_KEYS)
+        passthrough = _passthrough(service_data)
+        if force_transition is not None:
+            passthrough["transition"] = force_transition
         base = {"entity_id": entity_id, **passthrough}
 
         if brightness_data and color_data:
-            # Send brightness first
             await hass.services.async_call("light", "turn_on", {**base, **brightness_data}, blocking=False)
-            if self._split_delay_ms > 0:
-                await asyncio.sleep(self._split_delay_ms / 1000)
-            # Then color/temp
+            await self._async_split_delay()
             await hass.services.async_call("light", "turn_on", {**base, **color_data}, blocking=False)
-        else:
-            # No split needed — single combined call
-            await hass.services.async_call("light", "turn_on", {**base, **service_data}, blocking=False)
+            return
+
+        await hass.services.async_call(
+            "light",
+            "turn_on",
+            {**base, **brightness_data, **color_data},
+            blocking=False,
+        )
+
+    async def _async_apply_three_call_sequence(
+        self,
+        hass: _HassLike,
+        entity_id: str,
+        service_data: dict[str, object],
+        *,
+        final_transition: int,
+    ) -> None:
+        brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
+        color_data = _filter_keys(service_data, _COLOR_KEYS)
+        passthrough_no_transition = {k: v for k, v in _passthrough(service_data).items() if k != "transition"}
+        base_snap = {"entity_id": entity_id, "transition": 0, **passthrough_no_transition}
+
+        await hass.services.async_call(
+            "light",
+            "turn_on",
+            {**base_snap, "brightness": 1},
+            blocking=False,
+        )
+        await self._async_split_delay()
+
+        if color_data:
+            await hass.services.async_call(
+                "light",
+                "turn_on",
+                {**base_snap, **color_data},
+                blocking=False,
+            )
+            await self._async_split_delay()
+
+        final_data = {
+            "entity_id": entity_id,
+            "transition": final_transition,
+            **passthrough_no_transition,
+            **brightness_data,
+        }
+        await hass.services.async_call("light", "turn_on", final_data, blocking=False)
+
+    async def _async_split_delay(self) -> None:
+        if self._split_delay_ms > 0:
+            await asyncio.sleep(self._split_delay_ms / 1000)
 
 
-# ── Registry ──────────────────────────────────────────────────────────────────
+def _filter_keys(service_data: dict[str, object], keys: frozenset[str]) -> dict[str, object]:
+    return {k: v for k, v in service_data.items() if k in keys}
+
+
+def _passthrough(service_data: dict[str, object]) -> dict[str, object]:
+    return {k: v for k, v in service_data.items() if k not in _BRIGHTNESS_KEYS and k not in _COLOR_KEYS}
+
+
+def _coerce_transition(value: object) -> int:
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, (int, float)):
+        return int(value)
+    return 0
+
 
 _WORKAROUND_REGISTRY: dict[WorkaroundType, type] = {
     WorkaroundType.NONE: NoWorkaround,
@@ -162,12 +248,5 @@ _WORKAROUND_REGISTRY: dict[WorkaroundType, type] = {
 
 
 def get_workaround(workaround_type: WorkaroundType, **kwargs: object) -> WorkaroundPlugin:
-    """
-    Instantiate the appropriate workaround plugin.
-
-    Args:
-        workaround_type: Which workaround to use.
-        **kwargs: Passed to the plugin constructor (e.g. split_delay_ms for Tradfri).
-    """
     cls = _WORKAROUND_REGISTRY.get(workaround_type, NoWorkaround)
     return cls(**kwargs) if kwargs and cls is not NoWorkaround else cls()
