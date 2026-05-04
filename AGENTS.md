@@ -100,6 +100,19 @@ The script uses the same `.venv/` as the dev environment (Python 3.14). Run `scr
 - **Level 1 — Controller** (`ConfigEntry`): global settings (temperature range, brightness range, curve, offsets, sleep mode, intervals).
 - **Level 2 — Light** (`ConfigSubentry`): per-bulb overrides and device workarounds.
 
+### Auto-split light groups
+
+Picking a light group entity in the add-light subentry flow (`LightSubentryFlow.async_step_user`) does not create a single subentry pointing at the group. Instead the flow:
+
+1. Recursively expands the group to its leaf light entity ids via `expand_light_groups`.
+2. Skips members that are already attached to any controller (uses `_get_all_attached_light_ids(hass)` with no exclude — cross-controller).
+3. Routes to the `confirm_split` step which renders a summary of members to add and members to skip.
+4. On submission, programmatically calls `hass.config_entries.async_add_subentry` once per new member and aborts with `auto_split_complete`.
+
+If every group member is already attached, the flow aborts immediately with `auto_split_no_new_members` instead of showing the confirmation step. The reconfigure path (`async_step_reconfigure`) deliberately does not auto-split — mutating one subentry into N is not a sensible reconfigure action — and continues to surface the `light_is_group` form error.
+
+Auto-created subentries get only `{light_entity_id, workaround=auto}` in their data dict. Per-light overrides are not bulk-applied and must be set individually via reconfigure if desired.
+
 ## Dependency Policy
 
 No new `requirements` entries in `manifest.json`. All runtime dependencies must already be bundled with Home Assistant (`homeassistant`, `astral`, `voluptuous`). Dev-only packages go in `pyproject.toml` under `[dependency-groups] dev`.

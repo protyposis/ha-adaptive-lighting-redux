@@ -14,6 +14,13 @@ light:
     entities:
       - light.demo_group
       - light.demo_tradfri
+  - platform: group
+    name: "QA Auto-split Group"
+    unique_id: qa_autosplit_group
+    entities:
+      - light.qa_unattached_a
+      - light.qa_unattached_b
+      - light.demo_white_ct
 
 logger:
   default: warning
@@ -27,6 +34,33 @@ logger:
 adaptive_lighting_redux:
   development:
     simulated_lights: true
+    simulated_devices:
+      - name: Demo White Only
+        unique_id: demo_white_only
+        color_modes: [brightness]
+      - name: Demo White CT
+        unique_id: demo_white_ct
+        color_modes: [color_temp]
+        min_color_temp_kelvin: 2700
+        max_color_temp_kelvin: 6500
+      - name: Demo RGBW
+        unique_id: demo_rgbw
+        color_modes: [rgbw]
+      - name: Demo Tradfri
+        unique_id: demo_tradfri
+        color_modes: [color_temp]
+        min_color_temp_kelvin: 2700
+        max_color_temp_kelvin: 6500
+      - name: QA Unattached A
+        unique_id: qa_unattached_a
+        color_modes: [color_temp]
+        min_color_temp_kelvin: 2700
+        max_color_temp_kelvin: 6500
+      - name: QA Unattached B
+        unique_id: qa_unattached_b
+        color_modes: [color_temp]
+        min_color_temp_kelvin: 2700
+        max_color_temp_kelvin: 6500
   lights:
     - name: Controller 1
       min_color_temp: 2700
