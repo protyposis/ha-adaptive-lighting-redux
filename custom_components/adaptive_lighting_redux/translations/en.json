@@ -263,8 +263,8 @@
       "options": {
         "auto": "Auto-detect (recommended)",
         "none": "Default",
-        "tradfri": "IKEA Tradfri (separate brightness and color commands)",
-        "tradfri_no_transition": "IKEA Tradfri without adaptation transitions (momentary refresh — recommend update interval ≥30s)"
+        "tradfri": "IKEA Tradfri with Zigbee2MQTT v23.37+ (separate brightness and color transitions)",
+        "tradfri_no_transition": "IKEA Tradfri (no transitions, recommend update interval ~30s)"
       }
     }
   }
