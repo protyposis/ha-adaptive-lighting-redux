@@ -46,3 +46,6 @@ config/*
 
 # Devcontainer
 .devcontainer/.env
+
+# Agent working files (plans, transcripts, scratch state)
+.sisyphus/
