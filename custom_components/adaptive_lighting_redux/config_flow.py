@@ -274,10 +274,13 @@ def _friendly_title(hass: HomeAssistant, entity_id: str) -> str:
     area_registry = ar.async_get(hass)
 
     entry = entity_registry.async_get(entity_id)
-    if entry is None:
-        return entity_id
+    state = hass.states.get(entity_id)
+    state_name = state.name if state is not None else None
 
-    name: str = entry.name or entry.original_name or entity_id
+    if entry is None:
+        return state_name or entity_id
+
+    name: str = entry.name or entry.original_name or state_name or entity_id
 
     area_id = entry.area_id
     if area_id is None and entry.device_id is not None:
