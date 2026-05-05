@@ -135,12 +135,15 @@ class TradfriZ2MWorkaround:
     but transitions remain enabled because Z2M 2.4.0 internally queues the two
     transitions correctly so the firmware limitation stays hidden.
 
-    Off-to-on path with user transition > 0 and brightness in the patch: the
-    optimized 3-call sequence avoids a visible cold-bright flash at the wrong
-    color temperature:
+    Off-to-on path with brightness in the patch: the optimized 3-call sequence
+    avoids a visible cold-bright flash at the wrong color temperature:
       1. Snap to brightness=1 with transition=0 (light barely visible).
       2. Snap to target color temperature with transition=0.
-      3. Transition to target brightness over the user-supplied transition.
+      3. Ramp to target brightness using the user-supplied transition,
+         or omit transition entirely so the HA/light default applies.
+
+    Skipped only when the user explicitly requests transition=0 (no ramp
+    desired), in which case the simpler split path is used.
     """
 
     workaround_type = WorkaroundType.TRADFRI_Z2M
@@ -164,7 +167,7 @@ class TradfriZ2MWorkaround:
     ) -> None:
         transition_value = _coerce_transition_or_none(service_data.get("transition"))
         brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
-        if transition_value is not None and transition_value > 0 and brightness_data:
+        if brightness_data and (transition_value is None or transition_value > 0):
             await self._async_apply_three_call_sequence(
                 hass,
                 entity_id,
@@ -208,7 +211,7 @@ class TradfriZ2MWorkaround:
         entity_id: str,
         service_data: dict[str, object],
         *,
-        final_transition: int,
+        final_transition: int | None,
     ) -> None:
         brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
         color_data = _filter_keys(service_data, _COLOR_KEYS)
@@ -232,12 +235,13 @@ class TradfriZ2MWorkaround:
             )
             await self._async_split_delay()
 
-        final_data = {
+        final_data: dict[str, object] = {
             "entity_id": entity_id,
-            "transition": final_transition,
             **passthrough_no_transition,
             **brightness_data,
         }
+        if final_transition is not None:
+            final_data["transition"] = final_transition
         await hass.services.async_call("light", "turn_on", final_data, blocking=False)
 
     async def _async_split_delay(self) -> None:
