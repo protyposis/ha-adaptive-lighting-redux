@@ -141,6 +141,7 @@ async def _async_intercept_light_service(
             params.update(patch)
             if user_transition is not None:
                 params["transition"] = user_transition
+            light.record_applied(params)
             return INTERCEPT_PASS
 
         await controller.light_controller.async_apply_turn_on_with_patch(
@@ -149,6 +150,8 @@ async def _async_intercept_light_service(
             transition=user_transition,
             was_off=True,
         )
+        light.record_applied(_combined_user_data(data))
+        light.record_applied(patch)
         return INTERCEPT_SUPPRESS
 
     controllers = store.get("controllers", {})
@@ -203,6 +206,7 @@ async def _async_intercept_light_service(
             was_off=not light_is_on,
             parent_context=call.context,
         )
+        light.record_applied(merged_patch)
 
     for entity_id in foreign_leaves:
         child_data = dict(base_service_data)
@@ -282,3 +286,9 @@ def _coerce_transition(value: object) -> int:
     if isinstance(value, (int, float)):
         return int(value)
     return 0
+
+
+def _combined_user_data(data: Mapping[str, object]) -> dict[str, object]:
+    combined: dict[str, object] = {k: v for k, v in data.items() if k != "params"}
+    combined.update(_params_dict(data))
+    return combined

@@ -67,6 +67,7 @@ from .dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
     ControllerTick,
+    ExternalTurnOnDetected,
     LightStateChanged,
     ManualServiceCall,
     SleepModeChanged,
@@ -232,6 +233,7 @@ class Controller:
             )
             if decision.has_changes:
                 await self.light_controller.async_apply(decision)
+                light.record_applied(decision.service_data)
 
     async def async_add_light(self, subentry: ConfigSubentry, refresh: bool = True) -> None:
         """Add a new light subentry at runtime."""
@@ -513,6 +515,7 @@ class Controller:
         )
         if decision.has_changes:
             await self.light_controller.async_apply(decision)
+            light.record_applied(decision.service_data)
 
     async def async_compute_adaptive_patch(self, entity_id: str) -> dict[str, object] | None:
         """Compute the current adaptive light.turn_on patch for one managed light."""
@@ -614,6 +617,16 @@ class Controller:
                 attributes=dict(attributes),
             )
         )
+
+        context_id = event.context.id if event.context else ""
+        if old_state_str == "off" and new_state_str == "on" and not is_al_context(self.hass, context_id):
+            self.dispatcher.dispatch(
+                ExternalTurnOnDetected(
+                    entity_id=entity_id,
+                    attributes=dict(attributes),
+                    context_id=context_id,
+                )
+            )
 
     def _async_handle_service_call(self, event: Event[Mapping[str, object]]) -> None:
         """Detect manual light.turn_on calls and dispatch ManualServiceCall."""
