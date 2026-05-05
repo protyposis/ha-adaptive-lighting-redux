@@ -207,3 +207,38 @@ async def test_async_fetch_capabilities_returns_cached_when_fetch_returns_none()
         assert result is existing_caps
     finally:
         ml_module.CapabilityChecker = original
+
+
+def test_record_applied_initial_call_creates_cache() -> None:
+    light = _light()
+    assert light.last_applied_attrs is None
+    light.record_applied({"brightness": 200, "color_temp_kelvin": 4000})
+    assert light.last_applied_attrs == {"brightness": 200, "color_temp_kelvin": 4000}
+
+
+def test_record_applied_merges_subsequent_calls() -> None:
+    light = _light()
+    light.record_applied({"brightness": 200})
+    light.record_applied({"color_temp_kelvin": 4000})
+    assert light.last_applied_attrs == {"brightness": 200, "color_temp_kelvin": 4000}
+    light.record_applied({"brightness": 150})
+    assert light.last_applied_attrs == {"brightness": 150, "color_temp_kelvin": 4000}
+
+
+def test_record_applied_filters_non_recordable_keys_and_none_values() -> None:
+    light = _light()
+    light.record_applied({"brightness": 200, "transition": 5, "entity_id": "light.foo", "color_temp_kelvin": None})
+    assert light.last_applied_attrs == {"brightness": 200}
+    light2 = _light()
+    light2.record_applied({"transition": 5})
+    assert light2.last_applied_attrs is None
+
+
+def test_handle_state_changed_off_transition_clears_cache() -> None:
+    light = _light()
+    light.is_on = True
+    light.record_applied({"brightness": 200})
+    assert light.last_applied_attrs is not None
+    light.handle_state_changed(new_state_str="off", old_state_str="on", attributes={})
+    assert light.last_applied_attrs is None
+    assert light._manual.brightness_manual is False

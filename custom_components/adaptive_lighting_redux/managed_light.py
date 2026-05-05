@@ -42,6 +42,18 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+_RECORDABLE_ATTRS = frozenset(
+    {
+        "brightness",
+        "color_temp_kelvin",
+        "hs_color",
+        "rgb_color",
+        "rgbw_color",
+        "rgbww_color",
+        "xy_color",
+    }
+)
+
 
 @dataclass
 class LightOverrides:
@@ -95,6 +107,7 @@ class ManagedLight:
 
         self._capabilities: LightCapabilities | None = None
         self._manual: ManualState = ManualState()
+        self._last_applied_attrs: dict[str, object] | None = None
 
         # Unsubscribe handle for the HA state-change listener (set by controller)
         self.state_unsub: Callable[[], None] | None = None
@@ -131,6 +144,18 @@ class ManagedLight:
         effective_color = color and (caps is None or caps.supports_color or caps.supports_color_temp)
         self._manual.mark(brightness=effective_brightness, color=effective_color)
 
+    def record_applied(self, patch: Mapping[str, object]) -> None:
+        recordable = {k: v for k, v in patch.items() if k in _RECORDABLE_ATTRS and v is not None}
+        if not recordable:
+            return
+        if self._last_applied_attrs is None:
+            self._last_applied_attrs = {}
+        self._last_applied_attrs.update(recordable)
+
+    @property
+    def last_applied_attrs(self) -> Mapping[str, object] | None:
+        return self._last_applied_attrs
+
     # ── Event handlers ─────────────────────────────────────────────────────────
 
     def handle_state_changed(
@@ -160,6 +185,7 @@ class ManagedLight:
         just_turned_off = not self.is_on and was_on
         if just_turned_off:
             self._manual.reset()
+            self._last_applied_attrs = None
 
         return just_turned_on
 
