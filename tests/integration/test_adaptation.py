@@ -425,3 +425,170 @@ async def test_tradfri_turn_on_with_transition_emits_three_calls(
     assert "brightness" in third
     assert third.get("brightness") != 1
     assert "color_temp_kelvin" not in third
+
+
+async def _setup_demo_ct_light_with_al(
+    hass: HomeAssistant, *, unique_id: str, device_name: str
+) -> tuple[str, MockConfigEntry]:
+    bulb = DemoLight(
+        unique_id=unique_id,
+        device_name=device_name,
+        state=False,
+        supported_color_modes={ColorMode.COLOR_TEMP},
+    )
+    setup_test_component_platform(hass, "light", [bulb])
+    await async_setup_component(hass, "light", {"light": {"platform": "test"}})
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    entry_ref = registry.async_get_entity_id("light", "test", unique_id)
+    assert entry_ref is not None
+    light_entity_id = entry_ref
+
+    al_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Demo Controller",
+        data={CONF_CONTROLLER_NAME: "Demo Controller"},
+        options={**_CONTROLLER_OPTIONS, CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED},
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_LIGHT,
+                "title": device_name,
+                "unique_id": None,
+                "data": {CONF_LIGHT_ENTITY_ID: light_entity_id},
+            },
+        ],
+    )
+    al_entry.add_to_hass(hass)
+
+    mock_location = MagicMock()
+    mock_location.observer.latitude = 52.0
+    mock_location.observer.longitude = 4.0
+    mock_location.timezone = "UTC"
+
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(mock_location, 0),
+    ):
+        await hass.config_entries.async_setup(al_entry.entry_id)
+        await hass.async_block_till_done()
+
+    return light_entity_id, al_entry
+
+
+def _fire_external_state_change(
+    hass: HomeAssistant,
+    entity_id: str,
+    *,
+    new_attributes: dict[str, object],
+    old_state_str: str = STATE_OFF,
+) -> None:
+    old = State(entity_id, old_state_str, attributes={"supported_color_modes": ["color_temp"]})
+    new_attrs = {"supported_color_modes": ["color_temp"], **new_attributes}
+    hass.states.async_set(entity_id, STATE_ON, new_attrs, context=Context())
+    new = State(entity_id, STATE_ON, attributes=new_attrs)
+    mock_state_change_event(hass, new, old)
+
+
+async def test_external_turn_on_no_attrs_marks_no_manual_flags(
+    hass: HomeAssistant,
+) -> None:
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
+
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+        light_entity_id, al_entry = await _setup_demo_ct_light_with_al(
+            hass, unique_id="demo_ext_no_attrs", device_name="Demo Ext No Attrs"
+        )
+
+        controller = al_entry.runtime_data
+        light = controller.get_light(light_entity_id)
+        assert light is not None
+        light.record_applied({"brightness": 200, "color_temp_kelvin": 4000})
+
+        _fire_external_state_change(
+            hass,
+            light_entity_id,
+            new_attributes={"brightness": 200, "color_temp_kelvin": 4000, "color_mode": "color_temp"},
+        )
+        await hass.async_block_till_done()
+
+        assert light.manual.brightness_manual is False
+        assert light.manual.color_manual is False
+
+
+async def test_external_turn_on_with_user_brightness_marks_brightness_manual_only(
+    hass: HomeAssistant,
+) -> None:
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
+
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+        light_entity_id, al_entry = await _setup_demo_ct_light_with_al(
+            hass, unique_id="demo_ext_user_bright", device_name="Demo Ext User Bright"
+        )
+
+        controller = al_entry.runtime_data
+        light = controller.get_light(light_entity_id)
+        assert light is not None
+        light.record_applied({"brightness": 200, "color_temp_kelvin": 4000})
+
+        _fire_external_state_change(
+            hass,
+            light_entity_id,
+            new_attributes={"brightness": 50, "color_temp_kelvin": 4000, "color_mode": "color_temp"},
+        )
+        await hass.async_block_till_done()
+
+        assert light.manual.brightness_manual is True
+        assert light.manual.color_manual is False
+
+
+async def test_external_turn_on_with_user_color_marks_color_manual_only(
+    hass: HomeAssistant,
+) -> None:
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
+
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+        light_entity_id, al_entry = await _setup_demo_ct_light_with_al(
+            hass, unique_id="demo_ext_user_color", device_name="Demo Ext User Color"
+        )
+
+        controller = al_entry.runtime_data
+        light = controller.get_light(light_entity_id)
+        assert light is not None
+        light.record_applied({"brightness": 200, "color_temp_kelvin": 4000})
+
+        _fire_external_state_change(
+            hass,
+            light_entity_id,
+            new_attributes={"brightness": 200, "hs_color": [120.0, 80.0], "color_mode": "hs"},
+        )
+        await hass.async_block_till_done()
+
+        assert light.manual.brightness_manual is False
+        assert light.manual.color_manual is True
+
+
+async def test_external_turn_on_with_cold_cache_marks_no_manual_flags(
+    hass: HomeAssistant,
+) -> None:
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
+
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+        light_entity_id, al_entry = await _setup_demo_ct_light_with_al(
+            hass, unique_id="demo_ext_cold_cache", device_name="Demo Ext Cold Cache"
+        )
+
+        controller = al_entry.runtime_data
+        light = controller.get_light(light_entity_id)
+        assert light is not None
+        assert light.last_applied_attrs is None
+
+        _fire_external_state_change(
+            hass,
+            light_entity_id,
+            new_attributes={"brightness": 50, "color_temp_kelvin": 2000, "color_mode": "color_temp"},
+        )
+        await hass.async_block_till_done()
+
+        assert light.manual.brightness_manual is False
+        assert light.manual.color_manual is False
