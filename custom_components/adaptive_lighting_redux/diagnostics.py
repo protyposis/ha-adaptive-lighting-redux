@@ -6,14 +6,14 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .coordinator import AdaptiveLightingCoordinator
+from .controller import Controller
 
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
     entry: ConfigEntry,
 ) -> dict[str, Any]:
-    coordinator: AdaptiveLightingCoordinator = entry.runtime_data
+    coordinator: Controller = entry.runtime_data
     lights: dict[str, Any] = {}
     for entity_id in coordinator.managed_entity_ids:
         light = coordinator.get_light(entity_id)

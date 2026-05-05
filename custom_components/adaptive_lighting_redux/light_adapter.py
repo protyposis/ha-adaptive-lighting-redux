@@ -1,5 +1,5 @@
 """
-LightController: sends adapted light.turn_on calls to lights.
+LightAdapter: sends adapted light.turn_on calls to lights.
 
 This is the only module that makes actual hass.services.async_call calls
 for light control. Everything else is pure computation.
@@ -19,7 +19,7 @@ from .workarounds import NoWorkaround, WorkaroundPlugin, _HassLike, _ServicesLik
 _LOGGER = logging.getLogger(__name__)
 
 
-class LightController:
+class LightAdapter:
     """
     Sends light.turn_on calls for AdaptationDecisions.
 

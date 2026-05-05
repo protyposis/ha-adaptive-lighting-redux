@@ -11,12 +11,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
 from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT
-from .coordinator import AdaptiveLightingCoordinator
+from .controller import Controller
 from .device_helpers import bind_to_light_device
 from .dispatcher import ConfigUpdated, ControllerConfigUpdated, LightStateChanged, SleepModeChanged
 from .switch import is_adaptation_enabled
 
-type ALConfigEntry = ConfigEntry[AdaptiveLightingCoordinator]
+type ALConfigEntry = ConfigEntry[Controller]
 
 PARALLEL_UPDATES = 0
 
@@ -32,7 +32,7 @@ async def async_setup_entry(
     entry: ALConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    coordinator: AdaptiveLightingCoordinator = entry.runtime_data
+    coordinator: Controller = entry.runtime_data
 
     def _add_for_subentry(subentry: ConfigSubentry) -> None:
         entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
@@ -81,7 +81,7 @@ class ALStatusSensor(SensorEntity):
         self,
         *,
         hass: HomeAssistant,
-        coordinator: AdaptiveLightingCoordinator,
+        coordinator: Controller,
         light_entity_id: str,
         entry_id: str,
         subentry_id: str,

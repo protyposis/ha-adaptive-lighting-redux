@@ -75,7 +75,7 @@ from .horizon import (
     visible_sun_events_from_horizon,
 )
 from .horizon_cache import get_horizon_cache, teardown_horizon_cache
-from .light_controller import LightController
+from .light_adapter import LightAdapter
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
 from .services import _async_remove_coordinator, async_add_coordinator, async_unload_services
@@ -102,7 +102,7 @@ _COLOR_ATTRS = {
 }
 
 
-class AdaptiveLightingCoordinator:
+class Controller:
     """Wire HA runtime to the pure-Python adaptive lighting modules."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -110,7 +110,7 @@ class AdaptiveLightingCoordinator:
         self.entry = entry
 
         self.adaptation_engine = AdaptationEngine()
-        self.light_controller = LightController(hass)
+        self.light_controller = LightAdapter(hass)
         self.dispatcher = ALDispatcher()
 
         self._lights: dict[_EntityId, ManagedLight] = {}

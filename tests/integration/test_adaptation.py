@@ -153,11 +153,11 @@ async def test_sensor_updates_to_manual_after_brightness_change(
     hass: HomeAssistant,
     entry_two_lights: MockConfigEntry,
 ) -> None:
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with (
         patch("homeassistant.helpers.sun.get_astral_location"),
-        patch.object(LightController, "async_apply", AsyncMock()),
+        patch.object(LightAdapter, "async_apply", AsyncMock()),
     ):
         await hass.config_entries.async_setup(entry_two_lights.entry_id)
         await hass.async_block_till_done()

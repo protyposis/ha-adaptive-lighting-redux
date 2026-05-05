@@ -1,4 +1,4 @@
-"""Unit tests for AdaptiveLightingCoordinator."""
+"""Unit tests for Controller."""
 
 # pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportPrivateUsage=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false, reportArgumentType=false
 from __future__ import annotations
@@ -22,7 +22,7 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_LIGHT,
     WorkaroundType,
 )
-from custom_components.adaptive_lighting_redux.coordinator import AdaptiveLightingCoordinator
+from custom_components.adaptive_lighting_redux.controller import Controller
 from custom_components.adaptive_lighting_redux.dispatcher import ConfigUpdated, ControllerConfigUpdated
 from custom_components.adaptive_lighting_redux.horizon import HorizonRequestError
 from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
@@ -102,16 +102,16 @@ async def test_async_setup_loads_subentries() -> None:
             "skip": make_subentry("switch.skip", subentry_type="switch"),
         }
     )
-    coordinator = AdaptiveLightingCoordinator(hass, entry)
+    coordinator = Controller(hass, entry)
     coordinator.async_add_light = AsyncMock()
 
     with (
         patch(
-            "custom_components.adaptive_lighting_redux.coordinator.async_track_time_interval",
+            "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
             return_value=MagicMock(),
         ),
         patch(
-            "custom_components.adaptive_lighting_redux.coordinator.async_add_coordinator",
+            "custom_components.adaptive_lighting_redux.controller.async_add_coordinator",
             new=MagicMock(),
         ),
     ):
@@ -126,7 +126,7 @@ async def test_async_setup_loads_subentries() -> None:
 async def test_async_refresh_skips_off_lights() -> None:
     hass = make_hass()
     entry = make_entry()
-    coordinator = AdaptiveLightingCoordinator(hass, entry)
+    coordinator = Controller(hass, entry)
     coordinator._lights["light.test"] = make_managed_light("light.test", is_on=False)
     hass.states.get.return_value = make_state("light.test", "off")
     coordinator.light_controller.async_apply = AsyncMock()
@@ -141,7 +141,7 @@ async def test_async_refresh_skips_off_lights() -> None:
 async def test_async_refresh_applies_to_on_lights() -> None:
     hass = make_hass()
     entry = make_entry()
-    coordinator = AdaptiveLightingCoordinator(hass, entry)
+    coordinator = Controller(hass, entry)
     light = make_managed_light("light.test", is_on=True)
     coordinator._lights["light.test"] = light
     hass.states.get.return_value = make_state(
@@ -168,12 +168,12 @@ async def test_async_refresh_applies_to_on_lights() -> None:
 
 @pytest.mark.asyncio
 async def test_async_set_manual_control_marks_lights() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    coordinator = Controller(make_hass(), make_entry())
     light = make_managed_light("light.test")
     coordinator._lights["light.test"] = light
 
     with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.expand_light_groups",
+        "custom_components.adaptive_lighting_redux.controller.expand_light_groups",
         return_value=["light.test"],
     ):
         await coordinator.async_set_manual_control(["light.test"], True)
@@ -181,7 +181,7 @@ async def test_async_set_manual_control_marks_lights() -> None:
     assert light.manual.color_manual is True
 
     with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.expand_light_groups",
+        "custom_components.adaptive_lighting_redux.controller.expand_light_groups",
         return_value=["light.test"],
     ):
         await coordinator.async_set_manual_control(["light.test"], False)
@@ -190,12 +190,12 @@ async def test_async_set_manual_control_marks_lights() -> None:
 
 @pytest.mark.asyncio
 async def test_async_set_manual_control_expands_light_groups_via_pure_helper() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    coordinator = Controller(make_hass(), make_entry())
     light = make_managed_light("light.leaf")
     coordinator._lights["light.leaf"] = light
 
     with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.expand_light_groups",
+        "custom_components.adaptive_lighting_redux.controller.expand_light_groups",
         return_value=["light.leaf"],
     ) as expand_groups:
         await coordinator.async_set_manual_control(["light.group_x"], True)
@@ -209,10 +209,10 @@ async def test_async_set_manual_control_expands_light_groups_via_pure_helper() -
 async def test_async_add_light_registers_owner_in_global_index() -> None:
     hass = make_hass()
     hass.data = {DOMAIN: {"light_owners": {}}}
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
+    coordinator = Controller(hass, make_entry())
 
     with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.async_track_state_change_event",
+        "custom_components.adaptive_lighting_redux.controller.async_track_state_change_event",
         return_value=MagicMock(),
     ):
         await coordinator.async_add_light(make_subentry("light.test"), refresh=False)
@@ -224,7 +224,7 @@ async def test_async_add_light_registers_owner_in_global_index() -> None:
 async def test_async_remove_light_cleans_up() -> None:
     hass = make_hass()
     hass.data = {DOMAIN: {"light_owners": {"light.test": "entry-1"}}}
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
+    coordinator = Controller(hass, make_entry())
     light = make_managed_light("light.test")
     unsubscribe = MagicMock()
     light.state_unsub = unsubscribe
@@ -244,7 +244,7 @@ async def test_async_remove_light_cleans_up() -> None:
 async def test_async_remove_light_clears_owner() -> None:
     hass = make_hass()
     hass.data = {DOMAIN: {"light_owners": {"light.test": "entry-1"}}}
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
+    coordinator = Controller(hass, make_entry())
     coordinator._lights["light.test"] = make_managed_light("light.test")
 
     await coordinator.async_remove_light("light.test")
@@ -264,11 +264,11 @@ async def test_async_unload_clears_all_owned_entities_from_global_index() -> Non
             }
         }
     }
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
+    coordinator = Controller(hass, make_entry())
     coordinator._lights["light.a"] = make_managed_light("light.a")
     coordinator._lights["light.b"] = make_managed_light("light.b")
 
-    with patch("custom_components.adaptive_lighting_redux.coordinator._async_remove_coordinator", return_value=False):
+    with patch("custom_components.adaptive_lighting_redux.controller._async_remove_coordinator", return_value=False):
         await coordinator.async_unload()
 
     assert hass.data[DOMAIN]["light_owners"] == {"light.foreign": "entry-2"}
@@ -276,7 +276,7 @@ async def test_async_unload_clears_all_owned_entities_from_global_index() -> Non
 
 @pytest.mark.asyncio
 async def test_sleep_mode_set_and_applied() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    coordinator = Controller(make_hass(), make_entry())
     light = make_managed_light("light.test")
     coordinator._lights["light.test"] = light
     coordinator.async_refresh = AsyncMock()
@@ -288,12 +288,12 @@ async def test_sleep_mode_set_and_applied() -> None:
 
 
 def test_controller_config_updated_bounces_timer_on_interval_change() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    coordinator = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
     first_unsub = MagicMock()
     second_unsub = MagicMock()
 
     with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.async_track_time_interval",
+        "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
         side_effect=[first_unsub, second_unsub],
     ) as track:
         coordinator._start_timer()
@@ -309,11 +309,11 @@ def test_controller_config_updated_bounces_timer_on_interval_change() -> None:
 
 
 def test_controller_config_updated_noop_when_interval_unchanged() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    coordinator = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
     unsub = MagicMock()
 
     with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.async_track_time_interval",
+        "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
         return_value=unsub,
     ) as track:
         coordinator._start_timer()
@@ -325,10 +325,10 @@ def test_controller_config_updated_noop_when_interval_unchanged() -> None:
 
 
 def test_controller_config_updated_noop_when_timer_not_running() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    coordinator = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
 
     with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.async_track_time_interval",
+        "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
     ) as track:
         coordinator._on_controller_config_updated(ControllerConfigUpdated())
 
@@ -337,11 +337,11 @@ def test_controller_config_updated_noop_when_timer_not_running() -> None:
 
 
 def test_stop_timer_clears_current_interval() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    coordinator = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
     unsub = MagicMock()
 
     with patch(
-        "custom_components.adaptive_lighting_redux.coordinator.async_track_time_interval",
+        "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
         return_value=unsub,
     ):
         coordinator._start_timer()
@@ -355,7 +355,7 @@ def test_stop_timer_clears_current_interval() -> None:
 
 @pytest.mark.asyncio
 async def test_async_update_light_rebuilds_overrides_and_dispatches() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    coordinator = Controller(make_hass(), make_entry())
     light = make_managed_light("light.test")
     light.overrides = LightOverrides(min_brightness=10)
     coordinator._lights["light.test"] = light
@@ -386,7 +386,7 @@ async def test_async_update_light_rebuilds_overrides_and_dispatches() -> None:
 
 @pytest.mark.asyncio
 async def test_async_update_light_noop_when_unchanged() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    coordinator = Controller(make_hass(), make_entry())
     light = make_managed_light("light.test")
     light.overrides = LightOverrides(min_brightness=25)
     light.workaround = WorkaroundType.NONE
@@ -410,7 +410,7 @@ async def test_async_update_light_noop_when_unchanged() -> None:
 
 @pytest.mark.asyncio
 async def test_async_update_light_skips_unknown_entity() -> None:
-    coordinator = AdaptiveLightingCoordinator(make_hass(), make_entry())
+    coordinator = Controller(make_hass(), make_entry())
     received: list[ConfigUpdated] = []
     coordinator.dispatcher.subscribe(ConfigUpdated, received.append)
 
@@ -426,7 +426,7 @@ async def test_async_update_light_skips_unknown_entity() -> None:
 
 def test_on_config_updated_refreshes_only_when_light_on() -> None:
     hass = make_hass()
-    coordinator = AdaptiveLightingCoordinator(hass, make_entry())
+    coordinator = Controller(hass, make_entry())
     light = make_managed_light("light.test", is_on=False)
     coordinator._lights["light.test"] = light
     coordinator.async_refresh = AsyncMock()

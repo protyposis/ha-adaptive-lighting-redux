@@ -15,7 +15,7 @@ from .group_expansion import extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
 
 if TYPE_CHECKING:
-    from .coordinator import AdaptiveLightingCoordinator
+    from .controller import Controller
 
 _INTERCEPT_TARGET_KEYS = {"entity_id", "area_id", "device_id", "label_id", "floor_id"}
 _COLOR_ATTRS = {
@@ -257,7 +257,7 @@ def _lookup_owner_coordinator(
     coordinators: object,
     owners: dict[str, str],
     entity_id: str,
-) -> AdaptiveLightingCoordinator | None:
+) -> Controller | None:
     owner_entry_id = owners.get(entity_id)
     if owner_entry_id is None or not isinstance(coordinators, dict):
         return None

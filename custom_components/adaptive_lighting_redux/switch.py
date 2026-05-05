@@ -17,7 +17,7 @@ from .device_helpers import bind_to_light_device, controller_device_info
 from .dispatcher import SleepModeChanged
 
 if TYPE_CHECKING:
-    from .coordinator import AdaptiveLightingCoordinator
+    from .controller import Controller
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    coordinator: AdaptiveLightingCoordinator = entry.runtime_data
+    coordinator: Controller = entry.runtime_data
 
     def _add_for_subentry(subentry: ConfigSubentry) -> None:
         light_entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
@@ -120,7 +120,7 @@ class ALControllerSwitch(RestoreEntity, SwitchEntity):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._hass = hass
-        self._coordinator: AdaptiveLightingCoordinator = entry.runtime_data
+        self._coordinator: Controller = entry.runtime_data
         self._entry_id = entry.entry_id
         self._attr_unique_id = f"alx_controller_{entry.title}"
         self.entity_id = f"switch.alx_{slugify(entry.title)}"
@@ -164,7 +164,7 @@ class ALLightSwitch(RestoreEntity, SwitchEntity):
         light_entity_id: str,
     ) -> None:
         self._hass = hass
-        self._coordinator: AdaptiveLightingCoordinator = entry.runtime_data
+        self._coordinator: Controller = entry.runtime_data
         self._subentry_id = subentry_id
         self._light_entity_id = light_entity_id
         light_name = slugify(light_entity_id.removeprefix("light."))
@@ -203,7 +203,7 @@ class ALSleepModeSwitch(SwitchEntity):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._hass = hass
-        self._coordinator: AdaptiveLightingCoordinator = entry.runtime_data
+        self._coordinator: Controller = entry.runtime_data
         self._attr_unique_id = f"alx_sleep_mode_{entry.title}"
         self.entity_id = f"switch.alx_{slugify(entry.title)}_sleep_mode"
         self._attr_device_info = controller_device_info(entry.entry_id, entry.title)

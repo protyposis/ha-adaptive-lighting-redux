@@ -119,9 +119,9 @@ async def _setup_integration(
 
 
 async def test_apply_all_lights_no_entity_id(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
-    with patch.object(LightController, "async_apply", AsyncMock()):
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
             [_make_demo_light("svc_apply_1", "Service Apply 1")],
@@ -137,9 +137,9 @@ async def test_apply_all_lights_no_entity_id(hass: HomeAssistant) -> None:
 
 
 async def test_apply_specific_entity_id(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
-    with patch.object(LightController, "async_apply", AsyncMock()):
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
             hass,
             [
@@ -166,9 +166,9 @@ async def test_apply_specific_entity_id(hass: HomeAssistant) -> None:
 
 
 async def test_apply_unknown_entity_id_is_silently_ignored(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
-    with patch.object(LightController, "async_apply", AsyncMock()):
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
             [_make_demo_light("svc_apply_unknown", "Service Apply Unknown")],
@@ -211,11 +211,11 @@ async def test_apply_triggers_light_controller_for_on_light(hass: HomeAssistant)
     assert state is not None
     assert state.state == STATE_ON
 
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     apply_mock = AsyncMock()
     with (
-        patch.object(LightController, "async_apply", apply_mock),
+        patch.object(LightAdapter, "async_apply", apply_mock),
         patch(
             "homeassistant.helpers.sun.get_astral_location",
             return_value=(_MOCK_LOCATION, 0),
@@ -233,9 +233,9 @@ async def test_apply_triggers_light_controller_for_on_light(hass: HomeAssistant)
 
 
 async def test_set_manual_control_true_marks_light_manual(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
-    with patch.object(LightController, "async_apply", AsyncMock()):
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
             hass,
             [_make_demo_light("svc_mc_true", "Service MC True")],
@@ -258,9 +258,9 @@ async def test_set_manual_control_true_marks_light_manual(hass: HomeAssistant) -
 
 
 async def test_set_manual_control_false_clears_manual_flags(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
-    with patch.object(LightController, "async_apply", AsyncMock()):
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
             hass,
             [_make_demo_light("svc_mc_false", "Service MC False")],
@@ -292,9 +292,9 @@ async def test_set_manual_control_false_clears_manual_flags(hass: HomeAssistant)
 
 
 async def test_set_manual_control_unknown_entity_is_ignored(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
-    with patch.object(LightController, "async_apply", AsyncMock()):
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
         await _setup_integration(
             hass,
             [_make_demo_light("svc_mc_unk", "Service MC Unknown")],
@@ -310,9 +310,9 @@ async def test_set_manual_control_unknown_entity_is_ignored(hass: HomeAssistant)
 
 
 async def test_set_manual_control_two_lights_independent(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
-    with patch.object(LightController, "async_apply", AsyncMock()):
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
             hass,
             [
@@ -339,9 +339,9 @@ async def test_set_manual_control_two_lights_independent(hass: HomeAssistant) ->
 
 
 async def test_services_registered_after_setup(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
-    with patch.object(LightController, "async_apply", AsyncMock()):
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
         await _setup_integration(
             hass,
             [_make_demo_light("svc_reg", "Service Reg")],
@@ -352,9 +352,9 @@ async def test_services_registered_after_setup(hass: HomeAssistant) -> None:
 
 
 async def test_services_removed_after_unload(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
-    with patch.object(LightController, "async_apply", AsyncMock()):
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
             [_make_demo_light("svc_unreg", "Service Unreg")],

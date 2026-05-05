@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from adaptive_lighting_redux.const import WorkaroundType
-from adaptive_lighting_redux.light_controller import LightController
+from adaptive_lighting_redux.light_adapter import LightAdapter
 
 
 def _make_hass() -> MagicMock:
@@ -15,7 +15,7 @@ def _make_hass() -> MagicMock:
     return hass
 
 
-def _install_plugin(controller: LightController, entity_id: str) -> MagicMock:
+def _install_plugin(controller: LightAdapter, entity_id: str) -> MagicMock:
     plugin = MagicMock()
     plugin.workaround_type = WorkaroundType.TRADFRI
     plugin.async_apply_initial = AsyncMock()
@@ -27,7 +27,7 @@ def _install_plugin(controller: LightController, entity_id: str) -> MagicMock:
 @pytest.mark.asyncio
 async def test_apply_turn_on_with_patch_initial_dispatches_to_initial() -> None:
     hass = _make_hass()
-    controller = LightController(hass)
+    controller = LightAdapter(hass)
     plugin = _install_plugin(controller, "light.ikea")
 
     await controller.async_apply_turn_on_with_patch(
@@ -47,7 +47,7 @@ async def test_apply_turn_on_with_patch_initial_dispatches_to_initial() -> None:
 @pytest.mark.asyncio
 async def test_apply_turn_on_with_patch_refresh_dispatches_to_refresh() -> None:
     hass = _make_hass()
-    controller = LightController(hass)
+    controller = LightAdapter(hass)
     plugin = _install_plugin(controller, "light.ikea")
 
     await controller.async_apply_turn_on_with_patch(
@@ -63,12 +63,12 @@ async def test_apply_turn_on_with_patch_refresh_dispatches_to_refresh() -> None:
 
 def test_get_workaround_type_returns_none_for_unregistered() -> None:
     hass = _make_hass()
-    controller = LightController(hass)
+    controller = LightAdapter(hass)
     assert controller.get_workaround_type("light.unknown") == WorkaroundType.NONE
 
 
 def test_get_workaround_type_returns_registered_type() -> None:
     hass = _make_hass()
-    controller = LightController(hass)
+    controller = LightAdapter(hass)
     controller.set_workaround("light.ikea", WorkaroundType.TRADFRI)
     assert controller.get_workaround_type("light.ikea") == WorkaroundType.TRADFRI

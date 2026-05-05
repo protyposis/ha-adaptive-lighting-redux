@@ -14,7 +14,7 @@ import custom_components.adaptive_lighting_redux.interceptor as integration
 from custom_components.adaptive_lighting_redux.al_context import is_al_context, make_al_context
 from custom_components.adaptive_lighting_redux.const import DOMAIN
 from custom_components.adaptive_lighting_redux.hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS
-from custom_components.adaptive_lighting_redux.light_controller import LightController
+from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
 
 def make_hass() -> SimpleNamespace:
@@ -44,7 +44,7 @@ def make_coordinator(
         entry_id=entry_id,
         _lights=lights,
         get_light=lambda entity_id: lights.get(entity_id),
-        light_controller=LightController(hass),
+        light_controller=LightAdapter(hass),
         async_compute_adaptive_patch=AsyncMock(side_effect=lambda entity_id: dict(patch_by_entity[entity_id])),
     )
 

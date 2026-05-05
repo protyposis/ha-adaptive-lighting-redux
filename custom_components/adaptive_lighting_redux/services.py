@@ -14,7 +14,7 @@ from .const import DOMAIN, SERVICE_APPLY, SERVICE_SET_MANUAL_CONTROL
 from .group_expansion import expand_light_groups
 
 if TYPE_CHECKING:
-    from .coordinator import AdaptiveLightingCoordinator
+    from .controller import Controller
 
 _COORDINATORS = "coordinators"
 
@@ -32,10 +32,10 @@ _SET_MANUAL_CONTROL_SCHEMA = vol.Schema(
 )
 
 
-def async_add_coordinator(hass: HomeAssistant, coordinator: AdaptiveLightingCoordinator) -> None:
+def async_add_coordinator(hass: HomeAssistant, coordinator: Controller) -> None:
     """Add a coordinator to the service registry."""
     store = hass.data.setdefault(DOMAIN, {})
-    coordinators: dict[str, AdaptiveLightingCoordinator] = store.setdefault(_COORDINATORS, {})
+    coordinators: dict[str, Controller] = store.setdefault(_COORDINATORS, {})
     coordinators[coordinator.entry_id] = coordinator
 
 
@@ -97,20 +97,20 @@ async def async_unload_services(hass: HomeAssistant) -> None:
         hass.services.async_remove(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
 
 
-def _async_remove_coordinator(hass: HomeAssistant, coordinator: AdaptiveLightingCoordinator) -> bool:
+def _async_remove_coordinator(hass: HomeAssistant, coordinator: Controller) -> bool:
     """Remove a coordinator and return True when no coordinators remain."""
     store = hass.data.setdefault(DOMAIN, {})
-    coordinators: dict[str, AdaptiveLightingCoordinator] = store.setdefault(_COORDINATORS, {})
+    coordinators: dict[str, Controller] = store.setdefault(_COORDINATORS, {})
     coordinators.pop(coordinator.entry_id, None)
     return not coordinators
 
 
 def _group_entity_ids(
-    coordinators: Iterable[AdaptiveLightingCoordinator],
+    coordinators: Iterable[Controller],
     entity_ids: list[str],
-) -> list[tuple[AdaptiveLightingCoordinator, list[str]]]:
+) -> list[tuple[Controller, list[str]]]:
     """Map entity IDs to the coordinators that manage them."""
-    grouped: list[tuple[AdaptiveLightingCoordinator, list[str]]] = []
+    grouped: list[tuple[Controller, list[str]]] = []
     wanted = set(entity_ids)
     for coordinator in coordinators:
         coordinator_entity_ids = [
@@ -139,6 +139,6 @@ def _group_entity_ids_by_owner(
     return grouped
 
 
-def _get_coordinators(store: dict[str, object]) -> dict[str, AdaptiveLightingCoordinator]:
+def _get_coordinators(store: dict[str, object]) -> dict[str, Controller]:
     coordinators = store.get(_COORDINATORS, {})
     return coordinators if isinstance(coordinators, dict) else {}

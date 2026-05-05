@@ -67,7 +67,7 @@ from .services import async_register_services
 from .simulated_light import _DEVICE_SCHEMA, CONF_SIMULATED_DEVICES, CONF_SIMULATED_LIGHTS
 
 if TYPE_CHECKING:
-    from .coordinator import AdaptiveLightingCoordinator
+    from .controller import Controller
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -217,7 +217,7 @@ def _async_update_subentry_title(
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    from .coordinator import AdaptiveLightingCoordinator
+    from .controller import Controller
 
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
         from .simulated_light import async_integration_setup_entry as sim_setup
@@ -226,7 +226,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     ensure_global_state(hass)
     await install_global_interceptor(hass)
-    coordinator = AdaptiveLightingCoordinator(hass, entry)
+    coordinator = Controller(hass, entry)
     entry.runtime_data = coordinator
     try:
         await coordinator.async_setup()
@@ -322,11 +322,11 @@ async def _async_reconcile_yaml_lights(
 
 
 @callback
-def _async_add_subentry_entities(coordinator: AdaptiveLightingCoordinator, subentry: ConfigSubentry) -> None:
+def _async_add_subentry_entities(coordinator: Controller, subentry: ConfigSubentry) -> None:
     coordinator.notify_new_subentry(subentry)
 
 
-async def _async_sync_light_subentries(coordinator: AdaptiveLightingCoordinator, entry: ConfigEntry) -> None:
+async def _async_sync_light_subentries(coordinator: Controller, entry: ConfigEntry) -> None:
     current_subentries: dict[str, Any] = {}
     for subentry in entry.subentries.values():
         if getattr(subentry, "subentry_type", None) != SUBENTRY_TYPE_LIGHT:
