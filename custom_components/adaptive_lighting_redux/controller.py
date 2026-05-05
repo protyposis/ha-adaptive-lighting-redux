@@ -372,6 +372,15 @@ class Controller:
             latest = _coerce_optional_time(options.get(CONF_LATEST_SUNSET))
 
             solar = await self.hass.async_add_executor_job(lambda: sun(observer, date=today, tzinfo=tzinfo))
+            visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
+
+            def _visible_provider(event_id: SunEventId, _day: date) -> datetime | None:
+                if event_id is SunEventId.VISIBLE_SUNRISE:
+                    return visible_sunrise
+                if event_id is SunEventId.VISIBLE_SUNSET:
+                    return visible_sunset
+                return None
+
             resolved_sunrise, _sr_fb = await self.hass.async_add_executor_job(
                 lambda: resolve_anchor(
                     sunrise_event,
@@ -381,7 +390,7 @@ class Controller:
                     clamp=earliest,
                     clamp_kind="earliest" if earliest is not None else None,
                     fallback_default=_FALLBACK_SUNRISE_TIME,
-                    visible_event_provider=None,
+                    visible_event_provider=_visible_provider,
                     tz=tzinfo,
                 )
             )
@@ -394,11 +403,10 @@ class Controller:
                     clamp=latest,
                     clamp_kind="latest" if latest is not None else None,
                     fallback_default=_FALLBACK_SUNSET_TIME,
-                    visible_event_provider=None,
+                    visible_event_provider=_visible_provider,
                     tz=tzinfo,
                 )
             )
-            visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
 
             astral_dawn = dt_util.as_utc(solar["dawn"])
             astral_noon = dt_util.as_utc(solar["noon"])
