@@ -78,7 +78,7 @@ def test_color_temp_just_outside_tolerance_is_manual() -> None:
 
 def test_hs_color_reported_marks_color_manual() -> None:
     result = classify_external_turn_on(
-        {"hs_color": [120.0, 80.0], "color_temp_kelvin": 4000},
+        {"hs_color": [120.0, 80.0], "color_temp_kelvin": 4000, "color_mode": "hs"},
         {"color_temp_kelvin": 4000},
     )
     assert result.color_manual is True
@@ -86,7 +86,7 @@ def test_hs_color_reported_marks_color_manual() -> None:
 
 def test_rgb_color_reported_marks_color_manual() -> None:
     result = classify_external_turn_on(
-        {"rgb_color": [255, 100, 50]},
+        {"rgb_color": [255, 100, 50], "color_mode": "rgb"},
         {"color_temp_kelvin": 4000},
     )
     assert result.color_manual is True
@@ -99,3 +99,19 @@ def test_brightness_and_color_independent() -> None:
     )
     assert result.brightness_manual is True
     assert result.color_manual is False
+
+
+def test_ct_only_light_with_derived_hs_xy_attrs_not_flagged_color_manual() -> None:
+    result = classify_external_turn_on(
+        {
+            "brightness": 77,
+            "color_temp_kelvin": 4000,
+            "color_mode": "color_temp",
+            "hs_color": [27.0, 57.0],
+            "xy_color": [0.42, 0.39],
+            "rgb_color": [255, 167, 109],
+        },
+        {"brightness": 77, "color_temp_kelvin": 4000},
+    )
+    assert result.color_manual is False
+    assert result.brightness_manual is False

@@ -72,6 +72,7 @@ from .dispatcher import (
     ManualServiceCall,
     SleepModeChanged,
 )
+from .external_turn_on import classify_external_turn_on
 from .group_expansion import expand_light_groups
 from .horizon import (
     HorizonError,
@@ -148,6 +149,9 @@ class Controller:
             self.dispatcher.subscribe(ControllerConfigUpdated, self._on_controller_config_updated)
         )
         self._dispatcher_unsubs.append(self.dispatcher.subscribe(ConfigUpdated, self._on_config_updated))
+        self._dispatcher_unsubs.append(
+            self.dispatcher.subscribe(ExternalTurnOnDetected, self._on_external_turn_on_detected)
+        )
 
         async_add_controller(self.hass, self)
 
@@ -490,6 +494,16 @@ class Controller:
         light = self._lights.get(event.entity_id)
         if light is None or not light.is_on:
             return
+        self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
+
+    def _on_external_turn_on_detected(self, event: ExternalTurnOnDetected) -> None:
+        light = self._lights.get(event.entity_id)
+        if light is None:
+            return
+        decision = classify_external_turn_on(event.attributes, light.last_applied_attrs)
+        if decision.brightness_manual or decision.color_manual:
+            light.mark_manual(brightness=decision.brightness_manual, color=decision.color_manual)
+            self._notify_manual_state_listeners()
         self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
 
     def _on_controller_tick(self, event: ControllerTick) -> None:

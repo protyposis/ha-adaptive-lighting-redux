@@ -38,7 +38,10 @@ def classify_external_turn_on(
     else:
         brightness_manual = False
 
-    color_manual = any(reported_attrs.get(a) is not None for a in _NON_CT_COLOR_ATTRS)
+    color_manual = False
+    reported_mode = reported_attrs.get("color_mode")
+    if reported_mode not in (None, "color_temp", "onoff", "brightness", "unknown"):
+        color_manual = any(reported_attrs.get(a) is not None for a in _NON_CT_COLOR_ATTRS)
 
     if not color_manual:
         reported_ct = reported_attrs.get("color_temp_kelvin")
