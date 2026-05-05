@@ -41,8 +41,8 @@ from .const import (
     CONF_MIN_COLOR_TEMP,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
-    CONF_SUNRISE_OFFSET,
-    CONF_SUNSET_OFFSET,
+    CONF_SUNRISE_OFFSET_MINUTES,
+    CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     DEFAULT_ADAPT_MODE,
     DEFAULT_INTERVAL,
@@ -50,10 +50,9 @@ from .const import (
     DEFAULT_MAX_COLOR_TEMP,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_OFFSET_MINUTES,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
-    DEFAULT_SUNRISE_OFFSET,
-    DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
@@ -354,8 +353,8 @@ class Controller:
                 + timedelta(
                     minutes=int(
                         self.entry.options.get(
-                            CONF_SUNRISE_OFFSET,
-                            DEFAULT_SUNRISE_OFFSET,
+                            CONF_SUNRISE_OFFSET_MINUTES,
+                            DEFAULT_OFFSET_MINUTES,
                         )
                     )
                 ),
@@ -364,8 +363,8 @@ class Controller:
                 + timedelta(
                     minutes=int(
                         self.entry.options.get(
-                            CONF_SUNSET_OFFSET,
-                            DEFAULT_SUNSET_OFFSET,
+                            CONF_SUNSET_OFFSET_MINUTES,
+                            DEFAULT_OFFSET_MINUTES,
                         )
                     )
                 ),

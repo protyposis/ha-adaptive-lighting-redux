@@ -37,7 +37,9 @@ from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_CONTROLLER_NAME,
+    CONF_EARLIEST_SUNRISE,
     CONF_INTERVAL,
+    CONF_LATEST_SUNSET,
     CONF_LIGHT_ENTITY_ID,
     CONF_LIGHTS,
     CONF_MAX_BRIGHTNESS,
@@ -51,10 +53,8 @@ from .const import (
     CONF_OVERRIDE_MIN_COLOR_TEMP,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
-    CONF_SUNRISE_OFFSET,
-    CONF_SUNRISE_TIME,
-    CONF_SUNSET_OFFSET,
-    CONF_SUNSET_TIME,
+    CONF_SUNRISE_OFFSET_MINUTES,
+    CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     CONF_WORKAROUND,
     DEFAULT_INTERVAL,
@@ -62,13 +62,14 @@ from .const import (
     DEFAULT_MAX_COLOR_TEMP,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_OFFSET_MINUTES,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
-    DEFAULT_SUNRISE_OFFSET,
-    DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
     ENTRY_TYPE_SIMULATED,
+    OFFSET_MAX_MINUTES,
+    OFFSET_MIN_MINUTES,
     SUBENTRY_TYPE_CONTROLLER,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
@@ -133,26 +134,36 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             )
         ),
         vol.Optional(
-            CONF_SUNRISE_OFFSET, default=d.get(CONF_SUNRISE_OFFSET, DEFAULT_SUNRISE_OFFSET)
+            CONF_SUNRISE_OFFSET_MINUTES,
+            default=d.get(CONF_SUNRISE_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES),
         ): selector.NumberSelector(
             selector.NumberSelectorConfig(
-                min=-120, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+                min=OFFSET_MIN_MINUTES,
+                max=OFFSET_MAX_MINUTES,
+                step=1,
+                unit_of_measurement="min",
+                mode=selector.NumberSelectorMode.BOX,
             )
         ),
         vol.Optional(
-            CONF_SUNSET_OFFSET, default=d.get(CONF_SUNSET_OFFSET, DEFAULT_SUNSET_OFFSET)
+            CONF_SUNSET_OFFSET_MINUTES,
+            default=d.get(CONF_SUNSET_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES),
         ): selector.NumberSelector(
             selector.NumberSelectorConfig(
-                min=-120, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+                min=OFFSET_MIN_MINUTES,
+                max=OFFSET_MAX_MINUTES,
+                step=1,
+                unit_of_measurement="min",
+                mode=selector.NumberSelectorMode.BOX,
             )
         ),
         vol.Optional(
-            CONF_SUNRISE_TIME,
-            description={"suggested_value": d.get(CONF_SUNRISE_TIME)},
+            CONF_EARLIEST_SUNRISE,
+            description={"suggested_value": d.get(CONF_EARLIEST_SUNRISE)},
         ): selector.TimeSelector(),
         vol.Optional(
-            CONF_SUNSET_TIME,
-            description={"suggested_value": d.get(CONF_SUNSET_TIME)},
+            CONF_LATEST_SUNSET,
+            description={"suggested_value": d.get(CONF_LATEST_SUNSET)},
         ): selector.TimeSelector(),
     }
 
@@ -613,7 +624,7 @@ def _flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
     return flat
 
 
-_OPTIONAL_TIME_KEYS = {CONF_SUNRISE_TIME, CONF_SUNSET_TIME}
+_OPTIONAL_TIME_KEYS = {CONF_EARLIEST_SUNRISE, CONF_LATEST_SUNSET}
 
 
 def _options_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
