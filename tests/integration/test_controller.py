@@ -22,18 +22,17 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_MIN_COLOR_TEMP,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
-    CONF_SUNRISE_OFFSET,
-    CONF_SUNSET_OFFSET,
+    CONF_SUNRISE_OFFSET_MINUTES,
+    CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
     DEFAULT_MAX_COLOR_TEMP,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_OFFSET_MINUTES,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
-    DEFAULT_SUNRISE_OFFSET,
-    DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
@@ -47,8 +46,8 @@ _CONTROLLER_OPTIONS = {
     CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
     CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
     CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
-    CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
-    CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+    CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
+    CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
     CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
     CONF_TRANSITION: DEFAULT_TRANSITION,
@@ -347,7 +346,15 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
             return_value=(_MOCK_LOCATION, 0),
         ),
     ):
-        controller.dispatcher.dispatch(ControllerTick(now=now, solar_events=solar, transition=30, sun_position=0.5))
+        controller.dispatcher.dispatch(
+            ControllerTick(
+                now=now,
+                solar_events=solar,
+                transition=30,
+                sun_position=0.5,
+                sun_elevation_deg=15.0,
+            )
+        )
         await hass.async_block_till_done()
 
     assert apply_mock.await_count >= 1

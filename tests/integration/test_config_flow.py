@@ -11,7 +11,9 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_CONTROLLER_NAME,
+    CONF_EARLIEST_SUNRISE,
     CONF_INTERVAL,
+    CONF_LATEST_SUNSET,
     CONF_LIGHT_ENTITY_ID,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
@@ -21,20 +23,17 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
-    CONF_SUNRISE_OFFSET,
-    CONF_SUNRISE_TIME,
-    CONF_SUNSET_OFFSET,
-    CONF_SUNSET_TIME,
+    CONF_SUNRISE_OFFSET_MINUTES,
+    CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
     DEFAULT_MAX_COLOR_TEMP,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_OFFSET_MINUTES,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
-    DEFAULT_SUNRISE_OFFSET,
-    DEFAULT_SUNSET_OFFSET,
     DEFAULT_TRANSITION,
     DOMAIN,
     SUBENTRY_TYPE_CONTROLLER,
@@ -54,8 +53,8 @@ CONTROLLER_INPUT = {
         CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
         CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
         CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
-        CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
-        CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+        CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
+        CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     },
     "sleep": {
         CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -78,8 +77,8 @@ _OPTIONS_SECTIONED = {
         CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
         CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
         CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
-        CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
-        CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+        CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
+        CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     },
     "sleep": {
         CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -160,8 +159,8 @@ async def _create_entry(hass: HomeAssistant) -> MockConfigEntry:
             CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
             CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
             CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
-            CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
-            CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+            CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
+            CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
             CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
             CONF_TRANSITION: DEFAULT_TRANSITION,
@@ -184,8 +183,8 @@ async def _create_entry_with_light_subentry(hass: HomeAssistant) -> MockConfigEn
             CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
             CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
             CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
-            CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
-            CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+            CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
+            CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
             CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
             CONF_TRANSITION: DEFAULT_TRANSITION,
@@ -282,16 +281,20 @@ async def test_options_flow_clears_sunrise_sunset_times(hass: HomeAssistant) -> 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     with_times = {
         **_OPTIONS_SECTIONED,
-        "daylight": {**_OPTIONS_SECTIONED["daylight"], CONF_SUNRISE_TIME: "07:00:00", CONF_SUNSET_TIME: "20:00:00"},
+        "daylight": {
+            **_OPTIONS_SECTIONED["daylight"],
+            CONF_EARLIEST_SUNRISE: "07:00:00",
+            CONF_LATEST_SUNSET: "20:00:00",
+        },
     }
     await hass.config_entries.options.async_configure(result["flow_id"], user_input=with_times)
-    assert entry.options.get(CONF_SUNRISE_TIME) == "07:00:00"
-    assert entry.options.get(CONF_SUNSET_TIME) == "20:00:00"
+    assert entry.options.get(CONF_EARLIEST_SUNRISE) == "07:00:00"
+    assert entry.options.get(CONF_LATEST_SUNSET) == "20:00:00"
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     await hass.config_entries.options.async_configure(result["flow_id"], user_input=_OPTIONS_SECTIONED)
-    assert entry.options.get(CONF_SUNRISE_TIME) is None
-    assert entry.options.get(CONF_SUNSET_TIME) is None
+    assert entry.options.get(CONF_EARLIEST_SUNRISE) is None
+    assert entry.options.get(CONF_LATEST_SUNSET) is None
 
 
 async def test_config_flow_creates_controller_subentry_first(hass: HomeAssistant) -> None:
@@ -555,8 +558,8 @@ async def test_light_subentry_auto_split_reports_owning_controller_when_all_atta
             CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
             CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
             CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
-            CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
-            CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+            CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
+            CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
             CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
             CONF_TRANSITION: DEFAULT_TRANSITION,
@@ -601,8 +604,8 @@ async def test_light_subentry_auto_split_skipped_section_shows_other_controller_
             CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
             CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
             CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
-            CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
-            CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+            CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
+            CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
             CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
             CONF_TRANSITION: DEFAULT_TRANSITION,

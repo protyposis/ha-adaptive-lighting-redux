@@ -53,7 +53,9 @@ from .const import (
     CONF_OVERRIDE_MIN_COLOR_TEMP,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
+    CONF_SUNRISE_EVENT,
     CONF_SUNRISE_OFFSET_MINUTES,
+    CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     CONF_WORKAROUND,
@@ -65,6 +67,8 @@ from .const import (
     DEFAULT_OFFSET_MINUTES,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
+    DEFAULT_SUNRISE_EVENT,
+    DEFAULT_SUNSET_EVENT,
     DEFAULT_TRANSITION,
     DOMAIN,
     ENTRY_TYPE_SIMULATED,
@@ -74,6 +78,7 @@ from .const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
+    SunEventId,
     WorkaroundType,
 )
 from .group_expansion import expand_light_groups, is_light_group
@@ -131,6 +136,26 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             selector.SelectSelectorConfig(
                 options=[e.value for e in BrightnessMode],
                 translation_key="brightness_mode",
+            )
+        ),
+        vol.Optional(
+            CONF_SUNRISE_EVENT,
+            default=str(d.get(CONF_SUNRISE_EVENT, DEFAULT_SUNRISE_EVENT)),
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[e.value for e in SunEventId],
+                translation_key="sunrise_event",
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        vol.Optional(
+            CONF_SUNSET_EVENT,
+            default=str(d.get(CONF_SUNSET_EVENT, DEFAULT_SUNSET_EVENT)),
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[e.value for e in SunEventId],
+                translation_key="sunset_event",
+                mode=selector.SelectSelectorMode.DROPDOWN,
             )
         ),
         vol.Optional(
