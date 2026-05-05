@@ -30,6 +30,7 @@ from homeassistant.util import dt as dt_util
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
 from .al_context import is_al_context
 from .const import (
+    COLOR_ATTRS,
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_INTERVAL,
@@ -88,19 +89,6 @@ _LOGGER = logging.getLogger(__name__)
 
 type _EntityId = str
 type _Unsub = Callable[[], None]
-
-_COLOR_ATTRS = {
-    "color_temp",
-    "color_temp_kelvin",
-    "color_name",
-    "hs_color",
-    "hue_color",
-    "kelvin",
-    "rgb_color",
-    "rgbw_color",
-    "rgbww_color",
-    "xy_color",
-}
 
 
 class Controller:
@@ -641,7 +629,7 @@ class Controller:
         raw_service_data = event.data.get(ATTR_SERVICE_DATA) or {}
         service_data: Mapping[str, object] = raw_service_data if isinstance(raw_service_data, Mapping) else {}
         has_brightness = "brightness" in service_data or "brightness_pct" in service_data
-        has_color = any(attr in service_data for attr in _COLOR_ATTRS)
+        has_color = any(attr in service_data for attr in COLOR_ATTRS)
 
         raw_entity_id = service_data.get(ATTR_ENTITY_ID)
         if raw_entity_id is None:

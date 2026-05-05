@@ -4,6 +4,17 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from homeassistant.components.light import (
+    ATTR_COLOR_NAME,
+    ATTR_COLOR_TEMP_KELVIN,
+    ATTR_HS_COLOR,
+    ATTR_RGB_COLOR,
+    ATTR_RGBW_COLOR,
+    ATTR_RGBWW_COLOR,
+    ATTR_WHITE,
+    ATTR_XY_COLOR,
+)
+
 DOMAIN = "adaptive_lighting_redux"
 VERSION = "0.1.0"
 
@@ -92,3 +103,21 @@ SERVICE_TURN_ON = "turn_on"
 SUBENTRY_TYPE_LIGHT = "light"
 SUBENTRY_TYPE_CONTROLLER = "controller"
 ENTRY_TYPE_SIMULATED = "simulated_lights"
+
+# ── Light color service-call attributes ───────────────────────────────────────
+COLOR_ATTRS_LEGACY: frozenset[str] = frozenset({"color_temp", "hue_color", "kelvin"})
+COLOR_ATTRS: frozenset[str] = (
+    frozenset(
+        {
+            ATTR_COLOR_TEMP_KELVIN,
+            ATTR_COLOR_NAME,
+            ATTR_HS_COLOR,
+            ATTR_RGB_COLOR,
+            ATTR_RGBW_COLOR,
+            ATTR_RGBWW_COLOR,
+            ATTR_WHITE,
+            ATTR_XY_COLOR,
+        }
+    )
+    | COLOR_ATTRS_LEGACY
+)

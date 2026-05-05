@@ -6,30 +6,25 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from homeassistant.const import ATTR_ENTITY_ID, STATE_ON
+from homeassistant.const import (
+    ATTR_AREA_ID,
+    ATTR_DEVICE_ID,
+    ATTR_ENTITY_ID,
+    ATTR_FLOOR_ID,
+    ATTR_LABEL_ID,
+    STATE_ON,
+)
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 
 from .al_context import is_al_context, make_al_context
-from .const import DOMAIN, WorkaroundType
+from .const import COLOR_ATTRS, DOMAIN, WorkaroundType
 from .group_expansion import extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
 
 if TYPE_CHECKING:
     from .controller import Controller
 
-_INTERCEPT_TARGET_KEYS = {"entity_id", "area_id", "device_id", "label_id", "floor_id"}
-_COLOR_ATTRS = {
-    "color_temp",
-    "color_temp_kelvin",
-    "color_name",
-    "hs_color",
-    "hue_color",
-    "kelvin",
-    "rgb_color",
-    "rgbw_color",
-    "rgbww_color",
-    "xy_color",
-}
+_INTERCEPT_TARGET_KEYS = {ATTR_ENTITY_ID, ATTR_AREA_ID, ATTR_DEVICE_ID, ATTR_LABEL_ID, ATTR_FLOOR_ID}
 
 
 @callback
@@ -250,7 +245,7 @@ def _manual_attr_flags(data: Mapping[str, object]) -> tuple[bool, bool]:
     combined_keys = set(data) | set(params)
     return (
         "brightness" in combined_keys or "brightness_pct" in combined_keys,
-        any(attr in combined_keys for attr in _COLOR_ATTRS),
+        any(attr in combined_keys for attr in COLOR_ATTRS),
     )
 
 
