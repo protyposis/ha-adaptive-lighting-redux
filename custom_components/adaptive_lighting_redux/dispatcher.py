@@ -74,8 +74,23 @@ class ControllerConfigUpdated:
     """Fired when controller-level options are reloaded."""
 
 
+@dataclass(frozen=True)
+class ExternalTurnOnDetected:
+    """Fired on off→on for a managed light when the originating context is not AL."""
+
+    entity_id: str
+    attributes: dict[str, Any]
+    context_id: str
+
+
 ALEvent = (
-    ControllerTick | LightStateChanged | ManualServiceCall | SleepModeChanged | ConfigUpdated | ControllerConfigUpdated
+    ControllerTick
+    | LightStateChanged
+    | ManualServiceCall
+    | SleepModeChanged
+    | ConfigUpdated
+    | ControllerConfigUpdated
+    | ExternalTurnOnDetected
 )
 
 _E = TypeVar("_E", bound=ALEvent)
