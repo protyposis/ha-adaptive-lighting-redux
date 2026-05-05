@@ -115,6 +115,22 @@ async def test_tradfri_z2m_initial_no_optimization_when_no_brightness() -> None:
 
 
 @pytest.mark.asyncio
+async def test_tradfri_z2m_initial_without_transition_uses_split_path() -> None:
+    hass = make_hass()
+    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
+    await plugin.async_apply_initial(
+        hass,
+        "light.ikea",
+        {"brightness": 200, "color_temp_kelvin": 4000},
+    )
+    assert hass.services.async_call.call_count == 2
+    first_data = hass.services.async_call.call_args_list[0][0][2]
+    second_data = hass.services.async_call.call_args_list[1][0][2]
+    assert "transition" not in first_data
+    assert "transition" not in second_data
+
+
+@pytest.mark.asyncio
 async def test_tradfri_z2m_initial_three_call_sequence_when_transition_and_brightness() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
@@ -238,6 +254,21 @@ async def test_tradfri_canonical_initial_honors_user_transition_without_brightne
     data = hass.services.async_call.call_args_list[0][0][2]
     assert data["transition"] == 10
     assert data["color_temp_kelvin"] == 4000
+
+
+@pytest.mark.asyncio
+async def test_tradfri_canonical_initial_without_transition_uses_split_path() -> None:
+    hass = make_hass()
+    plugin = TradfriWorkaround(split_delay_ms=0)
+    await plugin.async_apply_initial(
+        hass,
+        "light.ikea",
+        {"brightness": 200, "color_temp_kelvin": 4000},
+    )
+    assert hass.services.async_call.call_count == 2
+    for call in hass.services.async_call.call_args_list:
+        data = call[0][2]
+        assert "transition" not in data
 
 
 def _make_hass_with_device(manufacturer: str, model: str) -> MagicMock:

@@ -61,6 +61,24 @@ async def test_apply_turn_on_with_patch_refresh_dispatches_to_refresh() -> None:
     plugin.async_apply_initial.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_apply_turn_on_with_patch_omits_missing_transition() -> None:
+    hass = _make_hass()
+    controller = LightAdapter(hass)
+    plugin = _install_plugin(controller, "light.ikea")
+
+    await controller.async_apply_turn_on_with_patch(
+        "light.ikea",
+        {"brightness": 200, "color_temp_kelvin": 4000},
+        transition=None,
+        was_off=True,
+    )
+
+    plugin.async_apply_initial.assert_awaited_once()
+    service_data = plugin.async_apply_initial.await_args.args[2]
+    assert service_data == {"brightness": 200, "color_temp_kelvin": 4000}
+
+
 def test_get_workaround_type_returns_none_for_unregistered() -> None:
     hass = _make_hass()
     controller = LightAdapter(hass)

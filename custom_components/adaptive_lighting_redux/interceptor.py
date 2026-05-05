@@ -139,12 +139,13 @@ async def _async_intercept_light_service(
         if patch is None:
             return INTERCEPT_PASS
 
-        user_transition = _user_transition(data)
+        user_transition = _user_transition_or_none(data)
         plugin_type = controller.light_controller.get_workaround_type(entity_id)
         if plugin_type == WorkaroundType.NONE:
             params = _mutable_service_data(data)
             params.update(patch)
-            params["transition"] = user_transition
+            if user_transition is not None:
+                params["transition"] = user_transition
             return INTERCEPT_PASS
 
         await controller.light_controller.async_apply_turn_on_with_patch(
@@ -158,7 +159,7 @@ async def _async_intercept_light_service(
     controllers = store.get("controllers", {})
     base_service_data = _service_data_without_targets(data)
     has_brightness, has_color = _manual_attr_flags(data)
-    user_transition = _user_transition(data)
+    user_transition = _user_transition_or_none(data)
 
     for entity_id in al_managed_leaves:
         owner_entry_id = owners.get(entity_id)
@@ -271,13 +272,13 @@ def _service_data_without_targets(data: Mapping[str, object]) -> dict[str, objec
     return child_data
 
 
-def _user_transition(data: Mapping[str, object]) -> int:
+def _user_transition_or_none(data: Mapping[str, object]) -> int | None:
     if "transition" in data:
         return _coerce_transition(data.get("transition"))
     params = data.get("params")
     if isinstance(params, dict) and "transition" in params:
         return _coerce_transition(params.get("transition"))
-    return 0
+    return None
 
 
 def _coerce_transition(value: object) -> int:

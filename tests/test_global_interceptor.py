@@ -107,7 +107,7 @@ async def test_single_managed_leaf_no_group_mutates_in_place_with_adaptive_patch
     assert result == INTERCEPT_PASS
     assert data == {
         "entity_id": "light.kitchen",
-        "params": {"brightness": 200, "color_temp_kelvin": 4000, "transition": 0},
+        "params": {"brightness": 200, "color_temp_kelvin": 4000},
     }
     light.reset_manual.assert_not_called()
     light.mark_manual.assert_called_once_with(brightness=True, color=False)
@@ -175,12 +175,12 @@ async def test_group_call_suppresses_and_fans_out_to_owned_children(monkeypatch:
     assert first_call.args == (
         "light",
         "turn_on",
-        {"entity_id": "light.a", "brightness": 201, "color_temp_kelvin": 3100, "transition": 0},
+        {"entity_id": "light.a", "brightness": 201, "color_temp_kelvin": 3100},
     )
     assert second_call.args == (
         "light",
         "turn_on",
-        {"entity_id": "light.b", "brightness": 202, "color_temp_kelvin": 3200, "transition": 0},
+        {"entity_id": "light.b", "brightness": 202, "color_temp_kelvin": 3200},
     )
 
     for awaited in hass.services.async_call.await_args_list:
@@ -284,7 +284,7 @@ async def test_toggle_on_group_splits_off_and_on_children(monkeypatch: pytest.Mo
     assert hass.services.async_call.await_args_list[1].args == (
         "light",
         "turn_on",
-        {"entity_id": "light.off_leaf", "brightness": 199, "color_temp_kelvin": 2999, "transition": 0},
+        {"entity_id": "light.off_leaf", "brightness": 199, "color_temp_kelvin": 2999},
     )
 
 
@@ -332,6 +332,35 @@ async def test_explicit_brightness_in_group_call_marks_each_owned_child_manual(
     light_a.mark_manual.assert_called_once_with(brightness=True, color=False)
     light_b.mark_manual.assert_called_once_with(brightness=True, color=False)
     assert events == ["mark:light.a", "call:light.a", "mark:light.b", "call:light.b"]
+
+
+@pytest.mark.asyncio
+async def test_single_managed_leaf_preserves_explicit_user_transition(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = make_hass()
+    data = {"entity_id": "light.kitchen", "params": {"brightness": 50, "transition": 5}}
+    light = make_light()
+    controller = make_controller(
+        hass,
+        "entry-1",
+        {"light.kitchen": light},
+        {"light.kitchen": {"brightness": 200, "color_temp_kelvin": 4000}},
+    )
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
+    hass.data[DOMAIN]["light_owners"] = {"light.kitchen": "entry-1"}
+    call = make_service_call(hass, "turn_on", data)
+
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.kitchen"])
+    monkeypatch.setattr(integration, "is_light_group", lambda *_args: False)
+
+    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+
+    assert result == INTERCEPT_PASS
+    assert data == {
+        "entity_id": "light.kitchen",
+        "params": {"brightness": 200, "color_temp_kelvin": 4000, "transition": 5},
+    }
 
 
 @pytest.mark.asyncio

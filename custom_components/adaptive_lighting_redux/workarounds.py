@@ -162,9 +162,9 @@ class TradfriZ2MWorkaround:
         entity_id: str,
         service_data: dict[str, object],
     ) -> None:
-        transition_value = _coerce_transition(service_data.get("transition"))
+        transition_value = _coerce_transition_or_none(service_data.get("transition"))
         brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
-        if transition_value > 0 and brightness_data:
+        if transition_value is not None and transition_value > 0 and brightness_data:
             await self._async_apply_three_call_sequence(
                 hass,
                 entity_id,
@@ -278,6 +278,12 @@ def _coerce_transition(value: object) -> int:
     if isinstance(value, (int, float)):
         return int(value)
     return 0
+
+
+def _coerce_transition_or_none(value: object) -> int | None:
+    if value is None:
+        return None
+    return _coerce_transition(value)
 
 
 _WORKAROUND_REGISTRY: dict[WorkaroundType, type] = {

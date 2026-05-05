@@ -67,12 +67,13 @@ class LightAdapter:
         entity_id: str,
         patch: dict[str, object],
         *,
-        transition: int,
+        transition: int | None,
         was_off: bool,
         parent_context: Context | None = None,
     ) -> None:
         service_data = dict(patch)
-        service_data["transition"] = transition
+        if transition is not None:
+            service_data["transition"] = transition
         workaround = self._workarounds.get(entity_id) or NoWorkaround()
         context = make_al_context(
             self._hass,
