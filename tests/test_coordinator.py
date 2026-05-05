@@ -496,3 +496,19 @@ def test_get_visible_sun_events_logs_once_on_repeated_http400(caplog: pytest.Log
 
     matching = [r for r in caplog.records if "Visible sunrise/sunset unavailable" in r.message]
     assert len(matching) == 1
+
+
+def test_core_config_update_resets_horizon_state() -> None:
+    hass = make_hass()
+    entry = make_entry()
+    coordinator = AdaptiveLightingCoordinator(hass, entry)
+
+    coordinator._horizon_cache_key = (48.0, 16.0)
+    coordinator._horizon_cache = MagicMock()
+    coordinator._horizon_unavailable = True
+
+    coordinator._async_handle_core_config_update(MagicMock())
+
+    assert coordinator._horizon_unavailable is False
+    assert coordinator._horizon_cache_key is None
+    assert coordinator._horizon_cache is None

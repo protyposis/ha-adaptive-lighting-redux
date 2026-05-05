@@ -18,6 +18,7 @@ from homeassistant.const import (
     ATTR_SERVICE,
     ATTR_SERVICE_DATA,
     EVENT_CALL_SERVICE,
+    EVENT_CORE_CONFIG_UPDATE,
     SERVICE_TURN_ON,
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
@@ -126,6 +127,7 @@ class AdaptiveLightingCoordinator:
         self._interval_unsubscriber: _Unsub | None = None
         self._current_interval_seconds: int | None = None
         self._service_call_unsubscriber: _Unsub | None = None
+        self._core_config_unsubscriber: _Unsub | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
         self._horizon_cache_key: tuple[float, float] | None = None
@@ -162,6 +164,11 @@ class AdaptiveLightingCoordinator:
             self._async_handle_service_call,
         )
 
+        self._core_config_unsubscriber = self.hass.bus.async_listen(
+            EVENT_CORE_CONFIG_UPDATE,
+            self._async_handle_core_config_update,
+        )
+
         self._dispatcher_unsubs.append(self.dispatcher.subscribe(ControllerTick, self._on_controller_tick))
         self._dispatcher_unsubs.append(
             self.dispatcher.subscribe(ControllerConfigUpdated, self._on_controller_config_updated)
@@ -177,6 +184,10 @@ class AdaptiveLightingCoordinator:
         if self._service_call_unsubscriber is not None:
             self._service_call_unsubscriber()
             self._service_call_unsubscriber = None
+
+        if self._core_config_unsubscriber is not None:
+            self._core_config_unsubscriber()
+            self._core_config_unsubscriber = None
 
         self._clear_owned_light_owners(list(self._lights))
 
@@ -668,6 +679,11 @@ class AdaptiveLightingCoordinator:
         )
 
     @callback
+    def _async_handle_core_config_update(self, _event: Event[Mapping[str, object]]) -> None:
+        self._horizon_cache_key = None
+        self._horizon_cache = None
+        self._horizon_unavailable = False
+
     def _async_handle_service_call(self, event: Event[Mapping[str, object]]) -> None:
         """Detect manual light.turn_on calls and dispatch ManualServiceCall."""
         if event.data.get(ATTR_DOMAIN) != "light":
