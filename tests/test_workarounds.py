@@ -249,7 +249,7 @@ async def test_tradfri_canonical_initial_no_optimization_when_transition_zero() 
 
 
 @pytest.mark.asyncio
-async def test_tradfri_canonical_initial_honors_user_transition_without_brightness() -> None:
+async def test_tradfri_canonical_initial_forces_zero_transition_without_brightness() -> None:
     hass = make_hass()
     plugin = TradfriWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
@@ -259,7 +259,7 @@ async def test_tradfri_canonical_initial_honors_user_transition_without_brightne
     )
     assert hass.services.async_call.call_count == 1
     data = hass.services.async_call.call_args_list[0][0][2]
-    assert data["transition"] == 10
+    assert data["transition"] == 0
     assert data["color_temp_kelvin"] == 4000
 
 
