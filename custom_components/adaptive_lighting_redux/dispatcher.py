@@ -116,5 +116,5 @@ class ALDispatcher:
             listener(event)
 
     def clear(self) -> None:
-        """Remove all subscriptions (called on coordinator unload)."""
+        """Remove all subscriptions (called on controller unload)."""
         self._listeners.clear()

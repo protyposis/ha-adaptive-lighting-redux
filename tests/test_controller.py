@@ -102,8 +102,8 @@ async def test_async_setup_loads_subentries() -> None:
             "skip": make_subentry("switch.skip", subentry_type="switch"),
         }
     )
-    coordinator = Controller(hass, entry)
-    coordinator.async_add_light = AsyncMock()
+    controller = Controller(hass, entry)
+    controller.async_add_light = AsyncMock()
 
     with (
         patch(
@@ -111,39 +111,39 @@ async def test_async_setup_loads_subentries() -> None:
             return_value=MagicMock(),
         ),
         patch(
-            "custom_components.adaptive_lighting_redux.controller.async_add_coordinator",
+            "custom_components.adaptive_lighting_redux.controller.async_add_controller",
             new=MagicMock(),
         ),
     ):
-        await coordinator.async_setup()
+        await controller.async_setup()
 
-    assert coordinator.async_add_light.await_count == 2
-    coordinator.async_add_light.assert_any_await(entry.subentries["one"], refresh=False)
-    coordinator.async_add_light.assert_any_await(entry.subentries["two"], refresh=False)
+    assert controller.async_add_light.await_count == 2
+    controller.async_add_light.assert_any_await(entry.subentries["one"], refresh=False)
+    controller.async_add_light.assert_any_await(entry.subentries["two"], refresh=False)
 
 
 @pytest.mark.asyncio
 async def test_async_refresh_skips_off_lights() -> None:
     hass = make_hass()
     entry = make_entry()
-    coordinator = Controller(hass, entry)
-    coordinator._lights["light.test"] = make_managed_light("light.test", is_on=False)
+    controller = Controller(hass, entry)
+    controller._lights["light.test"] = make_managed_light("light.test", is_on=False)
     hass.states.get.return_value = make_state("light.test", "off")
-    coordinator.light_controller.async_apply = AsyncMock()
+    controller.light_controller.async_apply = AsyncMock()
 
-    with patch.object(coordinator, "_async_get_solar_events", AsyncMock(return_value=make_solar_events())):
-        await coordinator.async_refresh()
+    with patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=make_solar_events())):
+        await controller.async_refresh()
 
-    coordinator.light_controller.async_apply.assert_not_called()
+    controller.light_controller.async_apply.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_async_refresh_applies_to_on_lights() -> None:
     hass = make_hass()
     entry = make_entry()
-    coordinator = Controller(hass, entry)
+    controller = Controller(hass, entry)
     light = make_managed_light("light.test", is_on=True)
-    coordinator._lights["light.test"] = light
+    controller._lights["light.test"] = light
     hass.states.get.return_value = make_state(
         "light.test",
         STATE_ON,
@@ -155,28 +155,28 @@ async def test_async_refresh_applies_to_on_lights() -> None:
         supported_color_modes=frozenset({"brightness", "color_temp"}),
     )
     light._capabilities = capabilities
-    coordinator.light_controller.async_apply = AsyncMock()
+    controller.light_controller.async_apply = AsyncMock()
 
     with (
-        patch.object(coordinator, "_async_get_solar_events", AsyncMock(return_value=make_solar_events())),
-        patch.object(coordinator, "_build_decision", return_value=decision),
+        patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=make_solar_events())),
+        patch.object(controller, "_build_decision", return_value=decision),
     ):
-        await coordinator.async_refresh()
+        await controller.async_refresh()
 
-    coordinator.light_controller.async_apply.assert_awaited_once_with(decision)
+    controller.light_controller.async_apply.assert_awaited_once_with(decision)
 
 
 @pytest.mark.asyncio
 async def test_async_set_manual_control_marks_lights() -> None:
-    coordinator = Controller(make_hass(), make_entry())
+    controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.test")
-    coordinator._lights["light.test"] = light
+    controller._lights["light.test"] = light
 
     with patch(
         "custom_components.adaptive_lighting_redux.controller.expand_light_groups",
         return_value=["light.test"],
     ):
-        await coordinator.async_set_manual_control(["light.test"], True)
+        await controller.async_set_manual_control(["light.test"], True)
     assert light.manual.brightness_manual is True
     assert light.manual.color_manual is True
 
@@ -184,23 +184,23 @@ async def test_async_set_manual_control_marks_lights() -> None:
         "custom_components.adaptive_lighting_redux.controller.expand_light_groups",
         return_value=["light.test"],
     ):
-        await coordinator.async_set_manual_control(["light.test"], False)
+        await controller.async_set_manual_control(["light.test"], False)
     assert light.manual == ManualState()
 
 
 @pytest.mark.asyncio
 async def test_async_set_manual_control_expands_light_groups_via_pure_helper() -> None:
-    coordinator = Controller(make_hass(), make_entry())
+    controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.leaf")
-    coordinator._lights["light.leaf"] = light
+    controller._lights["light.leaf"] = light
 
     with patch(
         "custom_components.adaptive_lighting_redux.controller.expand_light_groups",
         return_value=["light.leaf"],
     ) as expand_groups:
-        await coordinator.async_set_manual_control(["light.group_x"], True)
+        await controller.async_set_manual_control(["light.group_x"], True)
 
-    expand_groups.assert_called_once_with(coordinator.hass, ["light.group_x"])
+    expand_groups.assert_called_once_with(controller.hass, ["light.group_x"])
     assert light.manual.brightness_manual is True
     assert light.manual.color_manual is True
 
@@ -209,13 +209,13 @@ async def test_async_set_manual_control_expands_light_groups_via_pure_helper() -
 async def test_async_add_light_registers_owner_in_global_index() -> None:
     hass = make_hass()
     hass.data = {DOMAIN: {"light_owners": {}}}
-    coordinator = Controller(hass, make_entry())
+    controller = Controller(hass, make_entry())
 
     with patch(
         "custom_components.adaptive_lighting_redux.controller.async_track_state_change_event",
         return_value=MagicMock(),
     ):
-        await coordinator.async_add_light(make_subentry("light.test"), refresh=False)
+        await controller.async_add_light(make_subentry("light.test"), refresh=False)
 
     assert hass.data[DOMAIN]["light_owners"] == {"light.test": "entry-1"}
 
@@ -224,19 +224,19 @@ async def test_async_add_light_registers_owner_in_global_index() -> None:
 async def test_async_remove_light_cleans_up() -> None:
     hass = make_hass()
     hass.data = {DOMAIN: {"light_owners": {"light.test": "entry-1"}}}
-    coordinator = Controller(hass, make_entry())
+    controller = Controller(hass, make_entry())
     light = make_managed_light("light.test")
     unsubscribe = MagicMock()
     light.state_unsub = unsubscribe
-    coordinator._lights["light.test"] = light
-    coordinator._active_lights.add("light.test")
-    coordinator.light_controller.set_workaround("light.test", WorkaroundType.NONE)
+    controller._lights["light.test"] = light
+    controller._active_lights.add("light.test")
+    controller.light_controller.set_workaround("light.test", WorkaroundType.NONE)
 
-    await coordinator.async_remove_light("light.test")
+    await controller.async_remove_light("light.test")
 
     unsubscribe.assert_called_once_with()
-    assert "light.test" not in coordinator._lights
-    assert "light.test" not in coordinator._active_lights
+    assert "light.test" not in controller._lights
+    assert "light.test" not in controller._active_lights
     assert hass.data[DOMAIN]["light_owners"] == {}
 
 
@@ -244,10 +244,10 @@ async def test_async_remove_light_cleans_up() -> None:
 async def test_async_remove_light_clears_owner() -> None:
     hass = make_hass()
     hass.data = {DOMAIN: {"light_owners": {"light.test": "entry-1"}}}
-    coordinator = Controller(hass, make_entry())
-    coordinator._lights["light.test"] = make_managed_light("light.test")
+    controller = Controller(hass, make_entry())
+    controller._lights["light.test"] = make_managed_light("light.test")
 
-    await coordinator.async_remove_light("light.test")
+    await controller.async_remove_light("light.test")
 
     assert hass.data[DOMAIN]["light_owners"] == {}
 
@@ -264,31 +264,31 @@ async def test_async_unload_clears_all_owned_entities_from_global_index() -> Non
             }
         }
     }
-    coordinator = Controller(hass, make_entry())
-    coordinator._lights["light.a"] = make_managed_light("light.a")
-    coordinator._lights["light.b"] = make_managed_light("light.b")
+    controller = Controller(hass, make_entry())
+    controller._lights["light.a"] = make_managed_light("light.a")
+    controller._lights["light.b"] = make_managed_light("light.b")
 
-    with patch("custom_components.adaptive_lighting_redux.controller._async_remove_coordinator", return_value=False):
-        await coordinator.async_unload()
+    with patch("custom_components.adaptive_lighting_redux.controller._async_remove_controller", return_value=False):
+        await controller.async_unload()
 
     assert hass.data[DOMAIN]["light_owners"] == {"light.foreign": "entry-2"}
 
 
 @pytest.mark.asyncio
 async def test_sleep_mode_set_and_applied() -> None:
-    coordinator = Controller(make_hass(), make_entry())
+    controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.test")
-    coordinator._lights["light.test"] = light
-    coordinator.async_refresh = AsyncMock()
+    controller._lights["light.test"] = light
+    controller.async_refresh = AsyncMock()
 
-    await coordinator.set_sleep_mode("light.test", True)
+    await controller.set_sleep_mode("light.test", True)
 
     assert light.sleep_mode is True
-    coordinator.async_refresh.assert_awaited_once_with(["light.test"])
+    controller.async_refresh.assert_awaited_once_with(["light.test"])
 
 
 def test_controller_config_updated_bounces_timer_on_interval_change() -> None:
-    coordinator = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    controller = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
     first_unsub = MagicMock()
     second_unsub = MagicMock()
 
@@ -296,73 +296,73 @@ def test_controller_config_updated_bounces_timer_on_interval_change() -> None:
         "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
         side_effect=[first_unsub, second_unsub],
     ) as track:
-        coordinator._start_timer()
-        assert coordinator._current_interval_seconds == 90
+        controller._start_timer()
+        assert controller._current_interval_seconds == 90
 
-        object.__setattr__(coordinator.entry, "options", {CONF_INTERVAL: 30})
-        coordinator._on_controller_config_updated(ControllerConfigUpdated())
+        object.__setattr__(controller.entry, "options", {CONF_INTERVAL: 30})
+        controller._on_controller_config_updated(ControllerConfigUpdated())
 
     first_unsub.assert_called_once_with()
     assert track.call_count == 2
-    assert coordinator._current_interval_seconds == 30
-    assert coordinator._interval_unsubscriber is second_unsub
+    assert controller._current_interval_seconds == 30
+    assert controller._interval_unsubscriber is second_unsub
 
 
 def test_controller_config_updated_noop_when_interval_unchanged() -> None:
-    coordinator = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    controller = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
     unsub = MagicMock()
 
     with patch(
         "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
         return_value=unsub,
     ) as track:
-        coordinator._start_timer()
-        coordinator._on_controller_config_updated(ControllerConfigUpdated())
+        controller._start_timer()
+        controller._on_controller_config_updated(ControllerConfigUpdated())
 
     unsub.assert_not_called()
     assert track.call_count == 1
-    assert coordinator._interval_unsubscriber is unsub
+    assert controller._interval_unsubscriber is unsub
 
 
 def test_controller_config_updated_noop_when_timer_not_running() -> None:
-    coordinator = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    controller = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
 
     with patch(
         "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
     ) as track:
-        coordinator._on_controller_config_updated(ControllerConfigUpdated())
+        controller._on_controller_config_updated(ControllerConfigUpdated())
 
     track.assert_not_called()
-    assert coordinator._interval_unsubscriber is None
+    assert controller._interval_unsubscriber is None
 
 
 def test_stop_timer_clears_current_interval() -> None:
-    coordinator = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    controller = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
     unsub = MagicMock()
 
     with patch(
         "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
         return_value=unsub,
     ):
-        coordinator._start_timer()
-        assert coordinator._current_interval_seconds == 90
-        coordinator._stop_timer()
+        controller._start_timer()
+        assert controller._current_interval_seconds == 90
+        controller._stop_timer()
 
     unsub.assert_called_once_with()
-    assert coordinator._current_interval_seconds is None
-    assert coordinator._interval_unsubscriber is None
+    assert controller._current_interval_seconds is None
+    assert controller._interval_unsubscriber is None
 
 
 @pytest.mark.asyncio
 async def test_async_update_light_rebuilds_overrides_and_dispatches() -> None:
-    coordinator = Controller(make_hass(), make_entry())
+    controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.test")
     light.overrides = LightOverrides(min_brightness=10)
-    coordinator._lights["light.test"] = light
+    controller._lights["light.test"] = light
 
     received: list[ConfigUpdated] = []
-    coordinator.dispatcher.subscribe(ConfigUpdated, received.append)
-    coordinator.light_controller.set_workaround = MagicMock()
+    controller.dispatcher.subscribe(ConfigUpdated, received.append)
+    controller.light_controller.set_workaround = MagicMock()
 
     subentry = SimpleNamespace(
         subentry_id="subentry:light.test",
@@ -375,26 +375,26 @@ async def test_async_update_light_rebuilds_overrides_and_dispatches() -> None:
         },
     )
 
-    await coordinator.async_update_light(subentry)
+    await controller.async_update_light(subentry)
 
     assert light.overrides.min_brightness == 25
     assert light.overrides.max_brightness == 75
     assert light.workaround == WorkaroundType.TRADFRI
-    coordinator.light_controller.set_workaround.assert_called_once_with("light.test", WorkaroundType.TRADFRI)
+    controller.light_controller.set_workaround.assert_called_once_with("light.test", WorkaroundType.TRADFRI)
     assert received == [ConfigUpdated(entity_id="light.test")]
 
 
 @pytest.mark.asyncio
 async def test_async_update_light_noop_when_unchanged() -> None:
-    coordinator = Controller(make_hass(), make_entry())
+    controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.test")
     light.overrides = LightOverrides(min_brightness=25)
     light.workaround = WorkaroundType.NONE
-    coordinator._lights["light.test"] = light
+    controller._lights["light.test"] = light
 
     received: list[ConfigUpdated] = []
-    coordinator.dispatcher.subscribe(ConfigUpdated, received.append)
-    coordinator.light_controller.set_workaround = MagicMock()
+    controller.dispatcher.subscribe(ConfigUpdated, received.append)
+    controller.light_controller.set_workaround = MagicMock()
 
     subentry = SimpleNamespace(
         subentry_id="subentry:light.test",
@@ -402,17 +402,17 @@ async def test_async_update_light_noop_when_unchanged() -> None:
         data={CONF_LIGHT_ENTITY_ID: "light.test", CONF_OVERRIDE_MIN_BRIGHTNESS: 25},
     )
 
-    await coordinator.async_update_light(subentry)
+    await controller.async_update_light(subentry)
 
-    coordinator.light_controller.set_workaround.assert_not_called()
+    controller.light_controller.set_workaround.assert_not_called()
     assert received == []
 
 
 @pytest.mark.asyncio
 async def test_async_update_light_skips_unknown_entity() -> None:
-    coordinator = Controller(make_hass(), make_entry())
+    controller = Controller(make_hass(), make_entry())
     received: list[ConfigUpdated] = []
-    coordinator.dispatcher.subscribe(ConfigUpdated, received.append)
+    controller.dispatcher.subscribe(ConfigUpdated, received.append)
 
     subentry = SimpleNamespace(
         subentry_id="subentry:light.unknown",
@@ -420,22 +420,22 @@ async def test_async_update_light_skips_unknown_entity() -> None:
         data={CONF_LIGHT_ENTITY_ID: "light.unknown"},
     )
 
-    await coordinator.async_update_light(subentry)
+    await controller.async_update_light(subentry)
     assert received == []
 
 
 def test_on_config_updated_refreshes_only_when_light_on() -> None:
     hass = make_hass()
-    coordinator = Controller(hass, make_entry())
+    controller = Controller(hass, make_entry())
     light = make_managed_light("light.test", is_on=False)
-    coordinator._lights["light.test"] = light
-    coordinator.async_refresh = AsyncMock()
+    controller._lights["light.test"] = light
+    controller.async_refresh = AsyncMock()
 
-    coordinator._on_config_updated(ConfigUpdated(entity_id="light.test"))
-    coordinator.async_refresh.assert_not_called()
+    controller._on_config_updated(ConfigUpdated(entity_id="light.test"))
+    controller.async_refresh.assert_not_called()
 
     light.is_on = True
-    coordinator._on_config_updated(ConfigUpdated(entity_id="light.test"))
+    controller._on_config_updated(ConfigUpdated(entity_id="light.test"))
 
     hass.async_create_task.assert_called_once()
 

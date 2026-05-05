@@ -16,7 +16,7 @@ from .group_expansion import expand_light_groups
 if TYPE_CHECKING:
     from .controller import Controller
 
-_COORDINATORS = "coordinators"
+_CONTROLLERS = "controllers"
 
 _APPLY_SCHEMA = vol.Schema(
     {
@@ -32,11 +32,11 @@ _SET_MANUAL_CONTROL_SCHEMA = vol.Schema(
 )
 
 
-def async_add_coordinator(hass: HomeAssistant, coordinator: Controller) -> None:
-    """Add a coordinator to the service registry."""
+def async_add_controller(hass: HomeAssistant, controller: Controller) -> None:
+    """Add a controller to the service registry."""
     store = hass.data.setdefault(DOMAIN, {})
-    coordinators: dict[str, Controller] = store.setdefault(_COORDINATORS, {})
-    coordinators[coordinator.entry_id] = coordinator
+    controllers: dict[str, Controller] = store.setdefault(_CONTROLLERS, {})
+    controllers[controller.entry_id] = controller
 
 
 async def async_register_services(hass: HomeAssistant) -> None:
@@ -50,27 +50,27 @@ async def async_register_services(hass: HomeAssistant) -> None:
         entity_ids = list(call.data.get("entity_id") or [])
         if entity_ids:
             grouped = _group_entity_ids_by_owner(store, entity_ids, hass)
-            coordinators = _get_coordinators(store)
+            controllers = _get_controllers(store)
             for entry_id, target_entity_ids in grouped.items():
-                target_coordinator = coordinators.get(entry_id)
-                if target_coordinator is None:
+                target_controller = controllers.get(entry_id)
+                if target_controller is None:
                     continue
-                await target_coordinator.async_refresh(target_entity_ids)
+                await target_controller.async_refresh(target_entity_ids)
             return
 
-        for target_coordinator in _get_coordinators(store).values():
-            await target_coordinator.async_refresh()
+        for target_controller in _get_controllers(store).values():
+            await target_controller.async_refresh()
 
     async def async_handle_set_manual_control(call: ServiceCall) -> None:
         entity_ids = list(call.data["entity_id"])
         manual_control = bool(call.data["manual_control"])
         grouped = _group_entity_ids_by_owner(store, entity_ids, hass)
-        coordinators = _get_coordinators(store)
+        controllers = _get_controllers(store)
         for entry_id, target_entity_ids in grouped.items():
-            target_coordinator = coordinators.get(entry_id)
-            if target_coordinator is None:
+            target_controller = controllers.get(entry_id)
+            if target_controller is None:
                 continue
-            await target_coordinator.async_set_manual_control(
+            await target_controller.async_set_manual_control(
                 target_entity_ids,
                 manual_control,
             )
@@ -97,27 +97,27 @@ async def async_unload_services(hass: HomeAssistant) -> None:
         hass.services.async_remove(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
 
 
-def _async_remove_coordinator(hass: HomeAssistant, coordinator: Controller) -> bool:
-    """Remove a coordinator and return True when no coordinators remain."""
+def _async_remove_controller(hass: HomeAssistant, controller: Controller) -> bool:
+    """Remove a controller and return True when no controllers remain."""
     store = hass.data.setdefault(DOMAIN, {})
-    coordinators: dict[str, Controller] = store.setdefault(_COORDINATORS, {})
-    coordinators.pop(coordinator.entry_id, None)
-    return not coordinators
+    controllers: dict[str, Controller] = store.setdefault(_CONTROLLERS, {})
+    controllers.pop(controller.entry_id, None)
+    return not controllers
 
 
 def _group_entity_ids(
-    coordinators: Iterable[Controller],
+    controllers: Iterable[Controller],
     entity_ids: list[str],
 ) -> list[tuple[Controller, list[str]]]:
-    """Map entity IDs to the coordinators that manage them."""
+    """Map entity IDs to the controllers that manage them."""
     grouped: list[tuple[Controller, list[str]]] = []
     wanted = set(entity_ids)
-    for coordinator in coordinators:
-        coordinator_entity_ids = [
-            entity_id for entity_id in coordinator.managed_entity_ids if not wanted or entity_id in wanted
+    for controller in controllers:
+        controller_entity_ids = [
+            entity_id for entity_id in controller.managed_entity_ids if not wanted or entity_id in wanted
         ]
-        if coordinator_entity_ids:
-            grouped.append((coordinator, coordinator_entity_ids))
+        if controller_entity_ids:
+            grouped.append((controller, controller_entity_ids))
     return grouped
 
 
@@ -126,7 +126,7 @@ def _group_entity_ids_by_owner(
     entity_ids: list[str],
     hass: HomeAssistant,
 ) -> dict[str, list[str]]:
-    """Expand light groups and bucket entity IDs by owning coordinator."""
+    """Expand light groups and bucket entity IDs by owning controller."""
     owners = store.get("light_owners", {})
     owner_map = owners if isinstance(owners, dict) else {}
 
@@ -139,6 +139,6 @@ def _group_entity_ids_by_owner(
     return grouped
 
 
-def _get_coordinators(store: dict[str, object]) -> dict[str, Controller]:
-    coordinators = store.get(_COORDINATORS, {})
-    return coordinators if isinstance(coordinators, dict) else {}
+def _get_controllers(store: dict[str, object]) -> dict[str, Controller]:
+    controllers = store.get(_CONTROLLERS, {})
+    return controllers if isinstance(controllers, dict) else {}

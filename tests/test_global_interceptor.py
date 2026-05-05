@@ -19,7 +19,7 @@ from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
 def make_hass() -> SimpleNamespace:
     return SimpleNamespace(
-        data={DOMAIN: {"coordinators": {}}},
+        data={DOMAIN: {"controllers": {}}},
         services=SimpleNamespace(async_call=AsyncMock()),
         states=SimpleNamespace(get=MagicMock(return_value=None)),
     )
@@ -34,7 +34,7 @@ def make_light() -> SimpleNamespace:
     )
 
 
-def make_coordinator(
+def make_controller(
     hass: SimpleNamespace,
     entry_id: str,
     lights: dict[str, SimpleNamespace],
@@ -89,13 +89,13 @@ async def test_single_managed_leaf_no_group_mutates_in_place_with_adaptive_patch
     hass = make_hass()
     data = {"entity_id": "light.kitchen", "params": {"brightness": 50}}
     light = make_light()
-    coordinator = make_coordinator(
+    controller = make_controller(
         hass,
         "entry-1",
         {"light.kitchen": light},
         {"light.kitchen": {"brightness": 200, "color_temp_kelvin": 4000}},
     )
-    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
     hass.data[DOMAIN]["light_owners"] = {"light.kitchen": "entry-1"}
     call = make_service_call(hass, "turn_on", data)
 
@@ -111,7 +111,7 @@ async def test_single_managed_leaf_no_group_mutates_in_place_with_adaptive_patch
     }
     light.reset_manual.assert_not_called()
     light.mark_manual.assert_called_once_with(brightness=True, color=False)
-    coordinator.async_compute_adaptive_patch.assert_awaited_once_with("light.kitchen")
+    controller.async_compute_adaptive_patch.assert_awaited_once_with("light.kitchen")
     hass.services.async_call.assert_not_awaited()
 
 
@@ -122,13 +122,13 @@ async def test_single_managed_leaf_without_user_attrs_does_not_touch_manual_stat
     hass = make_hass()
     data: dict[str, object] = {"entity_id": "light.kitchen", "params": {}}
     light = make_light()
-    coordinator = make_coordinator(
+    controller = make_controller(
         hass,
         "entry-1",
         {"light.kitchen": light},
         {"light.kitchen": {"brightness": 200, "color_temp_kelvin": 4000}},
     )
-    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
     hass.data[DOMAIN]["light_owners"] = {"light.kitchen": "entry-1"}
     call = make_service_call(hass, "turn_on", data)
 
@@ -147,7 +147,7 @@ async def test_group_call_suppresses_and_fans_out_to_owned_children(monkeypatch:
     hass = make_hass()
     light_a = make_light()
     light_b = make_light()
-    coordinator = make_coordinator(
+    controller = make_controller(
         hass,
         "entry-1",
         {"light.a": light_a, "light.b": light_b},
@@ -156,7 +156,7 @@ async def test_group_call_suppresses_and_fans_out_to_owned_children(monkeypatch:
             "light.b": {"brightness": 202, "color_temp_kelvin": 3200},
         },
     )
-    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
     data = {"entity_id": ["light.group_all"]}
     call = make_service_call(hass, "turn_on", data, context=Context(user_id="user-1", id="ctx-1"))
@@ -192,21 +192,21 @@ async def test_group_call_suppresses_and_fans_out_to_owned_children(monkeypatch:
 
 
 @pytest.mark.asyncio
-async def test_cross_controller_group_routes_each_leaf_to_owning_coordinator(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_cross_controller_group_routes_each_leaf_to_owning_controller(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
-    coordinator_a = make_coordinator(
+    controller_a = make_controller(
         hass,
         "entry-a",
         {"light.a": make_light()},
         {"light.a": {"brightness": 110, "color_temp_kelvin": 4100}},
     )
-    coordinator_b = make_coordinator(
+    controller_b = make_controller(
         hass,
         "entry-b",
         {"light.b": make_light()},
         {"light.b": {"brightness": 220, "color_temp_kelvin": 5200}},
     )
-    hass.data[DOMAIN]["coordinators"] = {"entry-a": coordinator_a, "entry-b": coordinator_b}
+    hass.data[DOMAIN]["controllers"] = {"entry-a": controller_a, "entry-b": controller_b}
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-a", "light.b": "entry-b"}
     call = make_service_call(hass, "turn_on", {"entity_id": "light.group_all"})
 
@@ -216,8 +216,8 @@ async def test_cross_controller_group_routes_each_leaf_to_owning_coordinator(mon
     result = await integration._async_intercept_light_service(hass, "turn_on", call, {"entity_id": "light.group_all"})
 
     assert result == INTERCEPT_SUPPRESS
-    coordinator_a.async_compute_adaptive_patch.assert_awaited_once_with("light.a")
-    coordinator_b.async_compute_adaptive_patch.assert_awaited_once_with("light.b")
+    controller_a.async_compute_adaptive_patch.assert_awaited_once_with("light.a")
+    controller_b.async_compute_adaptive_patch.assert_awaited_once_with("light.b")
     assert hass.services.async_call.await_args_list[0].args[2]["brightness"] == 110
     assert hass.services.async_call.await_args_list[1].args[2]["brightness"] == 220
 
@@ -227,13 +227,13 @@ async def test_foreign_leaves_in_group_get_passthrough_with_original_user_contex
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     hass = make_hass()
-    coordinator = make_coordinator(
+    controller = make_controller(
         hass,
         "entry-1",
         {"light.al": make_light()},
         {"light.al": {"brightness": 150, "color_temp_kelvin": 3500}},
     )
-    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
     hass.data[DOMAIN]["light_owners"] = {"light.al": "entry-1"}
     original_context = Context(user_id="user-77", parent_id="parent-44", id="ctx-22")
     data = {"entity_id": "light.group_all", "brightness": 88}
@@ -256,13 +256,13 @@ async def test_foreign_leaves_in_group_get_passthrough_with_original_user_contex
 @pytest.mark.asyncio
 async def test_toggle_on_group_splits_off_and_on_children(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
-    coordinator = make_coordinator(
+    controller = make_controller(
         hass,
         "entry-1",
         {"light.on_leaf": make_light(), "light.off_leaf": make_light()},
         {"light.off_leaf": {"brightness": 199, "color_temp_kelvin": 2999}},
     )
-    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
     hass.data[DOMAIN]["light_owners"] = {"light.on_leaf": "entry-1", "light.off_leaf": "entry-1"}
     hass.states.get.side_effect = lambda entity_id: SimpleNamespace(
         state=STATE_ON if entity_id == "light.on_leaf" else STATE_OFF
@@ -303,7 +303,7 @@ async def test_explicit_brightness_in_group_call_marks_each_owned_child_manual(
     light_b = make_light()
     light_b.mark_manual = record_mark("light.b")
 
-    coordinator = make_coordinator(
+    controller = make_controller(
         hass,
         "entry-1",
         {"light.a": light_a, "light.b": light_b},
@@ -312,7 +312,7 @@ async def test_explicit_brightness_in_group_call_marks_each_owned_child_manual(
             "light.b": {"color_temp_kelvin": 3300},
         },
     )
-    hass.data[DOMAIN]["coordinators"] = {"entry-1": coordinator}
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
 
     async def capture_call(domain: str, service: str, service_data: dict[str, object], **kwargs: object) -> None:

@@ -15,10 +15,10 @@ from custom_components.adaptive_lighting_redux.const import (
     SERVICE_SET_MANUAL_CONTROL,
 )
 from custom_components.adaptive_lighting_redux.services import (
-    _async_remove_coordinator,
-    _get_coordinators,
+    _async_remove_controller,
+    _get_controllers,
     _group_entity_ids,
-    async_add_coordinator,
+    async_add_controller,
     async_register_services,
     async_unload_services,
 )
@@ -49,8 +49,8 @@ def make_hass() -> SimpleNamespace:
     return SimpleNamespace(data={}, services=FakeServiceRegistry())
 
 
-def make_coordinator(entry_id: str, entity_ids: list[str]) -> SimpleNamespace:
-    """Create a coordinator stub."""
+def make_controller(entry_id: str, entity_ids: list[str]) -> SimpleNamespace:
+    """Create a controller stub."""
     return SimpleNamespace(
         entry_id=entry_id,
         managed_entity_ids=entity_ids,
@@ -60,24 +60,24 @@ def make_coordinator(entry_id: str, entity_ids: list[str]) -> SimpleNamespace:
 
 
 @pytest.mark.asyncio
-async def test_apply_calls_coordinator_refresh() -> None:
+async def test_apply_calls_controller_refresh() -> None:
     hass = make_hass()
-    coordinator = make_coordinator("entry-1", ["light.one"])
+    controller = make_controller("entry-1", ["light.one"])
 
     await async_register_services(hass)
-    async_add_coordinator(hass, coordinator)
+    async_add_controller(hass, controller)
     await hass.services.async_call(DOMAIN, SERVICE_APPLY)
 
-    coordinator.async_refresh.assert_awaited_once_with()
+    controller.async_refresh.assert_awaited_once_with()
 
 
 @pytest.mark.asyncio
-async def test_set_manual_control_delegates_to_coordinator(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_set_manual_control_delegates_to_controller(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
-    coordinator = make_coordinator("entry-1", ["light.one"])
+    controller = make_controller("entry-1", ["light.one"])
 
     await async_register_services(hass)
-    async_add_coordinator(hass, coordinator)
+    async_add_controller(hass, controller)
     hass.data[DOMAIN]["light_owners"] = {"light.one": "entry-1"}
     monkeypatch.setattr(services_module, "expand_light_groups", lambda _hass, entity_ids: list(entity_ids))
     await hass.services.async_call(
@@ -86,18 +86,18 @@ async def test_set_manual_control_delegates_to_coordinator(monkeypatch: pytest.M
         {"entity_id": ["light.one"], "manual_control": True},
     )
 
-    coordinator.async_set_manual_control.assert_awaited_once_with(["light.one"], True)
+    controller.async_set_manual_control.assert_awaited_once_with(["light.one"], True)
 
 
 @pytest.mark.asyncio
-async def test_multiple_coordinators_apply_to_correct_lights(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_multiple_controllers_apply_to_correct_lights(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
-    coordinator_one = make_coordinator("entry-1", ["light.one", "light.shared"])
-    coordinator_two = make_coordinator("entry-2", ["light.two"])
+    controller_one = make_controller("entry-1", ["light.one", "light.shared"])
+    controller_two = make_controller("entry-2", ["light.two"])
 
     await async_register_services(hass)
-    async_add_coordinator(hass, coordinator_one)
-    async_add_coordinator(hass, coordinator_two)
+    async_add_controller(hass, controller_one)
+    async_add_controller(hass, controller_two)
     hass.data[DOMAIN]["light_owners"] = {"light.one": "entry-1", "light.two": "entry-2"}
     monkeypatch.setattr(services_module, "expand_light_groups", lambda _hass, entity_ids: list(entity_ids))
     await hass.services.async_call(
@@ -106,17 +106,17 @@ async def test_multiple_coordinators_apply_to_correct_lights(monkeypatch: pytest
         {"entity_id": ["light.one", "light.two"]},
     )
 
-    coordinator_one.async_refresh.assert_awaited_once_with(["light.one"])
-    coordinator_two.async_refresh.assert_awaited_once_with(["light.two"])
+    controller_one.async_refresh.assert_awaited_once_with(["light.one"])
+    controller_two.async_refresh.assert_awaited_once_with(["light.two"])
 
 
 @pytest.mark.asyncio
 async def test_apply_expands_light_groups(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
-    coordinator = make_coordinator("entry-1", ["light.a", "light.b"])
+    controller = make_controller("entry-1", ["light.a", "light.b"])
 
     await async_register_services(hass)
-    async_add_coordinator(hass, coordinator)
+    async_add_controller(hass, controller)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
     monkeypatch.setattr(
         services_module,
@@ -126,16 +126,16 @@ async def test_apply_expands_light_groups(monkeypatch: pytest.MonkeyPatch) -> No
 
     await hass.services.async_call(DOMAIN, SERVICE_APPLY, {"entity_id": ["light.group"]})
 
-    coordinator.async_refresh.assert_awaited_once_with(["light.a", "light.b"])
+    controller.async_refresh.assert_awaited_once_with(["light.a", "light.b"])
 
 
 @pytest.mark.asyncio
 async def test_set_manual_control_expands_light_groups(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
-    coordinator = make_coordinator("entry-1", ["light.a", "light.b"])
+    controller = make_controller("entry-1", ["light.a", "light.b"])
 
     await async_register_services(hass)
-    async_add_coordinator(hass, coordinator)
+    async_add_controller(hass, controller)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
     monkeypatch.setattr(
         services_module,
@@ -149,18 +149,18 @@ async def test_set_manual_control_expands_light_groups(monkeypatch: pytest.Monke
         {"entity_id": ["light.group"], "manual_control": True},
     )
 
-    coordinator.async_set_manual_control.assert_awaited_once_with(["light.a", "light.b"], True)
+    controller.async_set_manual_control.assert_awaited_once_with(["light.a", "light.b"], True)
 
 
 @pytest.mark.asyncio
 async def test_apply_routes_to_owning_controller(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
-    coordinator_one = make_coordinator("entry-1", ["light.a"])
-    coordinator_two = make_coordinator("entry-2", ["light.b"])
+    controller_one = make_controller("entry-1", ["light.a"])
+    controller_two = make_controller("entry-2", ["light.b"])
 
     await async_register_services(hass)
-    async_add_coordinator(hass, coordinator_one)
-    async_add_coordinator(hass, coordinator_two)
+    async_add_controller(hass, controller_one)
+    async_add_controller(hass, controller_two)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-2"}
     monkeypatch.setattr(
         services_module,
@@ -170,17 +170,17 @@ async def test_apply_routes_to_owning_controller(monkeypatch: pytest.MonkeyPatch
 
     await hass.services.async_call(DOMAIN, SERVICE_APPLY, {"entity_id": ["light.group"]})
 
-    coordinator_one.async_refresh.assert_awaited_once_with(["light.a"])
-    coordinator_two.async_refresh.assert_awaited_once_with(["light.b"])
+    controller_one.async_refresh.assert_awaited_once_with(["light.a"])
+    controller_two.async_refresh.assert_awaited_once_with(["light.b"])
 
 
 @pytest.mark.asyncio
 async def test_apply_ignores_unmanaged_leaves_after_expansion(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
-    coordinator = make_coordinator("entry-1", ["light.a"])
+    controller = make_controller("entry-1", ["light.a"])
 
     await async_register_services(hass)
-    async_add_coordinator(hass, coordinator)
+    async_add_controller(hass, controller)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1"}
     monkeypatch.setattr(
         services_module,
@@ -190,58 +190,58 @@ async def test_apply_ignores_unmanaged_leaves_after_expansion(monkeypatch: pytes
 
     await hass.services.async_call(DOMAIN, SERVICE_APPLY, {"entity_id": ["light.group"]})
 
-    coordinator.async_refresh.assert_awaited_once_with(["light.a"])
+    controller.async_refresh.assert_awaited_once_with(["light.a"])
 
 
-def test_async_remove_coordinator_returns_false_when_others_remain() -> None:
+def test_async_remove_controller_returns_false_when_others_remain() -> None:
     hass = make_hass()
-    c1 = make_coordinator("entry-1", [])
-    c2 = make_coordinator("entry-2", [])
-    async_add_coordinator(hass, c1)
-    async_add_coordinator(hass, c2)
+    c1 = make_controller("entry-1", [])
+    c2 = make_controller("entry-2", [])
+    async_add_controller(hass, c1)
+    async_add_controller(hass, c2)
 
-    still_has_more = not _async_remove_coordinator(hass, c1)
+    still_has_more = not _async_remove_controller(hass, c1)
     assert still_has_more is True
 
 
-def test_async_remove_coordinator_returns_true_when_last_removed() -> None:
+def test_async_remove_controller_returns_true_when_last_removed() -> None:
     hass = make_hass()
-    c1 = make_coordinator("entry-1", [])
-    async_add_coordinator(hass, c1)
+    c1 = make_controller("entry-1", [])
+    async_add_controller(hass, c1)
 
-    empty = _async_remove_coordinator(hass, c1)
+    empty = _async_remove_controller(hass, c1)
     assert empty is True
 
 
-def test_async_remove_coordinator_noop_for_unknown_coordinator() -> None:
+def test_async_remove_controller_noop_for_unknown_controller() -> None:
     hass = make_hass()
-    c1 = make_coordinator("entry-1", [])
-    empty = _async_remove_coordinator(hass, c1)
+    c1 = make_controller("entry-1", [])
+    empty = _async_remove_controller(hass, c1)
     assert empty is True
 
 
-def test_group_entity_ids_maps_entities_to_coordinators() -> None:
-    c1 = make_coordinator("entry-1", ["light.a", "light.b"])
-    c2 = make_coordinator("entry-2", ["light.c"])
+def test_group_entity_ids_maps_entities_to_controllers() -> None:
+    c1 = make_controller("entry-1", ["light.a", "light.b"])
+    c2 = make_controller("entry-2", ["light.c"])
     result = _group_entity_ids([c1, c2], ["light.a", "light.c"])
 
     assert len(result) == 2
-    entry_map = {coord.entry_id: ids for coord, ids in result}
+    entry_map = {controller.entry_id: ids for controller, ids in result}
     assert entry_map["entry-1"] == ["light.a"]
     assert entry_map["entry-2"] == ["light.c"]
 
 
 def test_group_entity_ids_empty_list_returns_all_entities() -> None:
-    c1 = make_coordinator("entry-1", ["light.a", "light.b"])
+    c1 = make_controller("entry-1", ["light.a", "light.b"])
     result = _group_entity_ids([c1], [])
 
     assert len(result) == 1
-    _coord, ids = result[0]
+    _controller, ids = result[0]
     assert set(ids) == {"light.a", "light.b"}
 
 
 def test_group_entity_ids_skips_unmanaged_entities() -> None:
-    c1 = make_coordinator("entry-1", ["light.a"])
+    c1 = make_controller("entry-1", ["light.a"])
     result = _group_entity_ids([c1], ["light.unmanaged"])
     assert result == []
 
@@ -267,9 +267,9 @@ async def test_async_unload_services_is_idempotent() -> None:
     await async_unload_services(hass)
 
 
-def test_get_coordinators_returns_empty_when_none_registered() -> None:
+def test_get_controllers_returns_empty_when_none_registered() -> None:
     hass = make_hass()
-    result = _get_coordinators(hass.data.get(DOMAIN, {}))
+    result = _get_controllers(hass.data.get(DOMAIN, {}))
     assert result == {}
 
 

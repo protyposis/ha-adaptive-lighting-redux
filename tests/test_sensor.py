@@ -37,9 +37,9 @@ def _make_sensor(
     if supported_color_modes is not None:
         light._capabilities = LightCapabilities(entity_id=entity_id, supported_color_modes=supported_color_modes)
 
-    coordinator = MagicMock()
-    coordinator.get_light.return_value = light
-    coordinator.light_controller.get_workaround_type.return_value = WorkaroundType.NONE
+    controller = MagicMock()
+    controller.get_light.return_value = light
+    controller.light_controller.get_workaround_type.return_value = WorkaroundType.NONE
     hass = MagicMock()
     hass.data = {
         DOMAIN: {
@@ -50,7 +50,7 @@ def _make_sensor(
 
     return ALStatusSensor(
         hass=hass,
-        coordinator=coordinator,
+        controller=controller,
         light_entity_id=entity_id,
         entry_id="entry_1",
         subentry_id="sub_1",

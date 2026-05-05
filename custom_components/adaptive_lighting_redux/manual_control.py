@@ -12,7 +12,7 @@ Core design:
     ADAPT_NONE:        never adapt
 - Manual state can be reset: via service call, on next AL adaptation, or by timer.
 
-This module is pure Python — no HA imports. The coordinator handles HA subscriptions
+This module is pure Python — no HA imports. The controller handles HA subscriptions
 and calls into this tracker.
 """
 

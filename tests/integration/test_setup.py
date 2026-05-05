@@ -95,8 +95,8 @@ async def test_domain_data_registered(hass: HomeAssistant, controller_entry: Moc
         await hass.async_block_till_done()
 
     assert DOMAIN in hass.data
-    assert "coordinators" in hass.data[DOMAIN]
-    assert controller_entry.entry_id in hass.data[DOMAIN]["coordinators"]
+    assert "controllers" in hass.data[DOMAIN]
+    assert controller_entry.entry_id in hass.data[DOMAIN]["controllers"]
 
 
 @pytest.fixture

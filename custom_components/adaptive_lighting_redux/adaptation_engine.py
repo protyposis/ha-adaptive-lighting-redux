@@ -4,7 +4,7 @@ AdaptationEngine: decides WHAT adaptive values to apply to a specific light.
 Pure Python core — takes LightCapabilities + ManualState + AdaptiveValues
 and produces a ServiceData dict (or None if nothing to adapt).
 
-No HA imports. The coordinator calls this and passes results to LightAdapter.
+No HA imports. The controller calls this and passes results to LightAdapter.
 """
 
 from __future__ import annotations

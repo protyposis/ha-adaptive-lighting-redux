@@ -13,10 +13,10 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
     entry: ConfigEntry,
 ) -> dict[str, Any]:
-    coordinator: Controller = entry.runtime_data
+    controller: Controller = entry.runtime_data
     lights: dict[str, Any] = {}
-    for entity_id in coordinator.managed_entity_ids:
-        light = coordinator.get_light(entity_id)
+    for entity_id in controller.managed_entity_ids:
+        light = controller.get_light(entity_id)
         if light is None:
             lights[entity_id] = {"managed": False}
             continue

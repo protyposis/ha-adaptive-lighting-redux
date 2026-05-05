@@ -10,9 +10,9 @@ Owns all state for a single light entity managed by one AL controller:
   - workaround type
   - its own HA state-listener unsubscribe handle
 
-The coordinator creates one ManagedLight per subentry and delegates all
+The controller creates one ManagedLight per subentry and delegates all
 per-light logic here. Pure-Python helpers (AdaptationEngine, SunTracker,
-ManualControlTracker) are called from here, keeping the coordinator as a
+ManualControlTracker) are called from here, keeping the controller as a
 thin orchestrator.
 """
 
@@ -70,13 +70,13 @@ class ManagedLight:
     Runtime state for a single managed light entity.
 
     Lifecycle:
-      1. Created by coordinator when a subentry is registered.
+      1. Created by controller when a subentry is registered.
       2. attach(hass) — seeds capabilities from current HA state.
       3. handle_state_changed(...) — called on every HA state-change event.
       4. handle_manual_service_call(...) — called when a non-AL turn_on arrives.
       5. handle_sleep_mode_changed(enabled) — called by the sleep-mode service.
       6. build_turn_on_patch(capabilities) — called synchronously by interceptor.
-      7. Removed by coordinator when subentry is deleted.
+      7. Removed by controller when subentry is deleted.
     """
 
     def __init__(
@@ -96,7 +96,7 @@ class ManagedLight:
         self._capabilities: LightCapabilities | None = None
         self._manual: ManualState = ManualState()
 
-        # Unsubscribe handle for the HA state-change listener (set by coordinator)
+        # Unsubscribe handle for the HA state-change listener (set by controller)
         self.state_unsub: Callable[[], None] | None = None
 
     # ── Capability access ──────────────────────────────────────────────────────
@@ -143,7 +143,7 @@ class ManagedLight:
         Process a HA state-change event.
 
         Returns True if the light just turned on (off→on transition),
-        which signals the coordinator that the active-light set may have changed.
+        which signals the controller that the active-light set may have changed.
         """
         if new_state_str is None:
             self.is_available = False

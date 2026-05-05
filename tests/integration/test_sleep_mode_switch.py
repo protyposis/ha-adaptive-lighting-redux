@@ -75,9 +75,9 @@ async def test_sleep_mode_switch_turn_on_enables_all_managed_lights(
     await hass.services.async_call("switch", "turn_on", {"entity_id": sleep_eid}, blocking=True)
     await hass.async_block_till_done()
 
-    coordinator = hass.data[DOMAIN]["coordinators"][controller_entry_with_two_lights.entry_id]
-    light_a = coordinator.get_light("light.sleep_a")
-    light_b = coordinator.get_light("light.sleep_b")
+    controller = hass.data[DOMAIN]["controllers"][controller_entry_with_two_lights.entry_id]
+    light_a = controller.get_light("light.sleep_a")
+    light_b = controller.get_light("light.sleep_b")
     assert light_a is not None and light_a.sleep_mode is True
     assert light_b is not None and light_b.sleep_mode is True
     sleep_state = hass.states.get(sleep_eid)
@@ -88,10 +88,10 @@ async def test_sleep_mode_switch_turn_off_clears_all_managed_lights(
     hass: HomeAssistant, controller_entry_with_two_lights: MockConfigEntry
 ) -> None:
     sleep_eid = await _setup(hass, controller_entry_with_two_lights)
-    coordinator = hass.data[DOMAIN]["coordinators"][controller_entry_with_two_lights.entry_id]
+    controller = hass.data[DOMAIN]["controllers"][controller_entry_with_two_lights.entry_id]
 
-    await coordinator.set_sleep_mode("light.sleep_a", True)
-    await coordinator.set_sleep_mode("light.sleep_b", True)
+    await controller.set_sleep_mode("light.sleep_a", True)
+    await controller.set_sleep_mode("light.sleep_b", True)
     await hass.async_block_till_done()
     on_state = hass.states.get(sleep_eid)
     assert on_state is not None and on_state.state == STATE_ON
@@ -99,8 +99,8 @@ async def test_sleep_mode_switch_turn_off_clears_all_managed_lights(
     await hass.services.async_call("switch", "turn_off", {"entity_id": sleep_eid}, blocking=True)
     await hass.async_block_till_done()
 
-    light_a = coordinator.get_light("light.sleep_a")
-    light_b = coordinator.get_light("light.sleep_b")
+    light_a = controller.get_light("light.sleep_a")
+    light_b = controller.get_light("light.sleep_b")
     assert light_a is not None and light_a.sleep_mode is False
     assert light_b is not None and light_b.sleep_mode is False
     off_state = hass.states.get(sleep_eid)

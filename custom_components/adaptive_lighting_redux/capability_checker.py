@@ -103,7 +103,7 @@ class CapabilityChecker:
     """
     Fetches and caches LightCapabilities for light entities.
 
-    The cache is invalidated when the entity's state changes (coordinator calls refresh).
+    The cache is invalidated when the entity's state changes (controller calls refresh).
     """
 
     def __init__(self) -> None:
@@ -117,7 +117,7 @@ class CapabilityChecker:
         """
         Update cache from a state attributes dict.
 
-        Called by the coordinator when a state change arrives.
+        Called by the controller when a state change arrives.
         """
 
         caps = LightCapabilities.from_state_attributes(entity_id, attributes)

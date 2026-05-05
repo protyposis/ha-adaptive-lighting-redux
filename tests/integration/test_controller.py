@@ -129,8 +129,8 @@ async def test_managed_entity_ids_after_setup(hass: HomeAssistant) -> None:
             ],
         )
 
-    coordinator = entry.runtime_data
-    assert set(coordinator.managed_entity_ids) == set(entity_ids)
+    controller = entry.runtime_data
+    assert set(controller.managed_entity_ids) == set(entity_ids)
 
 
 async def test_controller_name_returns_entry_title(hass: HomeAssistant) -> None:
@@ -142,8 +142,8 @@ async def test_controller_name_returns_entry_title(hass: HomeAssistant) -> None:
             [_make_demo_light("coord_name", "Coord Name")],
         )
 
-    coordinator = entry.runtime_data
-    assert coordinator.controller_name == "Test Controller"
+    controller = entry.runtime_data
+    assert controller.controller_name == "Test Controller"
 
 
 async def test_async_remove_light_removes_from_managed(hass: HomeAssistant) -> None:
@@ -155,15 +155,15 @@ async def test_async_remove_light_removes_from_managed(hass: HomeAssistant) -> N
             [_make_demo_light("coord_rm", "Coord Remove")],
         )
 
-    coordinator = entry.runtime_data
+    controller = entry.runtime_data
     light_entity_id = entity_ids[0]
 
-    assert light_entity_id in coordinator.managed_entity_ids
+    assert light_entity_id in controller.managed_entity_ids
 
-    await coordinator.async_remove_light(light_entity_id)
+    await controller.async_remove_light(light_entity_id)
     await hass.async_block_till_done()
 
-    assert light_entity_id not in coordinator.managed_entity_ids
+    assert light_entity_id not in controller.managed_entity_ids
 
 
 async def test_async_add_light_adds_to_managed(hass: HomeAssistant) -> None:
@@ -179,7 +179,7 @@ async def test_async_add_light_adds_to_managed(hass: HomeAssistant) -> None:
             [_make_demo_light("coord_add_base", "Coord Add Base")],
         )
 
-    coordinator = entry.runtime_data
+    controller = entry.runtime_data
     original_id = entity_ids[0]
 
     new_entity_id = "light.coord_add_new_fake"
@@ -192,11 +192,11 @@ async def test_async_add_light_adds_to_managed(hass: HomeAssistant) -> None:
     )
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        await coordinator.async_add_light(new_subentry, refresh=False)
+        await controller.async_add_light(new_subentry, refresh=False)
         await hass.async_block_till_done()
 
-    assert original_id in coordinator.managed_entity_ids
-    assert new_entity_id in coordinator.managed_entity_ids
+    assert original_id in controller.managed_entity_ids
+    assert new_entity_id in controller.managed_entity_ids
 
 
 async def test_async_refresh_applies_to_on_light(hass: HomeAssistant) -> None:
@@ -232,8 +232,8 @@ async def test_async_refresh_applies_to_on_light(hass: HomeAssistant) -> None:
             return_value=(_MOCK_LOCATION, 0),
         ),
     ):
-        coordinator = entry.runtime_data
-        await coordinator.async_refresh([light_entity_id])
+        controller = entry.runtime_data
+        await controller.async_refresh([light_entity_id])
         await hass.async_block_till_done()
 
     assert apply_mock.await_count >= 1
@@ -256,8 +256,8 @@ async def test_async_refresh_skips_off_light(hass: HomeAssistant) -> None:
         "homeassistant.helpers.sun.get_astral_location",
         return_value=(_MOCK_LOCATION, 0),
     ):
-        coordinator = entry.runtime_data
-        await coordinator.async_refresh([light_entity_id])
+        controller = entry.runtime_data
+        await controller.async_refresh([light_entity_id])
         await hass.async_block_till_done()
 
     apply_mock.assert_not_awaited()
@@ -269,23 +269,23 @@ async def test_set_sleep_mode_dispatches_and_refreshes(hass: HomeAssistant) -> N
         [_make_demo_light("coord_sleep", "Coord Sleep")],
     )
     light_entity_id = entity_ids[0]
-    coordinator = entry.runtime_data
+    controller = entry.runtime_data
 
     from custom_components.adaptive_lighting_redux.dispatcher import SleepModeChanged
 
     dispatched: list[SleepModeChanged] = []
-    coordinator.dispatcher.subscribe(SleepModeChanged, dispatched.append)
+    controller.dispatcher.subscribe(SleepModeChanged, dispatched.append)
 
     with patch(
         "homeassistant.helpers.sun.get_astral_location",
         return_value=(_MOCK_LOCATION, 0),
     ):
-        await coordinator.set_sleep_mode(light_entity_id, enabled=True)
+        await controller.set_sleep_mode(light_entity_id, enabled=True)
         await hass.async_block_till_done()
 
     assert any(e.entity_id == light_entity_id and e.enabled is True for e in dispatched)
 
-    managed = coordinator.get_light(light_entity_id)
+    managed = controller.get_light(light_entity_id)
     assert managed is not None
     assert managed.sleep_mode is True
 
@@ -299,8 +299,8 @@ async def test_get_light_returns_none_for_unknown(hass: HomeAssistant) -> None:
             [_make_demo_light("coord_get_unk", "Coord Get Unknown")],
         )
 
-    coordinator = entry.runtime_data
-    assert coordinator.get_light("light.nonexistent") is None
+    controller = entry.runtime_data
+    assert controller.get_light("light.nonexistent") is None
 
 
 async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> None:
@@ -326,7 +326,7 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
     from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
     from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
 
-    coordinator = entry.runtime_data
+    controller = entry.runtime_data
     apply_mock = AsyncMock()
 
     import datetime
@@ -347,7 +347,7 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
             return_value=(_MOCK_LOCATION, 0),
         ),
     ):
-        coordinator.dispatcher.dispatch(ControllerTick(now=now, solar_events=solar, transition=30, sun_position=0.5))
+        controller.dispatcher.dispatch(ControllerTick(now=now, solar_events=solar, transition=30, sun_position=0.5))
         await hass.async_block_till_done()
 
     assert apply_mock.await_count >= 1
@@ -362,13 +362,13 @@ async def test_manual_state_listener_called_on_set_manual_control(hass: HomeAssi
             [_make_demo_light("coord_listener", "Coord Listener")],
         )
 
-    coordinator = entry.runtime_data
+    controller = entry.runtime_data
     light_entity_id = entity_ids[0]
 
     calls: list[None] = []
-    coordinator.async_add_manual_state_listener(lambda: calls.append(None))
+    controller.async_add_manual_state_listener(lambda: calls.append(None))
 
-    await coordinator.async_set_manual_control([light_entity_id], manual_control=True)
+    await controller.async_set_manual_control([light_entity_id], manual_control=True)
     await hass.async_block_till_done()
 
     assert len(calls) >= 1

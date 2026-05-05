@@ -32,7 +32,7 @@ async def async_setup_entry(
     entry: ALConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    coordinator: Controller = entry.runtime_data
+    controller: Controller = entry.runtime_data
 
     def _add_for_subentry(subentry: ConfigSubentry) -> None:
         entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
@@ -41,7 +41,7 @@ async def async_setup_entry(
                 [
                     ALStatusSensor(
                         hass=hass,
-                        coordinator=coordinator,
+                        controller=controller,
                         light_entity_id=entity_id,
                         entry_id=entry.entry_id,
                         subentry_id=subentry.subentry_id,
@@ -50,7 +50,7 @@ async def async_setup_entry(
                 config_subentry_id=subentry.subentry_id,
             )
 
-    coordinator.register_new_subentry_handler(_add_for_subentry)
+    controller.register_new_subentry_handler(_add_for_subentry)
 
     for subentry in entry.subentries.values():
         if subentry.subentry_type != SUBENTRY_TYPE_LIGHT:
@@ -62,7 +62,7 @@ async def async_setup_entry(
             [
                 ALStatusSensor(
                     hass=hass,
-                    coordinator=coordinator,
+                    controller=controller,
                     light_entity_id=entity_id,
                     entry_id=entry.entry_id,
                     subentry_id=subentry.subentry_id,
@@ -81,13 +81,13 @@ class ALStatusSensor(SensorEntity):
         self,
         *,
         hass: HomeAssistant,
-        coordinator: Controller,
+        controller: Controller,
         light_entity_id: str,
         entry_id: str,
         subentry_id: str,
     ) -> None:
         self._hass = hass
-        self._coordinator = coordinator
+        self._controller = controller
         self._light_entity_id = light_entity_id
         self._entry_id = entry_id
         self._subentry_id = subentry_id
@@ -97,10 +97,10 @@ class ALStatusSensor(SensorEntity):
         self._unsub_manual: Any = None
 
     async def async_added_to_hass(self) -> None:
-        self._unsub_manual = self._coordinator.async_add_manual_state_listener(self.async_write_ha_state)
+        self._unsub_manual = self._controller.async_add_manual_state_listener(self.async_write_ha_state)
         bind_to_light_device(self._hass, self.entity_id, self._light_entity_id)
 
-        dispatcher = self._coordinator.dispatcher
+        dispatcher = self._controller.dispatcher
         self.async_on_remove(dispatcher.subscribe(SleepModeChanged, self._on_sleep_mode_changed))
         self.async_on_remove(dispatcher.subscribe(ConfigUpdated, self._on_config_updated))
         self.async_on_remove(dispatcher.subscribe(ControllerConfigUpdated, self._on_controller_config_updated))
@@ -130,7 +130,7 @@ class ALStatusSensor(SensorEntity):
     def native_value(self) -> str:
         if not is_adaptation_enabled(self._hass, self._entry_id, self._subentry_id):
             return "disabled"
-        light = self._coordinator.get_light(self._light_entity_id)
+        light = self._controller.get_light(self._light_entity_id)
         if light is None or not light.is_on:
             return "idle"
         caps = light.capabilities
@@ -152,7 +152,7 @@ class ALStatusSensor(SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
-        light = self._coordinator.get_light(self._light_entity_id)
+        light = self._controller.get_light(self._light_entity_id)
         if light is None:
             return {"sleep_mode": False, "brightness_manual": False, "color_manual": False}
         return {
@@ -160,7 +160,5 @@ class ALStatusSensor(SensorEntity):
             "brightness_manual": light.manual.brightness_manual,
             "color_manual": light.manual.color_manual,
             "control_mode": light.workaround.value,
-            "control_mode_resolved": self._coordinator.light_controller.get_workaround_type(
-                self._light_entity_id
-            ).value,
+            "control_mode_resolved": self._controller.light_controller.get_workaround_type(self._light_entity_id).value,
         }

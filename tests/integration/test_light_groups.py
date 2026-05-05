@@ -289,9 +289,9 @@ async def test_user_supplied_brightness_in_group_call_marks_each_child_manual(ha
     )
     await hass.async_block_till_done()
 
-    coordinator = entry.runtime_data
-    light_a = coordinator.get_light("light.manual_a")
-    light_b = coordinator.get_light("light.manual_b")
+    controller = entry.runtime_data
+    light_a = controller.get_light("light.manual_a")
+    light_b = controller.get_light("light.manual_b")
     assert light_a is not None
     assert light_b is not None
     assert light_a.manual.brightness_manual is True
@@ -306,7 +306,7 @@ async def test_user_supplied_brightness_in_group_call_marks_each_child_manual(ha
     bulb_a.turn_on_calls.clear()
     bulb_b.turn_on_calls.clear()
 
-    await coordinator.async_refresh(["light.manual_a", "light.manual_b"])
+    await controller.async_refresh(["light.manual_a", "light.manual_b"])
     await hass.async_block_till_done()
 
     assert len(bulb_a.turn_on_calls) == 1

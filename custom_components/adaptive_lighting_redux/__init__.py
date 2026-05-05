@@ -226,10 +226,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     ensure_global_state(hass)
     await install_global_interceptor(hass)
-    coordinator = Controller(hass, entry)
-    entry.runtime_data = coordinator
+    controller = Controller(hass, entry)
+    entry.runtime_data = controller
     try:
-        await coordinator.async_setup()
+        await controller.async_setup()
         entry.async_on_unload(entry.add_update_listener(async_update_listener))
 
         await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR, Platform.SWITCH])
@@ -247,16 +247,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return True
     except Exception:
         with contextlib.suppress(Exception):
-            await coordinator.async_unload()
+            await controller.async_unload()
         await uninstall_global_interceptor(hass)
         raise
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH])
-    coordinator = entry.runtime_data
+    controller = entry.runtime_data
     try:
-        await coordinator.async_unload()
+        await controller.async_unload()
     finally:
         if entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED:
             await uninstall_global_interceptor(hass)
@@ -281,9 +281,9 @@ async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None
     device = device_reg.async_get_device(identifiers={(entry.domain, entry.entry_id)})
     if device is not None:
         device_reg.async_update_device(device.id, name=f"{entry.title} Light Adaptation Controller")
-    coordinator = entry.runtime_data
-    await _async_sync_light_subentries(coordinator, entry)
-    coordinator.dispatcher.dispatch(ControllerConfigUpdated())
+    controller = entry.runtime_data
+    await _async_sync_light_subentries(controller, entry)
+    controller.dispatcher.dispatch(ControllerConfigUpdated())
 
 
 async def _async_reconcile_yaml_lights(
@@ -322,11 +322,11 @@ async def _async_reconcile_yaml_lights(
 
 
 @callback
-def _async_add_subentry_entities(coordinator: Controller, subentry: ConfigSubentry) -> None:
-    coordinator.notify_new_subentry(subentry)
+def _async_add_subentry_entities(controller: Controller, subentry: ConfigSubentry) -> None:
+    controller.notify_new_subentry(subentry)
 
 
-async def _async_sync_light_subentries(coordinator: Controller, entry: ConfigEntry) -> None:
+async def _async_sync_light_subentries(controller: Controller, entry: ConfigEntry) -> None:
     current_subentries: dict[str, Any] = {}
     for subentry in entry.subentries.values():
         if getattr(subentry, "subentry_type", None) != SUBENTRY_TYPE_LIGHT:
@@ -335,16 +335,16 @@ async def _async_sync_light_subentries(coordinator: Controller, entry: ConfigEnt
         if entity_id:
             current_subentries[entity_id] = subentry
 
-    managed_entity_ids = set(coordinator.managed_entity_ids)
+    managed_entity_ids = set(controller.managed_entity_ids)
     current_entity_ids = set(current_subentries)
 
     for entity_id in managed_entity_ids - current_entity_ids:
-        await coordinator.async_remove_light(entity_id)
+        await controller.async_remove_light(entity_id)
 
     for entity_id in current_entity_ids - managed_entity_ids:
         subentry = current_subentries[entity_id]
-        await coordinator.async_add_light(subentry)
-        _async_add_subentry_entities(coordinator, subentry)
+        await controller.async_add_light(subentry)
+        _async_add_subentry_entities(controller, subentry)
 
     for entity_id in current_entity_ids & managed_entity_ids:
-        await coordinator.async_update_light(current_subentries[entity_id])
+        await controller.async_update_light(current_subentries[entity_id])

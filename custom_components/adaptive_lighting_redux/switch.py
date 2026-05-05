@@ -70,7 +70,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    coordinator: Controller = entry.runtime_data
+    controller: Controller = entry.runtime_data
 
     def _add_for_subentry(subentry: ConfigSubentry) -> None:
         light_entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
@@ -84,7 +84,7 @@ async def async_setup_entry(
                 config_subentry_id=subentry.subentry_id,
             )
 
-    coordinator.register_new_subentry_handler(_add_for_subentry)
+    controller.register_new_subentry_handler(_add_for_subentry)
 
     controller_subentry = next(
         (s for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_CONTROLLER), None
@@ -120,7 +120,7 @@ class ALControllerSwitch(RestoreEntity, SwitchEntity):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._hass = hass
-        self._coordinator: Controller = entry.runtime_data
+        self._controller: Controller = entry.runtime_data
         self._entry_id = entry.entry_id
         self._attr_unique_id = f"alx_controller_{entry.title}"
         self.entity_id = f"switch.alx_{slugify(entry.title)}"
@@ -141,13 +141,13 @@ class ALControllerSwitch(RestoreEntity, SwitchEntity):
         controllers: dict[str, bool] = _domain_data(self._hass).setdefault(_CONTROLLER_ENABLED_KEY, {})
         controllers[self._entry_id] = True
         self.async_write_ha_state()
-        self._coordinator.notify_status_listeners()
+        self._controller.notify_status_listeners()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         controllers: dict[str, bool] = _domain_data(self._hass).setdefault(_CONTROLLER_ENABLED_KEY, {})
         controllers[self._entry_id] = False
         self.async_write_ha_state()
-        self._coordinator.notify_status_listeners()
+        self._controller.notify_status_listeners()
 
 
 class ALLightSwitch(RestoreEntity, SwitchEntity):
@@ -164,7 +164,7 @@ class ALLightSwitch(RestoreEntity, SwitchEntity):
         light_entity_id: str,
     ) -> None:
         self._hass = hass
-        self._coordinator: Controller = entry.runtime_data
+        self._controller: Controller = entry.runtime_data
         self._subentry_id = subentry_id
         self._light_entity_id = light_entity_id
         light_name = slugify(light_entity_id.removeprefix("light."))
@@ -187,13 +187,13 @@ class ALLightSwitch(RestoreEntity, SwitchEntity):
         lights: dict[str, bool] = _domain_data(self._hass).setdefault(_LIGHT_ENABLED_KEY, {})
         lights[self._subentry_id] = True
         self.async_write_ha_state()
-        self._coordinator.notify_status_listeners()
+        self._controller.notify_status_listeners()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         lights: dict[str, bool] = _domain_data(self._hass).setdefault(_LIGHT_ENABLED_KEY, {})
         lights[self._subentry_id] = False
         self.async_write_ha_state()
-        self._coordinator.notify_status_listeners()
+        self._controller.notify_status_listeners()
 
 
 class ALSleepModeSwitch(SwitchEntity):
@@ -203,13 +203,13 @@ class ALSleepModeSwitch(SwitchEntity):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._hass = hass
-        self._coordinator: Controller = entry.runtime_data
+        self._controller: Controller = entry.runtime_data
         self._attr_unique_id = f"alx_sleep_mode_{entry.title}"
         self.entity_id = f"switch.alx_{slugify(entry.title)}_sleep_mode"
         self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
 
     async def async_added_to_hass(self) -> None:
-        unsub = self._coordinator.dispatcher.subscribe(SleepModeChanged, self._on_sleep_mode_changed)
+        unsub = self._controller.dispatcher.subscribe(SleepModeChanged, self._on_sleep_mode_changed)
         self.async_on_remove(unsub)
 
     def _on_sleep_mode_changed(self, _event: SleepModeChanged) -> None:
@@ -219,14 +219,14 @@ class ALSleepModeSwitch(SwitchEntity):
     def is_on(self) -> bool:
         return any(
             light.sleep_mode
-            for light in (self._coordinator.get_light(eid) for eid in self._coordinator.managed_entity_ids)
+            for light in (self._controller.get_light(eid) for eid in self._controller.managed_entity_ids)
             if light is not None
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        for entity_id in self._coordinator.managed_entity_ids:
-            await self._coordinator.set_sleep_mode(entity_id, True)
+        for entity_id in self._controller.managed_entity_ids:
+            await self._controller.set_sleep_mode(entity_id, True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        for entity_id in self._coordinator.managed_entity_ids:
-            await self._coordinator.set_sleep_mode(entity_id, False)
+        for entity_id in self._controller.managed_entity_ids:
+            await self._controller.set_sleep_mode(entity_id, False)

@@ -1,4 +1,4 @@
-"""Adaptive Lighting coordinator for one config entry."""
+"""Adaptive Lighting controller for one config entry."""
 
 # pyright: reportMissingImports=false
 from __future__ import annotations
@@ -78,7 +78,7 @@ from .horizon_cache import get_horizon_cache, teardown_horizon_cache
 from .light_adapter import LightAdapter
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
-from .services import _async_remove_coordinator, async_add_coordinator, async_unload_services
+from .services import _async_remove_controller, async_add_controller, async_unload_services
 from .sun_tracker import AdaptiveValues, SolarEvents, SunConfig, SunTracker
 from .switch import is_adaptation_enabled
 from .workarounds import resolve_workaround_type
@@ -159,7 +159,7 @@ class Controller:
         )
         self._dispatcher_unsubs.append(self.dispatcher.subscribe(ConfigUpdated, self._on_config_updated))
 
-        async_add_coordinator(self.hass, self)
+        async_add_controller(self.hass, self)
 
     async def async_unload(self) -> None:
         """Cancel timers, listeners, and services."""
@@ -181,7 +181,7 @@ class Controller:
         self._dispatcher_unsubs.clear()
         self.dispatcher.clear()
 
-        if _async_remove_coordinator(self.hass, self):
+        if _async_remove_controller(self.hass, self):
             await async_unload_services(self.hass)
             teardown_horizon_cache(self.hass)
 

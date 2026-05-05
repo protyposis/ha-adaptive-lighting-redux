@@ -31,7 +31,7 @@ def _make_light(
 
 
 def _make_entry(entry_id: str, title: str, options: dict, lights: dict) -> SimpleNamespace:
-    class FakeCoordinator:
+    class FakeController:
         def __init__(self) -> None:
             self.managed_entity_ids = list(lights.keys())
             self._lights = lights
@@ -43,7 +43,7 @@ def _make_entry(entry_id: str, title: str, options: dict, lights: dict) -> Simpl
         entry_id=entry_id,
         title=title,
         options=options,
-        runtime_data=FakeCoordinator(),
+        runtime_data=FakeController(),
     )
     return entry
 
@@ -93,7 +93,7 @@ async def test_diagnostics_light_with_capabilities() -> None:
 
 @pytest.mark.asyncio
 async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
-    class FakeCoordinator:
+    class FakeController:
         managed_entity_ids = ["light.ghost"]
 
         def get_light(self, entity_id: str) -> None:
@@ -103,7 +103,7 @@ async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
         entry_id="e1",
         title="T",
         options={},
-        runtime_data=FakeCoordinator(),
+        runtime_data=FakeController(),
     )
     result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
     assert result["lights"]["light.ghost"] == {"managed": False}

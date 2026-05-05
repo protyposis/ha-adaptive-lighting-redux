@@ -2,7 +2,7 @@
 SunTracker: pure Python circadian curve computation.
 
 Zero Home Assistant imports — fully unit-testable without mocking.
-The coordinator fetches SolarEvents from HA and passes them in.
+The controller fetches SolarEvents from HA and passes them in.
 """
 
 from __future__ import annotations

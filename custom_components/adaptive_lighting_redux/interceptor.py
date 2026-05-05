@@ -114,13 +114,13 @@ async def _async_intercept_light_service(
         if service == "toggle":
             return INTERCEPT_PASS
 
-        coordinators = store.get("coordinators", {})
+        controllers = store.get("controllers", {})
         entity_id = al_managed_leaves[0]
-        coordinator = _lookup_owner_coordinator(coordinators, owners, entity_id)
-        if coordinator is None:
+        controller = _lookup_owner_controller(controllers, owners, entity_id)
+        if controller is None:
             return INTERCEPT_PASS
 
-        light = coordinator.get_light(entity_id)
+        light = controller.get_light(entity_id)
         if light is None:
             return INTERCEPT_PASS
 
@@ -135,19 +135,19 @@ async def _async_intercept_light_service(
         if light.capabilities is None:
             await light.async_fetch_capabilities(hass)
 
-        patch = await coordinator.async_compute_adaptive_patch(entity_id)
+        patch = await controller.async_compute_adaptive_patch(entity_id)
         if patch is None:
             return INTERCEPT_PASS
 
         user_transition = _user_transition(data)
-        plugin_type = coordinator.light_controller.get_workaround_type(entity_id)
+        plugin_type = controller.light_controller.get_workaround_type(entity_id)
         if plugin_type == WorkaroundType.NONE:
             params = _mutable_service_data(data)
             params.update(patch)
             params["transition"] = user_transition
             return INTERCEPT_PASS
 
-        await coordinator.light_controller.async_apply_turn_on_with_patch(
+        await controller.light_controller.async_apply_turn_on_with_patch(
             entity_id,
             patch,
             transition=user_transition,
@@ -155,22 +155,22 @@ async def _async_intercept_light_service(
         )
         return INTERCEPT_SUPPRESS
 
-    coordinators = store.get("coordinators", {})
+    controllers = store.get("controllers", {})
     base_service_data = _service_data_without_targets(data)
     has_brightness, has_color = _manual_attr_flags(data)
     user_transition = _user_transition(data)
 
     for entity_id in al_managed_leaves:
         owner_entry_id = owners.get(entity_id)
-        if owner_entry_id is None or not isinstance(coordinators, dict):
+        if owner_entry_id is None or not isinstance(controllers, dict):
             foreign_leaves.append(entity_id)
             continue
-        coordinator = coordinators.get(owner_entry_id)
-        if coordinator is None:
+        controller = controllers.get(owner_entry_id)
+        if controller is None:
             foreign_leaves.append(entity_id)
             continue
 
-        light = coordinator.get_light(entity_id)
+        light = controller.get_light(entity_id)
         if light is None:
             foreign_leaves.append(entity_id)
             continue
@@ -195,12 +195,12 @@ async def _async_intercept_light_service(
             )
             continue
 
-        patch = await coordinator.async_compute_adaptive_patch(entity_id)
+        patch = await controller.async_compute_adaptive_patch(entity_id)
         merged_patch: dict[str, object] = dict(base_service_data)
         if patch is not None:
             merged_patch.update(patch)
         merged_patch.pop("transition", None)
-        await coordinator.light_controller.async_apply_turn_on_with_patch(
+        await controller.light_controller.async_apply_turn_on_with_patch(
             entity_id,
             merged_patch,
             transition=user_transition,
@@ -253,16 +253,16 @@ def _manual_attr_flags(data: Mapping[str, object]) -> tuple[bool, bool]:
     )
 
 
-def _lookup_owner_coordinator(
-    coordinators: object,
+def _lookup_owner_controller(
+    controllers: object,
     owners: dict[str, str],
     entity_id: str,
 ) -> Controller | None:
     owner_entry_id = owners.get(entity_id)
-    if owner_entry_id is None or not isinstance(coordinators, dict):
+    if owner_entry_id is None or not isinstance(controllers, dict):
         return None
-    coordinator = coordinators.get(owner_entry_id)
-    return coordinator if coordinator is not None else None
+    controller = controllers.get(owner_entry_id)
+    return controller if controller is not None else None
 
 
 def _service_data_without_targets(data: Mapping[str, object]) -> dict[str, object]:

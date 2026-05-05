@@ -332,8 +332,8 @@ async def test_interceptor_respects_explicit_brightness_on_turn_on(
         "Interceptor must not overwrite explicit brightness with adaptive value"
     )
 
-    coordinator = al_entry.runtime_data
-    light = coordinator.get_light(light_entity_id)
+    controller = al_entry.runtime_data
+    light = controller.get_light(light_entity_id)
     assert light is not None
     assert light.manual.brightness_manual is True, "Explicit brightness on turn-on must mark brightness as manual"
     assert light.manual.color_manual is False, "Color must not be marked manual when only brightness was specified"
