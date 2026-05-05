@@ -1,0 +1,374 @@
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from homeassistant.components.demo.light import DemoLight
+from homeassistant.components.light.const import ColorMode
+from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_ON, STATE_ON
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry, setup_test_component_platform
+
+from custom_components.adaptive_lighting_redux.const import (
+    CONF_ADAPT_MODE,
+    CONF_BRIGHTNESS_MODE,
+    CONF_CONTROLLER_NAME,
+    CONF_INTERVAL,
+    CONF_LIGHT_ENTITY_ID,
+    CONF_MAX_BRIGHTNESS,
+    CONF_MAX_COLOR_TEMP,
+    CONF_MIN_BRIGHTNESS,
+    CONF_MIN_COLOR_TEMP,
+    CONF_SLEEP_BRIGHTNESS,
+    CONF_SLEEP_COLOR_TEMP,
+    CONF_SUNRISE_OFFSET,
+    CONF_SUNSET_OFFSET,
+    CONF_TRANSITION,
+    DEFAULT_INTERVAL,
+    DEFAULT_MAX_BRIGHTNESS,
+    DEFAULT_MAX_COLOR_TEMP,
+    DEFAULT_MIN_BRIGHTNESS,
+    DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_SLEEP_BRIGHTNESS,
+    DEFAULT_SLEEP_COLOR_TEMP,
+    DEFAULT_SUNRISE_OFFSET,
+    DEFAULT_SUNSET_OFFSET,
+    DEFAULT_TRANSITION,
+    DOMAIN,
+    SUBENTRY_TYPE_LIGHT,
+    AdaptMode,
+    BrightnessMode,
+)
+
+_CONTROLLER_OPTIONS = {
+    CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+    CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+    CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+    CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+    CONF_BRIGHTNESS_MODE: BrightnessMode.DEFAULT,
+    CONF_SUNRISE_OFFSET: DEFAULT_SUNRISE_OFFSET,
+    CONF_SUNSET_OFFSET: DEFAULT_SUNSET_OFFSET,
+    CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
+    CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+    CONF_TRANSITION: DEFAULT_TRANSITION,
+    CONF_INTERVAL: DEFAULT_INTERVAL,
+    CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+}
+
+_MOCK_LOCATION = MagicMock()
+_MOCK_LOCATION.observer.latitude = 52.0
+_MOCK_LOCATION.observer.longitude = 4.0
+_MOCK_LOCATION.timezone = "UTC"
+
+
+def _make_demo_light(unique_id: str, name: str) -> DemoLight:
+    return DemoLight(
+        unique_id=unique_id,
+        device_name=name,
+        state=False,
+        supported_color_modes={ColorMode.COLOR_TEMP},
+    )
+
+
+async def _setup_integration(
+    hass: HomeAssistant,
+    lights: list[DemoLight],
+    options: dict[str, object] | None = None,
+) -> tuple[MockConfigEntry, list[str]]:
+    setup_test_component_platform(hass, "light", lights)
+    await async_setup_component(hass, "light", {"light": {"platform": "test"}})
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    entity_ids: list[str] = []
+    for light in lights:
+        assert light.unique_id is not None
+        eid = registry.async_get_entity_id("light", "test", light.unique_id)
+        assert eid is not None
+        entity_ids.append(eid)
+
+    subentries_data = [
+        {
+            "subentry_type": SUBENTRY_TYPE_LIGHT,
+            "title": lights[i].name,
+            "unique_id": None,
+            "data": {CONF_LIGHT_ENTITY_ID: entity_ids[i]},
+        }
+        for i in range(len(lights))
+    ]
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Test Controller",
+        data={CONF_CONTROLLER_NAME: "Test Controller"},
+        options=options or _CONTROLLER_OPTIONS,
+        subentries_data=subentries_data,
+    )
+    entry.add_to_hass(hass)
+
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(_MOCK_LOCATION, 0),
+    ):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    return entry, entity_ids
+
+
+async def test_managed_entity_ids_after_setup(hass: HomeAssistant) -> None:
+    from custom_components.adaptive_lighting_redux.light_controller import LightController
+
+    with patch.object(LightController, "async_apply", AsyncMock()):
+        entry, entity_ids = await _setup_integration(
+            hass,
+            [
+                _make_demo_light("coord_a", "Coord A"),
+                _make_demo_light("coord_b", "Coord B"),
+            ],
+        )
+
+    coordinator = entry.runtime_data
+    assert set(coordinator.managed_entity_ids) == set(entity_ids)
+
+
+async def test_controller_name_returns_entry_title(hass: HomeAssistant) -> None:
+    from custom_components.adaptive_lighting_redux.light_controller import LightController
+
+    with patch.object(LightController, "async_apply", AsyncMock()):
+        entry, _ = await _setup_integration(
+            hass,
+            [_make_demo_light("coord_name", "Coord Name")],
+        )
+
+    coordinator = entry.runtime_data
+    assert coordinator.controller_name == "Test Controller"
+
+
+async def test_async_remove_light_removes_from_managed(hass: HomeAssistant) -> None:
+    from custom_components.adaptive_lighting_redux.light_controller import LightController
+
+    with patch.object(LightController, "async_apply", AsyncMock()):
+        entry, entity_ids = await _setup_integration(
+            hass,
+            [_make_demo_light("coord_rm", "Coord Remove")],
+        )
+
+    coordinator = entry.runtime_data
+    light_entity_id = entity_ids[0]
+
+    assert light_entity_id in coordinator.managed_entity_ids
+
+    await coordinator.async_remove_light(light_entity_id)
+    await hass.async_block_till_done()
+
+    assert light_entity_id not in coordinator.managed_entity_ids
+
+
+async def test_async_add_light_adds_to_managed(hass: HomeAssistant) -> None:
+    from types import MappingProxyType
+
+    from homeassistant.config_entries import ConfigSubentry
+
+    from custom_components.adaptive_lighting_redux.light_controller import LightController
+
+    with patch.object(LightController, "async_apply", AsyncMock()):
+        entry, entity_ids = await _setup_integration(
+            hass,
+            [_make_demo_light("coord_add_base", "Coord Add Base")],
+        )
+
+    coordinator = entry.runtime_data
+    original_id = entity_ids[0]
+
+    new_entity_id = "light.coord_add_new_fake"
+    new_subentry = ConfigSubentry(
+        subentry_id="test_new_sub",
+        subentry_type=SUBENTRY_TYPE_LIGHT,
+        title="Coord Add New",
+        data=MappingProxyType({CONF_LIGHT_ENTITY_ID: new_entity_id}),
+        unique_id=None,
+    )
+
+    with patch.object(LightController, "async_apply", AsyncMock()):
+        await coordinator.async_add_light(new_subentry, refresh=False)
+        await hass.async_block_till_done()
+
+    assert original_id in coordinator.managed_entity_ids
+    assert new_entity_id in coordinator.managed_entity_ids
+
+
+async def test_async_refresh_applies_to_on_light(hass: HomeAssistant) -> None:
+    entry, entity_ids = await _setup_integration(
+        hass,
+        [_make_demo_light("coord_ref", "Coord Refresh")],
+    )
+    light_entity_id = entity_ids[0]
+
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(_MOCK_LOCATION, 0),
+    ):
+        await hass.services.async_call(
+            "light",
+            SERVICE_TURN_ON,
+            {ATTR_ENTITY_ID: light_entity_id},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+
+    state = hass.states.get(light_entity_id)
+    assert state is not None
+    assert state.state == STATE_ON
+
+    from custom_components.adaptive_lighting_redux.light_controller import LightController
+
+    apply_mock = AsyncMock()
+    with (
+        patch.object(LightController, "async_apply", apply_mock),
+        patch(
+            "homeassistant.helpers.sun.get_astral_location",
+            return_value=(_MOCK_LOCATION, 0),
+        ),
+    ):
+        coordinator = entry.runtime_data
+        await coordinator.async_refresh([light_entity_id])
+        await hass.async_block_till_done()
+
+    assert apply_mock.await_count >= 1
+
+
+async def test_async_refresh_skips_off_light(hass: HomeAssistant) -> None:
+    from custom_components.adaptive_lighting_redux.light_controller import LightController
+
+    apply_mock = AsyncMock()
+    with patch.object(LightController, "async_apply", apply_mock):
+        entry, entity_ids = await _setup_integration(
+            hass,
+            [_make_demo_light("coord_skip_off", "Coord Skip Off")],
+        )
+
+    light_entity_id = entity_ids[0]
+    apply_mock.reset_mock()
+
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(_MOCK_LOCATION, 0),
+    ):
+        coordinator = entry.runtime_data
+        await coordinator.async_refresh([light_entity_id])
+        await hass.async_block_till_done()
+
+    apply_mock.assert_not_awaited()
+
+
+async def test_set_sleep_mode_dispatches_and_refreshes(hass: HomeAssistant) -> None:
+    entry, entity_ids = await _setup_integration(
+        hass,
+        [_make_demo_light("coord_sleep", "Coord Sleep")],
+    )
+    light_entity_id = entity_ids[0]
+    coordinator = entry.runtime_data
+
+    from custom_components.adaptive_lighting_redux.dispatcher import SleepModeChanged
+
+    dispatched: list[SleepModeChanged] = []
+    coordinator.dispatcher.subscribe(SleepModeChanged, dispatched.append)
+
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(_MOCK_LOCATION, 0),
+    ):
+        await coordinator.set_sleep_mode(light_entity_id, enabled=True)
+        await hass.async_block_till_done()
+
+    assert any(e.entity_id == light_entity_id and e.enabled is True for e in dispatched)
+
+    managed = coordinator.get_light(light_entity_id)
+    assert managed is not None
+    assert managed.sleep_mode is True
+
+
+async def test_get_light_returns_none_for_unknown(hass: HomeAssistant) -> None:
+    from custom_components.adaptive_lighting_redux.light_controller import LightController
+
+    with patch.object(LightController, "async_apply", AsyncMock()):
+        entry, _ = await _setup_integration(
+            hass,
+            [_make_demo_light("coord_get_unk", "Coord Get Unknown")],
+        )
+
+    coordinator = entry.runtime_data
+    assert coordinator.get_light("light.nonexistent") is None
+
+
+async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> None:
+    entry, entity_ids = await _setup_integration(
+        hass,
+        [_make_demo_light("coord_tick", "Coord Tick")],
+    )
+    light_entity_id = entity_ids[0]
+
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(_MOCK_LOCATION, 0),
+    ):
+        await hass.services.async_call(
+            "light",
+            SERVICE_TURN_ON,
+            {ATTR_ENTITY_ID: light_entity_id},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+
+    from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick
+    from custom_components.adaptive_lighting_redux.light_controller import LightController
+    from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
+
+    coordinator = entry.runtime_data
+    apply_mock = AsyncMock()
+
+    import datetime
+
+    now = datetime.datetime.now(tz=datetime.UTC)
+    solar = SolarEvents(
+        dawn=now.replace(hour=5),
+        sunrise=now.replace(hour=6),
+        noon=now.replace(hour=13),
+        sunset=now.replace(hour=20),
+        dusk=now.replace(hour=21),
+    )
+
+    with (
+        patch.object(LightController, "async_apply", apply_mock),
+        patch(
+            "homeassistant.helpers.sun.get_astral_location",
+            return_value=(_MOCK_LOCATION, 0),
+        ),
+    ):
+        coordinator.dispatcher.dispatch(ControllerTick(now=now, solar_events=solar, transition=30, sun_position=0.5))
+        await hass.async_block_till_done()
+
+    assert apply_mock.await_count >= 1
+
+
+async def test_manual_state_listener_called_on_set_manual_control(hass: HomeAssistant) -> None:
+    from custom_components.adaptive_lighting_redux.light_controller import LightController
+
+    with patch.object(LightController, "async_apply", AsyncMock()):
+        entry, entity_ids = await _setup_integration(
+            hass,
+            [_make_demo_light("coord_listener", "Coord Listener")],
+        )
+
+    coordinator = entry.runtime_data
+    light_entity_id = entity_ids[0]
+
+    calls: list[None] = []
+    coordinator.async_add_manual_state_listener(lambda: calls.append(None))
+
+    await coordinator.async_set_manual_control([light_entity_id], manual_control=True)
+    await hass.async_block_till_done()
+
+    assert len(calls) >= 1
