@@ -3,8 +3,7 @@
 # pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportPrivateUsage=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false, reportArgumentType=false
 from __future__ import annotations
 
-import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -26,6 +25,7 @@ from custom_components.adaptive_lighting_redux.const import (
 from custom_components.adaptive_lighting_redux.coordinator import AdaptiveLightingCoordinator
 from custom_components.adaptive_lighting_redux.dispatcher import ConfigUpdated, ControllerConfigUpdated
 from custom_components.adaptive_lighting_redux.horizon import HorizonRequestError
+from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
 from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
@@ -131,7 +131,7 @@ async def test_async_refresh_skips_off_lights() -> None:
     hass.states.get.return_value = make_state("light.test", "off")
     coordinator.light_controller.async_apply = AsyncMock()
 
-    with patch.object(coordinator, "_get_solar_events", return_value=make_solar_events()):
+    with patch.object(coordinator, "_async_get_solar_events", AsyncMock(return_value=make_solar_events())):
         await coordinator.async_refresh()
 
     coordinator.light_controller.async_apply.assert_not_called()
@@ -158,7 +158,7 @@ async def test_async_refresh_applies_to_on_lights() -> None:
     coordinator.light_controller.async_apply = AsyncMock()
 
     with (
-        patch.object(coordinator, "_get_solar_events", return_value=make_solar_events()),
+        patch.object(coordinator, "_async_get_solar_events", AsyncMock(return_value=make_solar_events())),
         patch.object(coordinator, "_build_decision", return_value=decision),
     ):
         await coordinator.async_refresh()
@@ -440,75 +440,61 @@ def test_on_config_updated_refreshes_only_when_light_on() -> None:
     hass.async_create_task.assert_called_once()
 
 
-def test_get_horizon_sets_unavailable_flag_on_request_error() -> None:
+@pytest.mark.asyncio
+async def test_horizon_cache_marks_unavailable_on_request_error() -> None:
     hass = make_hass()
     hass.config.path = MagicMock(return_value="/tmp/al_test_cache")
-    entry = make_entry()
-    coordinator = AdaptiveLightingCoordinator(hass, entry)
+    hass.data = {}
+    cache = HorizonCache(hass)
 
-    def _raise_http400(*_a: object, **_kw: object) -> None:
-        raise HorizonRequestError("PVGIS horizon request failed with HTTP 400: BAD REQUEST")
-
-    assert not coordinator._horizon_unavailable
-
-    with (
-        patch(
-            "custom_components.adaptive_lighting_redux.coordinator.fetch_pvgis_horizon",
-            side_effect=_raise_http400,
-        ),
-        pytest.raises(HorizonRequestError),
-    ):
-        coordinator._get_horizon(48.0, 16.0)
-
-    assert coordinator._horizon_unavailable
-
-
-def test_get_visible_sun_events_logs_once_on_repeated_http400(caplog: pytest.LogCaptureFixture) -> None:
-    hass = make_hass()
-    hass.config.path = MagicMock(return_value="/tmp/al_test_cache2")
-    entry = make_entry()
-    coordinator = AdaptiveLightingCoordinator(hass, entry)
-
-    location = MagicMock()
-    location.observer.latitude = 48.0
-    location.observer.longitude = 16.0
-    location.timezone = "Europe/Vienna"
+    key = (48.0, 16.0)
+    assert key not in cache._unavailable
 
     def _raise(*_a: object, **_kw: object) -> None:
-        raise HorizonRequestError("PVGIS horizon request failed with HTTP 400: BAD REQUEST")
+        raise HorizonRequestError("HTTP 400: BAD REQUEST")
 
-    today = date(2024, 6, 21)
+    hass.async_add_executor_job = AsyncMock(side_effect=_raise)
 
-    with (
-        patch(
-            "custom_components.adaptive_lighting_redux.coordinator.sun_helper.get_astral_location",
-            return_value=(location, 200.0),
-        ),
-        patch(
-            "custom_components.adaptive_lighting_redux.coordinator.fetch_pvgis_horizon",
-            side_effect=_raise,
-        ),
-        caplog.at_level(logging.DEBUG, logger="custom_components.adaptive_lighting_redux.coordinator"),
-    ):
-        coordinator._get_visible_sun_events(today)
-        coordinator._get_visible_sun_events(today)
-        coordinator._get_visible_sun_events(today)
+    with pytest.raises(HorizonRequestError):
+        await cache.async_get_horizon(48.0, 16.0)
 
-    matching = [r for r in caplog.records if "Visible sunrise/sunset unavailable" in r.message]
-    assert len(matching) == 1
+    assert key in cache._unavailable
 
 
-def test_core_config_update_resets_horizon_state() -> None:
+@pytest.mark.asyncio
+async def test_horizon_cache_repeated_unavailable_raises_without_fetch() -> None:
     hass = make_hass()
-    entry = make_entry()
-    coordinator = AdaptiveLightingCoordinator(hass, entry)
+    hass.config.path = MagicMock(return_value="/tmp/al_test_cache3")
+    hass.data = {}
+    cache = HorizonCache(hass)
 
-    coordinator._horizon_cache_key = (48.0, 16.0)
-    coordinator._horizon_cache = MagicMock()
-    coordinator._horizon_unavailable = True
+    key = (48.0, 16.0)
+    cache._unavailable.add(key)
 
-    coordinator._async_handle_core_config_update(MagicMock())
+    fetch_called = False
 
-    assert coordinator._horizon_unavailable is False
-    assert coordinator._horizon_cache_key is None
-    assert coordinator._horizon_cache is None
+    async def _fetch(*_a: object, **_kw: object) -> None:
+        nonlocal fetch_called
+        fetch_called = True
+
+    hass.async_add_executor_job = AsyncMock(side_effect=_fetch)
+
+    with pytest.raises(HorizonRequestError):
+        await cache.async_get_horizon(48.0, 16.0)
+
+    assert not fetch_called
+
+
+def test_horizon_cache_core_config_update_clears_state() -> None:
+    hass = make_hass()
+    hass.data = {}
+    cache = HorizonCache(hass)
+
+    profile = MagicMock()
+    cache._cache[(48.0, 16.0)] = profile
+    cache._unavailable.add((48.0, 16.0))
+
+    cache._async_handle_core_config_update(MagicMock())
+
+    assert len(cache._cache) == 0
+    assert len(cache._unavailable) == 0

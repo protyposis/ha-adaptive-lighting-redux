@@ -7,7 +7,6 @@ import contextlib
 import logging
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from typing import Literal
 
 from astral.sun import sun
@@ -18,7 +17,6 @@ from homeassistant.const import (
     ATTR_SERVICE,
     ATTR_SERVICE_DATA,
     EVENT_CALL_SERVICE,
-    EVENT_CORE_CONFIG_UPDATE,
     SERVICE_TURN_ON,
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
@@ -73,15 +71,10 @@ from .dispatcher import (
 )
 from .group_expansion import expand_light_groups
 from .horizon import (
-    HorizonDataError,
     HorizonError,
-    HorizonProfile,
-    HorizonRequestError,
-    deserialize_horizon_profile,
-    fetch_pvgis_horizon,
-    serialize_horizon_profile,
     visible_sun_events_from_horizon,
 )
+from .horizon_cache import get_horizon_cache, teardown_horizon_cache
 from .light_controller import LightController
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
@@ -127,12 +120,8 @@ class AdaptiveLightingCoordinator:
         self._interval_unsubscriber: _Unsub | None = None
         self._current_interval_seconds: int | None = None
         self._service_call_unsubscriber: _Unsub | None = None
-        self._core_config_unsubscriber: _Unsub | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
-        self._horizon_cache_key: tuple[float, float] | None = None
-        self._horizon_cache: HorizonProfile | None = None
-        self._horizon_unavailable: bool = False
 
         # Registered by sensor.py / switch.py; called when new subentries arrive at runtime.
         self._new_subentry_handlers: list[Callable[[ConfigSubentry], None]] = []
@@ -164,11 +153,6 @@ class AdaptiveLightingCoordinator:
             self._async_handle_service_call,
         )
 
-        self._core_config_unsubscriber = self.hass.bus.async_listen(
-            EVENT_CORE_CONFIG_UPDATE,
-            self._async_handle_core_config_update,
-        )
-
         self._dispatcher_unsubs.append(self.dispatcher.subscribe(ControllerTick, self._on_controller_tick))
         self._dispatcher_unsubs.append(
             self.dispatcher.subscribe(ControllerConfigUpdated, self._on_controller_config_updated)
@@ -185,10 +169,6 @@ class AdaptiveLightingCoordinator:
             self._service_call_unsubscriber()
             self._service_call_unsubscriber = None
 
-        if self._core_config_unsubscriber is not None:
-            self._core_config_unsubscriber()
-            self._core_config_unsubscriber = None
-
         self._clear_owned_light_owners(list(self._lights))
 
         for light in self._lights.values():
@@ -203,6 +183,7 @@ class AdaptiveLightingCoordinator:
 
         if _async_remove_coordinator(self.hass, self):
             await async_unload_services(self.hass)
+            teardown_horizon_cache(self.hass)
 
     def async_add_manual_state_listener(self, listener: _Unsub) -> _Unsub:
         """Register a callback invoked whenever manual state changes."""
@@ -225,7 +206,7 @@ class AdaptiveLightingCoordinator:
         self, entity_ids: list[str] | None = None, *, transition_override: int | None = None
     ) -> None:
         """Compute and apply current adaptive values to managed lights."""
-        today_events = await self.hass.async_add_executor_job(self._get_solar_events)
+        today_events = await self._async_get_solar_events()
         if today_events is None:
             return
 
@@ -363,13 +344,14 @@ class AdaptiveLightingCoordinator:
         subentry_id = self._subentry_ids.get(entity_id, "")
         return is_adaptation_enabled(self.hass, self.entry_id, subentry_id)
 
-    def _get_solar_events(self) -> SolarEvents | None:
-        """Build today's solar events from Home Assistant's astral location."""
+    async def _async_get_solar_events(self) -> SolarEvents | None:
         try:
             location, _elevation = sun_helper.get_astral_location(self.hass)
             today = date.today()
-            solar = sun(location.observer, date=today, tzinfo=location.timezone)
-            visible_sunrise, visible_sunset = self._get_visible_sun_events(today)
+            solar = await self.hass.async_add_executor_job(
+                lambda: sun(location.observer, date=today, tzinfo=location.timezone)
+            )
+            visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
             return SolarEvents(
                 dawn=dt_util.as_utc(solar["dawn"]),
                 sunrise=dt_util.as_utc(solar["sunrise"])
@@ -399,21 +381,21 @@ class AdaptiveLightingCoordinator:
             _LOGGER.exception("Failed to compute solar events for %s", self.entry_id)
             return None
 
-    def _get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
-        if self._horizon_unavailable:
-            return None, None
+    async def _async_get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
         try:
             location, _elevation = sun_helper.get_astral_location(self.hass)
             latitude = float(location.observer.latitude)
             longitude = float(location.observer.longitude)
-            horizon = self._get_horizon(latitude, longitude)
-            visible = visible_sun_events_from_horizon(
-                latitude=latitude,
-                longitude=longitude,
-                day=day,
-                timezone_name=str(location.timezone),
-                horizon=horizon,
-                step_seconds=60,
+            horizon = await get_horizon_cache(self.hass).async_get_horizon(latitude, longitude)
+            visible = await self.hass.async_add_executor_job(
+                lambda: visible_sun_events_from_horizon(
+                    latitude=latitude,
+                    longitude=longitude,
+                    day=day,
+                    timezone_name=str(location.timezone),
+                    horizon=horizon,
+                    step_seconds=60,
+                )
             )
             return (
                 dt_util.as_utc(visible.sunrise.visible_time) if visible.sunrise.visible_time is not None else None,
@@ -422,41 +404,6 @@ class AdaptiveLightingCoordinator:
         except HorizonError as exc:
             _LOGGER.debug("Visible sunrise/sunset unavailable for %s: %s", self.entry_id, exc)
             return None, None
-
-    def _get_horizon(self, latitude: float, longitude: float) -> HorizonProfile:
-        cache_key = (round(latitude, 6), round(longitude, 6))
-        if self._horizon_cache_key == cache_key and self._horizon_cache is not None:
-            return self._horizon_cache
-
-        cache_file = (
-            Path(self.hass.config.path(".storage", "adaptive_lighting_redux"))
-            / f"pvgis_{cache_key[0]}_{cache_key[1]}.csv"
-        )
-
-        if cache_file.exists():
-            try:
-                profile = deserialize_horizon_profile(cache_file.read_text(encoding="utf-8"))
-                self._horizon_cache_key = cache_key
-                self._horizon_cache = profile
-                return profile
-            except HorizonDataError, OSError:
-                _LOGGER.debug("Horizon disk cache unreadable, re-fetching from PVGIS: %s", cache_file)
-
-        try:
-            horizon = fetch_pvgis_horizon(latitude=latitude, longitude=longitude, timeout_seconds=20)
-        except HorizonRequestError:
-            self._horizon_unavailable = True
-            raise
-
-        try:
-            cache_file.parent.mkdir(parents=True, exist_ok=True)
-            cache_file.write_text(serialize_horizon_profile(horizon), encoding="utf-8")
-        except OSError:
-            _LOGGER.debug("Could not write horizon disk cache: %s", cache_file)
-
-        self._horizon_cache_key = cache_key
-        self._horizon_cache = horizon
-        return horizon
 
     def _get_sun_config(self, entity_id: str) -> SunConfig:
         """Return effective sun config for a light."""
@@ -586,7 +533,7 @@ class AdaptiveLightingCoordinator:
         if not self._is_enabled(entity_id):
             return None
 
-        today_events = await self.hass.async_add_executor_job(self._get_solar_events)
+        today_events = await self._async_get_solar_events()
         if today_events is None:
             return None
 
@@ -631,7 +578,7 @@ class AdaptiveLightingCoordinator:
         """Compute solar events and fire a ControllerTick."""
 
         async def _fire() -> None:
-            solar_events = await self.hass.async_add_executor_job(self._get_solar_events)
+            solar_events = await self._async_get_solar_events()
             if solar_events is None:
                 return
             transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
@@ -677,12 +624,6 @@ class AdaptiveLightingCoordinator:
                 attributes=dict(attributes),
             )
         )
-
-    @callback
-    def _async_handle_core_config_update(self, _event: Event[Mapping[str, object]]) -> None:
-        self._horizon_cache_key = None
-        self._horizon_cache = None
-        self._horizon_unavailable = False
 
     def _async_handle_service_call(self, event: Event[Mapping[str, object]]) -> None:
         """Detect manual light.turn_on calls and dispatch ManualServiceCall."""

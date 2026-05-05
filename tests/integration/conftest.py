@@ -17,4 +17,6 @@ def block_pvgis_horizon_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     def raise_unavailable(*args: object, **kwargs: object) -> None:
         raise HorizonRequestError("PVGIS disabled in integration tests.")
 
-    monkeypatch.setattr("custom_components.adaptive_lighting_redux.coordinator.fetch_pvgis_horizon", raise_unavailable)
+    monkeypatch.setattr(
+        "custom_components.adaptive_lighting_redux.horizon_cache.fetch_pvgis_horizon", raise_unavailable
+    )
