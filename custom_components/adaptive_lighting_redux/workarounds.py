@@ -231,6 +231,8 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
     prevents ignored commands during color transitions, so the workaround can be
     relaxed. It splits brightness and color into separate sequential commands though,
     to prevent the firmware limitation of unsupported parallel transitions.
+
+    https://github.com/Koenkk/zigbee-herdsman-converters/pull/9273
     """
 
     workaround_type = WorkaroundType.TRADFRI_Z2M
