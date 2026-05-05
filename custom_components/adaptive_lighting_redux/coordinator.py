@@ -75,6 +75,7 @@ from .horizon import (
     HorizonDataError,
     HorizonError,
     HorizonProfile,
+    HorizonRequestError,
     deserialize_horizon_profile,
     fetch_pvgis_horizon,
     serialize_horizon_profile,
@@ -129,6 +130,7 @@ class AdaptiveLightingCoordinator:
         self._manual_state_listeners: list[_Unsub] = []
         self._horizon_cache_key: tuple[float, float] | None = None
         self._horizon_cache: HorizonProfile | None = None
+        self._horizon_unavailable: bool = False
 
         # Registered by sensor.py / switch.py; called when new subentries arrive at runtime.
         self._new_subentry_handlers: list[Callable[[ConfigSubentry], None]] = []
@@ -387,7 +389,8 @@ class AdaptiveLightingCoordinator:
             return None
 
     def _get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
-        """Build terrain-aware visible sun events from Home Assistant location."""
+        if self._horizon_unavailable:
+            return None, None
         try:
             location, _elevation = sun_helper.get_astral_location(self.hass)
             latitude = float(location.observer.latitude)
@@ -428,7 +431,11 @@ class AdaptiveLightingCoordinator:
             except HorizonDataError, OSError:
                 _LOGGER.debug("Horizon disk cache unreadable, re-fetching from PVGIS: %s", cache_file)
 
-        horizon = fetch_pvgis_horizon(latitude=latitude, longitude=longitude, timeout_seconds=20)
+        try:
+            horizon = fetch_pvgis_horizon(latitude=latitude, longitude=longitude, timeout_seconds=20)
+        except HorizonRequestError:
+            self._horizon_unavailable = True
+            raise
 
         try:
             cache_file.parent.mkdir(parents=True, exist_ok=True)

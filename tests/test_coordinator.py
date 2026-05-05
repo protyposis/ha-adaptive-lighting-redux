@@ -3,7 +3,8 @@
 # pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportPrivateUsage=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false, reportArgumentType=false
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import logging
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -24,6 +25,7 @@ from custom_components.adaptive_lighting_redux.const import (
 )
 from custom_components.adaptive_lighting_redux.coordinator import AdaptiveLightingCoordinator
 from custom_components.adaptive_lighting_redux.dispatcher import ConfigUpdated, ControllerConfigUpdated
+from custom_components.adaptive_lighting_redux.horizon import HorizonRequestError
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
 from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
@@ -436,3 +438,61 @@ def test_on_config_updated_refreshes_only_when_light_on() -> None:
     coordinator._on_config_updated(ConfigUpdated(entity_id="light.test"))
 
     hass.async_create_task.assert_called_once()
+
+
+def test_get_horizon_sets_unavailable_flag_on_request_error() -> None:
+    hass = make_hass()
+    hass.config.path = MagicMock(return_value="/tmp/al_test_cache")
+    entry = make_entry()
+    coordinator = AdaptiveLightingCoordinator(hass, entry)
+
+    def _raise_http400(*_a: object, **_kw: object) -> None:
+        raise HorizonRequestError("PVGIS horizon request failed with HTTP 400: BAD REQUEST")
+
+    assert not coordinator._horizon_unavailable
+
+    with (
+        patch(
+            "custom_components.adaptive_lighting_redux.coordinator.fetch_pvgis_horizon",
+            side_effect=_raise_http400,
+        ),
+        pytest.raises(HorizonRequestError),
+    ):
+        coordinator._get_horizon(48.0, 16.0)
+
+    assert coordinator._horizon_unavailable
+
+
+def test_get_visible_sun_events_logs_once_on_repeated_http400(caplog: pytest.LogCaptureFixture) -> None:
+    hass = make_hass()
+    hass.config.path = MagicMock(return_value="/tmp/al_test_cache2")
+    entry = make_entry()
+    coordinator = AdaptiveLightingCoordinator(hass, entry)
+
+    location = MagicMock()
+    location.observer.latitude = 48.0
+    location.observer.longitude = 16.0
+    location.timezone = "Europe/Vienna"
+
+    def _raise(*_a: object, **_kw: object) -> None:
+        raise HorizonRequestError("PVGIS horizon request failed with HTTP 400: BAD REQUEST")
+
+    today = date(2024, 6, 21)
+
+    with (
+        patch(
+            "custom_components.adaptive_lighting_redux.coordinator.sun_helper.get_astral_location",
+            return_value=(location, 200.0),
+        ),
+        patch(
+            "custom_components.adaptive_lighting_redux.coordinator.fetch_pvgis_horizon",
+            side_effect=_raise,
+        ),
+        caplog.at_level(logging.DEBUG, logger="custom_components.adaptive_lighting_redux.coordinator"),
+    ):
+        coordinator._get_visible_sun_events(today)
+        coordinator._get_visible_sun_events(today)
+        coordinator._get_visible_sun_events(today)
+
+    matching = [r for r in caplog.records if "Visible sunrise/sunset unavailable" in r.message]
+    assert len(matching) == 1
