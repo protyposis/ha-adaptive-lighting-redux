@@ -290,13 +290,6 @@ def _friendly_title(hass: HomeAssistant, entity_id: str) -> str:
     return name
 
 
-def _device_id_for_light(hass: HomeAssistant, entity_id: str) -> str | None:
-    entry = er.async_get(hass).async_get(entity_id)
-    if entry is None or entry.device_id is None:
-        return None
-    return entry.device_id if dr.async_get(hass).async_get(entry.device_id) is not None else None
-
-
 def _get_all_attached_light_ids(hass: HomeAssistant, exclude_entry_id: str | None = None) -> set[str]:
     """Return all light entity IDs already attached to any AL controller."""
     attached: set[str] = set()
@@ -532,18 +525,10 @@ class LightSubentryFlow(ConfigSubentryFlow):
                 )
 
         current = dict(self._get_reconfigure_subentry().data)
-        entity_id = current.get(CONF_LIGHT_ENTITY_ID, "")
-        device_id = _device_id_for_light(self.hass, entity_id)
-        description_placeholders = (
-            {"device_link": f"[Go to device page](/config/devices/device/{device_id})"}
-            if device_id
-            else {"device_link": ""}
-        )
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_light_subentry_schema(self.hass, current),
             errors=errors,
-            description_placeholders=description_placeholders,
         )
 
     async def async_step_confirm_split(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:

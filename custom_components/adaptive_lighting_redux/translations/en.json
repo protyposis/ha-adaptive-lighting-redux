@@ -172,7 +172,6 @@
         },
         "reconfigure": {
           "title": "Edit light",
-          "description": "{device_link}",
           "data": {
             "light_entity_id": "Light",
             "workaround": "Control mode",
