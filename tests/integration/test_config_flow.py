@@ -92,6 +92,21 @@ _OPTIONS_SECTIONED = {
 }
 
 
+def _light_subentry_input(
+    entity_id: str,
+    *,
+    override_min_brightness: int | None = None,
+    override_max_brightness: int | None = None,
+) -> dict[str, dict[str, str | int]]:
+    general: dict[str, str | int] = {CONF_LIGHT_ENTITY_ID: entity_id}
+    overrides: dict[str, str | int] = {}
+    if override_min_brightness is not None:
+        overrides[CONF_OVERRIDE_MIN_BRIGHTNESS] = override_min_brightness
+    if override_max_brightness is not None:
+        overrides[CONF_OVERRIDE_MAX_BRIGHTNESS] = override_max_brightness
+    return {"general": general, "overrides": overrides}
+
+
 async def test_config_flow_shows_form(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert result.get("type") == FlowResultType.FORM
@@ -304,7 +319,7 @@ async def test_light_subentry_offers_split_for_group_entity(hass: HomeAssistant)
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+        user_input=_light_subentry_input(group_entity_id),
     )
 
     assert result.get("type") == FlowResultType.MENU
@@ -326,7 +341,7 @@ async def test_light_subentry_auto_split_creates_subentries_per_member(hass: Hom
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+        user_input=_light_subentry_input(group_entity_id),
     )
     assert result.get("type") == FlowResultType.MENU
     assert result.get("step_id") == "confirm_split"
@@ -356,7 +371,7 @@ async def test_light_subentry_auto_split_skips_already_attached_members(hass: Ho
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+        user_input=_light_subentry_input(group_entity_id),
     )
     assert result.get("type") == FlowResultType.MENU
     assert result.get("step_id") == "confirm_split"
@@ -393,7 +408,7 @@ async def test_light_subentry_auto_split_abort_creates_no_subentries(hass: HomeA
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+        user_input=_light_subentry_input(group_entity_id),
     )
     assert result.get("type") == FlowResultType.MENU
 
@@ -421,7 +436,7 @@ async def test_light_subentry_auto_split_aborts_when_all_members_attached(
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+        user_input=_light_subentry_input(group_entity_id),
     )
 
     assert result.get("type") == FlowResultType.ABORT
@@ -449,13 +464,47 @@ async def test_light_subentry_reconfigure_does_not_auto_split_group_entity(
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+        user_input=_light_subentry_input(group_entity_id),
     )
 
     assert result.get("type") == FlowResultType.FORM
     errors = result.get("errors")
     assert errors is not None
     assert errors["light_entity_id"] == "light_is_group"
+
+
+async def test_light_subentry_reconfigure_saves_flat_data(hass: HomeAssistant) -> None:
+    entry = await _create_entry_with_light_subentry(hass)
+    subentry_id = next(
+        existing_subentry_id
+        for existing_subentry_id, subentry in entry.subentries.items()
+        if subentry.subentry_type == SUBENTRY_TYPE_LIGHT
+    )
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id, "subentry_id": subentry_id},
+    )
+    assert result.get("type") == FlowResultType.FORM
+    assert result.get("step_id") == "reconfigure"
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input=_light_subentry_input(
+            "light.dining_room",
+            override_min_brightness=5,
+            override_max_brightness=80,
+        ),
+    )
+
+    assert result.get("type") == FlowResultType.ABORT
+    assert result.get("reason") == "reconfigure_successful"
+    subentry = entry.subentries[subentry_id]
+    assert "general" not in subentry.data
+    assert "overrides" not in subentry.data
+    assert subentry.data[CONF_LIGHT_ENTITY_ID] == "light.dining_room"
+    assert subentry.data[CONF_OVERRIDE_MIN_BRIGHTNESS] == 5
+    assert subentry.data[CONF_OVERRIDE_MAX_BRIGHTNESS] == 80
 
 
 async def test_light_subentry_auto_split_propagates_form_data_to_each_member(hass: HomeAssistant) -> None:
@@ -468,11 +517,11 @@ async def test_light_subentry_auto_split_propagates_form_data_to_each_member(has
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={
-            CONF_LIGHT_ENTITY_ID: group_entity_id,
-            CONF_OVERRIDE_MIN_BRIGHTNESS: 5,
-            CONF_OVERRIDE_MAX_BRIGHTNESS: 80,
-        },
+        user_input=_light_subentry_input(
+            group_entity_id,
+            override_min_brightness=5,
+            override_max_brightness=80,
+        ),
     )
     assert result.get("type") == FlowResultType.MENU
 
@@ -524,7 +573,7 @@ async def test_light_subentry_auto_split_reports_owning_controller_when_all_atta
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+        user_input=_light_subentry_input(group_entity_id),
     )
 
     assert result.get("type") == FlowResultType.ABORT
@@ -570,7 +619,7 @@ async def test_light_subentry_auto_split_skipped_section_shows_other_controller_
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={CONF_LIGHT_ENTITY_ID: group_entity_id},
+        user_input=_light_subentry_input(group_entity_id),
     )
 
     assert result.get("type") == FlowResultType.MENU

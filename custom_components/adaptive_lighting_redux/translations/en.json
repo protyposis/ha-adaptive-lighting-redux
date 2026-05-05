@@ -152,42 +152,66 @@
         "user": {
           "title": "Add light to controller",
           "description": "Choose a light to control with this controller. A light can only belong to one controller at a time.",
-          "data": {
-            "light_entity_id": "Light",
-            "workaround": "Control mode",
-            "override_min_color_temp": "Night color temperature (K)",
-            "override_max_color_temp": "Midday color temperature (K)",
-            "override_min_brightness": "Minimum brightness",
-            "override_max_brightness": "Maximum brightness",
-            "override_adapt_mode": "When you adjust this light manually…"
-          },
-          "data_description": {
-            "workaround": "Only change this if auto-detection picks the wrong control mode or the light has known compatibility issues.",
-            "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
-            "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value.",
-            "override_min_brightness": "Overrides the controller's minimum brightness for this light only. Leave empty to use the controller value.",
-            "override_max_brightness": "Overrides the controller's maximum brightness for this light only. Leave empty to use the controller value.",
-            "override_adapt_mode": "Overrides the controller's manual-control behavior for this light only. Leave empty to use the controller value."
+          "sections": {
+            "general": {
+              "name": "General",
+              "data": {
+                "light_entity_id": "Light",
+                "workaround": "Control mode",
+                "override_adapt_mode": "When you adjust this light manually…"
+              },
+              "data_description": {
+                "workaround": "Only change this if auto-detection picks the wrong control mode or the light has known compatibility issues.",
+                "override_adapt_mode": "Overrides the controller's manual-control behavior for this light only. Leave empty to use the controller value."
+              }
+            },
+            "overrides": {
+              "name": "Overrides",
+              "data": {
+                "override_min_color_temp": "Night color temperature (K)",
+                "override_max_color_temp": "Midday color temperature (K)",
+                "override_min_brightness": "Minimum brightness",
+                "override_max_brightness": "Maximum brightness"
+              },
+              "data_description": {
+                "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
+                "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value.",
+                "override_min_brightness": "Overrides the controller's minimum brightness for this light only. Leave empty to use the controller value.",
+                "override_max_brightness": "Overrides the controller's maximum brightness for this light only. Leave empty to use the controller value."
+              }
+            }
           }
         },
         "reconfigure": {
           "title": "Edit light",
-          "data": {
-            "light_entity_id": "Light",
-            "workaround": "Control mode",
-            "override_min_color_temp": "Night color temperature (K)",
-            "override_max_color_temp": "Midday color temperature (K)",
-            "override_min_brightness": "Minimum brightness",
-            "override_max_brightness": "Maximum brightness",
-            "override_adapt_mode": "When you adjust this light manually…"
-          },
-          "data_description": {
-            "workaround": "Only change this if auto-detection picks the wrong control mode or the light has known compatibility issues.",
-            "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
-            "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value.",
-            "override_min_brightness": "Overrides the controller's minimum brightness for this light only. Leave empty to use the controller value.",
-            "override_max_brightness": "Overrides the controller's maximum brightness for this light only. Leave empty to use the controller value.",
-            "override_adapt_mode": "Overrides the controller's manual-control behavior for this light only. Leave empty to use the controller value."
+          "sections": {
+            "general": {
+              "name": "General",
+              "data": {
+                "light_entity_id": "Light",
+                "workaround": "Control mode",
+                "override_adapt_mode": "When you adjust this light manually…"
+              },
+              "data_description": {
+                "workaround": "Only change this if auto-detection picks the wrong control mode or the light has known compatibility issues.",
+                "override_adapt_mode": "Overrides the controller's manual-control behavior for this light only. Leave empty to use the controller value."
+              }
+            },
+            "overrides": {
+              "name": "Overrides",
+              "data": {
+                "override_min_color_temp": "Night color temperature (K)",
+                "override_max_color_temp": "Midday color temperature (K)",
+                "override_min_brightness": "Minimum brightness",
+                "override_max_brightness": "Maximum brightness"
+              },
+              "data_description": {
+                "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
+                "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value.",
+                "override_min_brightness": "Overrides the controller's minimum brightness for this light only. Leave empty to use the controller value.",
+                "override_max_brightness": "Overrides the controller's maximum brightness for this light only. Leave empty to use the controller value."
+              }
+            }
           }
         },
         "confirm_split": {

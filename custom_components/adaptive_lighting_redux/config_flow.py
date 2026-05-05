@@ -213,58 +213,64 @@ def _light_subentry_schema(
 ) -> vol.Schema:
     """Schema for per-light subentry configuration."""
     d = defaults or {}
+    general_fields: dict[object, object] = {
+        vol.Required(CONF_LIGHT_ENTITY_ID, default=d.get(CONF_LIGHT_ENTITY_ID, vol.UNDEFINED)): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=LIGHT_DOMAIN)
+        ),
+        vol.Optional(CONF_WORKAROUND, default=d.get(CONF_WORKAROUND, WorkaroundType.AUTO)): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[e.value for e in WorkaroundType],
+                translation_key="workaround",
+            )
+        ),
+        vol.Optional(
+            CONF_OVERRIDE_ADAPT_MODE,
+            default=d.get(CONF_OVERRIDE_ADAPT_MODE, ""),
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[""] + [e.value for e in AdaptMode],
+                translation_key="adapt_mode_optional",
+            )
+        ),
+    }
+    override_fields: dict[object, object] = {
+        vol.Optional(
+            CONF_OVERRIDE_MIN_COLOR_TEMP,
+            default=d.get(CONF_OVERRIDE_MIN_COLOR_TEMP, vol.UNDEFINED),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Optional(
+            CONF_OVERRIDE_MAX_COLOR_TEMP,
+            default=d.get(CONF_OVERRIDE_MAX_COLOR_TEMP, vol.UNDEFINED),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Optional(
+            CONF_OVERRIDE_MIN_BRIGHTNESS,
+            default=d.get(CONF_OVERRIDE_MIN_BRIGHTNESS, vol.UNDEFINED),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+            )
+        ),
+        vol.Optional(
+            CONF_OVERRIDE_MAX_BRIGHTNESS,
+            default=d.get(CONF_OVERRIDE_MAX_BRIGHTNESS, vol.UNDEFINED),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+            )
+        ),
+    }
     return vol.Schema(
         {
-            vol.Required(
-                CONF_LIGHT_ENTITY_ID, default=d.get(CONF_LIGHT_ENTITY_ID, vol.UNDEFINED)
-            ): selector.EntitySelector(selector.EntitySelectorConfig(domain=LIGHT_DOMAIN)),
-            vol.Optional(CONF_WORKAROUND, default=d.get(CONF_WORKAROUND, WorkaroundType.AUTO)): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[e.value for e in WorkaroundType],
-                    translation_key="workaround",
-                )
-            ),
-            vol.Optional(
-                CONF_OVERRIDE_MIN_COLOR_TEMP,
-                default=d.get(CONF_OVERRIDE_MIN_COLOR_TEMP, vol.UNDEFINED),
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Optional(
-                CONF_OVERRIDE_MAX_COLOR_TEMP,
-                default=d.get(CONF_OVERRIDE_MAX_COLOR_TEMP, vol.UNDEFINED),
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Optional(
-                CONF_OVERRIDE_MIN_BRIGHTNESS,
-                default=d.get(CONF_OVERRIDE_MIN_BRIGHTNESS, vol.UNDEFINED),
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
-                )
-            ),
-            vol.Optional(
-                CONF_OVERRIDE_MAX_BRIGHTNESS,
-                default=d.get(CONF_OVERRIDE_MAX_BRIGHTNESS, vol.UNDEFINED),
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
-                )
-            ),
-            vol.Optional(
-                CONF_OVERRIDE_ADAPT_MODE,
-                default=d.get(CONF_OVERRIDE_ADAPT_MODE, ""),
-            ): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[""] + [e.value for e in AdaptMode],
-                    translation_key="adapt_mode_optional",
-                )
-            ),
+            vol.Required("general"): section(vol.Schema(general_fields), SectionConfig(collapsed=False)),
+            vol.Required("overrides"): section(vol.Schema(override_fields), SectionConfig(collapsed=True)),
         }
     )
 
@@ -469,7 +475,8 @@ class LightSubentryFlow(ConfigSubentryFlow):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            entity_id = user_input.get(CONF_LIGHT_ENTITY_ID, "")
+            flat = _flatten_sections(user_input)
+            entity_id = flat.get(CONF_LIGHT_ENTITY_ID, "")
             attached = _get_all_attached_light_ids(self.hass)
             if _is_group_entity(self.hass, entity_id):
                 owners = _get_attached_light_owners(self.hass)
@@ -492,14 +499,14 @@ class LightSubentryFlow(ConfigSubentryFlow):
                 self._split_members_to_add = to_add
                 self._split_members_skipped = skipped
                 self._split_skipped_owners = skipped_owners
-                self._split_user_input = dict(user_input)
+                self._split_user_input = flat
                 return await self.async_step_confirm_split()
             elif entity_id in attached:
                 errors[CONF_LIGHT_ENTITY_ID] = "light_already_attached"
             else:
                 return self.async_create_entry(
                     title=_friendly_title(self.hass, entity_id),
-                    data=user_input,
+                    data=flat,
                 )
 
         return self.async_show_form(
@@ -513,7 +520,8 @@ class LightSubentryFlow(ConfigSubentryFlow):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            entity_id = user_input.get(CONF_LIGHT_ENTITY_ID, "")
+            flat = _flatten_sections(user_input)
+            entity_id = flat.get(CONF_LIGHT_ENTITY_ID, "")
             attached = _get_all_attached_light_ids(self.hass, self._get_entry().entry_id)
             if _is_group_entity(self.hass, entity_id):
                 errors[CONF_LIGHT_ENTITY_ID] = "light_is_group"
@@ -524,7 +532,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
                     self._get_entry(),
                     self._get_reconfigure_subentry(),
                     title=_friendly_title(self.hass, entity_id),
-                    data=user_input,
+                    data=flat,
                 )
 
         current = dict(self._get_reconfigure_subentry().data)
@@ -592,7 +600,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
         return self.async_abort(reason="split_aborted")
 
 
-_SECTION_KEYS = {"general", "daylight", "sleep", "timing"}
+_SECTION_KEYS = {"general", "daylight", "sleep", "timing", "overrides"}
 
 
 def _flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
