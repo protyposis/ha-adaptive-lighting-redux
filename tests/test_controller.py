@@ -83,6 +83,8 @@ def make_solar_events() -> SolarEvents:
         noon=base.replace(hour=12, minute=0),
         sunset=base.replace(hour=20, minute=0),
         dusk=base.replace(hour=20, minute=30),
+        visible_sunrise=base.replace(hour=4, minute=0),
+        visible_sunset=base.replace(hour=20, minute=0),
     )
 
 

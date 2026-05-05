@@ -31,6 +31,7 @@ class ControllerTick:
     solar_events: SolarEvents
     transition: int
     sun_position: float
+    sun_elevation_deg: float
 
 
 @dataclass(frozen=True)

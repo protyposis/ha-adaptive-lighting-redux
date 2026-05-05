@@ -6,9 +6,11 @@ from __future__ import annotations
 import contextlib
 import logging
 from collections.abc import Callable, Mapping
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo
 
+from astral.sun import elevation as astral_elevation
 from astral.sun import sun
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import (
@@ -33,7 +35,9 @@ from .const import (
     COLOR_ATTRS,
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_EARLIEST_SUNRISE,
     CONF_INTERVAL,
+    CONF_LATEST_SUNSET,
     CONF_LIGHT_ENTITY_ID,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
@@ -41,7 +45,9 @@ from .const import (
     CONF_MIN_COLOR_TEMP,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
+    CONF_SUNRISE_EVENT,
     CONF_SUNRISE_OFFSET_MINUTES,
+    CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     DEFAULT_ADAPT_MODE,
@@ -53,6 +59,8 @@ from .const import (
     DEFAULT_OFFSET_MINUTES,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
+    DEFAULT_SUNRISE_EVENT,
+    DEFAULT_SUNSET_EVENT,
     DEFAULT_TRANSITION,
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
@@ -71,6 +79,7 @@ from .dispatcher import (
     ManualServiceCall,
     SleepModeChanged,
 )
+from .event_resolver import resolve_anchor
 from .external_turn_on import classify_external_turn_on
 from .group_expansion import expand_light_groups
 from .horizon import (
@@ -82,11 +91,15 @@ from .light_adapter import LightAdapter
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
 from .services import _async_remove_controller, async_add_controller, async_unload_services
+from .sun_events import SunEventId
 from .sun_tracker import AdaptiveValues, SolarEvents, SunConfig, SunTracker
 from .switch import is_adaptation_enabled
 from .workarounds import resolve_workaround_type
 
 _LOGGER = logging.getLogger(__name__)
+
+_FALLBACK_SUNRISE_TIME = time(6, 0)
+_FALLBACK_SUNSET_TIME = time(18, 0)
 
 type _EntityId = str
 type _Unsub = Callable[[], None]
@@ -207,6 +220,7 @@ class Controller:
         configured_transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
         transition = transition_override if transition_override is not None else configured_transition
         sun_pos = SunTracker.sun_position(now, today_events)
+        sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
 
         targets = entity_ids or self.managed_entity_ids
         for entity_id in targets:
@@ -227,7 +241,9 @@ class Controller:
             if caps is None:
                 continue
 
-            adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(sun_pos)
+            adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
+                sun_pos, sun_elevation_deg
+            )
             decision = self._build_decision(
                 entity_id=entity_id,
                 light=light,
@@ -343,38 +359,69 @@ class Controller:
         try:
             location, _elevation = sun_helper.get_astral_location(self.hass)
             today = date.today()
-            solar = await self.hass.async_add_executor_job(
-                lambda: sun(location.observer, date=today, tzinfo=location.timezone)
+            observer = location.observer
+            tz = location.timezone
+            tzinfo = ZoneInfo(tz) if isinstance(tz, str) else tz
+            options = self.entry.options
+
+            sunrise_event = _coerce_sun_event(options.get(CONF_SUNRISE_EVENT), DEFAULT_SUNRISE_EVENT)
+            sunset_event = _coerce_sun_event(options.get(CONF_SUNSET_EVENT), DEFAULT_SUNSET_EVENT)
+            sunrise_offset = int(options.get(CONF_SUNRISE_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
+            sunset_offset = int(options.get(CONF_SUNSET_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
+            earliest = _coerce_optional_time(options.get(CONF_EARLIEST_SUNRISE))
+            latest = _coerce_optional_time(options.get(CONF_LATEST_SUNSET))
+
+            solar = await self.hass.async_add_executor_job(lambda: sun(observer, date=today, tzinfo=tzinfo))
+            resolved_sunrise, _sr_fb = await self.hass.async_add_executor_job(
+                lambda: resolve_anchor(
+                    sunrise_event,
+                    observer,
+                    today,
+                    offset_minutes=sunrise_offset,
+                    clamp=earliest,
+                    clamp_kind="earliest" if earliest is not None else None,
+                    fallback_default=_FALLBACK_SUNRISE_TIME,
+                    visible_event_provider=None,
+                    tz=tzinfo,
+                )
+            )
+            resolved_sunset, _ss_fb = await self.hass.async_add_executor_job(
+                lambda: resolve_anchor(
+                    sunset_event,
+                    observer,
+                    today,
+                    offset_minutes=sunset_offset,
+                    clamp=latest,
+                    clamp_kind="latest" if latest is not None else None,
+                    fallback_default=_FALLBACK_SUNSET_TIME,
+                    visible_event_provider=None,
+                    tz=tzinfo,
+                )
             )
             visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
+
+            astral_dawn = dt_util.as_utc(solar["dawn"])
+            astral_noon = dt_util.as_utc(solar["noon"])
+            astral_dusk = dt_util.as_utc(solar["dusk"])
+            sunrise_utc = dt_util.as_utc(resolved_sunrise)
+            sunset_utc = dt_util.as_utc(resolved_sunset)
             return SolarEvents(
-                dawn=dt_util.as_utc(solar["dawn"]),
-                sunrise=dt_util.as_utc(solar["sunrise"])
-                + timedelta(
-                    minutes=int(
-                        self.entry.options.get(
-                            CONF_SUNRISE_OFFSET_MINUTES,
-                            DEFAULT_OFFSET_MINUTES,
-                        )
-                    )
-                ),
-                noon=dt_util.as_utc(solar["noon"]),
-                sunset=dt_util.as_utc(solar["sunset"])
-                + timedelta(
-                    minutes=int(
-                        self.entry.options.get(
-                            CONF_SUNSET_OFFSET_MINUTES,
-                            DEFAULT_OFFSET_MINUTES,
-                        )
-                    )
-                ),
-                dusk=dt_util.as_utc(solar["dusk"]),
+                dawn=min(astral_dawn, sunrise_utc),
+                sunrise=sunrise_utc,
+                noon=min(max(astral_noon, sunrise_utc), sunset_utc),
+                sunset=sunset_utc,
+                dusk=max(astral_dusk, sunset_utc),
                 visible_sunrise=visible_sunrise,
                 visible_sunset=visible_sunset,
             )
         except Exception:
             _LOGGER.exception("Failed to compute solar events for %s", self.entry_id)
             return None
+
+    async def _async_get_sun_elevation_deg(self, now: datetime) -> float:
+        location, _elevation = sun_helper.get_astral_location(self.hass)
+        observer = location.observer
+        return await self.hass.async_add_executor_job(lambda: float(astral_elevation(observer, now)))
 
     async def _async_get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
         try:
@@ -519,7 +566,9 @@ class Controller:
             caps = await light.async_fetch_capabilities(self.hass)
         if caps is None:
             return
-        adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(tick.sun_position)
+        adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
+            tick.sun_position, tick.sun_elevation_deg
+        )
         decision = self._build_decision(
             entity_id=entity_id,
             light=light,
@@ -546,8 +595,10 @@ class Controller:
         if light.capabilities is None:
             await light.async_fetch_capabilities(self.hass)
 
+        now = dt_util.utcnow()
+        sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
         adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-            SunTracker.sun_position(dt_util.utcnow(), today_events)
+            SunTracker.sun_position(now, today_events), sun_elevation_deg
         )
         return light.build_turn_on_patch(
             adapt_mode=self._get_adapt_mode(entity_id),
@@ -589,8 +640,15 @@ class Controller:
                 return
             transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
             sun_pos = SunTracker.sun_position(now, solar_events)
+            sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
             self.dispatcher.dispatch(
-                ControllerTick(now=now, solar_events=solar_events, transition=transition, sun_position=sun_pos)
+                ControllerTick(
+                    now=now,
+                    solar_events=solar_events,
+                    transition=transition,
+                    sun_position=sun_pos,
+                    sun_elevation_deg=sun_elevation_deg,
+                )
             )
 
         self.hass.async_create_task(_fire())
@@ -709,3 +767,25 @@ def _coerce_brightness_mode(value: object) -> Literal["default", "linear", "tanh
     if raw == BrightnessMode.TANH:
         return "tanh"
     return "default"
+
+
+def _coerce_sun_event(value: object, default: SunEventId) -> SunEventId:
+    if isinstance(value, SunEventId):
+        return value
+    if value is None:
+        return default
+    try:
+        return SunEventId(str(value))
+    except ValueError:
+        return default
+
+
+def _coerce_optional_time(value: object) -> time | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, time):
+        return value
+    try:
+        return time.fromisoformat(str(value))
+    except ValueError:
+        return None

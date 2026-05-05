@@ -330,14 +330,20 @@ def plot(
     for start_h, end_h, band_color in spans:
         ax_top.axvspan(start_h, end_h, color=band_color, alpha=0.35, zorder=1)
 
+    # ── Bottom chart data: true solar elevation angle (precomputed for both charts) ──
+    elevations = [float(solar_elevation(observer, t)) for t in times]
+    sun_positions = [SunTracker.sun_position(t, events) for t in times]
+
     for mode, color, mode_label in zip(modes, colors, mode_labels, strict=True):
         cfg = SunConfig(**cfg_base, brightness_mode=mode)  # type: ignore[arg-type]
         tracker = SunTracker(cfg)
-        brightness = [tracker.compute(t, events).brightness_pct for t in times]
+        brightness = [
+            tracker.compute_from_position(pos, elev).brightness_pct
+            for pos, elev in zip(sun_positions, elevations, strict=True)
+        ]
         ax_top.plot(hours, brightness, label=mode_label, color=color, linewidth=2, zorder=3)
 
     # ── Bottom chart: true solar elevation angle ──────────────────────────────
-    elevations = [float(solar_elevation(observer, t)) for t in times]
     ax_bottom.plot(hours, elevations, color="#444", linewidth=1.8, zorder=3)
 
     twilight_levels = [

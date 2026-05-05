@@ -102,116 +102,133 @@ def test_sun_config_invalid_brightness_range():
 # ── Sun position ──────────────────────────────────────────────────────────────
 
 
+def _pos(events: SolarEvents, h: float) -> float:
+    return SunTracker.sun_position(at_hour(h), events)
+
+
+def _val(tracker: SunTracker, events: SolarEvents, h: float, elevation_deg: float = 0.0) -> AdaptiveValues:
+    return tracker.compute_from_position(_pos(events, h), elevation_deg)
+
+
 def test_sun_position_at_noon_is_one():
-    tracker = make_tracker()
-    events = make_events()
-    result = tracker.compute(at_hour(12), events)
-    assert result.sun_position == pytest.approx(1.0, abs=0.01)
+    assert _pos(make_events(), 12) == pytest.approx(1.0, abs=0.01)
 
 
 def test_sun_position_at_sunrise_is_zero():
-    tracker = make_tracker()
-    events = make_events()
-    result = tracker.compute(at_hour(5), events)
-    assert result.sun_position == pytest.approx(0.0, abs=0.05)
+    assert _pos(make_events(), 5) == pytest.approx(0.0, abs=0.05)
 
 
 def test_sun_position_at_sunset_is_zero():
-    tracker = make_tracker()
-    events = make_events()
-    result = tracker.compute(at_hour(20), events)
-    assert result.sun_position == pytest.approx(0.0, abs=0.05)
+    assert _pos(make_events(), 20) == pytest.approx(0.0, abs=0.05)
 
 
 def test_sun_position_at_night_is_negative():
-    tracker = make_tracker()
-    events = make_events()
-    result = tracker.compute(at_hour(2), events)
-    assert result.sun_position < 0
+    assert _pos(make_events(), 2) < 0
 
 
 def test_sun_position_between_dawn_and_sunrise_is_not_positive():
-    """Dawn < sunrise: position in that gap must still be ≤ 0 (nighttime)."""
-    tracker = make_tracker()
-    events = make_events()  # dawn=4, sunrise=5
-    result = tracker.compute(at_hour(4.5), events)
-    assert result.sun_position <= 0.0
+    """Dawn < sunrise: position in that gap must still be <= 0 (nighttime)."""
+    assert _pos(make_events(), 4.5) <= 0.0
 
 
 def test_sun_position_at_midday_is_between_zero_and_one():
-    tracker = make_tracker()
-    events = make_events()
-    result = tracker.compute(at_hour(8), events)  # between sunrise and noon
-    assert 0.0 <= result.sun_position <= 1.0
+    pos = _pos(make_events(), 8)
+    assert 0.0 <= pos <= 1.0
 
 
-# ── Brightness ────────────────────────────────────────────────────────────────
+# ── Brightness (driven by sun_position only) ──────────────────────────────────
 
 
 def test_brightness_at_noon_is_max():
     tracker = make_tracker(min_brightness=10, max_brightness=100)
-    events = make_events()
-    result = tracker.compute(at_hour(12), events)
-    assert result.brightness_pct == 100
+    assert _val(tracker, make_events(), 12).brightness_pct == 100
 
 
 def test_brightness_at_night_is_min_in_default_mode():
     tracker = make_tracker(min_brightness=10, max_brightness=100, brightness_mode="default")
-    events = make_events()
-    # Midnight (hour 0) is the nadir of the night arc → sun_pos ≈ -1 → min brightness
-    result = tracker.compute(at_hour(0), events)
-    assert result.brightness_pct == pytest.approx(10, abs=5)
+    assert _val(tracker, make_events(), 0).brightness_pct == pytest.approx(10, abs=5)
 
 
 def test_brightness_linear_mode_is_monotone():
-    """Linear mode: brightness increases from night to noon."""
     tracker = make_tracker(brightness_mode="linear")
     events = make_events()
-    hours = [2, 5, 8, 12]
-    brightnesses = [tracker.compute(at_hour(h), events).brightness_pct for h in hours]
+    brightnesses = [_val(tracker, events, h).brightness_pct for h in (2, 5, 8, 12)]
     assert brightnesses == sorted(brightnesses)
 
 
 def test_brightness_tanh_mode_mid_is_between():
     tracker = make_tracker(min_brightness=10, max_brightness=100, brightness_mode="tanh")
     events = make_events()
-    night = tracker.compute(at_hour(2), events).brightness_pct
-    noon = tracker.compute(at_hour(12), events).brightness_pct
-    mid = tracker.compute(at_hour(8), events).brightness_pct
+    night = _val(tracker, events, 2).brightness_pct
+    noon = _val(tracker, events, 12).brightness_pct
+    mid = _val(tracker, events, 8).brightness_pct
     assert night < mid < noon
 
 
 def test_brightness_clamped_to_range():
     tracker = make_tracker(min_brightness=30, max_brightness=80)
     events = make_events()
-    for h in [0, 3, 6, 9, 12, 15, 18, 21]:
-        result = tracker.compute(at_hour(h), events)
-        assert 30 <= result.brightness_pct <= 80
+    for h in (0, 3, 6, 9, 12, 15, 18, 21):
+        assert 30 <= _val(tracker, events, h).brightness_pct <= 80
 
 
-# ── Color temperature ─────────────────────────────────────────────────────────
-
-
-def test_color_temp_at_noon_is_max():
-    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+def test_brightness_independent_of_elevation():
+    """Brightness depends on sun_position (anchors), not on true sun elevation."""
+    tracker = make_tracker(brightness_mode="linear")
     events = make_events()
-    result = tracker.compute(at_hour(12), events)
-    assert result.color_temp_kelvin == 6500
+    pos = _pos(events, 8)
+    a = tracker.compute_from_position(pos, sun_elevation_deg=-10.0).brightness_pct
+    b = tracker.compute_from_position(pos, sun_elevation_deg=+45.0).brightness_pct
+    assert a == b
 
 
-def test_color_temp_at_night_is_min():
+# ── Color temperature (driven by true solar elevation only) ───────────────────
+
+
+def test_color_temp_below_civil_twilight_is_min():
+    """sun_elevation_deg <= -6 -> warmest (min Kelvin)."""
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
-    events = make_events()
-    result = tracker.compute(at_hour(2), events)
-    assert result.color_temp_kelvin == 2700
+    for elev in (-6.0, -10.0, -45.0):
+        assert tracker.compute_from_position(0.0, elev).color_temp_kelvin == 2700
+
+
+def test_color_temp_at_or_above_thirty_degrees_is_max():
+    """sun_elevation_deg >= 30 -> coolest (max Kelvin)."""
+    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    for elev in (30.0, 45.0, 89.0):
+        assert tracker.compute_from_position(0.0, elev).color_temp_kelvin == 6500
+
+
+def test_color_temp_at_zero_elevation_is_one_sixth_into_range():
+    """At 0 deg elevation: t = (0 - -6) / 36 = 1/6; CT ~= 2700 + 3800/6 = 3333 -> snap to 3350."""
+    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    assert tracker.compute_from_position(0.0, sun_elevation_deg=0.0).color_temp_kelvin == 3350
+
+
+def test_color_temp_linear_in_band_and_snaps_to_50k():
+    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    prev = -1
+    for elev in range(-6, 31):
+        ct = tracker.compute_from_position(0.0, float(elev)).color_temp_kelvin
+        assert ct % 50 == 0, f"CT {ct} at elev {elev} not snapped to 50K"
+        assert ct >= prev, f"CT not monotone: {prev} -> {ct} at elev {elev}"
+        prev = ct
+
+
+def test_color_temp_independent_of_sun_position():
+    """CT depends on true sun elevation, not on configured anchor sun_position."""
+    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    elev = 15.0
+    a = tracker.compute_from_position(-0.8, elev).color_temp_kelvin
+    b = tracker.compute_from_position(+0.9, elev).color_temp_kelvin
+    assert a == b
 
 
 def test_color_temp_clamped_to_range():
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
-    events = make_events()
-    for h in range(0, 24):
-        result = tracker.compute(at_hour(h), events)
-        assert 2700 <= result.color_temp_kelvin <= 6500
+    for elev in (-90.0, -6.0, 0.0, 15.0, 30.0, 90.0):
+        ct = tracker.compute_from_position(0.0, elev).color_temp_kelvin
+        assert 2700 <= ct <= 6500
 
 
 # ── AdaptiveValues dataclass ──────────────────────────────────────────────────

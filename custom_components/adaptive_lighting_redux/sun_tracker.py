@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+_CT_ELEVATION_MIN_DEG = -6.0
+_CT_ELEVATION_MAX_DEG = 30.0
+
 # ── Data classes ──────────────────────────────────────────────────────────────
 
 
@@ -69,36 +72,24 @@ class AdaptiveValues:
 
 class SunTracker:
     """
-    Computes adaptive brightness and color temperature from solar events.
+    Computes adaptive brightness and color temperature.
 
-    Algorithm (from original Adaptive Lighting, cleaned up):
-      1. Compute normalized sun_position ∈ [-1, 1] via piecewise parabola.
-         Positive = daytime (sunrise→sunset), negative = nighttime.
-      2. Map sun_position → brightness via selected mode.
-      3. Map sun_position → color_temp_kelvin linearly.
+    Algorithm:
+      1. Compute normalized sun_position in [-1, 1] from configured anchor events
+         via piecewise parabola. Positive = daytime, negative = nighttime.
+      2. Map sun_position -> brightness via selected mode (anchor-driven).
+      3. Map TRUE sun elevation (degrees) -> color_temp_kelvin via linear ramp,
+         independent of configured anchors so CT always tracks the real sun.
     """
 
     def __init__(self, config: SunConfig) -> None:
         self._config = config
 
-    def compute(self, now: datetime, events: SolarEvents) -> AdaptiveValues:
-        """
-        Compute adaptive values for the given moment.
-
-        Args:
-            now: Current UTC datetime.
-            events: Solar events for today (UTC).
-
-        Returns:
-            AdaptiveValues with brightness_pct, color_temp_kelvin, sun_position.
-        """
-        return self.compute_from_position(self.sun_position(now, events))
-
-    def compute_from_position(self, sun_pos: float) -> AdaptiveValues:
-        """Compute adaptive values from a pre-computed sun position."""
+    def compute_from_position(self, sun_pos: float, sun_elevation_deg: float) -> AdaptiveValues:
+        """Compute adaptive values from sun position (anchor-based) and true sun elevation."""
         cfg = self._config
         brightness = self._compute_brightness(sun_pos, cfg)
-        color_temp = self._compute_color_temp(sun_pos, cfg)
+        color_temp = self._compute_color_temp_from_elevation(sun_elevation_deg, cfg)
         return AdaptiveValues(
             brightness_pct=brightness,
             color_temp_kelvin=color_temp,
@@ -171,14 +162,16 @@ class SunTracker:
         return max(bmin, min(bmax, round(raw)))
 
     @staticmethod
-    def _compute_color_temp(sun_pos: float, cfg: SunConfig) -> int:
-        """Map sun_position → color_temp_kelvin."""
-        tmin = cfg.min_color_temp  # warmest (low K)
-        tmax = cfg.max_color_temp  # coolest (high K)
-
-        raw = tmin + (tmax - tmin) * sun_pos if sun_pos >= 0 else tmin
-
-        # Round to nearest 50K for clean values
+    def _compute_color_temp_from_elevation(sun_elevation_deg: float, cfg: SunConfig) -> int:
+        """Map true sun elevation -> color_temp_kelvin via linear ramp -6 deg .. +30 deg, snapped to 50 K."""
+        tmin = cfg.min_color_temp
+        tmax = cfg.max_color_temp
+        if sun_elevation_deg <= _CT_ELEVATION_MIN_DEG:
+            return tmin
+        if sun_elevation_deg >= _CT_ELEVATION_MAX_DEG:
+            return tmax
+        t = (sun_elevation_deg - _CT_ELEVATION_MIN_DEG) / (_CT_ELEVATION_MAX_DEG - _CT_ELEVATION_MIN_DEG)
+        raw = tmin + (tmax - tmin) * t
         rounded = round(raw / 50) * 50
         return max(tmin, min(tmax, rounded))
 

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -14,21 +13,6 @@ for path in (PROJECT_ROOT, PROJECT_ROOT / "custom_components"):
     path_str = str(path)
     if path_str not in sys.path:
         sys.path.insert(0, path_str)
-
-
-@pytest.fixture
-def mock_solar_events():
-    """Return a fixed set of solar events for deterministic testing."""
-    from adaptive_lighting_redux.sun_tracker import SolarEvents
-
-    base = datetime(2024, 6, 21, tzinfo=UTC)
-    return SolarEvents(
-        dawn=base.replace(hour=3, minute=30),
-        sunrise=base.replace(hour=4, minute=0),
-        noon=base.replace(hour=12, minute=0),
-        sunset=base.replace(hour=20, minute=0),
-        dusk=base.replace(hour=20, minute=30),
-    )
 
 
 @pytest.fixture
