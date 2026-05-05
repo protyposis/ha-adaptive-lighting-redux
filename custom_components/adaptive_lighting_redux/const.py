@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import time
 from enum import StrEnum
 
 from homeassistant.components.light import (
@@ -14,6 +15,8 @@ from homeassistant.components.light import (
     ATTR_WHITE,
     ATTR_XY_COLOR,
 )
+
+from .sun_events import SunEventId
 
 DOMAIN = "adaptive_lighting_redux"
 VERSION = "0.1.0"
@@ -28,10 +31,12 @@ CONF_MAX_COLOR_TEMP = "max_color_temp"  # int, Kelvin, coolest (e.g. 6500)
 CONF_MIN_BRIGHTNESS = "min_brightness"  # int, percent 1-100
 CONF_MAX_BRIGHTNESS = "max_brightness"  # int, percent 1-100
 CONF_BRIGHTNESS_MODE = "brightness_mode"  # BrightnessMode enum
-CONF_SUNRISE_OFFSET = "sunrise_offset"  # int, minutes
-CONF_SUNSET_OFFSET = "sunset_offset"  # int, minutes
-CONF_SUNRISE_TIME = "sunrise_time"  # str | None, "HH:MM:SS"
-CONF_SUNSET_TIME = "sunset_time"  # str | None, "HH:MM:SS"
+CONF_SUNRISE_EVENT = "sunrise_event"  # SunEventId, anchor for morning
+CONF_SUNSET_EVENT = "sunset_event"  # SunEventId, anchor for evening
+CONF_SUNRISE_OFFSET_MINUTES = "sunrise_offset_minutes"  # int, ±180
+CONF_SUNSET_OFFSET_MINUTES = "sunset_offset_minutes"  # int, ±180
+CONF_EARLIEST_SUNRISE = "earliest_sunrise"  # time | None, clock clamp
+CONF_LATEST_SUNSET = "latest_sunset"  # time | None, clock clamp
 CONF_SLEEP_COLOR_TEMP = "sleep_color_temp"  # int, Kelvin
 CONF_SLEEP_BRIGHTNESS = "sleep_brightness"  # int, percent 1-100
 CONF_TRANSITION = "transition"  # int, seconds
@@ -60,8 +65,13 @@ DEFAULT_SLEEP_COLOR_TEMP = 1000
 DEFAULT_SLEEP_BRIGHTNESS = 1
 DEFAULT_TRANSITION = 45
 DEFAULT_INTERVAL = 90
-DEFAULT_SUNRISE_OFFSET = 0
-DEFAULT_SUNSET_OFFSET = 0
+DEFAULT_SUNRISE_EVENT = SunEventId.SUNRISE
+DEFAULT_SUNSET_EVENT = SunEventId.SUNSET
+DEFAULT_OFFSET_MINUTES = 0
+OFFSET_MIN_MINUTES = -180
+OFFSET_MAX_MINUTES = 180
+FALLBACK_SUNRISE_LOCAL = time(6, 0)
+FALLBACK_SUNSET_LOCAL = time(18, 0)
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
