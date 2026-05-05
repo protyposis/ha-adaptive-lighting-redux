@@ -51,6 +51,8 @@ scripts/test-integration -q
 
 Run all five before declaring work finished. Fix every error; do not suppress with `# noqa`, `# type: ignore`, or `# pyright: ignore` unless the suppression is for a known HA metaclass pattern (see below).
 
+If the HA dev instance is running, you must restart it successfully (see Dev Instance Management below).
+
 ## Code Conventions
 
 - Follow existing patterns in the file you are editing.
