@@ -215,8 +215,8 @@ class AdaptiveLightingCoordinator:
         return _remove
 
     def _notify_manual_state_listeners(self) -> None:
-        for listener in self._manual_state_listeners:
-            listener()
+        for listener in list(self._manual_state_listeners):
+            self.hass.loop.call_soon_threadsafe(listener)
 
     def notify_status_listeners(self) -> None:
         self._notify_manual_state_listeners()
