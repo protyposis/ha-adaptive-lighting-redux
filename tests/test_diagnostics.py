@@ -44,6 +44,7 @@ def _make_entry(entry_id: str, title: str, options: dict, lights: dict) -> Simpl
         title=title,
         options=options,
         data={},
+        subentries={},
         runtime_data=FakeController(),
     )
     return entry
@@ -105,6 +106,7 @@ async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
         title="T",
         options={},
         data={},
+        subentries={},
         runtime_data=FakeController(),
     )
     result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
@@ -150,8 +152,33 @@ async def test_diagnostics_missing_runtime_data_returns_error_marker() -> None:
         title="Broken",
         options={"interval": 90},
         data={},
+        subentries={},
     )
     result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
     assert result["error"] == "controller_not_initialized"
     assert result["options"] == {"interval": 90}
     assert "lights" not in result
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_includes_entry_data_and_subentries() -> None:
+    subentry = SimpleNamespace(
+        subentry_type="light",
+        title="Kitchen",
+        data={"light_entity_id": "light.kitchen", "workaround": "auto", "override_min_brightness": 5},
+    )
+    entry = SimpleNamespace(
+        entry_id="e1",
+        title="T",
+        options={"interval": 90},
+        data={"name": "Living Room"},
+        subentries={"sub-1": subentry},
+        runtime_data=None,
+    )
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    assert result["data"] == {"name": "Living Room"}
+    assert result["subentries"]["sub-1"] == {
+        "subentry_type": "light",
+        "title": "Kitchen",
+        "data": {"light_entity_id": "light.kitchen", "workaround": "auto", "override_min_brightness": 5},
+    }

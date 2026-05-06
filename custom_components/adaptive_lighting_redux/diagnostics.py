@@ -22,13 +22,24 @@ async def async_get_config_entry_diagnostics(
             "simulated_devices": list(entry.data.get("simulated_devices", [])),
         }
     controller: Controller | None = getattr(entry, "runtime_data", None)
-    if controller is None:
-        return {
-            "entry_id": entry.entry_id,
-            "title": entry.title,
-            "error": "controller_not_initialized",
-            "options": dict(entry.options),
+    subentries = {
+        subentry_id: {
+            "subentry_type": subentry.subentry_type,
+            "title": subentry.title,
+            "data": dict(subentry.data),
         }
+        for subentry_id, subentry in entry.subentries.items()
+    }
+    base: dict[str, Any] = {
+        "entry_id": entry.entry_id,
+        "title": entry.title,
+        "data": dict(entry.data),
+        "options": dict(entry.options),
+        "subentries": subentries,
+    }
+    if controller is None:
+        base["error"] = "controller_not_initialized"
+        return base
     lights: dict[str, Any] = {}
     for entity_id in controller.managed_entity_ids:
         light = controller.get_light(entity_id)
@@ -52,9 +63,5 @@ async def async_get_config_entry_diagnostics(
                 "is_onoff_only": caps.is_onoff_only,
             },
         }
-    return {
-        "entry_id": entry.entry_id,
-        "title": entry.title,
-        "options": dict(entry.options),
-        "lights": lights,
-    }
+    base["lights"] = lights
+    return base
