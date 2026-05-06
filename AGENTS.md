@@ -216,6 +216,28 @@ Subscriber lifetimes:
 - `coordinator` subscribes in `async_setup` and stores unsubs in `self._dispatcher_unsubs`, drained in `async_shutdown`.
 - Entities (sensor, switch) subscribe in `async_added_to_hass` and wrap each unsub in `self.async_on_remove(unsub)` to avoid listener leaks across reloads.
 
+## Commit Style
+
+Use **semantic commits** in English:
+
+```
+type(optional-scope): short description
+```
+
+Common types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `style`, `perf`
+
+Examples from this repo:
+- `feat: auto-select light control workaround by default`
+- `fix(diagnostics): handle simulated entries and missing runtime_data`
+- `feat(sun-events): add chronological event tuples for dropdown ordering`
+- `fix(tests): update controller tests for AUTO workaround default`
+
+Rules:
+- Lowercase subject, no trailing period.
+- Use scope in parentheses when the change is limited to a subsystem (e.g. `tests`, `config-flow`, `sensor`, `sun-events`).
+- Keep subject ≤ 72 characters.
+- Multiple unrelated changes → multiple commits, one per logical unit.
+
 ## Reference: Original AL Repository
 
 The original Adaptive Lighting integration (`hacs-community/adaptive-lighting`) is a useful reference for **implementation approaches** — e.g. how to intercept service calls, how to read HA internals, how HA entities behave in edge cases.
