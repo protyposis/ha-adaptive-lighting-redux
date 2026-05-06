@@ -223,6 +223,10 @@ async def test_async_add_light_registers_owner_in_global_index() -> None:
             return_value=MagicMock(),
         ),
         patch("custom_components.adaptive_lighting_redux.controller.attach_subentry_to_light_device"),
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.resolve_workaround_type",
+            return_value=WorkaroundType.NONE,
+        ),
     ):
         await controller.async_add_light(make_subentry("light.test"), refresh=False)
 
@@ -408,7 +412,11 @@ async def test_async_update_light_noop_when_unchanged() -> None:
     subentry = SimpleNamespace(
         subentry_id="subentry:light.test",
         subentry_type=SUBENTRY_TYPE_LIGHT,
-        data={CONF_LIGHT_ENTITY_ID: "light.test", CONF_OVERRIDE_MIN_BRIGHTNESS: 25},
+        data={
+            CONF_LIGHT_ENTITY_ID: "light.test",
+            CONF_OVERRIDE_MIN_BRIGHTNESS: 25,
+            CONF_WORKAROUND: WorkaroundType.NONE,
+        },
     )
 
     await controller.async_update_light(subentry)
