@@ -77,7 +77,7 @@ type AdaptiveLightingConfigEntry = ConfigEntry
 _LIGHT_YAML_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_LIGHT_ENTITY_ID): cv.entity_id,
-        vol.Optional(CONF_WORKAROUND, default=WorkaroundType.NONE): vol.In([e.value for e in WorkaroundType]),
+        vol.Optional(CONF_WORKAROUND, default=WorkaroundType.AUTO): vol.In([e.value for e in WorkaroundType]),
         vol.Optional(CONF_OVERRIDE_MIN_COLOR_TEMP): vol.All(vol.Coerce(int), vol.Range(min=1000, max=10000)),
         vol.Optional(CONF_OVERRIDE_MAX_COLOR_TEMP): vol.All(vol.Coerce(int), vol.Range(min=1000, max=10000)),
         vol.Optional(CONF_OVERRIDE_MIN_BRIGHTNESS): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
