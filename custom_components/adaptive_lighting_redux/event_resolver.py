@@ -3,10 +3,14 @@
 No Home Assistant imports. Imported by the controller to compute brightness
 anchors per tick and by tests for behavioural verification.
 
-Resolution order is: compute event -> apply offset -> apply clamp.
-Clamping never sets ``used_fallback``; only walking past the primary entry of
-the per-event fallback chain (or hitting the ultimate ``fallback_default``,
-or a visible-event provider miss) does.
+Resolution order is: compute event -> apply offset -> apply earliest clamp ->
+apply latest clamp. Clamping never sets ``used_fallback``; only walking past
+the primary entry of the per-event fallback chain (or hitting the ultimate
+``fallback_default``, or a visible-event provider miss) does.
+
+When both ``earliest`` and ``latest`` are set, the caller MUST guarantee
+``earliest < latest``. The resolver does not silently swap or repair an
+inverted window — that is a config-flow validation responsibility.
 """
 
 from __future__ import annotations
@@ -37,31 +41,29 @@ def resolve_anchor(
     day: date,
     *,
     offset_minutes: int,
-    clamp: time | None,
-    clamp_kind: str | None,
+    earliest: time | None,
+    latest: time | None,
     fallback_default: time,
     visible_event_provider: VisibleEventProvider | None,
     tz: tzinfo,
 ) -> tuple[datetime, bool]:
-    """Resolve *event_id* on *day* to a UTC datetime, with offset and clamp.
+    """Resolve *event_id* on *day* to a UTC datetime, with offset and clamps.
 
     Returns ``(resolved_utc, used_fallback)``. ``used_fallback`` is True when
     the primary event was unavailable (polar day/night) or the visible-event
     provider returned no value, forcing a chain walk or default-time fallback.
     """
-    _validate_clamp(clamp, clamp_kind)
+    _validate_window(earliest, latest)
 
     base, used_fallback = _compute_event(event_id, observer, day, fallback_default, visible_event_provider, tz)
     shifted = base + timedelta(minutes=offset_minutes)
-    final = _apply_clamp(shifted, clamp, clamp_kind, day, tz)
+    final = _apply_window(shifted, earliest, latest, day, tz)
     return final, used_fallback
 
 
-def _validate_clamp(clamp: time | None, clamp_kind: str | None) -> None:
-    if clamp is None:
-        return
-    if clamp_kind not in ("earliest", "latest"):
-        msg = f"clamp_kind must be 'earliest' or 'latest' when clamp is set, got {clamp_kind!r}"
+def _validate_window(earliest: time | None, latest: time | None) -> None:
+    if earliest is not None and latest is not None and earliest >= latest:
+        msg = f"earliest must be strictly less than latest, got earliest={earliest}, latest={latest}"
         raise ValueError(msg)
 
 
@@ -145,20 +147,21 @@ def _compute_primitive(event_id: SunEventId, observer: Observer, day: date) -> d
     raise ValueError(msg)
 
 
-def _apply_clamp(
+def _apply_window(
     value: datetime,
-    clamp: time | None,
-    clamp_kind: str | None,
+    earliest: time | None,
+    latest: time | None,
     day: date,
     tz: tzinfo,
 ) -> datetime:
-    if clamp is None:
-        return value
-    boundary = _local_to_utc(day, clamp, tz)
-    if clamp_kind == "earliest" and value < boundary:
-        return boundary
-    if clamp_kind == "latest" and value > boundary:
-        return boundary
+    if earliest is not None:
+        floor = _local_to_utc(day, earliest, tz)
+        if value < floor:
+            value = floor
+    if latest is not None:
+        ceiling = _local_to_utc(day, latest, tz)
+        if value > ceiling:
+            value = ceiling
     return value
 
 

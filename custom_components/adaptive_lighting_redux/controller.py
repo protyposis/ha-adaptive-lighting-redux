@@ -36,7 +36,9 @@ from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_EARLIEST_SUNRISE,
+    CONF_EARLIEST_SUNSET,
     CONF_INTERVAL,
+    CONF_LATEST_SUNRISE,
     CONF_LATEST_SUNSET,
     CONF_LIGHT_ENTITY_ID,
     CONF_MAX_BRIGHTNESS,
@@ -368,8 +370,10 @@ class Controller:
             sunset_event = _coerce_sun_event(options.get(CONF_SUNSET_EVENT), DEFAULT_SUNSET_EVENT)
             sunrise_offset = int(options.get(CONF_SUNRISE_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
             sunset_offset = int(options.get(CONF_SUNSET_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
-            earliest = _coerce_optional_time(options.get(CONF_EARLIEST_SUNRISE))
-            latest = _coerce_optional_time(options.get(CONF_LATEST_SUNSET))
+            earliest_sunrise = _coerce_optional_time(options.get(CONF_EARLIEST_SUNRISE))
+            latest_sunrise = _coerce_optional_time(options.get(CONF_LATEST_SUNRISE))
+            earliest_sunset = _coerce_optional_time(options.get(CONF_EARLIEST_SUNSET))
+            latest_sunset = _coerce_optional_time(options.get(CONF_LATEST_SUNSET))
 
             solar = await self.hass.async_add_executor_job(lambda: sun(observer, date=today, tzinfo=tzinfo))
             visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
@@ -387,8 +391,8 @@ class Controller:
                     observer,
                     today,
                     offset_minutes=sunrise_offset,
-                    clamp=earliest,
-                    clamp_kind="earliest" if earliest is not None else None,
+                    earliest=earliest_sunrise,
+                    latest=latest_sunrise,
                     fallback_default=_FALLBACK_SUNRISE_TIME,
                     visible_event_provider=_visible_provider,
                     tz=tzinfo,
@@ -400,8 +404,8 @@ class Controller:
                     observer,
                     today,
                     offset_minutes=sunset_offset,
-                    clamp=latest,
-                    clamp_kind="latest" if latest is not None else None,
+                    earliest=earliest_sunset,
+                    latest=latest_sunset,
                     fallback_default=_FALLBACK_SUNSET_TIME,
                     visible_event_provider=_visible_provider,
                     tz=tzinfo,

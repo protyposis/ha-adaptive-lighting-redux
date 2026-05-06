@@ -38,7 +38,9 @@ from .const import (
     CONF_BRIGHTNESS_MODE,
     CONF_CONTROLLER_NAME,
     CONF_EARLIEST_SUNRISE,
+    CONF_EARLIEST_SUNSET,
     CONF_INTERVAL,
+    CONF_LATEST_SUNRISE,
     CONF_LATEST_SUNSET,
     CONF_LIGHT_ENTITY_ID,
     CONF_LIGHTS,
@@ -78,10 +80,10 @@ from .const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
-    SunEventId,
     WorkaroundType,
 )
 from .group_expansion import expand_light_groups, is_light_group
+from .sun_events import EVENING_EVENTS, MORNING_EVENTS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -143,7 +145,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             default=str(d.get(CONF_SUNRISE_EVENT, DEFAULT_SUNRISE_EVENT)),
         ): selector.SelectSelector(
             selector.SelectSelectorConfig(
-                options=[e.value for e in SunEventId],
+                options=[e.value for e in MORNING_EVENTS],
                 translation_key="sunrise_event",
                 mode=selector.SelectSelectorMode.DROPDOWN,
             )
@@ -153,7 +155,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             default=str(d.get(CONF_SUNSET_EVENT, DEFAULT_SUNSET_EVENT)),
         ): selector.SelectSelector(
             selector.SelectSelectorConfig(
-                options=[e.value for e in SunEventId],
+                options=[e.value for e in EVENING_EVENTS],
                 translation_key="sunset_event",
                 mode=selector.SelectSelectorMode.DROPDOWN,
             )
@@ -185,6 +187,14 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         vol.Optional(
             CONF_EARLIEST_SUNRISE,
             description={"suggested_value": d.get(CONF_EARLIEST_SUNRISE)},
+        ): selector.TimeSelector(),
+        vol.Optional(
+            CONF_LATEST_SUNRISE,
+            description={"suggested_value": d.get(CONF_LATEST_SUNRISE)},
+        ): selector.TimeSelector(),
+        vol.Optional(
+            CONF_EARLIEST_SUNSET,
+            description={"suggested_value": d.get(CONF_EARLIEST_SUNSET)},
         ): selector.TimeSelector(),
         vol.Optional(
             CONF_LATEST_SUNSET,
@@ -378,7 +388,8 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             name = flat.get(CONF_CONTROLLER_NAME, "").strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
-            else:
+            _validate_clamp_windows(flat, errors)
+            if not errors:
                 await self.async_set_unique_id(f"al_controller_{name}")
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
@@ -445,7 +456,8 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             name = flat.get(CONF_CONTROLLER_NAME, "").strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
-            else:
+            _validate_clamp_windows(flat, errors)
+            if not errors:
                 if name != self._get_reconfigure_entry().title:
                     self.hass.config_entries.async_update_entry(self._get_reconfigure_entry(), title=name)
                 return self.async_update_reload_and_abort(
@@ -484,7 +496,8 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
             name = flat.get(CONF_CONTROLLER_NAME, "").strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
-            else:
+            _validate_clamp_windows(flat, errors)
+            if not errors:
                 if name != self.config_entry.title:
                     self.hass.config_entries.async_update_entry(self.config_entry, title=name)
                 return self.async_create_entry(data=_options_from_input(flat))
@@ -649,7 +662,23 @@ def _flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
     return flat
 
 
-_OPTIONAL_TIME_KEYS = {CONF_EARLIEST_SUNRISE, CONF_LATEST_SUNSET}
+_OPTIONAL_TIME_KEYS = {CONF_EARLIEST_SUNRISE, CONF_LATEST_SUNRISE, CONF_EARLIEST_SUNSET, CONF_LATEST_SUNSET}
+
+_CLAMP_PAIRS: tuple[tuple[str, str], ...] = (
+    (CONF_EARLIEST_SUNRISE, CONF_LATEST_SUNRISE),
+    (CONF_EARLIEST_SUNSET, CONF_LATEST_SUNSET),
+)
+
+
+def _validate_clamp_windows(flat: dict[str, Any], errors: dict[str, str]) -> None:
+    for earliest_key, latest_key in _CLAMP_PAIRS:
+        earliest = flat.get(earliest_key)
+        latest = flat.get(latest_key)
+        if earliest is None or latest is None:
+            continue
+        if str(earliest) >= str(latest):
+            errors[earliest_key] = "earliest_after_latest"
+            errors[latest_key] = "earliest_after_latest"
 
 
 def _options_from_input(user_input: dict[str, Any]) -> dict[str, Any]:

@@ -26,8 +26,8 @@ def _resolve(
     observer: Observer = BERLIN_OBS,
     day: date = SUMMER_DAY,
     offset_minutes: int = 0,
-    clamp: time | None = None,
-    clamp_kind: str | None = None,
+    earliest: time | None = None,
+    latest: time | None = None,
     fallback_default: time = time(6, 0),
     visible_event_provider=None,
     tz: ZoneInfo = BERLIN,
@@ -37,8 +37,8 @@ def _resolve(
         observer,
         day,
         offset_minutes=offset_minutes,
-        clamp=clamp,
-        clamp_kind=clamp_kind,
+        earliest=earliest,
+        latest=latest,
         fallback_default=fallback_default,
         visible_event_provider=visible_event_provider,
         tz=tz,
@@ -153,7 +153,7 @@ def test_negative_offset_shifts_result_backward() -> None:
 def test_earliest_clamp_pulls_late_anchor_forward() -> None:
     """A sunrise before earliest=07:00 local is clamped up to 07:00 local."""
     earliest = time(12, 0)
-    result, _ = _resolve(SunEventId.SUNRISE, clamp=earliest, clamp_kind="earliest")
+    result, _ = _resolve(SunEventId.SUNRISE, earliest=earliest)
     local = result.astimezone(BERLIN)
     assert local.time() == earliest
     assert local.date() == SUMMER_DAY
@@ -163,14 +163,14 @@ def test_earliest_clamp_does_not_delay_already_late_anchor() -> None:
     """If anchor already ≥ earliest, clamp is a no-op."""
     base, _ = _resolve(SunEventId.SUNRISE)
     earliest = time(0, 0)
-    result, _ = _resolve(SunEventId.SUNRISE, clamp=earliest, clamp_kind="earliest")
+    result, _ = _resolve(SunEventId.SUNRISE, earliest=earliest)
     assert result == base
 
 
 def test_latest_clamp_pulls_early_anchor_back() -> None:
     """A sunset after latest=21:00 local is clamped down to 21:00 local."""
     latest = time(12, 0)
-    result, _ = _resolve(SunEventId.SUNSET, clamp=latest, clamp_kind="latest")
+    result, _ = _resolve(SunEventId.SUNSET, latest=latest)
     local = result.astimezone(BERLIN)
     assert local.time() == latest
     assert local.date() == SUMMER_DAY
@@ -180,7 +180,7 @@ def test_latest_clamp_does_not_advance_already_early_anchor() -> None:
     """If anchor already ≤ latest, clamp is a no-op."""
     base, _ = _resolve(SunEventId.SUNSET)
     latest = time(23, 59, 59)
-    result, _ = _resolve(SunEventId.SUNSET, clamp=latest, clamp_kind="latest")
+    result, _ = _resolve(SunEventId.SUNSET, latest=latest)
     assert result == base
 
 
@@ -190,8 +190,7 @@ def test_offset_applied_before_clamp() -> None:
     result, _ = _resolve(
         SunEventId.SUNRISE,
         offset_minutes=-120,
-        clamp=earliest,
-        clamp_kind="earliest",
+        earliest=earliest,
     )
     local = result.astimezone(BERLIN)
     assert local.time() == earliest
@@ -315,8 +314,7 @@ def test_clamp_on_dst_spring_forward_day() -> None:
     result, _ = _resolve(
         SunEventId.SUNRISE,
         day=DST_SPRING,
-        clamp=earliest,
-        clamp_kind="earliest",
+        earliest=earliest,
     )
     local = result.astimezone(BERLIN)
     assert local.date() == DST_SPRING
@@ -329,8 +327,7 @@ def test_clamp_on_dst_fall_back_day() -> None:
     result, _ = _resolve(
         SunEventId.SUNRISE,
         day=DST_AUTUMN,
-        clamp=earliest,
-        clamp_kind="earliest",
+        earliest=earliest,
     )
     local = result.astimezone(BERLIN)
     assert local.date() == DST_AUTUMN
@@ -344,24 +341,29 @@ def test_returned_datetime_is_timezone_aware() -> None:
     assert result.utcoffset() == (datetime(1, 1, 1) - datetime(1, 1, 1))
 
 
-def test_invalid_clamp_kind_raises() -> None:
-    """clamp_kind must be 'earliest', 'latest', or None when clamp is given."""
-    with pytest.raises(ValueError):
-        _resolve(
-            SunEventId.SUNRISE,
-            clamp=time(7, 0),
-            clamp_kind="invalid",
-        )
+def test_invalid_window_earliest_equals_latest_raises() -> None:
+    with pytest.raises(ValueError, match="earliest must be strictly less than latest"):
+        _resolve(SunEventId.SUNRISE, earliest=time(7, 0), latest=time(7, 0))
 
 
-def test_clamp_without_kind_raises() -> None:
-    """Providing clamp without clamp_kind is a programmer error."""
-    with pytest.raises(ValueError):
-        _resolve(SunEventId.SUNRISE, clamp=time(7, 0), clamp_kind=None)
+def test_invalid_window_earliest_after_latest_raises() -> None:
+    with pytest.raises(ValueError, match="earliest must be strictly less than latest"):
+        _resolve(SunEventId.SUNRISE, earliest=time(8, 0), latest=time(7, 0))
 
 
-def test_kind_without_clamp_is_noop() -> None:
-    """clamp=None with clamp_kind set is a no-op (kind ignored)."""
+def test_dual_window_clamps_into_range_low_side() -> None:
+    result, _ = _resolve(SunEventId.SUNRISE, earliest=time(12, 0), latest=time(13, 0))
+    local = result.astimezone(BERLIN)
+    assert local.time() == time(12, 0)
+
+
+def test_dual_window_clamps_into_range_high_side() -> None:
+    result, _ = _resolve(SunEventId.SUNSET, earliest=time(12, 0), latest=time(13, 0))
+    local = result.astimezone(BERLIN)
+    assert local.time() == time(13, 0)
+
+
+def test_dual_window_inside_range_is_noop() -> None:
     base, _ = _resolve(SunEventId.SUNRISE)
-    result, _ = _resolve(SunEventId.SUNRISE, clamp=None, clamp_kind="earliest")
+    result, _ = _resolve(SunEventId.SUNRISE, earliest=time(0, 0), latest=time(23, 59))
     assert result == base

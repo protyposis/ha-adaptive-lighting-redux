@@ -28,6 +28,8 @@
               "sunrise_offset_minutes": "Sunrise offset",
               "sunset_offset_minutes": "Sunset offset",
               "earliest_sunrise": "Earliest sunrise",
+              "latest_sunrise": "Latest sunrise",
+              "earliest_sunset": "Earliest sunset",
               "latest_sunset": "Latest sunset"
             },
             "data_description": {
@@ -41,6 +43,8 @@
               "sunrise_offset_minutes": "Shift the sunrise anchor earlier (negative) or later (positive). In minutes.",
               "sunset_offset_minutes": "Shift the sunset anchor earlier (negative) or later (positive). In minutes.",
               "earliest_sunrise": "Clock-time floor for the resolved sunrise. Leave empty for no clamp.",
+              "latest_sunrise": "Clock-time ceiling for the resolved sunrise. Leave empty for no clamp.",
+              "earliest_sunset": "Clock-time floor for the resolved sunset. Leave empty for no clamp.",
               "latest_sunset": "Clock-time ceiling for the resolved sunset. Leave empty for no clamp."
             }
           },
@@ -77,7 +81,8 @@
       "reconfigure_successful": "Controller updated."
     },
     "error": {
-      "name_required": "Controller name cannot be empty."
+      "name_required": "Controller name cannot be empty.",
+      "earliest_after_latest": "The earliest time must be strictly before the latest time."
     }
   },
   "options": {
@@ -109,6 +114,8 @@
               "sunrise_offset_minutes": "Sunrise offset",
               "sunset_offset_minutes": "Sunset offset",
               "earliest_sunrise": "Earliest sunrise",
+              "latest_sunrise": "Latest sunrise",
+              "earliest_sunset": "Earliest sunset",
               "latest_sunset": "Latest sunset"
             },
             "data_description": {
@@ -122,6 +129,8 @@
               "sunrise_offset_minutes": "Shift the sunrise anchor earlier (negative) or later (positive). In minutes.",
               "sunset_offset_minutes": "Shift the sunset anchor earlier (negative) or later (positive). In minutes.",
               "earliest_sunrise": "Clock-time floor for the resolved sunrise. Leave empty for no clamp.",
+              "latest_sunrise": "Clock-time ceiling for the resolved sunrise. Leave empty for no clamp.",
+              "earliest_sunset": "Clock-time floor for the resolved sunset. Leave empty for no clamp.",
               "latest_sunset": "Clock-time ceiling for the resolved sunset. Leave empty for no clamp."
             }
           },
@@ -149,6 +158,10 @@
           }
         }
       }
+    },
+    "error": {
+      "name_required": "Controller name cannot be empty.",
+      "earliest_after_latest": "The earliest time must be strictly before the latest time."
     }
   },
   "config_subentries": {
@@ -308,29 +321,11 @@
         "golden_hour_start_morning": "Golden hour start (morning)",
         "sunrise": "Sunrise (sea-level horizon)",
         "golden_hour_end_morning": "Golden hour end (morning)",
-        "visible_sunrise": "Visible sunrise (your local horizon)",
-        "golden_hour_start_evening": "Golden hour start (evening)",
-        "sunset": "Sunset (sea-level horizon)",
-        "golden_hour_end_evening": "Golden hour end (evening)",
-        "blue_hour_start_evening": "Blue hour start (evening)",
-        "blue_hour_end_evening": "Blue hour end (evening)",
-        "civil_dusk": "Civil dusk (sun 6° below horizon)",
-        "nautical_dusk": "Nautical dusk (sun 12° below horizon)",
-        "astronomical_dusk": "Astronomical dusk (sun 18° below horizon)",
-        "visible_sunset": "Visible sunset (your local horizon)"
+        "visible_sunrise": "Visible sunrise (your local horizon)"
       }
     },
     "sunset_event": {
       "options": {
-        "astronomical_dawn": "Astronomical dawn (sun 18° below horizon)",
-        "nautical_dawn": "Nautical dawn (sun 12° below horizon)",
-        "civil_dawn": "Civil dawn (sun 6° below horizon)",
-        "blue_hour_start_morning": "Blue hour start (morning)",
-        "blue_hour_end_morning": "Blue hour end (morning)",
-        "golden_hour_start_morning": "Golden hour start (morning)",
-        "sunrise": "Sunrise (sea-level horizon)",
-        "golden_hour_end_morning": "Golden hour end (morning)",
-        "visible_sunrise": "Visible sunrise (your local horizon)",
         "golden_hour_start_evening": "Golden hour start (evening)",
         "sunset": "Sunset (sea-level horizon)",
         "golden_hour_end_evening": "Golden hour end (evening)",
