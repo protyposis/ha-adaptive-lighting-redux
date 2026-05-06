@@ -43,6 +43,7 @@ def _make_entry(entry_id: str, title: str, options: dict, lights: dict) -> Simpl
         entry_id=entry_id,
         title=title,
         options=options,
+        data={},
         runtime_data=FakeController(),
     )
     return entry
@@ -103,6 +104,7 @@ async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
         entry_id="e1",
         title="T",
         options={},
+        data={},
         runtime_data=FakeController(),
     )
     result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
@@ -124,3 +126,32 @@ async def test_diagnostics_sleep_mode_and_workaround() -> None:
     assert info["sleep_mode"] is True
     assert info["workaround"] == WorkaroundType.TRADFRI.value
     assert info["manual"]["color_manual"] is True
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_simulated_entry_returns_marker() -> None:
+    devices = [{"name": "Demo", "unique_id": "demo", "color_modes": ["brightness"]}]
+    entry = SimpleNamespace(
+        entry_id="sim-1",
+        title="Simulated Lights",
+        options={},
+        data={"entry_type": "simulated_lights", "simulated_devices": devices},
+    )
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    assert result["entry_type"] == "simulated_lights"
+    assert result["simulated_devices"] == devices
+    assert "lights" not in result
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_missing_runtime_data_returns_error_marker() -> None:
+    entry = SimpleNamespace(
+        entry_id="broken-1",
+        title="Broken",
+        options={"interval": 90},
+        data={},
+    )
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    assert result["error"] == "controller_not_initialized"
+    assert result["options"] == {"interval": 90}
+    assert "lights" not in result

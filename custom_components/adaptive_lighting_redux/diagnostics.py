@@ -6,6 +6,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from .const import ENTRY_TYPE_SIMULATED
 from .controller import Controller
 
 
@@ -13,7 +14,21 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
     entry: ConfigEntry,
 ) -> dict[str, Any]:
-    controller: Controller = entry.runtime_data
+    if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
+        return {
+            "entry_id": entry.entry_id,
+            "title": entry.title,
+            "entry_type": ENTRY_TYPE_SIMULATED,
+            "simulated_devices": list(entry.data.get("simulated_devices", [])),
+        }
+    controller: Controller | None = getattr(entry, "runtime_data", None)
+    if controller is None:
+        return {
+            "entry_id": entry.entry_id,
+            "title": entry.title,
+            "error": "controller_not_initialized",
+            "options": dict(entry.options),
+        }
     lights: dict[str, Any] = {}
     for entity_id in controller.managed_entity_ids:
         light = controller.get_light(entity_id)
