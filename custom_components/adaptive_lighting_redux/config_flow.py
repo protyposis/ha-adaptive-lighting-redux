@@ -256,12 +256,15 @@ def _light_subentry_schema(
     hass: HomeAssistant,
     defaults: dict | None = None,
     exclude_entity_ids: list[str] | None = None,
+    *,
+    multiple: bool = False,
 ) -> vol.Schema:
     """Schema for per-light subentry configuration."""
     d = defaults or {}
+    light_default = d.get(CONF_LIGHT_ENTITY_ID, [] if multiple else vol.UNDEFINED)
     general_fields: dict[object, object] = {
-        vol.Required(CONF_LIGHT_ENTITY_ID, default=d.get(CONF_LIGHT_ENTITY_ID, vol.UNDEFINED)): selector.EntitySelector(
-            selector.EntitySelectorConfig(domain=LIGHT_DOMAIN)
+        vol.Required(CONF_LIGHT_ENTITY_ID, default=light_default): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=LIGHT_DOMAIN, multiple=multiple)
         ),
         vol.Optional(CONF_WORKAROUND, default=d.get(CONF_WORKAROUND, WorkaroundType.AUTO)): selector.SelectSelector(
             selector.SelectSelectorConfig(
@@ -514,7 +517,7 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
 class LightSubentryFlow(ConfigSubentryFlow):
     """Subentry flow for attaching a light to an AL controller."""
 
-    _split_group_entity_id: str | None = None
+    _split_source_label: str | None = None
     _split_members_to_add: list[str] = []
     _split_members_skipped: list[str] = []
     _split_user_input: dict[str, Any] = {}
@@ -525,42 +528,49 @@ class LightSubentryFlow(ConfigSubentryFlow):
 
         if user_input is not None:
             flat = _flatten_sections(user_input)
-            entity_id = flat.get(CONF_LIGHT_ENTITY_ID, "")
-            attached = _get_all_attached_light_ids(self.hass)
-            if _is_group_entity(self.hass, entity_id):
+            raw = flat.get(CONF_LIGHT_ENTITY_ID, [])
+            picked: list[str] = [raw] if isinstance(raw, str) else list(raw)
+            if not picked:
+                errors[CONF_LIGHT_ENTITY_ID] = "no_lights_selected"
+            else:
+                expanded = expand_light_groups(self.hass, picked)
+                attached = _get_all_attached_light_ids(self.hass)
                 owners = _get_attached_light_owners(self.hass)
-                members = expand_light_groups(self.hass, [entity_id])
-                to_add = [m for m in members if m not in attached]
-                skipped = [m for m in members if m in attached]
+                to_add = [m for m in expanded if m not in attached]
+                skipped = [m for m in expanded if m in attached]
                 skipped_owners = {m: owners[m] for m in skipped if m in owners}
+                source_label = picked[0] if len(picked) == 1 else f"{len(picked)} selected"
+
                 if not to_add:
                     return self.async_abort(
                         reason="auto_split_all_attached_elsewhere",
                         description_placeholders={
-                            "group": entity_id,
+                            "group": source_label,
                             "members_with_owners": "\n".join(
                                 f"- {m} — already on {skipped_owners.get(m, 'another controller')}" for m in skipped
                             )
                             or "(none)",
                         },
                     )
-                self._split_group_entity_id = entity_id
+
+                base_data = {k: v for k, v in flat.items() if k != CONF_LIGHT_ENTITY_ID}
+                self._split_user_input = base_data
                 self._split_members_to_add = to_add
                 self._split_members_skipped = skipped
                 self._split_skipped_owners = skipped_owners
-                self._split_user_input = flat
+                self._split_source_label = source_label
+
+                if len(to_add) == 1 and not skipped and len(picked) == 1 and picked[0] == to_add[0]:
+                    return self.async_create_entry(
+                        title=_friendly_title(self.hass, to_add[0]),
+                        data={**base_data, CONF_LIGHT_ENTITY_ID: to_add[0]},
+                    )
+
                 return await self.async_step_confirm_split()
-            elif entity_id in attached:
-                errors[CONF_LIGHT_ENTITY_ID] = "light_already_attached"
-            else:
-                return self.async_create_entry(
-                    title=_friendly_title(self.hass, entity_id),
-                    data=flat,
-                )
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_light_subentry_schema(self.hass, user_input),
+            data_schema=_light_subentry_schema(self.hass, user_input, multiple=True),
             errors=errors,
         )
 
@@ -592,16 +602,16 @@ class LightSubentryFlow(ConfigSubentryFlow):
         )
 
     async def async_step_confirm_split(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        group_entity_id = self._split_group_entity_id
+        source_label = self._split_source_label
         members_to_add = self._split_members_to_add
         members_skipped = self._split_members_skipped
         skipped_owners = self._split_skipped_owners
 
-        if group_entity_id is None:
+        if source_label is None:
             return self.async_abort(reason="auto_split_no_new_members")
 
         placeholders = {
-            "group": group_entity_id,
+            "group": source_label,
             "total": str(len(members_to_add) + len(members_skipped)),
             "members_to_add": "\n".join(f"- {m}" for m in members_to_add) or "(none)",
             "skipped_section": (
@@ -619,10 +629,10 @@ class LightSubentryFlow(ConfigSubentryFlow):
         )
 
     async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        group_entity_id = self._split_group_entity_id
+        source_label = self._split_source_label
         members_to_add = self._split_members_to_add
 
-        if group_entity_id is None:
+        if source_label is None:
             return self.async_abort(reason="auto_split_no_new_members")
 
         entry = self._get_entry()
@@ -640,7 +650,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
         return self.async_abort(
             reason="auto_split_complete",
             description_placeholders={
-                "group": group_entity_id,
+                "group": source_label,
                 "count": str(len(members_to_add)),
             },
         )

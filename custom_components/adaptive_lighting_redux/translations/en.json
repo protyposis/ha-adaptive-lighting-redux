@@ -167,23 +167,23 @@
   "config_subentries": {
     "light": {
       "initiate_flow": {
-        "user": "Add light"
+        "user": "Add lights"
       },
       "step": {
         "user": {
-          "title": "Add light to controller",
-          "description": "Choose a light to control with this controller. A light can only belong to one controller at a time.",
+          "title": "Add lights",
+          "description": "Choose one or more lights to control with this controller. Each light can only belong to one controller at a time. Light groups are expanded to their member lights automatically. Any overrides you set below are applied to every selected light, and each light can be reconfigured individually afterwards from the integration page.",
           "sections": {
             "general": {
               "name": "General",
               "data": {
-                "light_entity_id": "Light",
+                "light_entity_id": "Lights",
                 "workaround": "Control mode",
                 "override_adapt_mode": "When you adjust this light manually…"
               },
               "data_description": {
-                "workaround": "Only change this if auto-detection picks the wrong control mode or the light has known compatibility issues.",
-                "override_adapt_mode": "Overrides the controller's manual-control behavior for this light only. Leave empty to use the controller value."
+                "workaround": "Only change this if auto-detection picks the wrong control mode or the lights have known compatibility issues.",
+                "override_adapt_mode": "Overrides the controller's manual-control behavior for the selected lights. Leave empty to use the controller value."
               }
             },
             "overrides": {
@@ -195,10 +195,10 @@
                 "override_max_brightness": "Maximum brightness"
               },
               "data_description": {
-                "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
-                "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value.",
-                "override_min_brightness": "Overrides the controller's minimum brightness for this light only. Leave empty to use the controller value.",
-                "override_max_brightness": "Overrides the controller's maximum brightness for this light only. Leave empty to use the controller value."
+                "override_min_color_temp": "Overrides the controller's night temperature for the selected lights. Leave empty to use the controller value.",
+                "override_max_color_temp": "Overrides the controller's midday temperature for the selected lights. Leave empty to use the controller value.",
+                "override_min_brightness": "Overrides the controller's minimum brightness for the selected lights. Leave empty to use the controller value.",
+                "override_max_brightness": "Overrides the controller's maximum brightness for the selected lights. Leave empty to use the controller value."
               }
             }
           }
@@ -236,8 +236,8 @@
           }
         },
         "confirm_split": {
-          "title": "Add light group members",
-          "description": "{group} is a light group containing {total} light(s).\n\nAdaptive Lighting controls each bulb individually so the brightness and color temperature can be tailored to its capabilities. Adding a group as one entry would hide the per-bulb adaptation, which is why we add each member separately instead — the end result is the same group of lights, all controlled by this controller.\n\nWill be added to this controller:\n{members_to_add}\n\n{skipped_section}\n\nProceed?",
+          "title": "Confirm lights to add",
+          "description": "{total} light(s) resolved from your selection ({group}).\n\nAdaptive Lighting controls each bulb individually so settings can be tailored to its capabilities. Light groups have been expanded to their member lights.\n\nWill be added to this controller:\n{members_to_add}\n\n{skipped_section}\n\nProceed?",
           "menu_options": {
             "confirm": "Add these lights",
             "abort": "Cancel"
@@ -246,12 +246,13 @@
       },
       "error": {
         "light_is_group": "You tried to add a light group, which is not supported. Adaptive Lighting only adapts lights. To get your desired behavior, add all lights of the group individually.",
-        "light_already_attached": "This light is already managed by another Adaptive Lighting controller."
+        "light_already_attached": "This light is already managed by another Adaptive Lighting controller.",
+        "no_lights_selected": "Select at least one light."
       },
       "abort": {
-        "auto_split_complete": "Added {count} light(s) from group {group}.",
-        "auto_split_no_new_members": "All members of {group} are already configured.",
-        "auto_split_all_attached_elsewhere": "All members of {group} are already managed by an Adaptive Lighting controller, so there is nothing to add here:\n\n{members_with_owners}\n\nA light can only belong to one controller at a time. Reconfigure or delete it from its current controller first if you want to move it.",
+        "auto_split_complete": "Added {count} light(s) to this controller.",
+        "auto_split_no_new_members": "All selected lights are already configured.",
+        "auto_split_all_attached_elsewhere": "All selected lights ({group}) are already managed by an Adaptive Lighting controller, so there is nothing to add here:\n\n{members_with_owners}\n\nA light can only belong to one controller at a time. Reconfigure or delete it from its current controller first if you want to move it.",
         "split_aborted": "Cancelled. No lights were added.",
         "reconfigure_successful": "Light updated."
       }

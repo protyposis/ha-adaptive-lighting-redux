@@ -92,13 +92,19 @@ _OPTIONS_SECTIONED = {
 
 
 def _light_subentry_input(
-    entity_id: str,
+    entity_id: str | list[str],
     *,
     override_min_brightness: int | None = None,
     override_max_brightness: int | None = None,
-) -> dict[str, dict[str, str | int]]:
-    general: dict[str, str | int] = {CONF_LIGHT_ENTITY_ID: entity_id}
-    overrides: dict[str, str | int] = {}
+    multiple: bool = True,
+) -> dict[str, dict[str, str | int | list[str]]]:
+    if multiple:
+        light_value: str | list[str] = [entity_id] if isinstance(entity_id, str) else list(entity_id)
+    else:
+        assert isinstance(entity_id, str)
+        light_value = entity_id
+    general: dict[str, str | int | list[str]] = {CONF_LIGHT_ENTITY_ID: light_value}
+    overrides: dict[str, str | int | list[str]] = {}
     if override_min_brightness is not None:
         overrides[CONF_OVERRIDE_MIN_BRIGHTNESS] = override_min_brightness
     if override_max_brightness is not None:
@@ -450,6 +456,128 @@ async def test_light_subentry_auto_split_aborts_when_all_members_attached(
     assert "Living Room" in placeholders.get("members_with_owners", "")
 
 
+async def test_light_subentry_multi_pick_creates_subentries_per_light(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input=_light_subentry_input(["light.alpha", "light.beta", "light.gamma"]),
+    )
+    assert result.get("type") == FlowResultType.MENU
+    assert result.get("step_id") == "confirm_split"
+    placeholders = result.get("description_placeholders") or {}
+    assert placeholders.get("group") == "3 selected"
+    assert placeholders.get("total") == "3"
+    members_to_add = placeholders.get("members_to_add", "")
+    assert "light.alpha" in members_to_add
+    assert "light.beta" in members_to_add
+    assert "light.gamma" in members_to_add
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={"next_step_id": "confirm"},
+    )
+    assert result.get("type") == FlowResultType.ABORT
+    assert result.get("reason") == "auto_split_complete"
+    assert (result.get("description_placeholders") or {}).get("count") == "3"
+
+    light_ids = {
+        s.data.get(CONF_LIGHT_ENTITY_ID) for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_LIGHT
+    }
+    assert light_ids == {"light.alpha", "light.beta", "light.gamma"}
+
+
+async def test_light_subentry_single_pick_fast_path_creates_directly(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input=_light_subentry_input(["light.solo"]),
+    )
+
+    assert result.get("type") == FlowResultType.CREATE_ENTRY
+    light_ids = {
+        s.data.get(CONF_LIGHT_ENTITY_ID) for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_LIGHT
+    }
+    assert light_ids == {"light.solo"}
+
+
+async def test_light_subentry_multi_pick_propagates_overrides_to_each_light(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input=_light_subentry_input(
+            ["light.alpha", "light.beta"],
+            override_min_brightness=10,
+            override_max_brightness=70,
+        ),
+    )
+    assert result.get("type") == FlowResultType.MENU
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={"next_step_id": "confirm"},
+    )
+    assert result.get("type") == FlowResultType.ABORT
+    assert result.get("reason") == "auto_split_complete"
+
+    light_subentries = [s for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_LIGHT]
+    by_id = {s.data[CONF_LIGHT_ENTITY_ID]: s.data for s in light_subentries}
+    assert set(by_id) == {"light.alpha", "light.beta"}
+    for data in by_id.values():
+        assert data[CONF_OVERRIDE_MIN_BRIGHTNESS] == 10
+        assert data[CONF_OVERRIDE_MAX_BRIGHTNESS] == 70
+
+
+async def test_light_subentry_multi_pick_dedupes_already_attached(hass: HomeAssistant) -> None:
+    entry = await _create_entry_with_light_subentry(hass)
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input=_light_subentry_input(["light.kitchen", "light.new_one"]),
+    )
+    assert result.get("type") == FlowResultType.MENU
+    placeholders = result.get("description_placeholders") or {}
+    assert "light.new_one" in placeholders.get("members_to_add", "")
+    skipped_section = placeholders.get("skipped_section", "")
+    assert "light.kitchen" in skipped_section
+
+
+async def test_light_subentry_empty_pick_returns_error(hass: HomeAssistant) -> None:
+    entry = await _create_entry(hass)
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_USER},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={"general": {CONF_LIGHT_ENTITY_ID: []}, "overrides": {}},
+    )
+
+    assert result.get("type") == FlowResultType.FORM
+    errors = result.get("errors")
+    assert errors is not None
+    assert errors[CONF_LIGHT_ENTITY_ID] == "no_lights_selected"
+
+
 async def test_light_subentry_reconfigure_does_not_auto_split_group_entity(
     hass: HomeAssistant,
 ) -> None:
@@ -467,7 +595,7 @@ async def test_light_subentry_reconfigure_does_not_auto_split_group_entity(
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input=_light_subentry_input(group_entity_id),
+        user_input=_light_subentry_input(group_entity_id, multiple=False),
     )
 
     assert result.get("type") == FlowResultType.FORM
@@ -497,6 +625,7 @@ async def test_light_subentry_reconfigure_saves_flat_data(hass: HomeAssistant) -
             "light.dining_room",
             override_min_brightness=5,
             override_max_brightness=80,
+            multiple=False,
         ),
     )
 
