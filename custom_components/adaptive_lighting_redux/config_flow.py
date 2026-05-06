@@ -83,7 +83,7 @@ from .const import (
     WorkaroundType,
 )
 from .group_expansion import expand_light_groups, is_light_group
-from .sun_events import EVENING_EVENTS, MORNING_EVENTS
+from .sun_events import EVENING_EVENTS_CHRONOLOGICAL, MORNING_EVENTS_CHRONOLOGICAL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -145,7 +145,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             default=str(d.get(CONF_SUNRISE_EVENT, DEFAULT_SUNRISE_EVENT)),
         ): selector.SelectSelector(
             selector.SelectSelectorConfig(
-                options=[e.value for e in MORNING_EVENTS],
+                options=[e.value for e in MORNING_EVENTS_CHRONOLOGICAL],
                 translation_key="sunrise_event",
                 mode=selector.SelectSelectorMode.DROPDOWN,
             )
@@ -155,7 +155,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             default=str(d.get(CONF_SUNSET_EVENT, DEFAULT_SUNSET_EVENT)),
         ): selector.SelectSelector(
             selector.SelectSelectorConfig(
-                options=[e.value for e in EVENING_EVENTS],
+                options=[e.value for e in EVENING_EVENTS_CHRONOLOGICAL],
                 translation_key="sunset_event",
                 mode=selector.SelectSelectorMode.DROPDOWN,
             )

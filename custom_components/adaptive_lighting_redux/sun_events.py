@@ -36,33 +36,34 @@ class SunEventId(StrEnum):
     VISIBLE_SUNSET = "visible_sunset"
 
 
-MORNING_EVENTS: frozenset[SunEventId] = frozenset(
-    {
-        SunEventId.ASTRONOMICAL_DAWN,
-        SunEventId.NAUTICAL_DAWN,
-        SunEventId.CIVIL_DAWN,
-        SunEventId.BLUE_HOUR_START_MORNING,
-        SunEventId.BLUE_HOUR_END_MORNING,
-        SunEventId.GOLDEN_HOUR_START_MORNING,
-        SunEventId.SUNRISE,
-        SunEventId.GOLDEN_HOUR_END_MORNING,
-        SunEventId.VISIBLE_SUNRISE,
-    }
+# Chronological order (earliest -> latest). Used by the config-flow dropdowns
+# so users see events in the order they actually occur during the day.
+MORNING_EVENTS_CHRONOLOGICAL: tuple[SunEventId, ...] = (
+    SunEventId.ASTRONOMICAL_DAWN,
+    SunEventId.NAUTICAL_DAWN,
+    SunEventId.CIVIL_DAWN,
+    SunEventId.BLUE_HOUR_START_MORNING,
+    SunEventId.BLUE_HOUR_END_MORNING,
+    SunEventId.GOLDEN_HOUR_START_MORNING,
+    SunEventId.SUNRISE,
+    SunEventId.VISIBLE_SUNRISE,
+    SunEventId.GOLDEN_HOUR_END_MORNING,
 )
 
-EVENING_EVENTS: frozenset[SunEventId] = frozenset(
-    {
-        SunEventId.GOLDEN_HOUR_START_EVENING,
-        SunEventId.SUNSET,
-        SunEventId.GOLDEN_HOUR_END_EVENING,
-        SunEventId.BLUE_HOUR_START_EVENING,
-        SunEventId.BLUE_HOUR_END_EVENING,
-        SunEventId.CIVIL_DUSK,
-        SunEventId.NAUTICAL_DUSK,
-        SunEventId.ASTRONOMICAL_DUSK,
-        SunEventId.VISIBLE_SUNSET,
-    }
+EVENING_EVENTS_CHRONOLOGICAL: tuple[SunEventId, ...] = (
+    SunEventId.GOLDEN_HOUR_START_EVENING,
+    SunEventId.VISIBLE_SUNSET,
+    SunEventId.SUNSET,
+    SunEventId.GOLDEN_HOUR_END_EVENING,
+    SunEventId.BLUE_HOUR_START_EVENING,
+    SunEventId.BLUE_HOUR_END_EVENING,
+    SunEventId.CIVIL_DUSK,
+    SunEventId.NAUTICAL_DUSK,
+    SunEventId.ASTRONOMICAL_DUSK,
 )
+
+MORNING_EVENTS: frozenset[SunEventId] = frozenset(MORNING_EVENTS_CHRONOLOGICAL)
+EVENING_EVENTS: frozenset[SunEventId] = frozenset(EVENING_EVENTS_CHRONOLOGICAL)
 
 
 _MIRROR: Mapping[SunEventId, SunEventId] = MappingProxyType(
