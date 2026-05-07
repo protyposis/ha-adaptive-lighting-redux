@@ -51,6 +51,7 @@ async def async_get_config_entry_diagnostics(
             "is_on": light.is_on,
             "sleep_mode": light.sleep_mode,
             "workaround": light.workaround.value,
+            "workaround_resolved": controller.light_controller.get_workaround_type(entity_id).value,
             "manual": {
                 "brightness_manual": light.manual.brightness_manual,
                 "color_manual": light.manual.color_manual,
