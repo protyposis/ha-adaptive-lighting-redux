@@ -5,6 +5,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from .const import ENTRY_TYPE_SIMULATED
 from .controller import Controller
@@ -40,6 +41,18 @@ async def async_get_config_entry_diagnostics(
     if controller is None:
         base["error"] = "controller_not_initialized"
         return base
+    base["now"] = dt_util.utcnow().isoformat()
+    solar_events = await controller._async_get_solar_events()
+    if solar_events is not None:
+        base["solar_events"] = {
+            "dawn": solar_events.dawn.isoformat(),
+            "sunrise": solar_events.sunrise.isoformat(),
+            "noon": solar_events.noon.isoformat(),
+            "sunset": solar_events.sunset.isoformat(),
+            "dusk": solar_events.dusk.isoformat(),
+            "visible_sunrise": solar_events.visible_sunrise.isoformat() if solar_events.visible_sunrise else None,
+            "visible_sunset": solar_events.visible_sunset.isoformat() if solar_events.visible_sunset else None,
+        }
     lights: dict[str, Any] = {}
     for entity_id in controller.managed_entity_ids:
         light = controller.get_light(entity_id)
