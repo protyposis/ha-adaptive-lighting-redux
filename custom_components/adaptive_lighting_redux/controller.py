@@ -124,6 +124,7 @@ class Controller:
 
         self._interval_unsubscriber: _Unsub | None = None
         self._current_interval_seconds: int | None = None
+        self._last_options_snapshot: dict[str, object] = {}
         self._service_call_unsubscriber: _Unsub | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
@@ -168,6 +169,8 @@ class Controller:
         )
 
         async_add_controller(self.hass, self)
+
+        self._last_options_snapshot = dict(self.entry.options)
 
     async def async_unload(self) -> None:
         """Cancel timers, listeners, and services."""
@@ -553,13 +556,17 @@ class Controller:
             self._stop_timer()
 
     def _on_controller_config_updated(self, _event: ControllerConfigUpdated) -> None:
-        if self._interval_unsubscriber is None:
+        new_options = dict(self.entry.options)
+        if new_options == self._last_options_snapshot:
             return
-        new_interval = int(self.entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
-        if new_interval == self._current_interval_seconds:
-            return
-        self._stop_timer()
-        self._start_timer()
+        self._last_options_snapshot = new_options
+        new_interval = int(new_options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
+        if self._interval_unsubscriber is not None and new_interval != self._current_interval_seconds:
+            self._stop_timer()
+            self._start_timer()
+        on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
+        if on_entity_ids:
+            self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))
 
     def _on_config_updated(self, event: ConfigUpdated) -> None:
         light = self._lights.get(event.entity_id)
