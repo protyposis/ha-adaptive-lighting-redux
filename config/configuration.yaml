@@ -72,7 +72,7 @@ adaptive_lighting_redux:
       sleep_brightness: 1
       transition: 45
       interval: 90
-      adapt_mode: adapt_unspecified
+      adapt_mode: adapt_partial
       lights:
         - light_entity_id: light.demo_white_ct
         - light_entity_id: light.demo_rgbw
@@ -87,7 +87,7 @@ adaptive_lighting_redux:
       sleep_brightness: 1
       transition: 45
       interval: 90
-      adapt_mode: adapt_unspecified
+      adapt_mode: adapt_partial
       lights:
         - light_entity_id: light.demo_white_only
         - light_entity_id: light.demo_tradfri
