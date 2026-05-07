@@ -311,11 +311,11 @@ def plot(
         sleep_brightness=1,
     )
 
-    modes = ["default", "linear", "tanh"]
+    modes = ["natural", "linear", "tanh"]
     colors = ["#e6a817", "#4a90d9", "#5cb85c"]
     mode_labels = [
-        "default  (flat day, linear night)",
-        "linear",
+        "natural  (flat day, linear night)",
+        "linear  (proportional to sun position)",
         "tanh  (S-curve)",
     ]
 

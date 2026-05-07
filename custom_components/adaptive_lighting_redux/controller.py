@@ -492,7 +492,7 @@ class Controller:
             else int(options.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS)),
             sleep_color_temp=int(options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
             sleep_brightness=int(options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
-            brightness_mode=_coerce_brightness_mode(options.get(CONF_BRIGHTNESS_MODE, BrightnessMode.DEFAULT)),
+            brightness_mode=_coerce_brightness_mode(options.get(CONF_BRIGHTNESS_MODE, BrightnessMode.NATURAL)),
         )
 
     def _get_adapt_mode(self, entity_id: str) -> AdaptMode:
@@ -784,14 +784,13 @@ class Controller:
         return self.entry.title or self.entry_id
 
 
-def _coerce_brightness_mode(value: object) -> Literal["default", "linear", "tanh"]:
-    """Normalize the configured brightness mode to the SunConfig literal type."""
+def _coerce_brightness_mode(value: object) -> Literal["natural", "linear", "tanh"]:
     raw = value.value if isinstance(value, BrightnessMode) else str(value)
     if raw == BrightnessMode.LINEAR:
         return "linear"
     if raw == BrightnessMode.TANH:
         return "tanh"
-    return "default"
+    return "natural"
 
 
 def _coerce_sun_event(value: object, default: SunEventId) -> SunEventId:

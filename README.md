@@ -6,7 +6,7 @@ Adaptive Lighting Redux is a Home Assistant custom integration that automaticall
 
 - Automatic adjustment of light color temperature (Kelvin) and brightness (percentage).
 - Multiple controllers allowing different settings for different areas of your home.
-- Flexible brightness curves (Default, Linear, Tanh). See [Brightness Curves](#brightness-curves) for shape details.
+- Flexible brightness curves (Natural, Linear, Tanh). See [Brightness Curves](#brightness-curves) for shape details.
 - Manual control detection to prevent the integration from fighting against your manual adjustments.
 - Sleep mode for ultra-low brightness and extra-warm colors during the night.
 - Device-specific control modes for common hardware quirks (IKEA Tradfri).
@@ -53,7 +53,7 @@ A controller defines the global behavior for a group of lights. You create a con
 | Coolest color temperature | int | 6500 | Color temperature in Kelvin used at solar noon. |
 | Minimum brightness | int | 1 | Minimum brightness percentage (1-100). |
 | Maximum brightness | int | 100 | Maximum brightness percentage (1-100). |
-| Brightness curve | enum | default | Shape of the curve: `default`, `linear`, or `tanh`. |
+| Brightness curve | enum | natural | Shape of the curve: `natural`, `linear`, or `tanh`. |
 | Sunrise offset | int | 0 | Minutes to shift the calculated sunrise. |
 | Sunset offset | int | 0 | Minutes to shift the calculated sunset. |
 | Fixed sunrise time | string | None | Optional fixed time (HH:MM:SS) to override sun calculation. |
@@ -83,11 +83,11 @@ HA light groups are supported too. Turning on a group adapts each member light u
 
 The `brightness_mode` setting selects how brightness varies between `min_brightness` and `max_brightness` as the sun moves between night and solar noon. `max_brightness` is the upper *endpoint* of the curve, not a proportional cap — different curves reach (or approach) it at different sun positions.
 
-- **default**: Holds `max_brightness` flat throughout the day; only ramps down toward `min_brightness` at night. Pick this if you want the lights at full configured brightness whenever the sun is up.
+- **natural**: Holds `max_brightness` flat throughout the day; only ramps down toward `min_brightness` at night. Pick this if you want the lights at full configured brightness whenever the sun is up.
 - **linear**: Linearly interpolates between `min_brightness` and `max_brightness` across the full sun cycle. Output is `(min + max) / 2` at sunrise/sunset and reaches `max` at solar noon.
 - **tanh**: Smooth S-curve centered on the midpoint of `[min, max]`. Output is `(min + max) / 2` at sunrise/sunset and only *approaches* `max_brightness` near solar noon — it never holds at the endpoint for long.
 
-If two controllers with different curves seem to disagree at the same moment, that is the curve shape, not a bug: e.g. with `default` (max 100) and `tanh` (max 80), midday you may see 100% on one and ~70% on the other; near dawn/dusk you may see ~98% vs ~38%.
+If two controllers with different curves seem to disagree at the same moment, that is the curve shape, not a bug: e.g. with `natural` (max 100) and `tanh` (max 80), midday you may see 100% on one and ~70% on the other; near dawn/dusk you may see ~98% vs ~38%.
 
 ## Manual Control Modes
 

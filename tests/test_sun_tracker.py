@@ -36,7 +36,7 @@ def make_config(**overrides) -> SunConfig:
         max_brightness=100,
         sleep_color_temp=1000,
         sleep_brightness=1,
-        brightness_mode="default",
+        brightness_mode="natural",
     )
     defaults.update(overrides)
     return SunConfig(**defaults)
@@ -145,7 +145,7 @@ def test_brightness_at_noon_is_max():
 
 
 def test_brightness_at_night_is_min_in_default_mode():
-    tracker = make_tracker(min_brightness=10, max_brightness=100, brightness_mode="default")
+    tracker = make_tracker(min_brightness=10, max_brightness=100, brightness_mode="natural")
     assert _val(tracker, make_events(), 0).brightness_pct == pytest.approx(10, abs=5)
 
 

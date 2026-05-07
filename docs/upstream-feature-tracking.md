@@ -40,7 +40,7 @@ The single most active theme. Sub-requests within this cluster:
 
 Users want more control over how CT and brightness evolve through the day. Sub-requests:
 
-- **Configurable CT curve shape** (#62, #892, #1237) — apply the same `default`/`linear`/`tanh` modes that brightness already supports to color temp independently.
+- **Configurable CT curve shape** (#62, #892, #1237) — apply the same `natural`/`linear`/`tanh` modes that brightness already supports to color temp independently.
 - **CT cap / ceiling** (#989, #795) — clamp CT from above so a room never exceeds e.g. 3400 K even at solar noon. ✅ *Already implemented as `override_max_color_temp` per light subentry. Needs documentation.*
 - **Separate sunrise/sunset ramp speeds** (#813, #1333) — faster morning ramp for wake-up lights, slower evening wind-down; independently configurable durations.
 - **Identical curve options for brightness and CT** (#1007) — users expect the same set of curve shapes for both axes.

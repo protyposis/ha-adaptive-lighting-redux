@@ -101,7 +101,7 @@ _CONTROLLER_YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_MAX_BRIGHTNESS, default=DEFAULT_MAX_BRIGHTNESS): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=100)
         ),
-        vol.Optional(CONF_BRIGHTNESS_MODE, default=BrightnessMode.DEFAULT): vol.In([e.value for e in BrightnessMode]),
+        vol.Optional(CONF_BRIGHTNESS_MODE, default=BrightnessMode.NATURAL): vol.In([e.value for e in BrightnessMode]),
         vol.Optional(CONF_SUNRISE_OFFSET_MINUTES, default=DEFAULT_OFFSET_MINUTES): vol.All(
             vol.Coerce(int), vol.Range(min=OFFSET_MIN_MINUTES, max=OFFSET_MAX_MINUTES)
         ),

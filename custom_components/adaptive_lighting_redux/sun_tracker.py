@@ -49,7 +49,7 @@ class SunConfig:
     max_brightness: int  # percent 1-100
     sleep_color_temp: int  # Kelvin (e.g. 1000)
     sleep_brightness: int  # percent 1-100
-    brightness_mode: Literal["default", "linear", "tanh"] = "default"
+    brightness_mode: Literal["natural", "linear", "tanh"] = "natural"
 
     def __post_init__(self) -> None:
         if self.min_color_temp >= self.max_color_temp:
@@ -145,7 +145,7 @@ class SunTracker:
         bmin = cfg.min_brightness
         bmax = cfg.max_brightness
 
-        if cfg.brightness_mode == "default":
+        if cfg.brightness_mode == "natural":
             raw = bmax if sun_pos >= 0 else bmin + (bmax - bmin) * (1.0 + sun_pos)
 
         elif cfg.brightness_mode == "linear":

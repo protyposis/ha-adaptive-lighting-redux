@@ -92,7 +92,7 @@ DEFAULT_ADAPT_MODE = AdaptMode.ADAPT_PARTIAL
 class BrightnessMode(StrEnum):
     """Shape of the brightness curve."""
 
-    DEFAULT = "default"  # Flat max during day, linear at night
+    NATURAL = "natural"  # Flat max during day, linear at night
     LINEAR = "linear"  # Linear interpolation throughout
     TANH = "tanh"  # Smooth S-curve
 

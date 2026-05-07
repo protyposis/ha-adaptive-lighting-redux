@@ -307,8 +307,8 @@
     },
     "brightness_mode": {
       "options": {
-        "default": "Natural (bright plateau at midday, gradual ramps)",
-        "linear": "Linear (constant rate all day)",
+        "natural": "Natural (bright plateau at midday, gradual ramps)",
+        "linear": "Linear (proportional to sun position, peaks at noon)",
         "tanh": "S-curve (slow at extremes, fast in middle)"
       }
     },

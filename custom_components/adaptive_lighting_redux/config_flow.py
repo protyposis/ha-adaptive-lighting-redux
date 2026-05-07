@@ -131,7 +131,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             )
         ),
         vol.Required(
-            CONF_BRIGHTNESS_MODE, default=d.get(CONF_BRIGHTNESS_MODE, BrightnessMode.DEFAULT)
+            CONF_BRIGHTNESS_MODE, default=d.get(CONF_BRIGHTNESS_MODE, BrightnessMode.NATURAL)
         ): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=[e.value for e in BrightnessMode],
