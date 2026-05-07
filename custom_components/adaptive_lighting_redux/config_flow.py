@@ -92,7 +92,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
     d = defaults or {}
 
     general_fields: dict[object, object] = {
-        vol.Required(CONF_CONTROLLER_NAME, default=d.get(CONF_CONTROLLER_NAME, "")): selector.TextSelector(),
+        vol.Required(CONF_CONTROLLER_NAME, default=d.get(CONF_CONTROLLER_NAME, "ALX")): selector.TextSelector(),
         vol.Required(CONF_ADAPT_MODE, default=d.get(CONF_ADAPT_MODE, AdaptMode.ADAPT_PARTIAL)): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=[e.value for e in AdaptMode],
