@@ -69,6 +69,7 @@ from .const import (
     AdaptMode,
     BrightnessMode,
     WorkaroundType,
+    coerce_adapt_mode,
 )
 from .device_helpers import attach_subentry_to_light_device
 from .dispatcher import (
@@ -503,7 +504,7 @@ class Controller:
         light = self._lights.get(entity_id)
         if light is not None and light.overrides.adapt_mode is not None:
             return light.overrides.adapt_mode
-        return AdaptMode(self.entry.options.get(CONF_ADAPT_MODE, DEFAULT_ADAPT_MODE))
+        return coerce_adapt_mode(self.entry.options.get(CONF_ADAPT_MODE, DEFAULT_ADAPT_MODE))
 
     def _build_decision(
         self,

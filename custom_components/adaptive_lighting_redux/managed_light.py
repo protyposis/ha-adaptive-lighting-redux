@@ -33,6 +33,7 @@ from .const import (
     CONF_WORKAROUND,
     AdaptMode,
     WorkaroundType,
+    coerce_adapt_mode,
 )
 from .manual_control import ManualControlTracker, ManualState, ServiceCallInfo
 from .sun_tracker import AdaptiveValues
@@ -73,7 +74,7 @@ class LightOverrides:
             max_color_temp=_optional_int(data.get(CONF_OVERRIDE_MAX_COLOR_TEMP)),
             min_brightness=_optional_int(data.get(CONF_OVERRIDE_MIN_BRIGHTNESS)),
             max_brightness=_optional_int(data.get(CONF_OVERRIDE_MAX_BRIGHTNESS)),
-            adapt_mode=AdaptMode(raw_adapt) if raw_adapt else None,
+            adapt_mode=coerce_adapt_mode(raw_adapt) if raw_adapt else None,
         )
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import time
 from enum import StrEnum
 
@@ -17,6 +18,8 @@ from homeassistant.components.light import (
 )
 
 from .sun_events import SunEventId
+
+_LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "adaptive_lighting_redux"
 VERSION = "0.1.0"
@@ -87,6 +90,16 @@ class AdaptMode(StrEnum):
 
 
 DEFAULT_ADAPT_MODE = AdaptMode.ADAPT_PARTIAL
+
+
+def coerce_adapt_mode(raw: object, default: AdaptMode = DEFAULT_ADAPT_MODE) -> AdaptMode:
+    if isinstance(raw, AdaptMode):
+        return raw
+    if isinstance(raw, str) and raw in {m.value for m in AdaptMode}:
+        return AdaptMode(raw)
+    if raw is not None:
+        _LOGGER.warning("Unknown adapt_mode %r; falling back to %s", raw, default.value)
+    return default
 
 
 class BrightnessMode(StrEnum):
