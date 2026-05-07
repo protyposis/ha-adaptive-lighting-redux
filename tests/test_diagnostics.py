@@ -31,13 +31,21 @@ def _make_light(
 
 
 def _make_entry(entry_id: str, title: str, options: dict, lights: dict) -> SimpleNamespace:
+    class FakeLightController:
+        def get_workaround_type(self, _entity_id: str) -> WorkaroundType:
+            return WorkaroundType.NONE
+
     class FakeController:
         def __init__(self) -> None:
             self.managed_entity_ids = list(lights.keys())
             self._lights = lights
+            self.light_controller = FakeLightController()
 
         def get_light(self, entity_id: str) -> ManagedLight | None:
             return self._lights.get(entity_id)
+
+        async def _async_get_solar_events(self):
+            return None
 
     entry = SimpleNamespace(
         entry_id=entry_id,
@@ -97,8 +105,12 @@ async def test_diagnostics_light_with_capabilities() -> None:
 async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
     class FakeController:
         managed_entity_ids = ["light.ghost"]
+        light_controller = SimpleNamespace(get_workaround_type=lambda _eid: WorkaroundType.NONE)
 
         def get_light(self, entity_id: str) -> None:
+            return None
+
+        async def _async_get_solar_events(self):
             return None
 
     entry = SimpleNamespace(

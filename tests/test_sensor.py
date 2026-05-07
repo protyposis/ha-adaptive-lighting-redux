@@ -41,6 +41,7 @@ def _make_sensor(
     controller.get_light.return_value = light
     controller.light_controller.get_workaround_type.return_value = WorkaroundType.NONE
     hass = MagicMock()
+    hass.states.get.return_value = None
     hass.data = {
         DOMAIN: {
             "controller_enabled": {"entry_1": controller_enabled},
