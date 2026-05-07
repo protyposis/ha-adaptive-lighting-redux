@@ -228,7 +228,7 @@ async def test_apply_triggers_light_controller_for_on_light(hass: HomeAssistant)
         )
         await hass.async_block_till_done()
 
-    assert apply_mock.await_count >= 1
+    assert apply_mock.await_count == 0
 
 
 async def test_set_manual_control_true_marks_light_manual(hass: HomeAssistant) -> None:

@@ -258,7 +258,7 @@ class Controller:
                 adaptive_values=adaptive_values,
                 transition=transition,
             )
-            if decision.has_changes:
+            if decision.has_changes and not light.matches_last_applied(decision.service_data):
                 await self.light_controller.async_apply(decision)
                 light.record_applied(decision.service_data)
 
@@ -611,7 +611,7 @@ class Controller:
             adaptive_values=adaptive_values,
             transition=tick.transition,
         )
-        if decision.has_changes:
+        if decision.has_changes and not light.matches_last_applied(decision.service_data):
             await self.light_controller.async_apply(decision)
             light.record_applied(decision.service_data)
 

@@ -157,6 +157,18 @@ class ManagedLight:
     def last_applied_attrs(self) -> Mapping[str, object] | None:
         return self._last_applied_attrs
 
+    def matches_last_applied(self, patch: Mapping[str, object]) -> bool:
+        """True if every recordable attr in `patch` equals what was last applied."""
+        last = self._last_applied_attrs
+        if last is None:
+            return False
+        for key, value in patch.items():
+            if key not in _RECORDABLE_ATTRS or value is None:
+                continue
+            if last.get(key) != value:
+                return False
+        return True
+
     # ── Event handlers ─────────────────────────────────────────────────────────
 
     def handle_state_changed(

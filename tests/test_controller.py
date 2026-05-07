@@ -173,6 +173,35 @@ async def test_async_refresh_applies_to_on_lights() -> None:
 
 
 @pytest.mark.asyncio
+async def test_async_refresh_skips_when_decision_matches_last_applied() -> None:
+    hass = make_hass()
+    entry = make_entry()
+    controller = Controller(hass, entry)
+    light = make_managed_light("light.test", is_on=True)
+    controller._lights["light.test"] = light
+    hass.states.get.return_value = make_state(
+        "light.test",
+        STATE_ON,
+        {"supported_color_modes": ["brightness", "color_temp"]},
+    )
+    decision = AdaptationDecision("light.test", {"brightness": 123, "transition": 45})
+    light._capabilities = LightCapabilities(
+        entity_id="light.test",
+        supported_color_modes=frozenset({"brightness", "color_temp"}),
+    )
+    light.record_applied({"brightness": 123})
+    controller.light_controller.async_apply = AsyncMock()
+
+    with (
+        patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=make_solar_events())),
+        patch.object(controller, "_build_decision", return_value=decision),
+    ):
+        await controller.async_refresh()
+
+    controller.light_controller.async_apply.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_async_set_manual_control_marks_lights() -> None:
     controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.test")

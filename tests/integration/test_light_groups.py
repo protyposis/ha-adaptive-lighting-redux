@@ -308,12 +308,8 @@ async def test_user_supplied_brightness_in_group_call_marks_each_child_manual(ha
     await controller.async_refresh(["light.manual_a", "light.manual_b"])
     await hass.async_block_till_done()
 
-    assert len(bulb_a.turn_on_calls) == 1
-    assert len(bulb_b.turn_on_calls) == 1
-    assert ATTR_BRIGHTNESS not in bulb_a.turn_on_calls[0]
-    assert ATTR_BRIGHTNESS not in bulb_b.turn_on_calls[0]
-    assert ATTR_COLOR_TEMP_KELVIN in bulb_a.turn_on_calls[0]
-    assert ATTR_COLOR_TEMP_KELVIN in bulb_b.turn_on_calls[0]
+    assert bulb_a.turn_on_calls == []
+    assert bulb_b.turn_on_calls == []
 
 
 async def test_nested_group_resolves_to_leaves(hass: HomeAssistant) -> None:

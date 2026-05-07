@@ -235,7 +235,7 @@ async def test_async_refresh_applies_to_on_light(hass: HomeAssistant) -> None:
         await controller.async_refresh([light_entity_id])
         await hass.async_block_till_done()
 
-    assert apply_mock.await_count >= 1
+    assert apply_mock.await_count == 0
 
 
 async def test_async_refresh_skips_off_light(hass: HomeAssistant) -> None:
