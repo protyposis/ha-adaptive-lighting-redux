@@ -360,10 +360,10 @@ class Controller:
     async def _async_get_solar_events(self) -> SolarEvents | None:
         try:
             location, _elevation = sun_helper.get_astral_location(self.hass)
-            today = date.today()
             observer = location.observer
             tz = location.timezone
             tzinfo = ZoneInfo(tz) if isinstance(tz, str) else tz
+            today = dt_util.now(tzinfo).date()
             options = self.entry.options
 
             sunrise_event = _coerce_sun_event(options.get(CONF_SUNRISE_EVENT), DEFAULT_SUNRISE_EVENT)
