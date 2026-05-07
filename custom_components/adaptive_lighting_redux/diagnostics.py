@@ -42,6 +42,10 @@ async def async_get_config_entry_diagnostics(
         base["error"] = "controller_not_initialized"
         return base
     base["now"] = dt_util.utcnow().isoformat()
+    try:
+        base["sun_elevation_deg"] = await controller.async_get_current_sun_elevation_deg()
+    except Exception as exc:
+        base["sun_elevation_deg_error"] = str(exc)
     solar_events = await controller._async_get_solar_events()
     if solar_events is not None:
         base["solar_events"] = {
@@ -60,11 +64,17 @@ async def async_get_config_entry_diagnostics(
             lights[entity_id] = {"managed": False}
             continue
         caps = light.capabilities
+        try:
+            adaptive_values = await controller.async_get_current_adaptive_values(entity_id)
+        except Exception:
+            adaptive_values = None
         lights[entity_id] = {
             "is_on": light.is_on,
             "sleep_mode": light.sleep_mode,
             "workaround": light.workaround.value,
             "workaround_resolved": controller.light_controller.get_workaround_type(entity_id).value,
+            "adaptive_brightness_pct": adaptive_values.brightness_pct if adaptive_values else None,
+            "adaptive_color_temp_kelvin": adaptive_values.color_temp_kelvin if adaptive_values else None,
             "manual": {
                 "brightness_manual": light.manual.brightness_manual,
                 "color_manual": light.manual.color_manual,

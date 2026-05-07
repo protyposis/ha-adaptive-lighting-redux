@@ -10,6 +10,7 @@ from custom_components.adaptive_lighting_redux.const import WorkaroundType
 from custom_components.adaptive_lighting_redux.diagnostics import async_get_config_entry_diagnostics
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
+from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues
 
 
 def _make_light(
@@ -47,6 +48,12 @@ def _make_entry(entry_id: str, title: str, options: dict, lights: dict) -> Simpl
         async def _async_get_solar_events(self):
             return None
 
+        async def async_get_current_sun_elevation_deg(self) -> float:
+            return 42.0
+
+        async def async_get_current_adaptive_values(self, _entity_id: str) -> AdaptiveValues:
+            return AdaptiveValues(brightness_pct=80, color_temp_kelvin=4000, sun_position=0.5)
+
     entry = SimpleNamespace(
         entry_id=entry_id,
         title=title,
@@ -82,6 +89,9 @@ async def test_diagnostics_light_with_no_capabilities() -> None:
     assert info["capabilities"] is None
     assert info["manual"]["brightness_manual"] is False
     assert info["manual"]["color_manual"] is False
+    assert info["adaptive_brightness_pct"] == 80
+    assert info["adaptive_color_temp_kelvin"] == 4000
+    assert result["sun_elevation_deg"] == 42.0
 
 
 @pytest.mark.asyncio
@@ -111,6 +121,12 @@ async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
             return None
 
         async def _async_get_solar_events(self):
+            return None
+
+        async def async_get_current_sun_elevation_deg(self) -> float:
+            return 0.0
+
+        async def async_get_current_adaptive_values(self, _entity_id: str) -> None:
             return None
 
     entry = SimpleNamespace(

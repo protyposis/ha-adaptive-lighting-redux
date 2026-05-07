@@ -435,6 +435,19 @@ class Controller:
         observer = location.observer
         return await self.hass.async_add_executor_job(lambda: float(astral_elevation(observer, now)))
 
+    async def async_get_current_sun_elevation_deg(self) -> float:
+        return await self._async_get_sun_elevation_deg(dt_util.utcnow())
+
+    async def async_get_current_adaptive_values(self, entity_id: str) -> AdaptiveValues | None:
+        today_events = await self._async_get_solar_events()
+        if today_events is None:
+            return None
+        now = dt_util.utcnow()
+        sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
+        return SunTracker(self._get_sun_config(entity_id)).compute_from_position(
+            SunTracker.sun_position(now, today_events), sun_elevation_deg
+        )
+
     async def _async_get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
         try:
             location, _elevation = sun_helper.get_astral_location(self.hass)
