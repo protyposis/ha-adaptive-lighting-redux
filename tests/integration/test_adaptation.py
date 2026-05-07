@@ -69,7 +69,7 @@ _CONTROLLER_OPTIONS = {
     CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
     CONF_TRANSITION: DEFAULT_TRANSITION,
     CONF_INTERVAL: DEFAULT_INTERVAL,
-    CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+    CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
 }
 
 _LIGHT_1 = "light.room_a"
@@ -291,7 +291,7 @@ async def test_interceptor_respects_explicit_brightness_on_turn_on(
         domain=DOMAIN,
         title="Demo Controller",
         data={CONF_CONTROLLER_NAME: "Demo Controller"},
-        options={**_CONTROLLER_OPTIONS, CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED},
+        options={**_CONTROLLER_OPTIONS, CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL},
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_LIGHT,
@@ -448,7 +448,7 @@ async def _setup_demo_ct_light_with_al(
         domain=DOMAIN,
         title="Demo Controller",
         data={CONF_CONTROLLER_NAME: "Demo Controller"},
-        options={**_CONTROLLER_OPTIONS, CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED},
+        options={**_CONTROLLER_OPTIONS, CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL},
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_LIGHT,

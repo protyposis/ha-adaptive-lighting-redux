@@ -45,7 +45,7 @@ from custom_components.adaptive_lighting_redux.const import (
 CONTROLLER_INPUT = {
     "general": {
         CONF_CONTROLLER_NAME: "Living Room",
-        CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+        CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
     },
     "daylight": {
         CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -69,7 +69,7 @@ CONTROLLER_INPUT = {
 _OPTIONS_SECTIONED = {
     "general": {
         CONF_CONTROLLER_NAME: "Living Room",
-        CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+        CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
     },
     "daylight": {
         CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -171,7 +171,7 @@ async def _create_entry(hass: HomeAssistant) -> MockConfigEntry:
             CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
             CONF_TRANSITION: DEFAULT_TRANSITION,
             CONF_INTERVAL: DEFAULT_INTERVAL,
-            CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+            CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
         },
     )
     entry.add_to_hass(hass)
@@ -195,7 +195,7 @@ async def _create_entry_with_light_subentry(hass: HomeAssistant) -> MockConfigEn
             CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
             CONF_TRANSITION: DEFAULT_TRANSITION,
             CONF_INTERVAL: DEFAULT_INTERVAL,
-            CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+            CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
         },
         subentries_data=[
             {
@@ -693,7 +693,7 @@ async def test_light_subentry_auto_split_reports_owning_controller_when_all_atta
             CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
             CONF_TRANSITION: DEFAULT_TRANSITION,
             CONF_INTERVAL: DEFAULT_INTERVAL,
-            CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+            CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
         },
     )
     target_entry.add_to_hass(hass)
@@ -739,7 +739,7 @@ async def test_light_subentry_auto_split_skipped_section_shows_other_controller_
             CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
             CONF_TRANSITION: DEFAULT_TRANSITION,
             CONF_INTERVAL: DEFAULT_INTERVAL,
-            CONF_ADAPT_MODE: AdaptMode.ADAPT_UNSPECIFIED,
+            CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
         },
     )
     target_entry.add_to_hass(hass)

@@ -8,7 +8,7 @@ Core design:
   change.
 - AdaptMode controls how we respond:
     ADAPT_ALL:         always adapt (ignore manual state)
-    ADAPT_UNSPECIFIED: adapt only attrs not marked manual
+    ADAPT_PARTIAL: adapt only attrs not marked manual
     ADAPT_NONE:        never adapt
 - Manual state can be reset: via service call, on next AL adaptation, or by timer.
 
@@ -123,7 +123,7 @@ class ManualControlTracker:
             - Mark brightness as manual if call included brightness.
             - Mark color as manual if call included color attrs.
         - If light was off (bare turn-on) and context is not AL:
-            - In ADAPT_UNSPECIFIED mode: mark only what was explicitly set.
+            - In ADAPT_PARTIAL mode: mark only what was explicitly set.
             - In ADAPT_ALL: don't mark anything (AL will override on next cycle).
             - In ADAPT_NONE: mark everything (nothing will be adapted).
         """
@@ -141,7 +141,7 @@ class ManualControlTracker:
             # Light was off — bare turn-on from non-AL source
             if adapt_mode == AdaptMode.ADAPT_NONE:
                 state.mark(brightness=True, color=True)
-            elif adapt_mode == AdaptMode.ADAPT_UNSPECIFIED:
+            elif adapt_mode == AdaptMode.ADAPT_PARTIAL:
                 state.mark(brightness=call.has_brightness, color=call.has_color)
             # ADAPT_ALL: don't mark anything, AL will override
 
@@ -153,7 +153,7 @@ class ManualControlTracker:
             return False
         if adapt_mode == AdaptMode.ADAPT_ALL:
             return True
-        # ADAPT_UNSPECIFIED: adapt only if not manually set
+        # ADAPT_PARTIAL: adapt only if not manually set
         return not self.get_state(entity_id).brightness_manual
 
     def should_adapt_color(self, entity_id: str, adapt_mode: AdaptMode) -> bool:

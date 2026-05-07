@@ -92,7 +92,7 @@ def test_al_call_resets_manual_state():
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True, color=True)
     call = make_call(context_id=al_ctx(), has_brightness=True, has_color=True)
-    tracker.process_service_call(call, AdaptMode.ADAPT_UNSPECIFIED)
+    tracker.process_service_call(call, AdaptMode.ADAPT_PARTIAL)
     state = tracker.get_state("light.test")
     assert not state.any_manual
 
@@ -100,7 +100,7 @@ def test_al_call_resets_manual_state():
 def test_user_call_on_on_light_marks_brightness():
     tracker = ManualControlTracker(_is_al)
     call = make_call(has_brightness=True, has_color=False, light_was_on=True)
-    tracker.process_service_call(call, AdaptMode.ADAPT_UNSPECIFIED)
+    tracker.process_service_call(call, AdaptMode.ADAPT_PARTIAL)
     state = tracker.get_state("light.test")
     assert state.brightness_manual
     assert not state.color_manual
@@ -109,7 +109,7 @@ def test_user_call_on_on_light_marks_brightness():
 def test_user_call_on_on_light_marks_color():
     tracker = ManualControlTracker(_is_al)
     call = make_call(has_brightness=False, has_color=True, light_was_on=True)
-    tracker.process_service_call(call, AdaptMode.ADAPT_UNSPECIFIED)
+    tracker.process_service_call(call, AdaptMode.ADAPT_PARTIAL)
     state = tracker.get_state("light.test")
     assert not state.brightness_manual
     assert state.color_manual
@@ -148,11 +148,11 @@ def test_adapt_none_never_adapts():
     assert not tracker.should_adapt_color("light.test", AdaptMode.ADAPT_NONE)
 
 
-def test_adapt_unspecified_respects_manual_flags():
+def test_adapt_partial_respects_manual_flags():
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True)
-    assert not tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_UNSPECIFIED)
-    assert tracker.should_adapt_color("light.test", AdaptMode.ADAPT_UNSPECIFIED)
+    assert not tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_PARTIAL)
+    assert tracker.should_adapt_color("light.test", AdaptMode.ADAPT_PARTIAL)
 
 
 # ── Auto-reset ────────────────────────────────────────────────────────────────

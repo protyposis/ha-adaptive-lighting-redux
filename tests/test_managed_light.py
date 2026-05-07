@@ -76,11 +76,11 @@ def test_build_turn_on_patch_sleep_mode_uses_sleep_values() -> None:
     assert patch["brightness"] == expected_brightness
 
 
-def test_build_turn_on_patch_adapt_unspecified_skips_manual_attrs() -> None:
+def test_build_turn_on_patch_adapt_partial_skips_manual_attrs() -> None:
     light = _light()
     light._capabilities = _caps_both()
     light._manual = ManualState(brightness_manual=True, color_manual=False)
-    patch = light.build_turn_on_patch(AdaptMode.ADAPT_UNSPECIFIED, _values(), 1, 1000)
+    patch = light.build_turn_on_patch(AdaptMode.ADAPT_PARTIAL, _values(), 1, 1000)
 
     assert patch is not None
     assert "brightness" not in patch

@@ -62,7 +62,7 @@ A controller defines the global behavior for a group of lights. You create a con
 | Sleep brightness | int | 1 | Brightness percentage used when Sleep Mode is active. |
 | Transition time | int | 45 | Duration in seconds for light changes. |
 | Update interval | int | 90 | Seconds between automatic updates. |
-| Manual control detection | enum | adapt_unspecified | How to handle manual changes (see below). |
+| Manual control detection | enum | adapt_partial | How to handle manual changes (see below). |
 
 ### 2. Light Level (Subentries)
 
@@ -94,7 +94,7 @@ If two controllers with different curves seem to disagree at the same moment, th
 The `adapt_mode` setting determines how Adaptive Lighting Redux behaves when it detects that a light has been manually adjusted (either through the UI, a physical switch, or another automation).
 
 - **adapt_all**: Always apply adaptive settings. Any manual change will be overwritten by the next update interval.
-- **adapt_unspecified**: Only adapt attributes that haven't been manually set. If you manually change the brightness, the color temperature will still adapt, but the brightness will remain at your manual setting.
+- **adapt_partial**: Only adapt attributes that haven't been manually set. If you manually change the brightness, the color temperature will still adapt, but the brightness will remain at your manual setting.
 - **adapt_none**: Stop all adaptive updates for the light until manual control is reset.
 
 ## Sleep Mode

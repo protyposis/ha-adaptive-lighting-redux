@@ -293,7 +293,7 @@
   "selector": {    "adapt_mode": {
       "options": {
         "adapt_all": "Keep adapting and override manual changes",
-        "adapt_unspecified": "Pause only the adjusted attribute (recommended)",
+        "adapt_partial": "Pause only the adjusted attribute (recommended)",
         "adapt_none": "Pause all adaptation"
       }
     },
@@ -301,7 +301,7 @@
       "options": {
         "": "Use controller setting",
         "adapt_all": "Keep adapting and override manual changes",
-        "adapt_unspecified": "Pause only the adjusted attribute",
+        "adapt_partial": "Pause only the adjusted attribute",
         "adapt_none": "Pause all adaptation"
       }
     },

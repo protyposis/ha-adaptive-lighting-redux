@@ -86,7 +86,7 @@ def test_adapt_none_produces_no_changes():
 # ── Manual state interaction ──────────────────────────────────────────────────
 
 
-def test_adapt_unspecified_skips_manually_set_brightness():
+def test_adapt_partial_skips_manually_set_brightness():
     tracker = fresh_tracker()
     tracker.mark("light.test", brightness=True)
     dec = ENGINE.compute(
@@ -94,13 +94,13 @@ def test_adapt_unspecified_skips_manually_set_brightness():
         adaptive_values=make_values(),
         capabilities=make_caps(),
         manual_tracker=tracker,
-        adapt_mode=AdaptMode.ADAPT_UNSPECIFIED,
+        adapt_mode=AdaptMode.ADAPT_PARTIAL,
     )
     assert "brightness" not in dec.service_data
     assert "color_temp_kelvin" in dec.service_data  # color not marked manual
 
 
-def test_adapt_unspecified_skips_manually_set_color():
+def test_adapt_partial_skips_manually_set_color():
     tracker = fresh_tracker()
     tracker.mark("light.test", color=True)
     dec = ENGINE.compute(
@@ -108,7 +108,7 @@ def test_adapt_unspecified_skips_manually_set_color():
         adaptive_values=make_values(),
         capabilities=make_caps(),
         manual_tracker=tracker,
-        adapt_mode=AdaptMode.ADAPT_UNSPECIFIED,
+        adapt_mode=AdaptMode.ADAPT_PARTIAL,
     )
     assert "color_temp_kelvin" not in dec.service_data
     assert "brightness" in dec.service_data  # brightness not marked manual

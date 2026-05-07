@@ -45,7 +45,7 @@ CONF_TRANSITION = "transition"  # int, seconds
 CONF_INTERVAL = "interval"  # int, seconds
 
 # Manual control detection (controller-level)
-CONF_ADAPT_MODE = "adapt_mode"  # AdaptMode enum, default ADAPT_UNSPECIFIED
+CONF_ADAPT_MODE = "adapt_mode"  # AdaptMode enum, default ADAPT_PARTIAL
 
 # Per-light subentry (stored in ConfigSubentry.data)
 CONF_LIGHT_ENTITY_ID = "light_entity_id"
@@ -82,11 +82,11 @@ class AdaptMode(StrEnum):
     """How AL handles lights that already have brightness/color set."""
 
     ADAPT_ALL = "adapt_all"  # Always adapt brightness and color
-    ADAPT_UNSPECIFIED = "adapt_unspecified"  # Adapt only attrs not manually set
+    ADAPT_PARTIAL = "adapt_partial"  # Adapt only attrs not manually set
     ADAPT_NONE = "adapt_none"  # Never adapt (useful for overrides)
 
 
-DEFAULT_ADAPT_MODE = AdaptMode.ADAPT_UNSPECIFIED
+DEFAULT_ADAPT_MODE = AdaptMode.ADAPT_PARTIAL
 
 
 class BrightnessMode(StrEnum):
