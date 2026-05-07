@@ -610,10 +610,10 @@ class LightSubentryFlow(ConfigSubentryFlow):
 
         placeholders = {
             "group": source_label,
-            "total": str(len(members_to_add) + len(members_skipped)),
+            "total": str(len(members_to_add)),
             "members_to_add": "\n".join(f"- {m}" for m in members_to_add) or "(none)",
             "skipped_section": (
-                "Already attached to another controller (skipped):\n"
+                "The following lights are already attached to another controller and will be skipped:\n"
                 + "\n".join(f"- {m} — on {skipped_owners.get(m, 'another controller')}" for m in members_skipped)
                 if members_skipped
                 else ""

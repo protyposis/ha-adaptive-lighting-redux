@@ -237,7 +237,7 @@
         },
         "confirm_split": {
           "title": "Confirm lights to add",
-          "description": "{total} light(s) resolved from your selection ({group}).\n\nAdaptive Lighting controls each bulb individually so settings can be tailored to its capabilities. Light groups have been expanded to their member lights.\n\nWill be added to this controller:\n{members_to_add}\n\n{skipped_section}\n\nProceed?",
+          "description": "Adaptive Lighting controls each bulb individually so settings can be tailored to its capabilities. Light groups have been expanded to their member lights.\n\nThe following {total} light(s) will be added to this controller:\n{members_to_add}\n\n{skipped_section}\n\nProceed?",
           "menu_options": {
             "confirm": "Add these lights",
             "abort": "Cancel"
