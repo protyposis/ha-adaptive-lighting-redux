@@ -155,10 +155,17 @@ class ALStatusSensor(SensorEntity):
         light = self._controller.get_light(self._light_entity_id)
         if light is None:
             return {"sleep_mode": False, "brightness_manual": False, "color_manual": False}
-        return {
+        attrs: dict[str, object] = {
             "sleep_mode": light.sleep_mode,
             "brightness_manual": light.manual.brightness_manual,
             "color_manual": light.manual.color_manual,
             "control_mode": light.workaround.value,
             "control_mode_resolved": self._controller.light_controller.get_workaround_type(self._light_entity_id).value,
         }
+        state = self._hass.states.get(self._light_entity_id)
+        if state is not None:
+            for key in ("brightness", "color_temp_kelvin", "hs_color", "rgb_color", "xy_color"):
+                value = state.attributes.get(key)
+                if value is not None:
+                    attrs[f"current_{key}"] = value
+        return attrs
