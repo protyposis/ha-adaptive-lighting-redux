@@ -45,6 +45,7 @@ CONF_LATEST_SUNSET = "latest_sunset"  # time | None, clock clamp
 CONF_SLEEP_COLOR_TEMP = "sleep_color_temp"  # int, Kelvin
 CONF_SLEEP_BRIGHTNESS = "sleep_brightness"  # int, percent 1-100
 CONF_TRANSITION = "transition"  # int, seconds
+CONF_SLEEP_TRANSITION = "sleep_transition"  # int, seconds; used when sleep mode is toggled on/off
 CONF_INTERVAL = "interval"  # int, seconds
 
 # Manual control detection (controller-level)
@@ -69,6 +70,7 @@ DEFAULT_MAX_BRIGHTNESS = 100
 DEFAULT_SLEEP_COLOR_TEMP = 1000
 DEFAULT_SLEEP_BRIGHTNESS = 1
 DEFAULT_TRANSITION = 45
+DEFAULT_SLEEP_TRANSITION = 10
 DEFAULT_INTERVAL = 90
 DEFAULT_SUNRISE_EVENT = SunEventId.SUNRISE
 DEFAULT_SUNSET_EVENT = SunEventId.SUNSET

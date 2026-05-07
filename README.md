@@ -61,6 +61,7 @@ A controller defines the global behavior for a group of lights. You create a con
 | Sleep color temperature | int | 1000 | Kelvin used when Sleep Mode is active. |
 | Sleep brightness | int | 1 | Brightness percentage used when Sleep Mode is active. |
 | Transition time | int | 45 | Duration in seconds for light changes. |
+| Sleep-mode toggle transition | int | 10 | Duration in seconds applied when Sleep Mode is toggled on or off. Kept short so the toggle feels responsive. |
 | Update interval | int | 90 | Seconds between automatic updates. |
 | Manual control detection | enum | adapt_partial | How to handle manual changes (see below). |
 

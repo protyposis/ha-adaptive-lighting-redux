@@ -47,6 +47,7 @@ from .const import (
     CONF_MIN_COLOR_TEMP,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
+    CONF_SLEEP_TRANSITION,
     CONF_SUNRISE_EVENT,
     CONF_SUNRISE_OFFSET_MINUTES,
     CONF_SUNSET_EVENT,
@@ -61,6 +62,7 @@ from .const import (
     DEFAULT_OFFSET_MINUTES,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
+    DEFAULT_SLEEP_TRANSITION,
     DEFAULT_SUNRISE_EVENT,
     DEFAULT_SUNSET_EVENT,
     DEFAULT_TRANSITION,
@@ -352,7 +354,8 @@ class Controller:
             return
         light.handle_sleep_mode_changed(enabled)
         self.dispatcher.dispatch(SleepModeChanged(entity_id=entity_id, enabled=enabled))
-        await self.async_refresh([entity_id])
+        sleep_transition = int(self.entry.options.get(CONF_SLEEP_TRANSITION, DEFAULT_SLEEP_TRANSITION))
+        await self.async_refresh([entity_id], transition_override=sleep_transition)
 
     def get_light(self, entity_id: str) -> ManagedLight | None:
         return self._lights.get(entity_id)

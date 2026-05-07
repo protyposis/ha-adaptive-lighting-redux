@@ -297,7 +297,7 @@ async def test_sleep_mode_set_and_applied() -> None:
     await controller.set_sleep_mode("light.test", True)
 
     assert light.sleep_mode is True
-    controller.async_refresh.assert_awaited_once_with(["light.test"])
+    controller.async_refresh.assert_awaited_once_with(["light.test"], transition_override=10)
 
 
 def test_controller_config_updated_bounces_timer_on_interval_change() -> None:

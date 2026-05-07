@@ -63,10 +63,12 @@
             "name": "Updates",
             "data": {
               "transition": "Transition duration",
+              "sleep_transition": "Sleep-mode toggle transition",
               "interval": "Update interval"
             },
             "data_description": {
               "transition": "How long lights take to blend from one value to the next, in seconds. Higher values = smoother but slower.",
+              "sleep_transition": "How long lights take to fade in or out when sleep mode is toggled on or off, in seconds. Kept short by default so the toggle feels responsive.",
               "interval": "How often AL recalculates and pushes new values to lights, in seconds. Lower = more precise tracking."
             }
           }
@@ -149,10 +151,12 @@
             "name": "Updates",
             "data": {
               "transition": "Transition duration",
+              "sleep_transition": "Sleep-mode toggle transition",
               "interval": "Update interval"
             },
             "data_description": {
               "transition": "How long lights take to blend from one value to the next, in seconds. Higher values = smoother but slower.",
+              "sleep_transition": "How long lights take to fade in or out when sleep mode is toggled on or off, in seconds. Kept short by default so the toggle feels responsive.",
               "interval": "How often AL recalculates and pushes new values to lights, in seconds. Lower = more precise tracking."
             }
           }
