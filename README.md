@@ -129,7 +129,7 @@ The Control mode setting on each attached light selects how Adaptive Lighting Re
 - **Auto-detect (recommended)**: Auto-detect selects the best mode for a light based on the light's manufacturer, model, and integration.
 - **Default**: Default behavior suitable for most lights.
 - **IKEA Tradfri**: IKEA Tradfri lights cannot transition brightness and color in parallel due to limitations in their firmware, and they ignore commands during color transitions. This mode does not use transitions and works with all Zigbee bridges. Pair with a short update interval (30 seconds) so changes still look gradual.
-- **IKEA Tradfri for Zigbee2MQTT 2.4.0**: IKEA Tradfri lights cannot transition brightness and color in parallel due to limitations in their firmware, and they ignore commands during color transitions. This mode splits updates into two sequential commands so both transition smoothly, and relies on a workaround in Zigbee2MQTT to prevent ignored commands.
+- **IKEA Tradfri for Zigbee2MQTT 2.4.0+**: IKEA Tradfri lights cannot transition brightness and color in parallel due to limitations in their firmware, and they ignore commands during color transitions. This mode splits updates into two sequential commands so both transition smoothly, and relies on a workaround in Zigbee2MQTT to prevent ignored commands.
 
 ## FAQ / Troubleshooting
 

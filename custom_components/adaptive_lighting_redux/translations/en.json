@@ -343,7 +343,7 @@
         "auto": "Auto-detect (recommended)",
         "none": "Default",
         "tradfri": "IKEA Tradfri",
-        "tradfri_z2m": "IKEA Tradfri for Zigbee2MQTT 2.4.0"
+        "tradfri_z2m": "IKEA Tradfri for Zigbee2MQTT 2.4.0+"
       }
     }
   }
