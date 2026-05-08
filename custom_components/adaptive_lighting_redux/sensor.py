@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
-from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT
+from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT, WorkaroundType
 from .controller import Controller
 from .device_helpers import bind_to_light_device
 from .dispatcher import ConfigUpdated, ControllerConfigUpdated, LightStateChanged, SleepModeChanged
@@ -25,6 +25,10 @@ _DESCRIPTION = SensorEntityDescription(
     translation_key="al_status",
     entity_category=EntityCategory.DIAGNOSTIC,
 )
+
+
+def _control_mode_label(workaround: WorkaroundType) -> str:
+    return "standard" if workaround == WorkaroundType.NONE else workaround.value
 
 
 async def async_setup_entry(
@@ -159,8 +163,10 @@ class ALStatusSensor(SensorEntity):
             "sleep_mode": light.sleep_mode,
             "brightness_manual": light.manual.brightness_manual,
             "color_manual": light.manual.color_manual,
-            "control_mode": light.workaround.value,
-            "control_mode_resolved": self._controller.light_controller.get_workaround_type(self._light_entity_id).value,
+            "control_mode": _control_mode_label(light.workaround),
+            "control_mode_resolved": _control_mode_label(
+                self._controller.light_controller.get_workaround_type(self._light_entity_id)
+            ),
         }
         state = self._hass.states.get(self._light_entity_id)
         if state is not None:

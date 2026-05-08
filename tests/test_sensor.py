@@ -110,8 +110,8 @@ def test_extra_state_attributes_adapting() -> None:
         "sleep_mode": False,
         "brightness_manual": False,
         "color_manual": False,
-        "control_mode": "none",
-        "control_mode_resolved": "none",
+        "control_mode": "standard",
+        "control_mode_resolved": "standard",
     }
 
 
