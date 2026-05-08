@@ -69,8 +69,15 @@ class LightCapabilities:
 
     @property
     def supports_color_temp(self) -> bool:
-        """True if the light supports color temperature."""
-        return CM_COLOR_TEMP in self.supported_color_modes
+        """
+        True if the light supports color temperature.
+
+        Includes lights without native ``color_temp`` mode but with any color
+        mode (RGB/RGBW/RGBWW/HS/XY): HA's ``light`` component emulates
+        ``color_temp_kelvin`` for those by converting to ``rgbww_color`` or
+        ``hs_color`` internally (see ``components/light/__init__.py``).
+        """
+        return CM_COLOR_TEMP in self.supported_color_modes or self.supports_color
 
     @property
     def supports_color(self) -> bool:

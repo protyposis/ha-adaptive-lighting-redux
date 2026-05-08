@@ -56,13 +56,37 @@ def test_hs_mode() -> None:
     c = caps(modes=[CM_HS])
     assert c.supports_brightness
     assert c.supports_color
-    assert not c.supports_color_temp
+    assert c.supports_color_temp  # HA emulates CT via hs_color
 
 
 def test_rgb_mode() -> None:
     c = caps(modes=[CM_RGB])
     assert c.supports_color
-    assert not c.supports_color_temp
+    assert c.supports_color_temp  # HA emulates CT via rgb_color
+
+
+def test_rgbw_mode_implies_color_temp() -> None:
+    from adaptive_lighting_redux.capability_checker import CM_RGBW
+
+    c = caps(modes=[CM_RGBW])
+    assert c.supports_color
+    assert c.supports_color_temp
+
+
+def test_rgbww_mode_implies_color_temp() -> None:
+    from adaptive_lighting_redux.capability_checker import CM_RGBWW
+
+    c = caps(modes=[CM_RGBWW])
+    assert c.supports_color
+    assert c.supports_color_temp
+
+
+def test_xy_mode_implies_color_temp() -> None:
+    from adaptive_lighting_redux.capability_checker import CM_XY
+
+    c = caps(modes=[CM_XY])
+    assert c.supports_color
+    assert c.supports_color_temp
 
 
 def test_combined_ct_and_hs() -> None:
