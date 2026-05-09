@@ -49,7 +49,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install build deps for C extensions (pymicro-vad, pyspeex-noise)
+      - name: Install build deps for C extensions
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential
 
       - name: Install uv
@@ -65,8 +65,8 @@ jobs:
 
       # Install the non-HA dev dependencies (ruff, pyright, pytest, etc.) without
       # pulling in the HA version pinned in uv.lock — we'll install that ourselves.
-      - name: Install dev tools (ruff, pyright, pytest, etc.)
-        run: uv pip install ruff pyright pytest pytest-asyncio colorlog matplotlib
+      - name: Install dev tools
+        run: uv sync --only-group dev --no-install-package pytest-homeassistant-custom-component
 
       - name: Install pytest-homeassistant-custom-component ${{ matrix.pytest-ha-version }} (stable)
         if: matrix.ha-version != 'dev'
