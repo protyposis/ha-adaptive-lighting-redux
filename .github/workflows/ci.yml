@@ -12,13 +12,46 @@ concurrency:
 
 jobs:
   checks:
-    name: Lint, type-check, format, unit + integration tests
+    name: "HA ${{ matrix.ha-version }} (Python ${{ matrix.python-version }})"
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported release (from hacs.json "homeassistant": "2026.3.0").
+          # pytest-homeassistant-custom-component 0.13.317 is the first build that
+          # targets the 2026.3.x series (pins homeassistant==2026.3.1).
+          - ha-label: oldest
+            ha-version: "2026.3.1"
+            python-version: "3.14"
+            pytest-ha-version: "0.13.317"
+            continue-on-error: false
+
+          # Current stable release.
+          - ha-label: latest
+            ha-version: "2026.5.1"
+            python-version: "3.14.2"
+            pytest-ha-version: "0.13.330"
+            continue-on-error: false
+
+          # HA dev branch — allowed to fail; it gives early warning, not a gate.
+          - ha-label: dev
+            ha-version: "dev"
+            python-version: "3.14.4"
+            pytest-ha-version: "0.13.330"
+            continue-on-error: true
+
+    continue-on-error: ${{ matrix.continue-on-error }}
+
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install build deps for assist_satellite C extensions
+      - name: Install build deps for C extensions (pymicro-vad, pyspeex-noise)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential
 
       - name: Install uv
@@ -26,13 +59,32 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Install Python 3.14
-        run: uv python install 3.14
+      - name: Install Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
 
-      - name: Sync dev dependencies
-        run: uv sync --group dev
+      - name: Create virtualenv
+        run: uv venv .venv
 
-      - name: Install HA platform extras (pymicro-vad, pyspeex-noise, PyTurboJPEG)
+      # Install the non-HA dev dependencies (ruff, pyright, pytest, etc.) without
+      # pulling in the HA version pinned in uv.lock — we'll install that ourselves.
+      - name: Install dev tools (ruff, pyright, pytest, etc.)
+        run: uv pip install ruff pyright pytest pytest-asyncio colorlog matplotlib
+
+      - name: Install pytest-homeassistant-custom-component ${{ matrix.pytest-ha-version }} (stable)
+        if: matrix.ha-version != 'dev'
+        run: uv pip install "pytest-homeassistant-custom-component==${{ matrix.pytest-ha-version }}"
+
+      # For the dev slot: install pytest-ha fixtures without its pinned HA, then
+      # layer the live dev branch of HA core on top.
+      - name: Install pytest-homeassistant-custom-component (dev, no-deps)
+        if: matrix.ha-version == 'dev'
+        run: uv pip install --no-deps "pytest-homeassistant-custom-component==${{ matrix.pytest-ha-version }}"
+
+      - name: Install HA from dev branch (dev slot)
+        if: matrix.ha-version == 'dev'
+        run: uv pip install "homeassistant @ git+https://github.com/home-assistant/core@dev"
+
+      - name: Install HA C extensions
         run: uv pip install pymicro-vad==1.0.1 pyspeex-noise==1.0.2 PyTurboJPEG
 
       - name: 1. Lint
