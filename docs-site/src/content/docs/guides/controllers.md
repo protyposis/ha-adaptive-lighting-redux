@@ -1,0 +1,90 @@
+---
+title: Controller options
+description: Every option exposed by the controller config flow.
+---
+
+A **controller** holds the global behavior shared by all lights attached to it. Open **Settings → Devices & Services → Adaptive Lighting Redux → \<controller\> → Configure** to edit any of the options below. Changes take effect immediately and any already-on light is refreshed straight away — no restart required.
+
+## General
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| **Controller name** | string | `ALX` | Identifies the controller. Used in switch/sleep entity IDs and as the device name. |
+| **When you adjust a light manually…** (`adapt_mode`) | enum | *Pause only the adjusted attribute* | What happens after a manual brightness/color change. See [Manual control](../manual-control/). |
+| **Match colors across lights in the same room** (`room_color_normalization`) | bool | `false` | When on, lights sharing a Home Assistant **area** are clamped to a color temperature all of them can reach, so they look the same. Lights must be assigned to areas. |
+
+### Manual control choices
+
+| Value | Meaning |
+|---|---|
+| `adapt_all` | Keep adapting and override manual changes. |
+| `adapt_partial` | **Default.** Only the attribute you changed is paused; the other keeps adapting. |
+| `adapt_none` | Pause all adaptation for that light until manual control is reset. |
+
+## Daylight transitions
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| **Night color temperature** (`min_color_temp`) | int (K) | `2700` | Warmest color used at night. Typical 1800–2700 K. |
+| **Midday color temperature** (`max_color_temp`) | int (K) | `6500` | Coolest color used at solar noon. Typical 5000–6500 K. |
+| **Minimum brightness** (`min_brightness`) | int (1-100 %) | `1` | Lowest brightness AL will set. Used at night and in sleep mode. |
+| **Maximum brightness** (`max_brightness`) | int (1-100 %) | `100` | Highest brightness AL will set. Endpoint of the curve, **not** a proportional cap. |
+| **Brightness curve** (`brightness_mode`) | enum | `natural` | `natural`, `linear`, or `tanh`. See [Brightness curves](../visualizations/). |
+| **Sunrise anchor event** (`sunrise_event`) | enum | `sunrise` | Which solar event drives the morning end of the curve. See [Solar events](../solar-events/). |
+| **Sunset anchor event** (`sunset_event`) | enum | `sunset` | Which solar event drives the evening end of the curve. |
+| **Sunrise offset** (`sunrise_offset_minutes`) | int (-180..180) | `0` | Shift the resolved sunrise earlier (negative) or later (positive). |
+| **Sunset offset** (`sunset_offset_minutes`) | int (-180..180) | `0` | Shift the resolved sunset earlier (negative) or later (positive). |
+| **Earliest sunrise** (`earliest_sunrise`) | time | *empty* | Never let the resolved sunrise be earlier than this clock time. |
+| **Latest sunrise** (`latest_sunrise`) | time | *empty* | Never let the resolved sunrise be later than this clock time. |
+| **Earliest sunset** (`earliest_sunset`) | time | *empty* | Never let the resolved sunset be earlier than this clock time. |
+| **Latest sunset** (`latest_sunset`) | time | *empty* | Never let the resolved sunset be later than this clock time. |
+
+`earliest_*` and `latest_*` are clock clamps — useful at high latitudes where the sun comes up at 03:00 in summer or never rises in winter. Leave empty to always follow the sun. The flow rejects an `earliest_*` that is not strictly before its `latest_*`.
+
+## Sleep mode
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| **Sleep color temperature** (`sleep_color_temp`) | int (K) | `1000` | Color used while [Sleep mode](../sleep-mode/) is active. |
+| **Sleep brightness** (`sleep_brightness`) | int (1-100 %) | `1` | Brightness used while sleep mode is active. |
+
+## Updates
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| **Transition duration** (`transition`) | int (s) | `45` | How long lights take to blend to new values. Higher = smoother but slower. |
+| **Sleep-mode toggle transition** (`sleep_transition`) | int (s) | `10` | Transition applied **only when sleep mode is toggled on or off**. Kept short so the toggle feels responsive. |
+| **Update interval** (`interval`) | int (s) | `90` | How often AL recalculates and pushes values to lights that are on. Lower = more precise tracking, higher CPU. |
+
+:::tip
+Keep `transition` ≤ `interval`. If transitions are longer than the interval, consecutive commands overlap and lights may appear to jitter.
+:::
+
+## Defaults at a glance
+
+```yaml
+adapt_mode: adapt_partial
+room_color_normalization: false
+min_color_temp: 2700        # warmest, used at night
+max_color_temp: 6500        # coolest, used at solar noon
+min_brightness: 1
+max_brightness: 100
+brightness_mode: natural
+sunrise_event: sunrise
+sunset_event: sunset
+sunrise_offset_minutes: 0
+sunset_offset_minutes: 0
+sleep_color_temp: 1000
+sleep_brightness: 1
+transition: 45
+sleep_transition: 10
+interval: 90
+```
+
+## What is *not* configurable on the controller
+
+These behaviors are controlled per-light, not on the controller:
+
+- **Control mode (workaround):** see [Light customization](../light-customization/#control-mode).
+- **Per-light range overrides:** see [Light customization](../light-customization/#overrides).
+- **Per-light manual-control mode:** override only for one light; the controller default applies otherwise.

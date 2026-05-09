@@ -1,0 +1,55 @@
+---
+title: Adaptive Lighting Redux
+description: Home Assistant integration that follows the sun for natural circadian lighting.
+template: splash
+hero:
+  tagline: Brightness and color temperature that follow the real sun cycle for your location — push-based, low-overhead, multi-controller.
+  image:
+    file: ../../assets/icon-light.png
+  actions:
+    - text: Install
+      link: ./guides/installation/
+      icon: right-arrow
+      variant: primary
+    - text: View on GitHub
+      link: https://github.com/protyposis/adaptive-lighting-redux
+      icon: external
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## Why Adaptive Lighting Redux
+
+A ground-up rewrite of the original Adaptive Lighting integration with a cleaner architecture, lower runtime overhead, and richer solar-event support.
+
+<CardGrid stagger>
+  <Card title="Push-based, no two-step" icon="rocket">
+    Adaptive values are injected at `light.turn_on` time. Lights come up at the right values, no flicker.
+  </Card>
+  <Card title="18 solar anchors" icon="sun">
+    Pick anything from astronomical dawn to visible (terrain-aware) sunset as your morning/evening anchor.
+  </Card>
+  <Card title="Per-attribute manual detection" icon="setting">
+    Brightness and color are tracked separately. Adjust one — adaptation respects it without freezing the other.
+  </Card>
+  <Card title="Multiple controllers" icon="puzzle">
+    Independent settings per area. Light groups are auto-split so each member follows its owning controller.
+  </Card>
+  <Card title="Cross-controller groups" icon="add-document">
+    Turning on a group adapts each member through the controller that owns it.
+  </Card>
+  <Card title="Diagnostics built-in" icon="seti:config">
+    Today's full event timeline plus the local PVGIS horizon profile in every diagnostics dump.
+  </Card>
+</CardGrid>
+
+## Getting started
+
+Begin with [Installation](./guides/installation/), then walk through [First setup](./guides/setup/). After that, dive into [Controllers](./guides/controllers/) and [Brightness curves](./guides/visualizations/) to tune behavior.
+
+## Help and reference
+
+- [Debugging](./guides/debugging/) — logs, diagnostics, common issues
+- [Services reference](./reference/services/) — `set_manual_control`
+- [Sensors & switches](./reference/sensors-switches/) — entity reference
+- [Migration from upstream Adaptive Lighting](./guides/migration/)

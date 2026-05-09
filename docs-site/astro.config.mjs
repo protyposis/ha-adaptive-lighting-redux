@@ -1,0 +1,66 @@
+// @ts-check
+import { defineConfig } from "astro/config";
+import starlight from "@astrojs/starlight";
+
+// https://astro.build/config
+export default defineConfig({
+  site: "https://protyposis.github.io",
+  base: "/adaptive-lighting-redux/",
+  integrations: [
+    starlight({
+      title: "Adaptive Lighting Redux",
+      description:
+        "Home Assistant custom integration that adapts brightness and color temperature to the natural sun cycle.",
+      logo: {
+        light: "./src/assets/icon-light.png",
+        dark: "./src/assets/icon-dark.png",
+        replacesTitle: false,
+      },
+      social: {
+        github: "https://github.com/protyposis/adaptive-lighting-redux",
+      },
+      editLink: {
+        baseUrl:
+          "https://github.com/protyposis/adaptive-lighting-redux/edit/main/docs-site/",
+      },
+      sidebar: [
+        {
+          label: "Getting started",
+          items: [
+            { label: "Introduction", slug: "" },
+            { label: "Installation", slug: "guides/installation" },
+            { label: "First setup", slug: "guides/setup" },
+          ],
+        },
+        {
+          label: "Concepts",
+          items: [
+            { label: "Solar events", slug: "guides/solar-events" },
+            { label: "Brightness curves", slug: "guides/visualizations" },
+            { label: "Manual control", slug: "guides/manual-control" },
+            { label: "Sleep mode", slug: "guides/sleep-mode" },
+          ],
+        },
+        {
+          label: "Configuration",
+          items: [
+            { label: "Controllers", slug: "guides/controllers" },
+            { label: "Light customization", slug: "guides/light-customization" },
+            { label: "Light groups", slug: "guides/light-groups" },
+          ],
+        },
+        {
+          label: "Reference",
+          items: [
+            { label: "Services", slug: "reference/services" },
+            { label: "Sensors & switches", slug: "reference/sensors-switches" },
+            { label: "Debugging", slug: "guides/debugging" },
+            { label: "Migration", slug: "guides/migration" },
+            { label: "Removal", slug: "guides/removal" },
+            { label: "Privacy", slug: "guides/privacy" },
+          ],
+        },
+      ],
+    }),
+  ],
+});

@@ -1,0 +1,90 @@
+---
+title: Debugging
+description: Logs, diagnostics dumps, and common issues.
+---
+
+When adaptation does not behave the way you expect, work through these tools in order.
+
+## 1. Check the status sensor
+
+`sensor.alx_<light>` tells you immediately what state the integration thinks the light is in. See [Sensors & switches](/adaptive-lighting-redux/reference/sensors-switches/) for what each state means.
+
+The most common cases:
+
+- **`disabled`** — the controller switch or per-light switch is off.
+- **`paused`** — manual control was detected. Turn the light off and on again, or call `set_manual_control` with `false`.
+- **`unsupported`** — the light is on/off only. The integration cannot adapt brightness or color temperature.
+- **`idle`** — the light is currently off; nothing to do.
+
+## 2. Enable debug logging
+
+Add to `configuration.yaml`:
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.adaptive_lighting_redux: debug
+```
+
+Restart Home Assistant. The log will show every interceptor decision, every periodic refresh, and every dispatcher event. Look for:
+
+- Lines from `interceptor` — these tell you whether your `light.turn_on` call was modified, and which adaptive values were injected.
+- Lines from `controller` and `controller.tick` — these show the periodic refresh.
+- Lines from `manual_control` — these show what attributes were marked manual and why.
+
+## 3. Download a diagnostics dump
+
+**Settings → Devices & Services → Adaptive Lighting Redux → ⋮ → Download diagnostics**.
+
+The dump is JSON and includes:
+
+- Controller `data`, `options`, and every subentry (with the per-light overrides).
+- The current sun elevation in degrees.
+- The five primary solar events used today (`dawn`, `sunrise`, `noon`, `sunset`, `dusk`) plus visible sunrise/sunset.
+- A `today_sun_events` list with **all 18** solar event anchors for today, both in UTC and local time, with availability and reason for any unavailable events.
+- A `horizon_profile` block with the cached PVGIS samples (`azimuths_deg`, `heights_deg`) plus visible-event errors if any.
+- For each managed light: on/off state, sleep flag, configured + resolved control mode, current adaptive brightness/CT, manual flags, and detected capabilities.
+
+This is the single most useful artifact for diagnosing "why did the light go to value X at time Y?".
+
+## Common issues
+
+### "My new IKEA Tradfri bulb flickers on turn-on"
+
+Switch the [light's control mode](/adaptive-lighting-redux/guides/light-customization/#control-mode) to `tradfri` (Zigbee2MQTT users: `tradfri_z2m`). The `auto` mode tries to detect this from manufacturer/model strings but does not catch every variant.
+
+### "Brightness or color does not change throughout the day"
+
+Check, in order:
+
+1. The status sensor. Anything other than `adapting_all` / `adapting_brightness` / `adapting_color` means adaptation is intentionally not running.
+2. The controller's [adapt mode](/adaptive-lighting-redux/guides/controllers/#adaptation-mode). `adapt_partial` is the default and respects manual flags; `adapt_off` disables adaptation entirely.
+3. The diagnostics dump. Compare `adaptive_brightness_pct` and `adaptive_color_temp_kelvin` for the affected light against what you expect at the current sun elevation.
+
+### "Lights jump back to adaptive values after I dim them with the wall switch / app"
+
+This is the manual-control system at work. By default, manually changing brightness pauses **only brightness**; color continues to adapt. To stop the light from being touched at all, call `set_manual_control` with `manual_control: true`, or turn the per-light switch off.
+
+See the [manual control guide](/adaptive-lighting-redux/guides/manual-control/) for how detection works.
+
+### "Visible sunrise / visible sunset is missing or wrong"
+
+The integration fetches a horizon profile from PVGIS the first time the controller starts, then caches it under `<config>/.storage/adaptive_lighting_redux/`. Look at `horizon_profile` in the diagnostics dump:
+
+- `available: false` — PVGIS could not be reached or returned an error. Check your internet connection. The cache is permanent; once written, the integration never re-fetches.
+- `available: true` but `visible_events_error` is set — the sun never rises above your local horizon at this date/latitude (e.g. polar winter). The integration falls back to standard sunrise/sunset.
+
+See the [solar events guide](/adaptive-lighting-redux/guides/solar-events/) for the full fallback chain.
+
+### "Two controllers fight over the same light"
+
+A light can only belong to one controller. The Add-light flow blocks attaching a light that is already attached. If you got into this state by manually editing storage files, remove one of the subentries.
+
+### "It still does not work"
+
+Open an issue at <https://github.com/protyposis/adaptive-lighting-redux/issues> with:
+
+- The diagnostics dump (redact lat/lon if you want).
+- Debug-level logs covering one full reproduction of the problem.
+- A description of expected vs. actual behavior.
