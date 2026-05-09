@@ -116,6 +116,7 @@ class MissingLightRepairFlow(RepairsFlow):
 
         if user_input is not None:
             self.hass.config_entries.async_remove_subentry(entry, self._subentry_id)
+            ir.async_delete_issue(self.hass, DOMAIN, _issue_id(self._entry_id, self._subentry_id))
             return self.async_create_entry(title="", data={})
 
         return self.async_show_form(
