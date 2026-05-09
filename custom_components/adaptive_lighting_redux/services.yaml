@@ -1,34 +1,27 @@
-apply:
-  name: Apply now
+set_manual_control:
+  name: Set manual control
   description: >-
-    Immediately push the current adaptive brightness and color temperature to
-    one or more lights, without waiting for the next scheduled update.
+    Mark lights as manually controlled (pausing adaptation) or return them to
+    automatic adaptive control. You must specify entity_id, controller_id, or
+    both.
   fields:
     entity_id:
       name: Lights
-      description: >-
-        The light entities to update. Leave empty to update all lights managed
-        by this integration.
+      description: The light entities to change.
       required: false
       selector:
         entity:
           domain: light
           multiple: true
-
-set_manual_control:
-  name: Set manual control
-  description: >-
-    Mark lights as manually controlled (pausing adaptation) or return them to
-    automatic adaptive control.
-  fields:
-    entity_id:
-      name: Lights
-      description: The light entities to change.
-      required: true
+    controller_id:
+      name: Controllers
+      description: >-
+        Adaptive Lighting controllers whose attached lights should be changed.
+        Combined (union) with any entity_id values.
+      required: false
       selector:
-        entity:
-          domain: light
-          multiple: true
+        config_entry:
+          integration: adaptive_lighting_redux
     manual_control:
       name: Manual control
       description: >-

@@ -7,17 +7,16 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.exceptions import ServiceValidationError
 
 from custom_components.adaptive_lighting_redux import services as services_module
 from custom_components.adaptive_lighting_redux.const import (
     DOMAIN,
-    SERVICE_APPLY,
     SERVICE_SET_MANUAL_CONTROL,
 )
 from custom_components.adaptive_lighting_redux.services import (
     _async_remove_controller,
     _get_controllers,
-    _group_entity_ids,
     async_add_controller,
     async_register_services,
     async_unload_services,
@@ -60,18 +59,6 @@ def make_controller(entry_id: str, entity_ids: list[str]) -> SimpleNamespace:
 
 
 @pytest.mark.asyncio
-async def test_apply_calls_controller_refresh() -> None:
-    hass = make_hass()
-    controller = make_controller("entry-1", ["light.one"])
-
-    await async_register_services(hass)
-    async_add_controller(hass, controller)
-    await hass.services.async_call(DOMAIN, SERVICE_APPLY)
-
-    controller.async_refresh.assert_awaited_once_with()
-
-
-@pytest.mark.asyncio
 async def test_set_manual_control_delegates_to_controller(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
     controller = make_controller("entry-1", ["light.one"])
@@ -87,46 +74,6 @@ async def test_set_manual_control_delegates_to_controller(monkeypatch: pytest.Mo
     )
 
     controller.async_set_manual_control.assert_awaited_once_with(["light.one"], True)
-
-
-@pytest.mark.asyncio
-async def test_multiple_controllers_apply_to_correct_lights(monkeypatch: pytest.MonkeyPatch) -> None:
-    hass = make_hass()
-    controller_one = make_controller("entry-1", ["light.one", "light.shared"])
-    controller_two = make_controller("entry-2", ["light.two"])
-
-    await async_register_services(hass)
-    async_add_controller(hass, controller_one)
-    async_add_controller(hass, controller_two)
-    hass.data[DOMAIN]["light_owners"] = {"light.one": "entry-1", "light.two": "entry-2"}
-    monkeypatch.setattr(services_module, "expand_light_groups", lambda _hass, entity_ids: list(entity_ids))
-    await hass.services.async_call(
-        DOMAIN,
-        SERVICE_APPLY,
-        {"entity_id": ["light.one", "light.two"]},
-    )
-
-    controller_one.async_refresh.assert_awaited_once_with(["light.one"])
-    controller_two.async_refresh.assert_awaited_once_with(["light.two"])
-
-
-@pytest.mark.asyncio
-async def test_apply_expands_light_groups(monkeypatch: pytest.MonkeyPatch) -> None:
-    hass = make_hass()
-    controller = make_controller("entry-1", ["light.a", "light.b"])
-
-    await async_register_services(hass)
-    async_add_controller(hass, controller)
-    hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
-    monkeypatch.setattr(
-        services_module,
-        "expand_light_groups",
-        lambda _hass, entity_ids: ["light.a", "light.b"],
-    )
-
-    await hass.services.async_call(DOMAIN, SERVICE_APPLY, {"entity_id": ["light.group"]})
-
-    controller.async_refresh.assert_awaited_once_with(["light.a", "light.b"])
 
 
 @pytest.mark.asyncio
@@ -153,7 +100,7 @@ async def test_set_manual_control_expands_light_groups(monkeypatch: pytest.Monke
 
 
 @pytest.mark.asyncio
-async def test_apply_routes_to_owning_controller(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_set_manual_control_routes_to_owning_controller(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
     controller_one = make_controller("entry-1", ["light.a"])
     controller_two = make_controller("entry-2", ["light.b"])
@@ -168,29 +115,86 @@ async def test_apply_routes_to_owning_controller(monkeypatch: pytest.MonkeyPatch
         lambda _hass, entity_ids: ["light.a", "light.b"],
     )
 
-    await hass.services.async_call(DOMAIN, SERVICE_APPLY, {"entity_id": ["light.group"]})
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SET_MANUAL_CONTROL,
+        {"entity_id": ["light.group"], "manual_control": False},
+    )
 
-    controller_one.async_refresh.assert_awaited_once_with(["light.a"])
-    controller_two.async_refresh.assert_awaited_once_with(["light.b"])
+    controller_one.async_set_manual_control.assert_awaited_once_with(["light.a"], False)
+    controller_two.async_set_manual_control.assert_awaited_once_with(["light.b"], False)
 
 
 @pytest.mark.asyncio
-async def test_apply_ignores_unmanaged_leaves_after_expansion(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_set_manual_control_by_controller_id_targets_all_managed_lights() -> None:
+    hass = make_hass()
+    controller = make_controller("entry-1", ["light.a", "light.b"])
+
+    await async_register_services(hass)
+    async_add_controller(hass, controller)
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SET_MANUAL_CONTROL,
+        {"controller_id": ["entry-1"], "manual_control": True},
+    )
+
+    controller.async_set_manual_control.assert_awaited_once_with(["light.a", "light.b"], True)
+
+
+@pytest.mark.asyncio
+async def test_set_manual_control_unions_entity_id_and_controller_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass = make_hass()
+    controller_one = make_controller("entry-1", ["light.a", "light.b"])
+    controller_two = make_controller("entry-2", ["light.c"])
+
+    await async_register_services(hass)
+    async_add_controller(hass, controller_one)
+    async_add_controller(hass, controller_two)
+    hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.c": "entry-2"}
+    monkeypatch.setattr(services_module, "expand_light_groups", lambda _hass, entity_ids: list(entity_ids))
+
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SET_MANUAL_CONTROL,
+        {
+            "entity_id": ["light.a", "light.c"],
+            "controller_id": ["entry-1"],
+            "manual_control": True,
+        },
+    )
+
+    awaited_one = controller_one.async_set_manual_control.await_args.args[0]
+    assert set(awaited_one) == {"light.a", "light.b"}
+    assert len(awaited_one) == 2
+    controller_two.async_set_manual_control.assert_awaited_once_with(["light.c"], True)
+
+
+@pytest.mark.asyncio
+async def test_set_manual_control_unknown_controller_id_is_ignored() -> None:
     hass = make_hass()
     controller = make_controller("entry-1", ["light.a"])
 
     await async_register_services(hass)
     async_add_controller(hass, controller)
-    hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1"}
-    monkeypatch.setattr(
-        services_module,
-        "expand_light_groups",
-        lambda _hass, entity_ids: ["light.a", "light.unmanaged"],
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SET_MANUAL_CONTROL,
+        {"controller_id": ["entry-does-not-exist"], "manual_control": True},
     )
 
-    await hass.services.async_call(DOMAIN, SERVICE_APPLY, {"entity_id": ["light.group"]})
+    controller.async_set_manual_control.assert_not_awaited()
 
-    controller.async_refresh.assert_awaited_once_with(["light.a"])
+
+@pytest.mark.asyncio
+async def test_set_manual_control_requires_target() -> None:
+    hass = make_hass()
+    await async_register_services(hass)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_SET_MANUAL_CONTROL,
+            {"manual_control": True},
+        )
 
 
 def test_async_remove_controller_returns_false_when_others_remain() -> None:
@@ -220,43 +224,15 @@ def test_async_remove_controller_noop_for_unknown_controller() -> None:
     assert empty is True
 
 
-def test_group_entity_ids_maps_entities_to_controllers() -> None:
-    c1 = make_controller("entry-1", ["light.a", "light.b"])
-    c2 = make_controller("entry-2", ["light.c"])
-    result = _group_entity_ids([c1, c2], ["light.a", "light.c"])
-
-    assert len(result) == 2
-    entry_map = {controller.entry_id: ids for controller, ids in result}
-    assert entry_map["entry-1"] == ["light.a"]
-    assert entry_map["entry-2"] == ["light.c"]
-
-
-def test_group_entity_ids_empty_list_returns_all_entities() -> None:
-    c1 = make_controller("entry-1", ["light.a", "light.b"])
-    result = _group_entity_ids([c1], [])
-
-    assert len(result) == 1
-    _controller, ids = result[0]
-    assert set(ids) == {"light.a", "light.b"}
-
-
-def test_group_entity_ids_skips_unmanaged_entities() -> None:
-    c1 = make_controller("entry-1", ["light.a"])
-    result = _group_entity_ids([c1], ["light.unmanaged"])
-    assert result == []
-
-
 @pytest.mark.asyncio
-async def test_async_unload_services_removes_both_services() -> None:
+async def test_async_unload_services_removes_set_manual_control() -> None:
     hass = make_hass()
     await async_register_services(hass)
 
-    assert hass.services.has_service(DOMAIN, SERVICE_APPLY)
     assert hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
 
     await async_unload_services(hass)
 
-    assert not hass.services.has_service(DOMAIN, SERVICE_APPLY)
     assert not hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
 
 
@@ -279,4 +255,4 @@ def test_async_register_services_is_idempotent() -> None:
     hass = make_hass()
     asyncio.get_event_loop().run_until_complete(async_register_services(hass))
     asyncio.get_event_loop().run_until_complete(async_register_services(hass))
-    assert hass.services.has_service(DOMAIN, SERVICE_APPLY)
+    assert hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)

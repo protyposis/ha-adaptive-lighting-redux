@@ -3,14 +3,14 @@
 # pyright: reportMissingImports=false
 from __future__ import annotations
 
-from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN, SERVICE_APPLY, SERVICE_SET_MANUAL_CONTROL
+from .const import DOMAIN, SERVICE_SET_MANUAL_CONTROL
 from .group_expansion import expand_light_groups
 
 if TYPE_CHECKING:
@@ -18,15 +18,10 @@ if TYPE_CHECKING:
 
 _CONTROLLERS = "controllers"
 
-_APPLY_SCHEMA = vol.Schema(
-    {
-        vol.Optional("entity_id"): vol.All(cv.ensure_list, [cv.entity_id]),
-    }
-)
-
 _SET_MANUAL_CONTROL_SCHEMA = vol.Schema(
     {
-        vol.Required("entity_id"): vol.All(cv.ensure_list, [cv.entity_id]),
+        vol.Optional("entity_id"): vol.All(cv.ensure_list, [cv.entity_id]),
+        vol.Optional("controller_id"): vol.All(cv.ensure_list, [cv.string]),
         vol.Required("manual_control"): cv.boolean,
     }
 )
@@ -41,31 +36,43 @@ def async_add_controller(hass: HomeAssistant, controller: Controller) -> None:
 
 async def async_register_services(hass: HomeAssistant) -> None:
     """Register domain services. Safe to call multiple times."""
-    if hass.services.has_service(DOMAIN, SERVICE_APPLY):
+    if hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL):
         return
 
     store = hass.data.setdefault(DOMAIN, {})
 
-    async def async_handle_apply(call: ServiceCall) -> None:
-        entity_ids = list(call.data.get("entity_id") or [])
-        if entity_ids:
-            grouped = _group_entity_ids_by_owner(store, entity_ids, hass)
-            controllers = _get_controllers(store)
-            for entry_id, target_entity_ids in grouped.items():
-                target_controller = controllers.get(entry_id)
-                if target_controller is None:
-                    continue
-                await target_controller.async_refresh(target_entity_ids)
-            return
-
-        for target_controller in _get_controllers(store).values():
-            await target_controller.async_refresh()
-
     async def async_handle_set_manual_control(call: ServiceCall) -> None:
-        entity_ids = list(call.data["entity_id"])
+        raw_entity_ids = call.data.get("entity_id")
+        raw_controller_ids = call.data.get("controller_id")
+        if not raw_entity_ids and not raw_controller_ids:
+            raise ServiceValidationError("set_manual_control requires at least one of entity_id or controller_id")
         manual_control = bool(call.data["manual_control"])
-        grouped = _group_entity_ids_by_owner(store, entity_ids, hass)
         controllers = _get_controllers(store)
+
+        grouped: dict[str, list[str]] = {}
+
+        if raw_entity_ids:
+            entity_ids = list(raw_entity_ids)
+            owners = store.get("light_owners", {})
+            owner_map = owners if isinstance(owners, dict) else {}
+            for entity_id in expand_light_groups(hass, entity_ids):
+                entry_id = owner_map.get(entity_id)
+                if entry_id is None:
+                    continue
+                grouped.setdefault(entry_id, []).append(entity_id)
+
+        if raw_controller_ids:
+            for entry_id in raw_controller_ids:
+                controller = controllers.get(entry_id)
+                if controller is None:
+                    continue
+                bucket = grouped.setdefault(entry_id, [])
+                seen = set(bucket)
+                for entity_id in controller.managed_entity_ids:
+                    if entity_id not in seen:
+                        bucket.append(entity_id)
+                        seen.add(entity_id)
+
         for entry_id, target_entity_ids in grouped.items():
             target_controller = controllers.get(entry_id)
             if target_controller is None:
@@ -77,12 +84,6 @@ async def async_register_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         DOMAIN,
-        SERVICE_APPLY,
-        async_handle_apply,
-        schema=_APPLY_SCHEMA,
-    )
-    hass.services.async_register(
-        DOMAIN,
         SERVICE_SET_MANUAL_CONTROL,
         async_handle_set_manual_control,
         schema=_SET_MANUAL_CONTROL_SCHEMA,
@@ -91,8 +92,6 @@ async def async_register_services(hass: HomeAssistant) -> None:
 
 async def async_unload_services(hass: HomeAssistant) -> None:
     """Remove registered Adaptive Lighting services."""
-    if hass.services.has_service(DOMAIN, SERVICE_APPLY):
-        hass.services.async_remove(DOMAIN, SERVICE_APPLY)
     if hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL):
         hass.services.async_remove(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
 
@@ -103,40 +102,6 @@ def _async_remove_controller(hass: HomeAssistant, controller: Controller) -> boo
     controllers: dict[str, Controller] = store.setdefault(_CONTROLLERS, {})
     controllers.pop(controller.entry_id, None)
     return not controllers
-
-
-def _group_entity_ids(
-    controllers: Iterable[Controller],
-    entity_ids: list[str],
-) -> list[tuple[Controller, list[str]]]:
-    """Map entity IDs to the controllers that manage them."""
-    grouped: list[tuple[Controller, list[str]]] = []
-    wanted = set(entity_ids)
-    for controller in controllers:
-        controller_entity_ids = [
-            entity_id for entity_id in controller.managed_entity_ids if not wanted or entity_id in wanted
-        ]
-        if controller_entity_ids:
-            grouped.append((controller, controller_entity_ids))
-    return grouped
-
-
-def _group_entity_ids_by_owner(
-    store: dict[str, object],
-    entity_ids: list[str],
-    hass: HomeAssistant,
-) -> dict[str, list[str]]:
-    """Expand light groups and bucket entity IDs by owning controller."""
-    owners = store.get("light_owners", {})
-    owner_map = owners if isinstance(owners, dict) else {}
-
-    grouped: dict[str, list[str]] = {}
-    for entity_id in expand_light_groups(hass, entity_ids):
-        entry_id = owner_map.get(entity_id)
-        if entry_id is None:
-            continue
-        grouped.setdefault(entry_id, []).append(entity_id)
-    return grouped
 
 
 def _get_controllers(store: dict[str, object]) -> dict[str, Controller]:

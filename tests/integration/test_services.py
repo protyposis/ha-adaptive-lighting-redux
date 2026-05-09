@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
-from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_ON, STATE_ON
+from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -35,7 +35,6 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SLEEP_COLOR_TEMP,
     DEFAULT_TRANSITION,
     DOMAIN,
-    SERVICE_APPLY,
     SERVICE_SET_MANUAL_CONTROL,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
@@ -115,120 +114,6 @@ async def _setup_integration(
         await hass.async_block_till_done()
 
     return entry, entity_ids
-
-
-async def test_apply_all_lights_no_entity_id(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
-
-    with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, _ = await _setup_integration(
-            hass,
-            [_make_demo_light("svc_apply_1", "Service Apply 1")],
-        )
-
-    refresh_mock = AsyncMock()
-    entry.runtime_data.async_refresh = refresh_mock  # type: ignore[method-assign]
-
-    await hass.services.async_call(DOMAIN, SERVICE_APPLY, {}, blocking=True)
-    await hass.async_block_till_done()
-
-    refresh_mock.assert_awaited_once_with()
-
-
-async def test_apply_specific_entity_id(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
-
-    with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(
-            hass,
-            [
-                _make_demo_light("svc_apply_a", "Service Apply A"),
-                _make_demo_light("svc_apply_b", "Service Apply B"),
-            ],
-        )
-
-    refresh_mock = AsyncMock()
-    entry.runtime_data.async_refresh = refresh_mock  # type: ignore[method-assign]
-
-    await hass.services.async_call(
-        DOMAIN,
-        SERVICE_APPLY,
-        {ATTR_ENTITY_ID: [entity_ids[0]]},
-        blocking=True,
-    )
-    await hass.async_block_till_done()
-
-    refresh_mock.assert_awaited_once()
-    called_ids = refresh_mock.call_args[0][0]
-    assert entity_ids[0] in called_ids
-    assert entity_ids[1] not in called_ids
-
-
-async def test_apply_unknown_entity_id_is_silently_ignored(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
-
-    with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, _ = await _setup_integration(
-            hass,
-            [_make_demo_light("svc_apply_unknown", "Service Apply Unknown")],
-        )
-
-    refresh_mock = AsyncMock()
-    entry.runtime_data.async_refresh = refresh_mock  # type: ignore[method-assign]
-
-    await hass.services.async_call(
-        DOMAIN,
-        SERVICE_APPLY,
-        {ATTR_ENTITY_ID: ["light.does_not_exist"]},
-        blocking=True,
-    )
-    await hass.async_block_till_done()
-
-    refresh_mock.assert_not_awaited()
-
-
-async def test_apply_triggers_light_controller_for_on_light(hass: HomeAssistant) -> None:
-    _, entity_ids = await _setup_integration(
-        hass,
-        [_make_demo_light("svc_apply_on", "Service Apply On")],
-    )
-    light_entity_id = entity_ids[0]
-
-    with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(_MOCK_LOCATION, 0),
-    ):
-        await hass.services.async_call(
-            "light",
-            SERVICE_TURN_ON,
-            {ATTR_ENTITY_ID: light_entity_id},
-            blocking=True,
-        )
-        await hass.async_block_till_done()
-
-    state = hass.states.get(light_entity_id)
-    assert state is not None
-    assert state.state == STATE_ON
-
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
-
-    apply_mock = AsyncMock()
-    with (
-        patch.object(LightAdapter, "async_apply", apply_mock),
-        patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(_MOCK_LOCATION, 0),
-        ),
-    ):
-        await hass.services.async_call(
-            DOMAIN,
-            SERVICE_APPLY,
-            {ATTR_ENTITY_ID: [light_entity_id]},
-            blocking=True,
-        )
-        await hass.async_block_till_done()
-
-    assert apply_mock.await_count == 0
 
 
 async def test_set_manual_control_true_marks_light_manual(hass: HomeAssistant) -> None:
@@ -346,7 +231,6 @@ async def test_services_registered_after_setup(hass: HomeAssistant) -> None:
             [_make_demo_light("svc_reg", "Service Reg")],
         )
 
-    assert hass.services.has_service(DOMAIN, SERVICE_APPLY)
     assert hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
 
 
@@ -359,10 +243,9 @@ async def test_services_removed_after_unload(hass: HomeAssistant) -> None:
             [_make_demo_light("svc_unreg", "Service Unreg")],
         )
 
-    assert hass.services.has_service(DOMAIN, SERVICE_APPLY)
+    assert hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
 
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert not hass.services.has_service(DOMAIN, SERVICE_APPLY)
     assert not hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
