@@ -6,6 +6,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .simulated_light import async_setup_entry as _setup_entry
 
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
