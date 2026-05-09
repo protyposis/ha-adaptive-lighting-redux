@@ -224,6 +224,7 @@ class ManagedLight:
         sleep_brightness_pct: int,
         sleep_color_temp: int,
         kelvin_to_rgb: KelvinToRgb,
+        kelvin_clamp: tuple[int, int] | None = None,
     ) -> dict[str, object] | None:
         """
         Return the service_data to inject into an intercepted turn_on call.
@@ -231,6 +232,10 @@ class ManagedLight:
         Called synchronously by the interceptor before HA executes the service.
         Returns None when there is nothing to inject (no capabilities yet, or
         nothing permitted by adapt_mode + manual state).
+
+        ``kelvin_clamp`` is an optional ``(min_k, max_k)`` applied AFTER the
+        ideal/sleep kelvin has been selected, so the ideal target is preserved
+        but each light is held within the room intersection.
         """
         caps = self._capabilities
         if caps is None:
@@ -245,6 +250,9 @@ class ManagedLight:
         else:
             brightness_pct = adaptive_values.brightness_pct
             color_temp_k = adaptive_values.color_temp_kelvin
+
+        if kelvin_clamp is not None:
+            color_temp_k = _clamp_kelvin(color_temp_k, kelvin_clamp)
 
         patch: dict[str, object] = {}
         if caps.supports_brightness and tracker.should_adapt_brightness(self.entity_id, adapt_mode):
@@ -297,3 +305,10 @@ def _optional_int(value: object) -> int | None:
 
 def _pct_to_brightness(pct: int) -> int:
     return max(1, min(255, round(pct * 255 / 100)))
+
+
+def _clamp_kelvin(kelvin: int, bounds: tuple[int, int]) -> int:
+    lo, hi = bounds
+    if lo > hi:
+        lo, hi = hi, lo
+    return max(lo, min(hi, kelvin))

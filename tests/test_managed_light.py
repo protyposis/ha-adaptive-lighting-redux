@@ -250,3 +250,89 @@ def test_handle_state_changed_off_transition_clears_cache() -> None:
     light.handle_state_changed(new_state_str="off", old_state_str="on", attributes={})
     assert light.last_applied_attrs is None
     assert light._manual.brightness_manual is False
+
+
+def test_build_turn_on_patch_kelvin_clamp_clamps_high() -> None:
+    light = _light()
+    light._capabilities = _caps_both()
+    patch = light.build_turn_on_patch(
+        AdaptMode.ADAPT_ALL,
+        _values(color_temp_kelvin=6500),
+        1,
+        1000,
+        _stub_kelvin_to_rgb,
+        kelvin_clamp=(2700, 4000),
+    )
+    assert patch is not None
+    assert patch["color_temp_kelvin"] == 4000
+
+
+def test_build_turn_on_patch_kelvin_clamp_clamps_low() -> None:
+    light = _light()
+    light._capabilities = _caps_both()
+    patch = light.build_turn_on_patch(
+        AdaptMode.ADAPT_ALL,
+        _values(color_temp_kelvin=2000),
+        1,
+        1000,
+        _stub_kelvin_to_rgb,
+        kelvin_clamp=(2700, 4000),
+    )
+    assert patch is not None
+    assert patch["color_temp_kelvin"] == 2700
+
+
+def test_build_turn_on_patch_kelvin_clamp_passthrough_within_bounds() -> None:
+    light = _light()
+    light._capabilities = _caps_both()
+    patch = light.build_turn_on_patch(
+        AdaptMode.ADAPT_ALL,
+        _values(color_temp_kelvin=3500),
+        1,
+        1000,
+        _stub_kelvin_to_rgb,
+        kelvin_clamp=(2700, 4000),
+    )
+    assert patch is not None
+    assert patch["color_temp_kelvin"] == 3500
+
+
+def test_build_turn_on_patch_kelvin_clamp_none_means_no_clamp() -> None:
+    light = _light()
+    light._capabilities = _caps_both()
+    patch = light.build_turn_on_patch(
+        AdaptMode.ADAPT_ALL, _values(color_temp_kelvin=6500), 1, 1000, _stub_kelvin_to_rgb, kelvin_clamp=None
+    )
+    assert patch is not None
+    assert patch["color_temp_kelvin"] == 6500
+
+
+def test_build_turn_on_patch_kelvin_clamp_applied_in_sleep_mode() -> None:
+    light = _light()
+    light._capabilities = _caps_both()
+    light.sleep_mode = True
+    patch = light.build_turn_on_patch(
+        AdaptMode.ADAPT_ALL,
+        _values(),
+        1,
+        1000,
+        _stub_kelvin_to_rgb,
+        kelvin_clamp=(2700, 4000),
+    )
+    assert patch is not None
+    assert patch["color_temp_kelvin"] == 2700
+
+
+def test_build_turn_on_patch_kelvin_clamp_swapped_bounds_normalized() -> None:
+    light = _light()
+    light._capabilities = _caps_both()
+    patch = light.build_turn_on_patch(
+        AdaptMode.ADAPT_ALL,
+        _values(color_temp_kelvin=6500),
+        1,
+        1000,
+        _stub_kelvin_to_rgb,
+        kelvin_clamp=(4000, 2700),
+    )
+    assert patch is not None
+    assert patch["color_temp_kelvin"] == 4000
