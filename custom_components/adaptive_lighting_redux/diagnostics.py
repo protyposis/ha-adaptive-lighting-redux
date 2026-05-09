@@ -1,14 +1,32 @@
 # pyright: reportMissingImports=false
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
+from astral import Observer
+from astral.sun import midnight, noon
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import sun as sun_helper
 from homeassistant.util import dt as dt_util
 
 from .const import ENTRY_TYPE_SIMULATED
 from .controller import Controller
+from .event_resolver import _compute_primitive
+from .horizon import (
+    HorizonError,
+    HorizonProfile,
+    VisibleSunEvents,
+    visible_sun_events_from_horizon,
+)
+from .horizon_cache import get_horizon_cache
+from .sun_events import (
+    EVENING_EVENTS_CHRONOLOGICAL,
+    MORNING_EVENTS_CHRONOLOGICAL,
+    SunEventId,
+)
 
 
 async def async_get_config_entry_diagnostics(
@@ -57,6 +75,7 @@ async def async_get_config_entry_diagnostics(
             "visible_sunrise": solar_events.visible_sunrise.isoformat() if solar_events.visible_sunrise else None,
             "visible_sunset": solar_events.visible_sunset.isoformat() if solar_events.visible_sunset else None,
         }
+    base["today_sun_events"], base["horizon_profile"] = await _build_today_sun_events(hass)
     lights: dict[str, Any] = {}
     for entity_id in controller.managed_entity_ids:
         light = controller.get_light(entity_id)
@@ -89,3 +108,121 @@ async def async_get_config_entry_diagnostics(
         }
     base["lights"] = lights
     return base
+
+
+async def _build_today_sun_events(
+    hass: HomeAssistant,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Build today's full sun-event list plus the local horizon profile.
+
+    Mirrors the data the runtime uses to anchor adaptation. Each event row
+    carries UTC + local time, and visible sunrise/sunset additionally carry the
+    interpolated terrain horizon height. The horizon block surfaces the raw
+    PVGIS azimuth/height samples so the cache state is fully inspectable.
+    """
+
+    try:
+        location, _elevation = sun_helper.get_astral_location(hass)
+    except Exception as exc:
+        return [], {"available": False, "error": f"location_unavailable: {exc}"}
+
+    observer = location.observer
+    latitude = float(observer.latitude)
+    longitude = float(observer.longitude)
+    tz_name = str(location.timezone)
+    tz = ZoneInfo(tz_name)
+    today = dt_util.now(tz).date()
+    horizon_block: dict[str, Any] = {"latitude": latitude, "longitude": longitude}
+    horizon: HorizonProfile | None = None
+    try:
+        horizon = await get_horizon_cache(hass).async_get_horizon(latitude, longitude)
+    except HorizonError as exc:
+        horizon_block["available"] = False
+        horizon_block["error"] = str(exc)
+    else:
+        horizon_block["available"] = True
+        horizon_block["point_count"] = len(horizon.azimuths_deg)
+        horizon_block["azimuths_deg"] = list(horizon.azimuths_deg)
+        horizon_block["heights_deg"] = list(horizon.heights_deg)
+
+    visible: VisibleSunEvents | None = None
+    if horizon is not None:
+        try:
+            visible = await hass.async_add_executor_job(
+                visible_sun_events_from_horizon,
+                latitude,
+                longitude,
+                today,
+                tz_name,
+                horizon,
+            )
+        except HorizonError as exc:
+            horizon_block["visible_events_error"] = str(exc)
+
+    rows: list[dict[str, Any]] = []
+    for event_id in MORNING_EVENTS_CHRONOLOGICAL:
+        rows.append(_event_row(event_id, observer, today, tz, visible))
+    rows.append(_synthetic_row("solar_noon", noon(observer, today, tzinfo=UTC), tz))
+    for event_id in EVENING_EVENTS_CHRONOLOGICAL:
+        rows.append(_event_row(event_id, observer, today, tz, visible))
+    rows.append(
+        _synthetic_row(
+            "solar_midnight",
+            midnight(observer, today + timedelta(days=1), tzinfo=UTC),
+            tz,
+        )
+    )
+    rows.sort(key=_sort_key)
+    return rows, horizon_block
+
+
+def _event_row(
+    event_id: SunEventId,
+    observer: Observer,
+    day: Any,
+    tz: ZoneInfo,
+    visible: VisibleSunEvents | None,
+) -> dict[str, Any]:
+    row: dict[str, Any] = {"event": event_id.value}
+    if event_id is SunEventId.VISIBLE_SUNRISE:
+        return row | _visible_event_fields(visible.sunrise if visible else None, tz)
+    if event_id is SunEventId.VISIBLE_SUNSET:
+        return row | _visible_event_fields(visible.sunset if visible else None, tz)
+    try:
+        moment = _compute_primitive(event_id, observer, day)
+    except ValueError as exc:
+        row["available"] = False
+        row["reason"] = str(exc)
+        return row
+    return row | _time_fields(moment, tz)
+
+
+def _visible_event_fields(event: Any, tz: ZoneInfo) -> dict[str, Any]:
+    if event is None or event.visible_time is None:
+        return {"available": False, "reason": "horizon_data_unavailable_or_no_intersection"}
+    return _time_fields(event.visible_time, tz) | {
+        "horizon_height_deg": event.horizon_height_deg,
+        "visible_solar_elevation_deg": event.visible_solar_elevation_deg,
+        "visible_azimuth_deg": event.visible_azimuth_deg,
+        "ideal_time_utc": event.ideal_time.isoformat() if event.ideal_time else None,
+        "ideal_horizon_height_deg": event.ideal_horizon_height_deg,
+        "precision_seconds": event.precision_seconds,
+    }
+
+
+def _synthetic_row(name: str, moment: datetime, tz: ZoneInfo) -> dict[str, Any]:
+    return {"event": name} | _time_fields(moment, tz)
+
+
+def _time_fields(moment: datetime, tz: ZoneInfo) -> dict[str, Any]:
+    return {
+        "available": True,
+        "time_utc": moment.astimezone(UTC).isoformat(),
+        "time_local": moment.astimezone(tz).isoformat(),
+    }
+
+
+def _sort_key(row: dict[str, Any]) -> tuple[int, str]:
+    # Unavailable rows sort to the end while preserving their declared order
+    # within their group via the event name.
+    return (0, row["time_utc"]) if row.get("available") else (1, str(row.get("event", "")))
