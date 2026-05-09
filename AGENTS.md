@@ -183,6 +183,7 @@ The integration is split into pure-Python modules with no HA dependency, and thi
 | `sun_tracker.py` | Solar event math via `astral` | None |
 | `capability_checker.py` | Detects what a light supports from state attributes | Type-check only |
 | `manual_tracker.py` | Tracks per-light manual override state | None |
+| `area_resolver.py` | Pure intersection logic + thin HA helper for entity→area resolution (entity area, device area fallback). Mirrors `config_flow._friendly_title`'s registry-lookup pattern; results are cached in the controller and invalidated on registry events, never recomputed per tick. | Light |
 | `coordinator.py` | Orchestrates all of the above; wires HA events and timers | Heavy |
 | `light_controller.py` | Issues `light.turn_on` service calls with AL context | Heavy |
 | `hass_utils.py` | Service call interception utility | Heavy |
