@@ -14,7 +14,7 @@
             "data_description": {
               "name": "A short name that identifies this group of lights, e.g. Living room or Bedroom.",
               "adapt_mode": "Choose what happens when you manually change a light's brightness or color.",
-              "room_color_normalization": "When on, lights sharing a Home Assistant area are clamped to a color temperature all of them can reach, so they look the same. Lights must be assigned to areas for this to work; lights in different areas keep their full range."
+              "room_color_normalization": "When on, lights sharing a Home Assistant area are limited to a color temperature all of them can reach, so they look the same. Lights must be assigned to areas for this to work."
             }
           },
           "daylight": {
@@ -104,7 +104,7 @@
             "data_description": {
               "controller_name": "Rename this controller.",
               "adapt_mode": "Choose what happens when you manually change a light's brightness or color.",
-              "room_color_normalization": "When on, lights sharing a Home Assistant area are clamped to a color temperature all of them can reach, so they look the same. Lights must be assigned to areas for this to work; lights in different areas keep their full range."
+              "room_color_normalization": "When on, lights sharing a Home Assistant area are limited to a color temperature all of them can reach, so they look the same. Lights must be assigned to areas for this to work."
             }
           },
           "daylight": {
