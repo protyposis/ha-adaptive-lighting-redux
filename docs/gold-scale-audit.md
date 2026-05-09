@@ -71,8 +71,8 @@ The documentation site itself is **complete** for Gold-tier prose requirements. 
 
 | Requirement | Status | Notes |
 |---|---|---|
-| Asynchronous dependencies only | ✅ | `astral` is sync but called via `hass.async_add_executor_job` for the heavy paths (`horizon.py`) |
-| Web session injected via HA | ⚠️ | `horizon.py` should use `aiohttp_client.async_get_clientsession(hass)` rather than constructing its own session. **Verify.** |
+| Asynchronous dependencies only | ✅ | `astral` is sync and pure-Python (negligible cost); `horizon.py` is async-native via `aiohttp` |
+| Web session injected via HA | ✅ | `horizon_cache.py` obtains the session via `aiohttp_client.async_get_clientsession(hass)` and passes it to `async_fetch_pvgis_horizon` |
 | Strict typing across the board | ⛔ | Same blanket-suppression issue as Gold |
 
 **Blockers for Platinum:**
@@ -99,6 +99,5 @@ The Starlight site (`docs-site/`) covers every Gold-tier documentation requireme
 
 1. **Build site locally** and link-check: `cd docs-site && npm install && npm run build`.
 2. Implement a `repairs.py` flow for missing-entity recovery.
-3. Audit `horizon.py` for HA-managed `aiohttp` session usage.
-4. Add CI workflow running the 5 DoD checks.
-5. Once repairs flow lands, re-audit and bump quality scale claim in `manifest.json`.
+3. Add CI workflow running the 5 DoD checks.
+4. Once repairs flow lands, re-audit and bump quality scale claim in `manifest.json`.

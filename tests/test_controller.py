@@ -579,7 +579,7 @@ def test_on_external_turn_on_detected_marks_both_manual() -> None:
 
 
 @pytest.mark.asyncio
-async def test_horizon_cache_marks_unavailable_on_request_error() -> None:
+async def test_horizon_cache_marks_unavailable_on_request_error(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
     hass.config.path = MagicMock(return_value="/tmp/al_test_cache")
     hass.data = {}
@@ -588,10 +588,17 @@ async def test_horizon_cache_marks_unavailable_on_request_error() -> None:
     key = (48.0, 16.0)
     assert key not in cache._unavailable
 
-    def _raise(*_a: object, **_kw: object) -> None:
+    async def _raise(*_a: object, **_kw: object) -> None:
         raise HorizonRequestError("HTTP 400: BAD REQUEST")
 
-    hass.async_add_executor_job = AsyncMock(side_effect=_raise)
+    monkeypatch.setattr(
+        "custom_components.adaptive_lighting_redux.horizon_cache.async_fetch_pvgis_horizon",
+        _raise,
+    )
+    monkeypatch.setattr(
+        "custom_components.adaptive_lighting_redux.horizon_cache.async_get_clientsession",
+        lambda _hass: object(),
+    )
 
     with pytest.raises(HorizonRequestError):
         await cache.async_get_horizon(48.0, 16.0)

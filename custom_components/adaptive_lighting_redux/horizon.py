@@ -8,11 +8,9 @@ import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
+import aiohttp
 from astral import Observer
 from astral.sun import azimuth, elevation, sunrise, sunset
 
@@ -68,29 +66,33 @@ def _pvgis_azimuth_to_compass_deg(pvgis_azimuth_deg: float) -> float:
     return (180.0 + pvgis_azimuth_deg) % 360.0
 
 
-def fetch_pvgis_horizon(
+async def async_fetch_pvgis_horizon(
+    session: aiohttp.ClientSession,
     latitude: float,
     longitude: float,
     timeout_seconds: int = 20,
 ) -> HorizonProfile:
-    """Fetch PVGIS terrain horizon data for one location."""
+    """Fetch PVGIS terrain horizon data for one location (async)."""
 
-    query = urlencode({"lat": latitude, "lon": longitude, "outputformat": "csv"})
-    url = f"{PVGIS_PRINTHORIZON_URL}?{query}"
+    params = {"lat": latitude, "lon": longitude, "outputformat": "csv"}
+    timeout = aiohttp.ClientTimeout(total=timeout_seconds)
 
     try:
-        with urlopen(url, timeout=timeout_seconds) as response:
-            status = getattr(response, "status", 200)
-            if status < 200 or status >= 300:
-                raise HorizonRequestError(f"PVGIS returned HTTP status {status}.")
-            raw = response.read()
-    except HTTPError as exc:
-        raise HorizonRequestError(f"PVGIS horizon request failed with HTTP {exc.code}: {exc.reason}") from exc
-    except URLError as exc:
-        raise HorizonRequestError(f"PVGIS horizon request failed: {exc.reason}") from exc
+        async with session.get(PVGIS_PRINTHORIZON_URL, params=params, timeout=timeout) as response:
+            if response.status < 200 or response.status >= 300:
+                raise HorizonRequestError(f"PVGIS returned HTTP status {response.status}.")
+            raw = await response.read()
     except TimeoutError as exc:
         raise HorizonRequestError(f"PVGIS horizon request timed out after {timeout_seconds} seconds.") from exc
+    except aiohttp.ClientResponseError as exc:
+        raise HorizonRequestError(f"PVGIS horizon request failed with HTTP {exc.status}: {exc.message}") from exc
+    except aiohttp.ClientError as exc:
+        raise HorizonRequestError(f"PVGIS horizon request failed: {exc}") from exc
 
+    return _parse_pvgis_response(raw)
+
+
+def _parse_pvgis_response(raw: bytes) -> HorizonProfile:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -214,7 +216,8 @@ def visible_sun_events_from_horizon(
     return VisibleSunEvents(sunrise=sunrise_event, sunset=sunset_event)
 
 
-def visible_sun_events(
+async def async_visible_sun_events(
+    session: aiohttp.ClientSession,
     latitude: float,
     longitude: float,
     day: date,
@@ -222,9 +225,11 @@ def visible_sun_events(
     step_seconds: int = 60,
     timeout_seconds: int = 20,
 ) -> tuple[VisibleSunEvents, HorizonProfile]:
-    """Fetch PVGIS horizon and calculate visible sunrise and sunset."""
+    """Fetch PVGIS horizon and calculate visible sunrise and sunset (async)."""
 
-    horizon = fetch_pvgis_horizon(latitude=latitude, longitude=longitude, timeout_seconds=timeout_seconds)
+    horizon = await async_fetch_pvgis_horizon(
+        session, latitude=latitude, longitude=longitude, timeout_seconds=timeout_seconds
+    )
     events = visible_sun_events_from_horizon(
         latitude=latitude,
         longitude=longitude,

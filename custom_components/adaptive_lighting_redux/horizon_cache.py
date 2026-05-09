@@ -8,14 +8,15 @@ from pathlib import Path
 
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import Event, HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import DOMAIN
 from .horizon import (
     HorizonDataError,
     HorizonProfile,
     HorizonRequestError,
+    async_fetch_pvgis_horizon,
     deserialize_horizon_profile,
-    fetch_pvgis_horizon,
     serialize_horizon_profile,
 )
 
@@ -79,11 +80,8 @@ class HorizonCache:
                     _LOGGER.debug("Horizon disk cache unreadable, re-fetching from PVGIS: %s", cache_file)
 
             try:
-                profile = await self._hass.async_add_executor_job(
-                    fetch_pvgis_horizon,
-                    latitude,
-                    longitude,
-                )
+                session = async_get_clientsession(self._hass)
+                profile = await async_fetch_pvgis_horizon(session, latitude, longitude)
             except HorizonRequestError:
                 self._unavailable.add(key)
                 raise

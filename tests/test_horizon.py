@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, date, datetime
 from typing import Self
-from urllib.error import HTTPError, URLError
 
+import aiohttp
 import pytest
 
 from custom_components.adaptive_lighting_redux.horizon import (
@@ -16,11 +17,11 @@ from custom_components.adaptive_lighting_redux.horizon import (
     _interpolate_crossing_time,
     _pvgis_azimuth_to_compass_deg,
     _unique_sorted_pairs,
+    async_fetch_pvgis_horizon,
+    async_visible_sun_events,
     deserialize_horizon_profile,
-    fetch_pvgis_horizon,
     interpolate_horizon_height,
     serialize_horizon_profile,
-    visible_sun_events,
     visible_sun_events_from_horizon,
 )
 
@@ -190,7 +191,6 @@ def test_visible_sun_events_flat_horizon_matches_ideal_events() -> None:
     ],
 )
 def test_visible_sun_events_with_mocked_pvgis_response(
-    monkeypatch: pytest.MonkeyPatch,
     horizon_name: str,
     latitude: float,
     longitude: float,
@@ -199,17 +199,17 @@ def test_visible_sun_events_with_mocked_pvgis_response(
     expected_sunrise: str | None,
     expected_sunset: str | None,
 ) -> None:
-    monkeypatch.setattr(
-        "custom_components.adaptive_lighting_redux.horizon.urlopen",
-        lambda *args, **kwargs: MockResponse(_pvgis_response(HORIZON_HEIGHTS[horizon_name])),
-    )
+    session = _FakeSession(body=_pvgis_response(HORIZON_HEIGHTS[horizon_name]))
 
-    events, horizon = visible_sun_events(
-        latitude=latitude,
-        longitude=longitude,
-        day=day,
-        timezone_name=timezone_name,
-        step_seconds=30,
+    events, horizon = _run(
+        async_visible_sun_events(
+            session,  # type: ignore[arg-type]
+            latitude=latitude,
+            longitude=longitude,
+            day=day,
+            timezone_name=timezone_name,
+            step_seconds=30,
+        )
     )
 
     assert len(horizon.heights_deg) == 48
@@ -238,20 +238,44 @@ def _pvgis_response(heights: tuple[float, ...]) -> bytes:
     return "\n".join(rows).encode()
 
 
-class MockResponse:
-    status = 200
-
-    def __init__(self, body: bytes) -> None:
+class _FakeResponse:
+    def __init__(self, body: bytes, status: int = 200) -> None:
         self._body = body
+        self.status = status
 
-    def __enter__(self) -> Self:
+    async def __aenter__(self) -> Self:
         return self
 
-    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+    async def __aexit__(self, exc_type: object, exc: object, traceback: object) -> None:
         return None
 
-    def read(self) -> bytes:
+    async def read(self) -> bytes:
         return self._body
+
+
+class _FakeSession:
+    def __init__(
+        self,
+        body: bytes = b"",
+        status: int = 200,
+        raise_exc: BaseException | None = None,
+    ) -> None:
+        self._body = body
+        self._status = status
+        self._raise_exc = raise_exc
+
+    def get(self, _url: str, **_kwargs: object) -> _FakeResponse:
+        if self._raise_exc is not None:
+            raise self._raise_exc
+        return _FakeResponse(self._body, status=self._status)
+
+
+def _run(coro):  # type: ignore[no-untyped-def]
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        loop.close()
 
 
 def test_serialize_roundtrip() -> None:
@@ -287,112 +311,58 @@ def test_deserialize_raises_on_too_few_points() -> None:
         deserialize_horizon_profile("45.0\t2.5\n")
 
 
-def _monkeypatch_urlopen(monkeypatch: pytest.MonkeyPatch, side_effect: object) -> None:
-    monkeypatch.setattr(
-        "custom_components.adaptive_lighting_redux.horizon.urlopen",
-        side_effect,
+def _run_fetch(session: _FakeSession, **kwargs: object) -> HorizonProfile:
+    return _run(async_fetch_pvgis_horizon(session, 48.0, 16.0, **kwargs))  # type: ignore[arg-type]
+
+
+def test_fetch_pvgis_raises_on_http_error() -> None:
+    session = _FakeSession(
+        raise_exc=aiohttp.ClientResponseError(
+            request_info=None,  # type: ignore[arg-type]
+            history=(),
+            status=500,
+            message="Internal Server Error",
+        )
     )
-
-
-def test_fetch_pvgis_raises_on_http_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    def _raise(*_a: object, **_kw: object) -> None:
-        raise HTTPError(url="", code=500, msg="Internal Server Error", hdrs=None, fp=None)  # type: ignore[arg-type]
-
-    _monkeypatch_urlopen(monkeypatch, _raise)
     with pytest.raises(HorizonRequestError, match="HTTP 500"):
-        fetch_pvgis_horizon(48.0, 16.0)
+        _run_fetch(session)
 
 
-def test_fetch_pvgis_raises_on_url_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    def _raise(*_a: object, **_kw: object) -> None:
-        raise URLError("Name resolution failed")
-
-    _monkeypatch_urlopen(monkeypatch, _raise)
+def test_fetch_pvgis_raises_on_url_error() -> None:
+    session = _FakeSession(raise_exc=aiohttp.ClientConnectionError("Name resolution failed"))
     with pytest.raises(HorizonRequestError, match="Name resolution failed"):
-        fetch_pvgis_horizon(48.0, 16.0)
+        _run_fetch(session)
 
 
-def test_fetch_pvgis_raises_on_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    def _raise(*_a: object, **_kw: object) -> None:
-        raise TimeoutError
-
-    _monkeypatch_urlopen(monkeypatch, _raise)
+def test_fetch_pvgis_raises_on_timeout() -> None:
+    session = _FakeSession(raise_exc=TimeoutError())
     with pytest.raises(HorizonRequestError, match="timed out"):
-        fetch_pvgis_horizon(48.0, 16.0, timeout_seconds=5)
+        _run_fetch(session, timeout_seconds=5)
 
 
-def test_fetch_pvgis_raises_on_bad_http_status(monkeypatch: pytest.MonkeyPatch) -> None:
-    class BadStatusResponse:
-        status = 404
-
-        def __enter__(self) -> BadStatusResponse:
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def read(self) -> bytes:
-            return b""
-
-    _monkeypatch_urlopen(monkeypatch, lambda *_a, **_kw: BadStatusResponse())
+def test_fetch_pvgis_raises_on_bad_http_status() -> None:
+    session = _FakeSession(body=b"", status=404)
     with pytest.raises(HorizonRequestError, match="404"):
-        fetch_pvgis_horizon(48.0, 16.0)
+        _run_fetch(session)
 
 
-def test_fetch_pvgis_raises_on_unicode_decode_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    class BadUtf8Response:
-        status = 200
-
-        def __enter__(self) -> BadUtf8Response:
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def read(self) -> bytes:
-            return b"\xff\xfe"
-
-    _monkeypatch_urlopen(monkeypatch, lambda *_a, **_kw: BadUtf8Response())
+def test_fetch_pvgis_raises_on_unicode_decode_error() -> None:
+    session = _FakeSession(body=b"\xff\xfe")
     with pytest.raises(HorizonDataError, match="UTF-8"):
-        fetch_pvgis_horizon(48.0, 16.0)
+        _run_fetch(session)
 
 
-def test_fetch_pvgis_raises_on_empty_rows(monkeypatch: pytest.MonkeyPatch) -> None:
-    class HeaderOnlyResponse:
-        status = 200
-
-        def __enter__(self) -> HeaderOnlyResponse:
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def read(self) -> bytes:
-            return b"A\t\tH_hor\n"
-
-    _monkeypatch_urlopen(monkeypatch, lambda *_a, **_kw: HeaderOnlyResponse())
+def test_fetch_pvgis_raises_on_empty_rows() -> None:
+    session = _FakeSession(body=b"A\t\tH_hor\n")
     with pytest.raises(HorizonDataError, match="no usable horizon rows"):
-        fetch_pvgis_horizon(48.0, 16.0)
+        _run_fetch(session)
 
 
-def test_fetch_pvgis_raises_on_too_few_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fetch_pvgis_raises_on_too_few_rows() -> None:
     rows = "A\t\tH_hor\n" + "\n".join(f"{i - 180:.1f}\t\t1.0" for i in range(7))
-
-    class FewRowsResponse:
-        status = 200
-
-        def __enter__(self) -> FewRowsResponse:
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def read(self) -> bytes:
-            return rows.encode()
-
-    _monkeypatch_urlopen(monkeypatch, lambda *_a, **_kw: FewRowsResponse())
+    session = _FakeSession(body=rows.encode())
     with pytest.raises(HorizonDataError, match="only 7"):
-        fetch_pvgis_horizon(48.0, 16.0)
+        _run_fetch(session)
 
 
 def test_interpolate_equal_x_returns_y1() -> None:
