@@ -115,3 +115,52 @@ def test_ct_only_light_with_derived_hs_xy_attrs_not_flagged_color_manual() -> No
     )
     assert result.color_manual is False
     assert result.brightness_manual is False
+
+
+def test_rgbw_post_al_rgb_color_matches_cache_not_manual() -> None:
+    result = classify_external_turn_on(
+        {
+            "brightness": 200,
+            "color_mode": "rgbw",
+            "rgb_color": [255, 167, 109],
+            "rgbw_color": [255, 100, 0, 200],
+        },
+        {"brightness": 200, "rgb_color": [255, 167, 109]},
+    )
+    assert result.color_manual is False
+    assert result.brightness_manual is False
+
+
+def test_rgbw_post_al_rgb_color_within_tolerance_not_manual() -> None:
+    result = classify_external_turn_on(
+        {
+            "color_mode": "rgbw",
+            "rgb_color": [250, 170, 115],
+            "rgbw_color": [255, 100, 0, 200],
+        },
+        {"rgb_color": [255, 167, 109]},
+    )
+    assert result.color_manual is False
+
+
+def test_rgbw_post_al_user_changed_rgb_is_manual() -> None:
+    result = classify_external_turn_on(
+        {
+            "color_mode": "rgbw",
+            "rgb_color": [50, 50, 255],
+            "rgbw_color": [50, 50, 255, 0],
+        },
+        {"rgb_color": [255, 167, 109]},
+    )
+    assert result.color_manual is True
+
+
+def test_cached_rgb_color_reported_only_rgbw_color_not_manual() -> None:
+    result = classify_external_turn_on(
+        {
+            "color_mode": "rgbw",
+            "rgbw_color": [255, 100, 0, 200],
+        },
+        {"rgb_color": [255, 167, 109]},
+    )
+    assert result.color_manual is False
