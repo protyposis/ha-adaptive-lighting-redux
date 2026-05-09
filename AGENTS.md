@@ -68,6 +68,25 @@ If the HA dev instance is running, you must restart it successfully (see Dev Ins
 - Follow KISS and DRY.
 - No imports in functions and methods.
 
+## Python 3.14-Specific Syntax (DO NOT "FIX")
+
+This project targets Python 3.14.2. Some valid 3.14 syntax looks like a bug to anyone familiar only with 3.13 or earlier. Do NOT investigate or "fix" these — they compile, run, and lint cleanly:
+
+- **`except TypeError, ValueError:`** — In 3.14 this catches BOTH exceptions as an unparenthesized tuple (verified via `dis`: emits `BUILD_TUPLE 2` then `CHECK_EXC_MATCH`). It is NOT the Python 2 syntax and it is NOT exception-variable shadowing. Equivalent to `except (TypeError, ValueError):`. Older Python versions reject it as a SyntaxError, which is why static analysis trained on older versions flags it.
+
+If you find yourself wondering "is this line even valid Python?" — run `.venv/bin/python -c "compile(open('FILE').read(), 'FILE', 'exec')"` ONCE and move on. Do not re-investigate.
+
+## Performance Discipline (Lightweight Adapter)
+
+Adaptive Lighting Redux must add **no measurable load** to Home Assistant. The integration runs alongside everything else in HA's event loop; per-tick work must stay O(lights) with cheap per-light operations.
+
+Hard rules:
+
+- **No registry walks per tick.** Anything that calls `entity_registry.async_get(hass).async_get(entity_id)` (or device/area equivalents) MUST be cached. Invalidate on `EVENT_ENTITY_REGISTRY_UPDATED`, `EVENT_DEVICE_REGISTRY_UPDATED`, `EVENT_AREA_REGISTRY_UPDATED` (and on relevant config changes), NEVER on every tick or every state change.
+- **No room/area recomputation per tick.** Room membership and any room-derived value (e.g. CT intersection) live in a per-controller cache that is rebuilt lazily on first read after invalidation.
+- **Settings changes take effect immediately.** When options or subentries change, invalidate the relevant cache AND trigger an immediate `async_refresh(on_lights, transition_override=0)` for already-on lights, identical to how `_on_controller_config_updated` already behaves. Do not wait for the next tick.
+- **Per-tick work is dict lookups, not graph walks.** If a new feature needs anything more expensive per tick, design a cache and a precise invalidation contract first.
+
 ## Known Pyright Suppressions (Approved)
 
 These two inline suppressions are intentional and must not be removed:
