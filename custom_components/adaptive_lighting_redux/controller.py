@@ -7,7 +7,7 @@ import contextlib
 import logging
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, time, timedelta
-from typing import Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from astral.sun import elevation as astral_elevation
@@ -23,6 +23,9 @@ from homeassistant.const import (
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import sun as sun_helper
+from homeassistant.helpers.area_registry import EVENT_AREA_REGISTRY_UPDATED
+from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
+from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
@@ -32,6 +35,7 @@ from homeassistant.util.color import color_temperature_to_rgb as _ha_kelvin_to_r
 
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
 from .al_context import is_al_context
+from .area_resolver import RoomClampCalculator
 from .const import (
     COLOR_ATTRS,
     CONF_ADAPT_MODE,
@@ -46,6 +50,7 @@ from .const import (
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_COLOR_TEMP,
+    CONF_ROOM_COLOR_NORMALIZATION,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SLEEP_TRANSITION,
@@ -61,6 +66,7 @@ from .const import (
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
     DEFAULT_OFFSET_MINUTES,
+    DEFAULT_ROOM_COLOR_NORMALIZATION,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
     DEFAULT_SLEEP_TRANSITION,
@@ -126,6 +132,7 @@ class Controller:
         self.adaptation_engine = AdaptationEngine()
         self.light_controller = LightAdapter(hass)
         self.dispatcher = ALDispatcher()
+        self._room_clamp = RoomClampCalculator()
 
         self._lights: dict[_EntityId, ManagedLight] = {}
         self._active_lights: set[_EntityId] = set()
@@ -175,6 +182,20 @@ class Controller:
         self._dispatcher_unsubs.append(self.dispatcher.subscribe(ConfigUpdated, self._on_config_updated))
         self._dispatcher_unsubs.append(
             self.dispatcher.subscribe(ExternalTurnOnDetected, self._on_external_turn_on_detected)
+        )
+
+        # Invalidate the per-room CT clamp cache only when an HA registry actually
+        # changes - never per tick. This keeps the per-tick cost at O(dict-lookup).
+        # Cast each EventType (a str subclass) to str because EventType is invariant
+        # in its data param and pyright won't unify across the three registry types.
+        self._dispatcher_unsubs.append(
+            self.hass.bus.async_listen(str(EVENT_ENTITY_REGISTRY_UPDATED), self._on_registry_updated)
+        )
+        self._dispatcher_unsubs.append(
+            self.hass.bus.async_listen(str(EVENT_DEVICE_REGISTRY_UPDATED), self._on_registry_updated)
+        )
+        self._dispatcher_unsubs.append(
+            self.hass.bus.async_listen(str(EVENT_AREA_REGISTRY_UPDATED), self._on_registry_updated)
         )
 
         async_add_controller(self.hass, self)
@@ -302,6 +323,7 @@ class Controller:
         if refresh:
             await self.async_refresh([entity_id], transition_override=0)
 
+        self._room_clamp.invalidate()
         self._update_timer()
 
     async def async_remove_light(self, entity_id: str) -> None:
@@ -314,6 +336,7 @@ class Controller:
         self._subentry_ids.pop(entity_id, None)
         self._get_light_owners().pop(entity_id, None)
         self.light_controller.remove_workaround(entity_id)
+        self._room_clamp.invalidate()
         self._update_timer()
 
     async def async_update_light(self, subentry: ConfigSubentry) -> None:
@@ -541,6 +564,7 @@ class Controller:
             sleep_mode=light.sleep_mode,
             sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
+            kelvin_clamp=self._kelvin_clamp_for(entity_id),
         ).with_transition(transition)
 
     def _start_timer(self) -> None:
@@ -571,6 +595,7 @@ class Controller:
         if new_options == self._last_options_snapshot:
             return
         self._last_options_snapshot = new_options
+        self._room_clamp.invalidate()
         new_interval = int(new_options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         if self._interval_unsubscriber is not None and new_interval != self._current_interval_seconds:
             self._stop_timer()
@@ -578,6 +603,18 @@ class Controller:
         on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
         if on_entity_ids:
             self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))
+
+    @callback
+    def _on_registry_updated(self, _event: Event[Mapping[str, Any]]) -> None:
+        self._room_clamp.invalidate()
+
+    def _kelvin_clamp_for(self, entity_id: str) -> tuple[int, int] | None:
+        if not self.entry.options.get(CONF_ROOM_COLOR_NORMALIZATION, DEFAULT_ROOM_COLOR_NORMALIZATION):
+            return None
+        capability_lookup = {
+            eid: light.capabilities for eid, light in self._lights.items() if light.capabilities is not None
+        }
+        return self._room_clamp.clamp_for_light(self.hass, entity_id, list(self._lights.keys()), capability_lookup)
 
     def _on_config_updated(self, event: ConfigUpdated) -> None:
         light = self._lights.get(event.entity_id)
@@ -649,6 +686,7 @@ class Controller:
             sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
             kelvin_to_rgb=_kelvin_to_rgb,
+            kelvin_clamp=self._kelvin_clamp_for(entity_id),
         )
 
     def _get_light_owners(self) -> dict[str, str]:
