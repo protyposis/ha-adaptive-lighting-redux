@@ -297,6 +297,15 @@
   "exceptions": {
     "entity_not_managed": {
       "message": "The following lights are not managed by any Adaptive Lighting controller: {entity_ids}."
+    },
+    "repair_unknown": {
+      "message": "Unknown repair issue: {issue_id}."
+    },
+    "repair_missing_data": {
+      "message": "Repair issue {issue_id} is missing required data."
+    },
+    "repair_invalid_data": {
+      "message": "Repair issue {issue_id} has invalid data."
     }
   },
   "selector": {

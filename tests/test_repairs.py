@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
+from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.adaptive_lighting_redux.const import (
     CONF_LIGHT_ENTITY_ID,
@@ -190,26 +191,30 @@ async def test_create_fix_flow_returns_missing_light_handler() -> None:
 
 @pytest.mark.asyncio
 async def test_create_fix_flow_rejects_unknown_issue_id() -> None:
-    with pytest.raises(ValueError, match="unknown repair"):
+    with pytest.raises(HomeAssistantError) as exc:
         await async_create_fix_flow(MagicMock(), "some_other_issue", {"entry_id": "e", "subentry_id": "s"})
+    assert exc.value.translation_key == "repair_unknown"
 
 
 @pytest.mark.asyncio
 async def test_create_fix_flow_rejects_missing_data() -> None:
-    with pytest.raises(ValueError, match="missing repair data"):
+    with pytest.raises(HomeAssistantError) as exc:
         await async_create_fix_flow(MagicMock(), _issue_id("e", "s"), None)
-    with pytest.raises(ValueError, match="missing repair data"):
+    assert exc.value.translation_key == "repair_missing_data"
+    with pytest.raises(HomeAssistantError) as exc2:
         await async_create_fix_flow(MagicMock(), _issue_id("e", "s"), {"entry_id": "e"})
+    assert exc2.value.translation_key == "repair_missing_data"
 
 
 @pytest.mark.asyncio
 async def test_create_fix_flow_rejects_non_string_data() -> None:
-    with pytest.raises(ValueError, match="invalid repair data"):
+    with pytest.raises(HomeAssistantError) as exc:
         await async_create_fix_flow(
             MagicMock(),
             _issue_id("e", "s"),
             {"entry_id": "e", "subentry_id": 123},
         )
+    assert exc.value.translation_key == "repair_invalid_data"
 
 
 @pytest.mark.asyncio

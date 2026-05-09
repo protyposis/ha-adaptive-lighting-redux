@@ -13,6 +13,7 @@ import voluptuous as vol
 from homeassistant import data_entry_flow
 from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
@@ -132,11 +133,23 @@ async def async_create_fix_flow(
 ) -> RepairsFlow:
     """Create a repair flow for the given issue."""
     if not issue_id.startswith(ISSUE_PREFIX):
-        raise ValueError(f"unknown repair {issue_id}")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="repair_unknown",
+            translation_placeholders={"issue_id": issue_id},
+        )
     if not data or "entry_id" not in data or "subentry_id" not in data:
-        raise ValueError(f"missing repair data for {issue_id}")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="repair_missing_data",
+            translation_placeholders={"issue_id": issue_id},
+        )
     entry_id = data["entry_id"]
     subentry_id = data["subentry_id"]
     if not isinstance(entry_id, str) or not isinstance(subentry_id, str):
-        raise ValueError(f"invalid repair data for {issue_id}")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="repair_invalid_data",
+            translation_placeholders={"issue_id": issue_id},
+        )
     return MissingLightRepairFlow(entry_id, subentry_id)
