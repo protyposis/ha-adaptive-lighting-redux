@@ -1,119 +1,106 @@
 # Test Performance Analysis
 
-## Problem
+## Summary
 
-`scripts/test-integration` is dominated by Python interpreter / module-import
-startup, not by the tests themselves. Iterating on a single change means
-waiting ~35 s per run even though the test work is sub-second.
+Unit tests on this machine were dominated by pytest plugin auto-discovery, not
+by the test code. Disabling pytest's plugin autoload and only loading
+`pytest_asyncio.plugin` explicitly cuts the unit-test wall time roughly in
+half. Integration tests still need the full
+`pytest-homeassistant-custom-component` plugin and pay a one-time HA import
+cost regardless.
 
-## Measurements (Python 3.14, uv venv, repo root)
-
-| Scenario | Wall time | Notes |
+| Scenario | Before | After |
 |---|---|---|
-| `scripts/test-integration -q` (70 tests) | **~35 s** | ~10 s tests + ~25 s startup |
-| Single integration file (2 tests) | **~35 s** | 1.2 s tests, rest is startup |
-| `pytest --collect-only` on 1 file | **~37.8 s** | "0.16 s collected" — collection itself is fast; imports dominate |
-| `pytest -n auto` (xdist, 8 workers) | **~78 s** | **WORSE** — every worker pays the 25 s import tax |
-| `uv run pytest …` vs activated venv | +~15 s | `uv run` resolution overhead per invocation |
-| `import pytest_homeassistant_custom_component` | 0.14 s | Plugin module itself is cheap |
-| `from pytest_homeassistant_custom_component.common import async_test_home_assistant` | **26.8 s** | **Bottleneck** |
+| `scripts/test-unit -q` (481 tests) | 37.6 s wall / 18.4 s pytest | **11.2 s wall / 7.8 s pytest** |
+| `scripts/test-integration -q` (79 tests) | ~35 s | ~9 s (warm fs cache) |
 
-Inside that 26.8 s, the heavy hitter is `homeassistant.bootstrap` (~15 s),
-which transitively pulls:
+Measurements taken on Python 3.14.2, uv venv, repo root.
 
-- `homeassistant.components.recorder` → `boto3` (~2.5 s)
-- `hass_nabucasa` (~3.9 s)
-- `homeassistant.components.frontend` (~0.9 s)
-- the full aiohttp / auth / history stack
+## Root cause (unit tests)
 
-## Root Cause
+Every package installed in the venv that registers a `pytest11` entry point is
+auto-loaded by pytest before collection. The relevant entry points in this
+venv include:
 
-`pytest_homeassistant_custom_component/plugins.py` imports the full HA stack at
-module top level. As a pytest plugin it is loaded during pytest startup —
-*before* test collection — so every `pytest` invocation, even
-`--collect-only`, pays the 25 s cost.
+```
+homeassistant            -> pytest_homeassistant_custom_component.plugins
+asyncio                  -> pytest_asyncio.plugin
+xdist, picked, unordered, anyio, timeout,
+github_actions_annotate_failures, socket, cov, freezer,
+syrupy, respx, aiohttp, requests_mock
+```
 
-`pytest-xdist` makes things worse because the cost is multiplied by the worker
-count (each worker re-imports the plugin in its own process).
+The `homeassistant` entry point is the expensive one: importing
+`pytest_homeassistant_custom_component.plugins` transitively imports
+`homeassistant.bootstrap`, which pulls the full HA stack (`config_entries`,
+`aiohttp_client`, `zeroconf`, `network`, `auth`, `recorder`, `frontend`,
+`hass_nabucasa`, …). Cumulative cost on this box: ~19 s.
 
-## Options
+Unit tests don't need any of that — they exercise pure-Python modules from
+`custom_components/adaptive_lighting_redux/` with a `SimpleNamespace`-mocked
+`hass`. The plugin is paid for and unused.
 
-### A. Persistent test daemon (best wall-clock win, larger lift)
+### Heaviest HA submodule imports (cumulative, from `python -X importtime`)
 
-Keep a single Python process alive that has already imported HA, and run tests
-inside it on demand. Two flavors:
+| Module | Time |
+|---|---|
+| `homeassistant.config_entries` | 6.75 s |
+| `homeassistant.helpers.aiohttp_client` | 6.13 s |
+| `homeassistant.components.zeroconf` | 5.63 s |
+| `homeassistant.helpers.network` | 4.30 s |
+| `homeassistant.data_entry_flow` | 2.87 s |
+| `homeassistant.core` | 2.64 s |
+| `homeassistant.setup` | 2.02 s |
 
-1. **`pytest --looponfail` / `pytest-watch`** — built-in, but still re-runs in
-   the same process; doesn't survive editor restarts and re-imports modules
-   on file change anyway.
-2. **Custom daemon** — long-lived process (e.g. socket-controlled) that on
-   request:
-   - reloads only the changed `custom_components.adaptive_lighting_redux.*`
-     modules (not HA),
-   - re-runs `pytest.main([...])` against `tests/integration`.
+These are unavoidable once anything in our integration is imported (our code
+legitimately depends on `homeassistant.components.light`, `helpers.entity`,
+etc.). The win comes from not *also* importing the full HA fixture stack via
+the autoloaded test plugin.
 
-   Hot iteration drops to ~2 s (test runtime + module reload). Cold start is
-   still 25 s (paid once per session).
+## Solution
 
-   Cost: a `scripts/test-daemon` runner + a `scripts/test-integration` shim
-   that prefers the daemon if alive, falls back to a fresh process. ~150
-   lines. Risk: stale module state if HA-internal modules are touched
-   (rare in this repo — HA itself isn't being edited).
+Two equivalent invocations:
 
-### B. Lazy-import shim for the phacc plugin (smaller lift, smaller win)
+```bash
+# scripts/test-unit (preferred)
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run pytest \
+    -p pytest_asyncio.plugin \
+    tests/ --ignore=tests/integration
 
-Wrap `pytest_homeassistant_custom_component` in a thin local plugin that
-defers HA imports until a fixture is actually requested. Implementation:
+# CI workflow step
+env: { PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1" }
+run: uv run pytest -p pytest_asyncio.plugin tests/ --ignore=tests/integration -q
+```
 
-- A repo-local `tests/integration/_phacc_lazy.py` that registers fixture
-  *names* but resolves them via `importlib.import_module(...)` on first use.
-- Replace `pytest_plugins = ["pytest_homeassistant_custom_component"]` in
-  `tests/integration/conftest.py` with the lazy shim.
+`pytest_asyncio.plugin` must be loaded explicitly because
+`asyncio_mode = "auto"` (in `pyproject.toml`) requires it to translate
+`async def test_*` into runnable coroutines.
 
-Effect: `--collect-only` and "no integration tests selected" runs become
-near-instant. Tests that *do* use `hass` still pay ~25 s once per process.
+This is wired into:
 
-Combined with `pytest -k unit_only_pattern` this lets unit-test-only
-invocations skip the cost entirely. Doesn't help when actually running
-integration tests.
+- `scripts/test-unit` — local convenience.
+- `scripts/check` — step 4 delegates to `scripts/test-unit`.
+- `.github/workflows/ci.yml` — same env var on the unit-test step.
 
-Cost: ~50 lines. Risk: phacc upgrades may add new fixtures the shim doesn't
-forward; needs an allowlist + a test that the shim covers everything phacc
-exports.
+`scripts/test-integration` and CI step 5 deliberately keep autoload on; the
+integration suite uses fixtures (`hass`, `enable_custom_integrations`) provided
+by `pytest_homeassistant_custom_component.plugins`.
 
-### C. Both (recommended)
+## Why not the previous ideas (lazy shim / persistent daemon)
 
-A + B together gives:
+The earlier draft of this doc proposed a lazy-import shim around the phacc
+plugin and/or a long-lived test daemon. Both would have required ~50–150
+lines of code, an allowlist of phacc fixtures, and version-bump risk. The
+plugin-autoload toggle achieves the same wall-time win for unit tests with a
+single environment variable and zero new code paths.
 
-- **Cold integration run**: ~25 s (one-time) → ~12 s test runtime → ~37 s,
-  same as today.
-- **Subsequent integration run via daemon**: ~2 s.
-- **Unit-only invocations** (no `hass` fixture): ~1 s (lazy import skips the
-  HA load entirely).
+The daemon idea could still help integration-test iteration (paying the HA
+import cost once per session instead of once per `pytest` invocation), but at
+~9 s warm we are no longer bottlenecked there. Revisit only if integration
+test count grows significantly.
 
-This matches the iteration speed of pure Python projects. Cold cost is paid
-once when the daemon is started (e.g. at the beginning of a coding session).
+## CI vs local timing
 
-## Non-options (rejected)
-
-- **`pytest-xdist`**: 35 s → 78 s. Killed by per-worker import cost.
-- **Trim `homeassistant.bootstrap` imports**: requires patching upstream HA
-  or phacc. Brittle across HA version bumps.
-- **Skip integration tests in CI**: not acceptable per user constraint
-  ("deleting is not an option").
-- **Move integration tests to unit tests**: would lose the realism of running
-  against an actual `hass` instance.
-
-## Recommendation
-
-Implement **Option C** in two PRs:
-
-1. **PR1 — lazy shim (Option B)**: low risk, immediate win for unit-only
-   invocations and `--collect-only`.
-2. **PR2 — daemon (Option A)**: hot-iteration speedup for integration tests.
-   Ship as `scripts/test-daemon` + an opt-in env var
-   (`AL_TEST_DAEMON=1 scripts/test-integration`) so CI still uses fresh
-   processes.
-
-Estimated effort: PR1 ~half a day; PR2 ~one day including daemon protocol +
-fallback path + smoke tests.
+CI's "9 s unit / 3 s integration" pytest-step durations match what is
+achievable locally with a warm filesystem cache. Cold runs on either side pay
+the same HA import tax. No further optimization is currently warranted.
