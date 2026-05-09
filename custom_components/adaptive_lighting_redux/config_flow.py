@@ -53,6 +53,7 @@ from .const import (
     CONF_OVERRIDE_MAX_COLOR_TEMP,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_OVERRIDE_MIN_COLOR_TEMP,
+    CONF_ROOM_COLOR_NORMALIZATION,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SLEEP_TRANSITION,
@@ -68,6 +69,7 @@ from .const import (
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
     DEFAULT_OFFSET_MINUTES,
+    DEFAULT_ROOM_COLOR_NORMALIZATION,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
     DEFAULT_SLEEP_TRANSITION,
@@ -101,6 +103,10 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 translation_key="adapt_mode",
             )
         ),
+        vol.Required(
+            CONF_ROOM_COLOR_NORMALIZATION,
+            default=d.get(CONF_ROOM_COLOR_NORMALIZATION, DEFAULT_ROOM_COLOR_NORMALIZATION),
+        ): selector.BooleanSelector(),
     }
 
     daylight_fields: dict[object, object] = {
