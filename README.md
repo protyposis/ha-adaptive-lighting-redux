@@ -104,17 +104,8 @@ Sleep mode is a special state that can be activated for a controller. When activ
 
 ## Services
 
-### adaptive_lighting_redux.apply
-Apply current adaptive settings to one or more lights immediately.
-
-```yaml
-service: adaptive_lighting_redux.apply
-data:
-  entity_id: light.living_room
-```
-
 ### adaptive_lighting_redux.set_manual_control
-Enable or disable manual control for specific lights.
+Enable or disable manual control for specific lights, or for all lights attached to one or more controllers. You must specify `entity_id`, `controller_id`, or both.
 
 ```yaml
 service: adaptive_lighting_redux.set_manual_control
@@ -178,7 +169,6 @@ Light groups cannot be attached directly. The config flow expands a group to its
 | Manual control detection | Pauses adaptation per-attribute when a manual change is detected |
 | Per-light overrides | Each light can override the controller's temperature and brightness ranges |
 | Per-light control mode | Selects the correct command sequence for lights with firmware quirks |
-| Force-apply service | Immediately pushes current adaptive values to one or more lights |
 | Manual control service | Locks or unlocks adaptation for specific lights via service call |
 
 ## Known Limitations

@@ -113,8 +113,7 @@ The script uses the same `.venv/` as the dev environment (Python 3.14). Run `scr
 
 | Service | Description |
 |---|---|
-| `adaptive_lighting_redux.apply` | Force-apply current adaptive values to one or more lights |
-| `adaptive_lighting_redux.set_manual_control` | Enable/disable manual-control lock for specific lights |
+| `adaptive_lighting_redux.set_manual_control` | Enable/disable manual-control lock for specific lights or all lights of given controllers |
 
 ## Configuration Architecture
 
