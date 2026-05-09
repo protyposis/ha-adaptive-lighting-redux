@@ -1,4 +1,3 @@
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false, reportPrivateUsage=false
 from __future__ import annotations
 
 from types import SimpleNamespace

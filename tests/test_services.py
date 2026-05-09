@@ -1,9 +1,11 @@
 """Unit tests for Adaptive Lighting services."""
 
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false, reportCallIssue=false, reportMissingParameterType=false, reportArgumentType=false
+# pyright: reportArgumentType=false
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -27,7 +29,7 @@ class FakeServiceRegistry:
     """Minimal service registry for unit tests."""
 
     def __init__(self) -> None:
-        self._handlers: dict[tuple[str, str], object] = {}
+        self._handlers: dict[tuple[str, str], Callable[[Any], Awaitable[None]]] = {}
 
     def has_service(self, domain: str, service: str) -> bool:
         return (domain, service) in self._handlers

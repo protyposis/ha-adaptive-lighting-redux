@@ -1,6 +1,5 @@
 """Pytest configuration and shared fixtures for Adaptive Lighting Redux tests."""
 
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingParameterType=false, reportMissingTypeArgument=false, reportAttributeAccessIssue=false, reportUnknownLambdaType=false, reportUntypedFunctionDecorator=false, reportAssignmentType=false
 from __future__ import annotations
 
 import sys

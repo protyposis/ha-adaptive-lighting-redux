@@ -1,4 +1,3 @@
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingParameterType=false, reportMissingTypeArgument=false, reportAttributeAccessIssue=false, reportUntypedFunctionDecorator=false, reportAssignmentType=false
 from __future__ import annotations
 
 from unittest.mock import patch

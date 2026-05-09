@@ -1,6 +1,5 @@
 """Adaptive Lighting controller for one config entry."""
 
-# pyright: reportMissingImports=false
 from __future__ import annotations
 
 import contextlib

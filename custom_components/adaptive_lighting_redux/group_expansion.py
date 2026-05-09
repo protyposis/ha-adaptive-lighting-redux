@@ -1,4 +1,3 @@
-# pyright: reportMissingImports=false
 """Light group expansion helpers."""
 
 from __future__ import annotations

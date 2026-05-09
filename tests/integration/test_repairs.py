@@ -1,4 +1,3 @@
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingParameterType=false, reportMissingTypeArgument=false, reportAttributeAccessIssue=false, reportUntypedFunctionDecorator=false, reportAssignmentType=false
 """End-to-end integration test for the repairs flow.
 
 Drives the full HA path: setup loaded entry -> registry listener fires

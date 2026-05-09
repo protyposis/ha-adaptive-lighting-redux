@@ -1,6 +1,5 @@
 """Unit tests for the repairs flow."""
 
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportPrivateUsage=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false, reportArgumentType=false, reportMissingParameterType=false
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch

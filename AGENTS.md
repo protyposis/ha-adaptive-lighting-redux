@@ -93,9 +93,9 @@ These two inline suppressions are intentional and must not be removed:
 
 | Location | Suppression | Reason |
 |---|---|---|
-| `config_flow.py:155` | `# pyright: ignore[reportGeneralTypeIssues, reportCallIssue]` | HA `ConfigFlow(domain=DOMAIN)` uses a metaclass `__init_subclass__` pattern pyright cannot see through |
+| `config_flow.py:393` | `# pyright: ignore[reportGeneralTypeIssues, reportCallIssue]` | HA `ConfigFlow(domain=DOMAIN)` uses a metaclass `__init_subclass__` pattern pyright cannot see through |
 
-Every file in `custom_components/` and `tests/` carries a `# pyright: ...` header line suppressing rules that fire due to missing HA stubs. **Do not add new rules to those lines** — if pyright fires a new error, fix the code instead.
+Six test files (`test_services.py`, `test_controller.py`, `test_global_interceptor.py`, `test_al_context.py`, `test_group_expansion.py`, `test_hass_utils.py`) carry a single-rule `# pyright: reportArgumentType=false` header. These suppress only the false positives from passing `SimpleNamespace` mocks where `HomeAssistant` is annotated. Do not widen these headers — fix the code instead. Do not add headers to other files.
 
 ## Integration Tests
 

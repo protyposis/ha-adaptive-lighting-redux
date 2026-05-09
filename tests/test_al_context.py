@@ -1,4 +1,4 @@
-# pyright: reportMissingImports=false, reportPrivateUsage=false, reportArgumentType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportUnknownVariableType=false
+# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from collections import OrderedDict

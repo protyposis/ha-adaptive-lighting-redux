@@ -5,7 +5,6 @@ from Home Assistant and offers the user a one-click fix that deletes the
 orphaned subentry.
 """
 
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any

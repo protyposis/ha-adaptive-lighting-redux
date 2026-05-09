@@ -1,6 +1,6 @@
 """Unit tests for Controller."""
 
-# pyright: reportMissingImports=false, reportUnknownParameterType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false, reportMissingTypeArgument=false, reportPrivateUsage=false, reportUntypedFunctionDecorator=false, reportUnusedCallResult=false, reportArgumentType=false
+# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from datetime import UTC, datetime
