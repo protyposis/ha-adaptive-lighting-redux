@@ -251,10 +251,9 @@ def test_get_controllers_returns_empty_when_none_registered() -> None:
     assert result == {}
 
 
-def test_async_register_services_is_idempotent() -> None:
-    import asyncio
-
+@pytest.mark.asyncio
+async def test_async_register_services_is_idempotent() -> None:
     hass = make_hass()
-    asyncio.get_event_loop().run_until_complete(async_register_services(hass))
-    asyncio.get_event_loop().run_until_complete(async_register_services(hass))
+    await async_register_services(hass)
+    await async_register_services(hass)
     assert hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
