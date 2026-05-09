@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Run unit tests against the shared dev venv.
+# Run `scripts/setup` first if the venv does not exist yet.
+#
+# Disables pytest plugin autoload to skip pytest-homeassistant-custom-component's
+# entry-point-registered plugin (only needed by integration tests). Cuts wall time
+# roughly in half by avoiding the HA test-fixture import chain on collection.
+# `pytest_asyncio.plugin` is loaded explicitly because asyncio_mode=auto requires it.
+#
+# See docs/test-performance.md for measurements and rationale.
+#
+# Usage:
+#   scripts/test-unit          # run all unit tests
+#   scripts/test-unit -v       # verbose
+#   scripts/test-unit -k name  # filter by name
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run pytest \
+    -p pytest_asyncio.plugin \
+    tests/ --ignore=tests/integration "$@"
