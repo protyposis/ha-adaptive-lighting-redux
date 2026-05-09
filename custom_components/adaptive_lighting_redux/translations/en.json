@@ -8,11 +8,13 @@
             "name": "General settings",
             "data": {
               "name": "Controller name",
-              "adapt_mode": "When you adjust a light manually…"
+              "adapt_mode": "When you adjust a light manually…",
+              "room_color_normalization": "Match colors across lights in the same room"
             },
             "data_description": {
               "name": "A short name that identifies this group of lights, e.g. Living room or Bedroom.",
-              "adapt_mode": "Choose what happens when you manually change a light's brightness or color."
+              "adapt_mode": "Choose what happens when you manually change a light's brightness or color.",
+              "room_color_normalization": "When on, lights sharing a Home Assistant area are clamped to a color temperature all of them can reach, so they look the same. Lights must be assigned to areas for this to work; lights in different areas keep their full range."
             }
           },
           "daylight": {
@@ -96,11 +98,13 @@
             "name": "General settings",
             "data": {
               "controller_name": "Controller name",
-              "adapt_mode": "When you adjust a light manually…"
+              "adapt_mode": "When you adjust a light manually…",
+              "room_color_normalization": "Match colors across lights in the same room"
             },
             "data_description": {
               "controller_name": "Rename this controller.",
-              "adapt_mode": "Choose what happens when you manually change a light's brightness or color."
+              "adapt_mode": "Choose what happens when you manually change a light's brightness or color.",
+              "room_color_normalization": "When on, lights sharing a Home Assistant area are clamped to a color temperature all of them can reach, so they look the same. Lights must be assigned to areas for this to work; lights in different areas keep their full range."
             }
           },
           "daylight": {
