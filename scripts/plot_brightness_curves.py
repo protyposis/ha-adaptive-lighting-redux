@@ -645,17 +645,24 @@ def main() -> None:
     parser.add_argument("--date", dest="day", type=date.fromisoformat, default=None)
     parser.add_argument("--label", type=str, default=DEFAULT_LABEL)
     parser.add_argument("--out", type=Path, default=Path("docs/brightness-curves.png"))
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Override the output directory for --all-demos (filenames preserved).",
+    )
     args = parser.parse_args()
 
     if args.all_demos:
         for demo in _DEMOS:
+            out = demo.out if args.output_dir is None else args.output_dir / demo.out.name
             plot(
                 lat=demo.lat,
                 lon=demo.lon,
                 timezone_name=demo.timezone_name,
                 day=demo.day,
                 label=demo.label,
-                out=demo.out,
+                out=out,
             )
         return
 
