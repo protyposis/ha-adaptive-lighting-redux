@@ -324,28 +324,28 @@
     },
     "sunrise_event": {
       "options": {
-        "astronomical_dawn": "Astronomical dawn (sun 18° below horizon)",
-        "nautical_dawn": "Nautical dawn (sun 12° below horizon)",
-        "civil_dawn": "Civil dawn (sun 6° below horizon)",
-        "blue_hour_start_morning": "Blue hour start (morning)",
-        "blue_hour_end_morning": "Blue hour end (morning)",
-        "golden_hour_start_morning": "Golden hour start (morning)",
-        "sunrise": "Sunrise (sea-level horizon)",
-        "golden_hour_end_morning": "Golden hour end (morning)",
-        "visible_sunrise": "Visible sunrise (your local horizon)"
+        "astronomical_dawn": "Astronomical dawn",
+        "nautical_dawn": "Nautical dawn",
+        "civil_dawn": "Civil dawn",
+        "blue_hour_start_morning": "Blue hour start",
+        "blue_hour_end_morning": "Blue hour end",
+        "golden_hour_start_morning": "Golden hour start",
+        "sunrise": "Sunrise",
+        "golden_hour_end_morning": "Golden hour end",
+        "visible_sunrise": "Visible sunrise"
       }
     },
     "sunset_event": {
       "options": {
-        "golden_hour_start_evening": "Golden hour start (evening)",
-        "sunset": "Sunset (sea-level horizon)",
-        "golden_hour_end_evening": "Golden hour end (evening)",
-        "blue_hour_start_evening": "Blue hour start (evening)",
-        "blue_hour_end_evening": "Blue hour end (evening)",
-        "civil_dusk": "Civil dusk (sun 6° below horizon)",
-        "nautical_dusk": "Nautical dusk (sun 12° below horizon)",
-        "astronomical_dusk": "Astronomical dusk (sun 18° below horizon)",
-        "visible_sunset": "Visible sunset (your local horizon)"
+        "golden_hour_start_evening": "Golden hour start",
+        "sunset": "Sunset",
+        "golden_hour_end_evening": "Golden hour end",
+        "blue_hour_start_evening": "Blue hour start",
+        "blue_hour_end_evening": "Blue hour end",
+        "civil_dusk": "Civil dusk",
+        "nautical_dusk": "Nautical dusk",
+        "astronomical_dusk": "Astronomical dusk",
+        "visible_sunset": "Visible sunset"
       }
     },
     "workaround": {
@@ -358,12 +358,12 @@
     }
   },
   "sun_event_preview": {
-    "header": "**Today's sun events** (changes through the year):",
-    "no_location": "_Today's sun-event preview is not available — Home Assistant has no configured latitude/longitude._",
-    "no_horizon_suffix": "\n\n_Visible sunrise/sunset use your local terrain horizon. PVGIS horizon data is not yet cached for this location, so those two events fall back to the sea-level sunrise/sunset above. They will be available next time you open this dialog._",
-    "not_available_polar": "- **{label}**: not available today (sun stays above/below the required depression)",
-    "not_available_no_horizon": "- **{label}**: not available today (polar day/night or no horizon data)",
-    "line_with_elevation": "- **{label}**: {time} (sun elevation {elevation}°)",
-    "line_without_elevation": "- **{label}**: {time}"
+    "header": "**Today's sun events**\n\n| Time | Event |\n| --- | --- |",
+    "footer": "\n\n_Visible sunrise/sunset use your local terrain horizon (mountains, hills, and ridges from elevation data), so a hill on the horizon delays the visible sunrise and brings the visible sunset forward. Trees and buildings are not included._",
+    "no_location": "_Today's sun-event preview is not available — Home Assistant has no configured location._",
+    "no_horizon_suffix": "\n\n_Local horizon data is not available yet (it may still be loading). Visible sunrise/sunset fall back to the sea-level values above for now; reopen this dialog later to see the local-horizon values._",
+    "not_available_polar": "| — | {label} (not available today) |",
+    "not_available_no_horizon": "| — | {label} (no horizon data today) |",
+    "line": "| {time} | {label} |"
   }
 }
