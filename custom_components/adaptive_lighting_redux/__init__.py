@@ -68,6 +68,8 @@ from .group_expansion import is_light_group
 from .horizon import HorizonError
 from .horizon_cache import get_horizon_cache
 from .interceptor import ensure_global_state, install_global_interceptor, uninstall_global_interceptor
+from .repairs import async_check_entry as async_check_repairs_entry
+from .repairs import async_register_entry_listener as async_register_repairs_listener
 from .services import async_register_services
 from .simulated_light import _DEVICE_SCHEMA, CONF_SIMULATED_DEVICES, CONF_SIMULATED_LIGHTS
 
@@ -253,6 +255,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if yaml_lights:
             hass.async_create_task(_async_reconcile_yaml_lights(hass, entry, yaml_lights))
 
+        async_register_repairs_listener(hass, entry)
+
         return True
     except Exception:
         with contextlib.suppress(Exception):
@@ -310,6 +314,7 @@ async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None
     controller = entry.runtime_data
     await _async_sync_light_subentries(controller, entry)
     controller.dispatcher.dispatch(ControllerConfigUpdated())
+    async_check_repairs_entry(hass, entry)
 
 
 async def _async_reconcile_yaml_lights(

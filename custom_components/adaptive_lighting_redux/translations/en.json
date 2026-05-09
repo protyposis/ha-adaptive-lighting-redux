@@ -4,7 +4,8 @@
       "user": {
         "title": "Create Adaptive Lighting Controller",
         "description": "Set up a new adaptive lighting controller. Add individual lights to it after creation.",
-        "sections": {          "general": {
+        "sections": {
+          "general": {
             "name": "General settings",
             "data": {
               "name": "Controller name",
@@ -298,7 +299,8 @@
       "message": "The following lights are not managed by any Adaptive Lighting controller: {entity_ids}."
     }
   },
-  "selector": {    "adapt_mode": {
+  "selector": {
+    "adapt_mode": {
       "options": {
         "adapt_all": "Keep adapting and override manual changes",
         "adapt_partial": "Pause only the adjusted attribute (recommended)",
@@ -352,6 +354,23 @@
         "none": "Default",
         "tradfri": "IKEA Tradfri",
         "tradfri_z2m": "IKEA Tradfri for Zigbee2MQTT 2.4.0+"
+      }
+    }
+  },
+  "issues": {
+    "missing_light": {
+      "title": "Adaptive Lighting Redux: missing light",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Remove orphaned light subentry",
+            "description": "The light \"{entity_id}\" attached to controller \"{controller_name}\" no longer exists in Home Assistant. Submit to remove the orphaned subentry. Re-add the light from the controller device page once it is back."
+          }
+        },
+        "abort": {
+          "entry_gone": "The controller has already been removed.",
+          "subentry_gone": "The orphaned subentry has already been removed."
+        }
       }
     }
   }
