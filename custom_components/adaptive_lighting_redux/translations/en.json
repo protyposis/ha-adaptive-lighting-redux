@@ -360,6 +360,8 @@
   "sun_event_preview": {
     "header": "**Today's sun events**\n\n| Time | Event |\n| --- | --- |",
     "footer": "\n\n_Visible sunrise/sunset use your local terrain horizon (mountains, hills, and ridges from elevation data), so a hill on the horizon delays the visible sunrise and brings the visible sunset forward. Trees and buildings are not included._",
+    "solar_noon": "Solar noon",
+    "solar_midnight": "Solar midnight",
     "no_location": "_Today's sun-event preview is not available — Home Assistant has no configured location._",
     "no_horizon_suffix": "\n\n_Local horizon data is not available yet (it may still be loading). Visible sunrise/sunset fall back to the sea-level values above for now; reopen this dialog later to see the local-horizon values._",
     "not_available_polar": "| — | {label} (not available today) |",

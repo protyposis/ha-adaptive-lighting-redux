@@ -16,10 +16,11 @@ the cache is warm by the time a user opens the flow.
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from astral import Observer
+from astral.sun import midnight, noon
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
@@ -84,18 +85,27 @@ async def async_get_event_preview_markdown(hass: HomeAssistant) -> str:
                 visible_times[SunEventId.VISIBLE_SUNSET] = visible_events.sunset.visible_time
 
     lines = [preview_strings[f"{_PREVIEW_PREFIX}header"]]
-    chronological: tuple[SunEventId, ...] = MORNING_EVENTS_CHRONOLOGICAL + EVENING_EVENTS_CHRONOLOGICAL
-    for event_id in chronological:
-        line = _format_event_line(
-            event_id,
-            observer,
-            today,
-            tz,
-            visible_times,
-            preview_strings,
-            selector_strings,
+    for event_id in MORNING_EVENTS_CHRONOLOGICAL:
+        lines.append(
+            _format_event_line(event_id, observer, today, tz, visible_times, preview_strings, selector_strings)
         )
-        lines.append(line)
+    lines.append(
+        _render_line(
+            preview_strings[f"{_PREVIEW_PREFIX}solar_noon"], noon(observer, today, tzinfo=UTC), tz, preview_strings
+        )
+    )
+    for event_id in EVENING_EVENTS_CHRONOLOGICAL:
+        lines.append(
+            _format_event_line(event_id, observer, today, tz, visible_times, preview_strings, selector_strings)
+        )
+    lines.append(
+        _render_line(
+            preview_strings[f"{_PREVIEW_PREFIX}solar_midnight"],
+            midnight(observer, today + timedelta(days=1), tzinfo=UTC),
+            tz,
+            preview_strings,
+        )
+    )
 
     return "\n".join(lines) + horizon_note + preview_strings[f"{_PREVIEW_PREFIX}footer"]
 
