@@ -23,6 +23,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from .adaptation_engine import KelvinToRgb, color_attrs_for_kelvin
 from .capability_checker import CapabilityChecker, LightCapabilities
 from .const import (
     CONF_OVERRIDE_ADAPT_MODE,
@@ -222,6 +223,7 @@ class ManagedLight:
         adaptive_values: AdaptiveValues,
         sleep_brightness_pct: int,
         sleep_color_temp: int,
+        kelvin_to_rgb: KelvinToRgb,
     ) -> dict[str, object] | None:
         """
         Return the service_data to inject into an intercepted turn_on call.
@@ -248,7 +250,7 @@ class ManagedLight:
         if caps.supports_brightness and tracker.should_adapt_brightness(self.entity_id, adapt_mode):
             patch["brightness"] = _pct_to_brightness(brightness_pct)
         if caps.supports_color_temp and tracker.should_adapt_color(self.entity_id, adapt_mode):
-            patch["color_temp_kelvin"] = color_temp_k
+            patch.update(color_attrs_for_kelvin(caps, color_temp_k, kelvin_to_rgb))
 
         return patch if patch else None
 

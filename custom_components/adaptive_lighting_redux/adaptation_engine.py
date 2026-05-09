@@ -9,13 +9,16 @@ No HA imports. The controller calls this and passes results to LightAdapter.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from .capability_checker import LightCapabilities
+from .capability_checker import CM_COLOR_TEMP, CM_RGBWW, LightCapabilities
 from .const import AdaptMode
 from .manual_control import ManualControlTracker
 from .sun_tracker import AdaptiveValues
+
+KelvinToRgb = Callable[[int], tuple[int, int, int]]
 
 
 @dataclass
@@ -63,6 +66,7 @@ class AdaptationEngine:
         capabilities: LightCapabilities,
         manual_tracker: ManualControlTracker,
         adapt_mode: AdaptMode,
+        kelvin_to_rgb: KelvinToRgb,
         sleep_mode: bool = False,
         sleep_brightness_pct: int = 1,
         sleep_color_temp: int = 1000,
@@ -70,22 +74,12 @@ class AdaptationEngine:
         """
         Compute the service_data dict for a single light.
 
-        Args:
-            entity_id: Light entity ID.
-            adaptive_values: Current computed brightness + color_temp from SunTracker.
-            capabilities: Detected capabilities of the light.
-            manual_tracker: Tracker holding manual override state.
-            adapt_mode: How to handle manually-set attributes.
-            sleep_mode: If True, use sleep brightness/color_temp instead of adaptive values.
-            sleep_brightness_pct: Brightness to use in sleep mode.
-            sleep_color_temp: Color temp (K) to use in sleep mode.
-
-        Returns:
-            AdaptationDecision with service_data (may be empty if nothing to adapt).
+        ``kelvin_to_rgb`` converts a Kelvin value to an sRGB triple. Production
+        passes ``homeassistant.util.color.color_temperature_to_rgb``; tests pass
+        a stub. Keeps this module HA-free.
         """
         service_data: dict[str, Any] = {}
 
-        # Determine effective values (sleep mode overrides sun tracker values)
         if sleep_mode:
             brightness_pct = sleep_brightness_pct
             color_temp_k = sleep_color_temp
@@ -93,17 +87,11 @@ class AdaptationEngine:
             brightness_pct = adaptive_values.brightness_pct
             color_temp_k = adaptive_values.color_temp_kelvin
 
-        # ── Brightness ────────────────────────────────────────────────────────
         if capabilities.supports_brightness and manual_tracker.should_adapt_brightness(entity_id, adapt_mode):
-            # Convert percent to HA brightness (0-255)
             service_data["brightness"] = _pct_to_brightness(brightness_pct)
 
-        # ── Color temperature ─────────────────────────────────────────────────
         if capabilities.supports_color_temp and manual_tracker.should_adapt_color(entity_id, adapt_mode):
-            service_data["color_temp_kelvin"] = color_temp_k
-
-        # ── Unsupported capabilities: skip silently ───────────────────────────
-        # (color/HS not adapted by default — color_temp is preferred for circadian)
+            service_data.update(color_attrs_for_kelvin(capabilities, color_temp_k, kelvin_to_rgb))
 
         return AdaptationDecision(entity_id=entity_id, service_data=service_data)
 
@@ -116,6 +104,7 @@ class AdaptationEngine:
         adaptive_values: AdaptiveValues,
         sleep_brightness_pct: int,
         sleep_color_temp: int,
+        kelvin_to_rgb: KelvinToRgb,
     ) -> AdaptationDecision:
         """
         Compute values for when sleep mode is toggled on/off.
@@ -134,12 +123,27 @@ class AdaptationEngine:
         if capabilities.supports_brightness:
             service_data["brightness"] = _pct_to_brightness(bpct)
         if capabilities.supports_color_temp:
-            service_data["color_temp_kelvin"] = ctk
+            service_data.update(color_attrs_for_kelvin(capabilities, ctk, kelvin_to_rgb))
 
         return AdaptationDecision(entity_id=entity_id, service_data=service_data)
 
 
-# ── Utilities ─────────────────────────────────────────────────────────────────
+def color_attrs_for_kelvin(
+    capabilities: LightCapabilities,
+    kelvin: int,
+    kelvin_to_rgb: KelvinToRgb,
+) -> dict[str, Any]:
+    """
+    Pick the right service-data key(s) to express ``kelvin`` for this light.
+
+    Native ``color_temp`` and ``rgbww`` lights take ``color_temp_kelvin`` —
+    HA converts it correctly for both. RGB/RGBW/HS/XY-only lights instead
+    receive a pre-synthesized ``rgb_color`` because HA's emulated
+    CT→HS→RGB→RGBW path collapses to white at daylight kelvins.
+    """
+    if CM_COLOR_TEMP in capabilities.supported_color_modes or CM_RGBWW in capabilities.supported_color_modes:
+        return {"color_temp_kelvin": kelvin}
+    return {"rgb_color": kelvin_to_rgb(kelvin)}
 
 
 def _pct_to_brightness(pct: int) -> int:

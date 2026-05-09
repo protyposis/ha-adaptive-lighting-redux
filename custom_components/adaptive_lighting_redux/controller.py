@@ -28,6 +28,7 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 from homeassistant.util import dt as dt_util
+from homeassistant.util.color import color_temperature_to_rgb as _ha_kelvin_to_rgb
 
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
 from .al_context import is_al_context
@@ -108,6 +109,11 @@ _FALLBACK_SUNSET_TIME = time(18, 0)
 
 type _EntityId = str
 type _Unsub = Callable[[], None]
+
+
+def _kelvin_to_rgb(kelvin: int) -> tuple[int, int, int]:
+    r, g, b = _ha_kelvin_to_rgb(kelvin)
+    return (round(r), round(g), round(b))
 
 
 class Controller:
@@ -531,6 +537,7 @@ class Controller:
             capabilities=caps,
             manual_tracker=tracker,
             adapt_mode=self._get_adapt_mode(entity_id),
+            kelvin_to_rgb=_kelvin_to_rgb,
             sleep_mode=light.sleep_mode,
             sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
@@ -641,6 +648,7 @@ class Controller:
             adaptive_values=adaptive_values,
             sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
+            kelvin_to_rgb=_kelvin_to_rgb,
         )
 
     def _get_light_owners(self) -> dict[str, str]:

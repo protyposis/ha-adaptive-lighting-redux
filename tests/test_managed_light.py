@@ -32,15 +32,21 @@ def _values(brightness_pct: int = 70, color_temp_kelvin: int = 4000) -> Adaptive
     return AdaptiveValues(brightness_pct=brightness_pct, color_temp_kelvin=color_temp_kelvin, sun_position=0.5)
 
 
+def _stub_kelvin_to_rgb(kelvin: int) -> tuple[int, int, int]:
+    return (kelvin, 128, 0)
+
+
 def test_build_turn_on_patch_returns_none_when_no_capabilities() -> None:
     light = _light()
-    assert light.build_turn_on_patch(AdaptMode.ADAPT_ALL, _values(), 1, 1000) is None
+    assert light.build_turn_on_patch(AdaptMode.ADAPT_ALL, _values(), 1, 1000, _stub_kelvin_to_rgb) is None
 
 
 def test_build_turn_on_patch_adapt_all_both_caps() -> None:
     light = _light()
     light._capabilities = _caps_both()
-    patch = light.build_turn_on_patch(AdaptMode.ADAPT_ALL, _values(brightness_pct=50, color_temp_kelvin=3500), 1, 1000)
+    patch = light.build_turn_on_patch(
+        AdaptMode.ADAPT_ALL, _values(brightness_pct=50, color_temp_kelvin=3500), 1, 1000, _stub_kelvin_to_rgb
+    )
 
     assert patch is not None
     assert "brightness" in patch
@@ -50,14 +56,14 @@ def test_build_turn_on_patch_adapt_all_both_caps() -> None:
 def test_build_turn_on_patch_adapt_none_returns_none() -> None:
     light = _light()
     light._capabilities = _caps_both()
-    patch = light.build_turn_on_patch(AdaptMode.ADAPT_NONE, _values(), 1, 1000)
+    patch = light.build_turn_on_patch(AdaptMode.ADAPT_NONE, _values(), 1, 1000, _stub_kelvin_to_rgb)
     assert patch is None
 
 
 def test_build_turn_on_patch_brightness_only_cap_no_color() -> None:
     light = _light()
     light._capabilities = _caps_brightness_only()
-    patch = light.build_turn_on_patch(AdaptMode.ADAPT_ALL, _values(), 1, 1000)
+    patch = light.build_turn_on_patch(AdaptMode.ADAPT_ALL, _values(), 1, 1000, _stub_kelvin_to_rgb)
 
     assert patch is not None
     assert "brightness" in patch
@@ -68,7 +74,9 @@ def test_build_turn_on_patch_sleep_mode_uses_sleep_values() -> None:
     light = _light()
     light._capabilities = _caps_both()
     light.sleep_mode = True
-    patch = light.build_turn_on_patch(AdaptMode.ADAPT_ALL, _values(brightness_pct=80, color_temp_kelvin=5000), 5, 1000)
+    patch = light.build_turn_on_patch(
+        AdaptMode.ADAPT_ALL, _values(brightness_pct=80, color_temp_kelvin=5000), 5, 1000, _stub_kelvin_to_rgb
+    )
 
     assert patch is not None
     assert patch["color_temp_kelvin"] == 1000
@@ -80,7 +88,7 @@ def test_build_turn_on_patch_adapt_partial_skips_manual_attrs() -> None:
     light = _light()
     light._capabilities = _caps_both()
     light._manual = ManualState(brightness_manual=True, color_manual=False)
-    patch = light.build_turn_on_patch(AdaptMode.ADAPT_PARTIAL, _values(), 1, 1000)
+    patch = light.build_turn_on_patch(AdaptMode.ADAPT_PARTIAL, _values(), 1, 1000, _stub_kelvin_to_rgb)
 
     assert patch is not None
     assert "brightness" not in patch
