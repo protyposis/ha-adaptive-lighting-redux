@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Create Adaptive Lighting Controller",
-        "description": "Set up a new adaptive lighting controller. Add individual lights to it after creation.",
+        "description": "Set up a new adaptive lighting controller. Add individual lights to it after creation.\n\n{daylight_event_preview}",
         "sections": {          "general": {
             "name": "General settings",
             "data": {
@@ -77,7 +77,8 @@
         }
       },
       "reconfigure": {
-        "title": "Edit Adaptive Lighting Controller"
+        "title": "Edit Adaptive Lighting Controller",
+        "description": "{daylight_event_preview}"
       }
     },
     "abort": {
@@ -93,6 +94,7 @@
     "step": {
       "init": {
         "title": "Edit Controller",
+        "description": "{daylight_event_preview}",
         "sections": {
           "general": {
             "name": "General settings",
@@ -354,5 +356,14 @@
         "tradfri_z2m": "IKEA Tradfri for Zigbee2MQTT 2.4.0+"
       }
     }
+  },
+  "sun_event_preview": {
+    "header": "**Today's sun events** (changes through the year):",
+    "no_location": "_Today's sun-event preview is not available — Home Assistant has no configured latitude/longitude._",
+    "no_horizon_suffix": "\n\n_Visible sunrise/sunset use your local terrain horizon. PVGIS horizon data is not yet cached for this location, so those two events fall back to the sea-level sunrise/sunset above. They will be available next time you open this dialog._",
+    "not_available_polar": "- **{label}**: not available today (sun stays above/below the required depression)",
+    "not_available_no_horizon": "- **{label}**: not available today (polar day/night or no horizon data)",
+    "line_with_elevation": "- **{label}**: {time} (sun elevation {elevation}°)",
+    "line_without_elevation": "- **{label}**: {time}"
   }
 }

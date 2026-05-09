@@ -87,6 +87,7 @@ from .const import (
     WorkaroundType,
 )
 from .group_expansion import expand_light_groups, is_light_group
+from .sun_event_preview import async_get_event_preview_markdown
 from .sun_events import EVENING_EVENTS_CHRONOLOGICAL, MORNING_EVENTS_CHRONOLOGICAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -426,6 +427,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             step_id="user",
             data_schema=_controller_schema(user_input, sectioned=True),
             errors=errors,
+            description_placeholders={"daylight_event_preview": await async_get_event_preview_markdown(self.hass)},
         )
 
     async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
@@ -487,6 +489,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             step_id="reconfigure",
             data_schema=_controller_schema(current, sectioned=True),
             errors=errors,
+            description_placeholders={"daylight_event_preview": await async_get_event_preview_markdown(self.hass)},
         )
 
     @staticmethod
@@ -524,6 +527,7 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
             step_id="init",
             data_schema=_controller_schema(current, sectioned=True),
             errors=errors,
+            description_placeholders={"daylight_event_preview": await async_get_event_preview_markdown(self.hass)},
         )
 
 
