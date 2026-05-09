@@ -246,3 +246,98 @@ def test_engine_keeps_color_temp_kelvin_for_native_ct_light():
     )
     assert dec.service_data["color_temp_kelvin"] == 5500
     assert "rgb_color" not in dec.service_data
+
+
+def test_kelvin_clamp_caps_high_kelvin():
+    dec = ENGINE.compute(
+        entity_id="light.test",
+        adaptive_values=make_values(color_temp_kelvin=6500),
+        capabilities=make_caps(color_temp=True, brightness=True),
+        manual_tracker=fresh_tracker(),
+        adapt_mode=AdaptMode.ADAPT_ALL,
+        kelvin_to_rgb=_stub_kelvin_to_rgb,
+        kelvin_clamp=(2700, 4000),
+    )
+    assert dec.service_data["color_temp_kelvin"] == 4000
+
+
+def test_kelvin_clamp_raises_low_kelvin():
+    dec = ENGINE.compute(
+        entity_id="light.test",
+        adaptive_values=make_values(color_temp_kelvin=2200),
+        capabilities=make_caps(color_temp=True, brightness=True),
+        manual_tracker=fresh_tracker(),
+        adapt_mode=AdaptMode.ADAPT_ALL,
+        kelvin_to_rgb=_stub_kelvin_to_rgb,
+        kelvin_clamp=(2700, 4000),
+    )
+    assert dec.service_data["color_temp_kelvin"] == 2700
+
+
+def test_kelvin_clamp_within_range_unchanged():
+    dec = ENGINE.compute(
+        entity_id="light.test",
+        adaptive_values=make_values(color_temp_kelvin=3500),
+        capabilities=make_caps(color_temp=True, brightness=True),
+        manual_tracker=fresh_tracker(),
+        adapt_mode=AdaptMode.ADAPT_ALL,
+        kelvin_to_rgb=_stub_kelvin_to_rgb,
+        kelvin_clamp=(2700, 4000),
+    )
+    assert dec.service_data["color_temp_kelvin"] == 3500
+
+
+def test_kelvin_clamp_none_is_noop():
+    dec = ENGINE.compute(
+        entity_id="light.test",
+        adaptive_values=make_values(color_temp_kelvin=6500),
+        capabilities=make_caps(color_temp=True, brightness=True),
+        manual_tracker=fresh_tracker(),
+        adapt_mode=AdaptMode.ADAPT_ALL,
+        kelvin_to_rgb=_stub_kelvin_to_rgb,
+        kelvin_clamp=None,
+    )
+    assert dec.service_data["color_temp_kelvin"] == 6500
+
+
+def test_kelvin_clamp_skipped_in_sleep_mode_uses_sleep_kelvin_clamped():
+    dec = ENGINE.compute(
+        entity_id="light.test",
+        adaptive_values=make_values(color_temp_kelvin=6500),
+        capabilities=make_caps(color_temp=True, brightness=True),
+        manual_tracker=fresh_tracker(),
+        adapt_mode=AdaptMode.ADAPT_ALL,
+        kelvin_to_rgb=_stub_kelvin_to_rgb,
+        sleep_mode=True,
+        sleep_brightness_pct=1,
+        sleep_color_temp=1500,
+        kelvin_clamp=(2700, 4000),
+    )
+    assert dec.service_data["color_temp_kelvin"] == 2700
+
+
+def test_sleep_toggle_applies_kelvin_clamp():
+    dec = ENGINE.compute_for_sleep_toggle(
+        entity_id="light.test",
+        sleep_mode=False,
+        capabilities=make_caps(color_temp=True, brightness=True),
+        adaptive_values=make_values(color_temp_kelvin=6500),
+        sleep_brightness_pct=1,
+        sleep_color_temp=1500,
+        kelvin_to_rgb=_stub_kelvin_to_rgb,
+        kelvin_clamp=(2700, 4000),
+    )
+    assert dec.service_data["color_temp_kelvin"] == 4000
+
+
+def test_kelvin_clamp_swapped_bounds_normalized():
+    dec = ENGINE.compute(
+        entity_id="light.test",
+        adaptive_values=make_values(color_temp_kelvin=6500),
+        capabilities=make_caps(color_temp=True, brightness=True),
+        manual_tracker=fresh_tracker(),
+        adapt_mode=AdaptMode.ADAPT_ALL,
+        kelvin_to_rgb=_stub_kelvin_to_rgb,
+        kelvin_clamp=(4000, 2700),
+    )
+    assert dec.service_data["color_temp_kelvin"] == 4000

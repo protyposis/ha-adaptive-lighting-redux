@@ -47,6 +47,7 @@ CONF_SLEEP_BRIGHTNESS = "sleep_brightness"  # int, percent 1-100
 CONF_TRANSITION = "transition"  # int, seconds
 CONF_SLEEP_TRANSITION = "sleep_transition"  # int, seconds; used when sleep mode is toggled on/off
 CONF_INTERVAL = "interval"  # int, seconds
+CONF_ROOM_COLOR_NORMALIZATION = "room_color_normalization"  # bool; clamp CT to room intersection
 
 # Manual control detection (controller-level)
 CONF_ADAPT_MODE = "adapt_mode"  # AdaptMode enum, default ADAPT_PARTIAL
@@ -72,6 +73,7 @@ DEFAULT_SLEEP_BRIGHTNESS = 1
 DEFAULT_TRANSITION = 45
 DEFAULT_SLEEP_TRANSITION = 10
 DEFAULT_INTERVAL = 90
+DEFAULT_ROOM_COLOR_NORMALIZATION = False
 DEFAULT_SUNRISE_EVENT = SunEventId.SUNRISE
 DEFAULT_SUNSET_EVENT = SunEventId.SUNSET
 DEFAULT_OFFSET_MINUTES = 0

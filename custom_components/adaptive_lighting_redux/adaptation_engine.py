@@ -70,6 +70,7 @@ class AdaptationEngine:
         sleep_mode: bool = False,
         sleep_brightness_pct: int = 1,
         sleep_color_temp: int = 1000,
+        kelvin_clamp: tuple[int, int] | None = None,
     ) -> AdaptationDecision:
         """
         Compute the service_data dict for a single light.
@@ -77,6 +78,10 @@ class AdaptationEngine:
         ``kelvin_to_rgb`` converts a Kelvin value to an sRGB triple. Production
         passes ``homeassistant.util.color.color_temperature_to_rgb``; tests pass
         a stub. Keeps this module HA-free.
+
+        ``kelvin_clamp`` is an optional ``(min_k, max_k)`` applied AFTER the
+        ideal Kelvin is computed and BEFORE color attrs are derived. Used by
+        room color normalization to keep sibling lights at a shared Kelvin.
         """
         service_data: dict[str, Any] = {}
 
@@ -86,6 +91,9 @@ class AdaptationEngine:
         else:
             brightness_pct = adaptive_values.brightness_pct
             color_temp_k = adaptive_values.color_temp_kelvin
+
+        if kelvin_clamp is not None:
+            color_temp_k = _clamp(color_temp_k, kelvin_clamp)
 
         if capabilities.supports_brightness and manual_tracker.should_adapt_brightness(entity_id, adapt_mode):
             service_data["brightness"] = _pct_to_brightness(brightness_pct)
@@ -105,11 +113,13 @@ class AdaptationEngine:
         sleep_brightness_pct: int,
         sleep_color_temp: int,
         kelvin_to_rgb: KelvinToRgb,
+        kelvin_clamp: tuple[int, int] | None = None,
     ) -> AdaptationDecision:
         """
         Compute values for when sleep mode is toggled on/off.
 
         Sleep toggle always adapts everything regardless of manual state.
+        ``kelvin_clamp`` is applied after the ideal kelvin is selected.
         """
         service_data: dict[str, Any] = {}
 
@@ -119,6 +129,9 @@ class AdaptationEngine:
         else:
             bpct = adaptive_values.brightness_pct
             ctk = adaptive_values.color_temp_kelvin
+
+        if kelvin_clamp is not None:
+            ctk = _clamp(ctk, kelvin_clamp)
 
         if capabilities.supports_brightness:
             service_data["brightness"] = _pct_to_brightness(bpct)
@@ -149,6 +162,13 @@ def color_attrs_for_kelvin(
 def _pct_to_brightness(pct: int) -> int:
     """Convert brightness percent (1-100) to HA brightness (1-255)."""
     return max(1, min(255, round(pct * 255 / 100)))
+
+
+def _clamp(kelvin: int, bounds: tuple[int, int]) -> int:
+    lo, hi = bounds
+    if lo > hi:
+        lo, hi = hi, lo
+    return max(lo, min(hi, kelvin))
 
 
 def _brightness_to_pct(brightness: int) -> int:

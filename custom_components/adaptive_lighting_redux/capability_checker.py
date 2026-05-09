@@ -33,6 +33,16 @@ COLOR_MODES = {CM_HS, CM_XY, CM_RGB, CM_RGBW, CM_RGBWW}
 BRIGHTNESS_MODES = {CM_BRIGHTNESS, CM_COLOR_TEMP, CM_HS, CM_XY, CM_RGB, CM_RGBW, CM_RGBWW, CM_WHITE}
 
 
+def _coerce_kelvin(raw: object) -> int | None:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if raw > 0 else None
+    if isinstance(raw, float):
+        return int(raw) if raw > 0 else None
+    return None
+
+
 @dataclass(frozen=True)
 class LightCapabilities:
     """
@@ -44,6 +54,8 @@ class LightCapabilities:
 
     entity_id: str
     supported_color_modes: frozenset[str] = field(default_factory=frozenset)
+    min_color_temp_kelvin: int | None = None
+    max_color_temp_kelvin: int | None = None
 
     @classmethod
     def from_state_attributes(cls, entity_id: str, attributes: dict[str, object]) -> LightCapabilities:
@@ -60,6 +72,8 @@ class LightCapabilities:
         return cls(
             entity_id=entity_id,
             supported_color_modes=frozenset(str(m) for m in modes),
+            min_color_temp_kelvin=_coerce_kelvin(attributes.get("min_color_temp_kelvin")),
+            max_color_temp_kelvin=_coerce_kelvin(attributes.get("max_color_temp_kelvin")),
         )
 
     @property

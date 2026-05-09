@@ -185,3 +185,45 @@ def test_white_mode_implies_brightness() -> None:
     assert c.supports_brightness
     assert not c.supports_color_temp
     assert not c.supports_color
+
+
+def test_min_max_kelvin_captured_from_attributes() -> None:
+    c = LightCapabilities.from_state_attributes(
+        "light.test",
+        {"supported_color_modes": [CM_COLOR_TEMP], "min_color_temp_kelvin": 2200, "max_color_temp_kelvin": 4000},
+    )
+    assert c.min_color_temp_kelvin == 2200
+    assert c.max_color_temp_kelvin == 4000
+
+
+def test_min_max_kelvin_missing_yields_none() -> None:
+    c = caps(modes=[CM_COLOR_TEMP])
+    assert c.min_color_temp_kelvin is None
+    assert c.max_color_temp_kelvin is None
+
+
+def test_min_max_kelvin_zero_or_negative_yields_none() -> None:
+    c = LightCapabilities.from_state_attributes(
+        "light.test",
+        {"supported_color_modes": [CM_COLOR_TEMP], "min_color_temp_kelvin": 0, "max_color_temp_kelvin": -1},
+    )
+    assert c.min_color_temp_kelvin is None
+    assert c.max_color_temp_kelvin is None
+
+
+def test_min_max_kelvin_float_coerced_to_int() -> None:
+    c = LightCapabilities.from_state_attributes(
+        "light.test",
+        {"supported_color_modes": [CM_COLOR_TEMP], "min_color_temp_kelvin": 2200.5, "max_color_temp_kelvin": 4000.9},
+    )
+    assert c.min_color_temp_kelvin == 2200
+    assert c.max_color_temp_kelvin == 4000
+
+
+def test_min_max_kelvin_garbage_yields_none() -> None:
+    c = LightCapabilities.from_state_attributes(
+        "light.test",
+        {"supported_color_modes": [CM_COLOR_TEMP], "min_color_temp_kelvin": "warm", "max_color_temp_kelvin": True},
+    )
+    assert c.min_color_temp_kelvin is None
+    assert c.max_color_temp_kelvin is None
