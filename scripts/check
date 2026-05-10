@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Run all five validation checks.
+# Run all six validation checks.
 # Exits non-zero on the first failure.
 
 set -euo pipefail
@@ -16,10 +16,13 @@ uv run python -m pyright custom_components/ tests/
 echo "=== 3. Format ==="
 uv run ruff format --check custom_components/ tests/
 
-echo "=== 4. Unit tests ==="
+echo "=== 4. JSON format ==="
+python3 scripts/check-json
+
+echo "=== 5. Unit tests ==="
 bash "$(dirname "$0")/test-unit" "$@"
 
-echo "=== 5. Integration tests ==="
+echo "=== 6. Integration tests ==="
 bash "$(dirname "$0")/test-integration" "$@"
 
 echo ""
