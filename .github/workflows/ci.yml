@@ -44,6 +44,7 @@ jobs:
 
     env:
       UV_PYTHON: ${{ matrix.python-version }}
+      UV_PROJECT_ENVIRONMENT: .venv
 
     steps:
       - name: Checkout
@@ -95,7 +96,7 @@ jobs:
         run: uv run ruff format --check custom_components/ tests/
 
       - name: 4. JSON format
-        run: python3 scripts/format-json --check
+        run: uv run python scripts/format-json --check
 
       - name: 5. Unit tests
         env:
