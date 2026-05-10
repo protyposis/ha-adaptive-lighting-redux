@@ -1,14 +1,14 @@
 {
   "domain": "adaptive_lighting_redux",
   "name": "Adaptive Lighting Redux",
+  "codeowners": ["@protyposis"],
   "config_flow": true,
+  "dependencies": [],
   "documentation": "https://github.com/protyposis/adaptive-lighting-redux",
-  "issue_tracker": "https://github.com/protyposis/adaptive-lighting-redux/issues",
   "integration_type": "service",
   "iot_class": "local_push",
+  "issue_tracker": "https://github.com/protyposis/adaptive-lighting-redux/issues",
   "quality_scale": "gold",
-  "version": "0.1.0",
   "requirements": [],
-  "dependencies": [],
-  "codeowners": ["@protyposis"]
+  "version": "0.1.0"
 }
