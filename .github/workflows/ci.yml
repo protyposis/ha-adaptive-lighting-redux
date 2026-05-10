@@ -100,7 +100,7 @@ jobs:
         run: uv run ruff format --check custom_components/ tests/
 
       - name: 4. JSON format
-        run: python3 scripts/check-json
+        run: python3 scripts/format-json --check
 
       - name: 5. Unit tests
         env:
