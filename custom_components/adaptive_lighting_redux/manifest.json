@@ -1,7 +1,9 @@
 {
   "domain": "adaptive_lighting_redux",
   "name": "Adaptive Lighting Redux",
-  "codeowners": ["@protyposis"],
+  "codeowners": [
+    "@protyposis"
+  ],
   "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/protyposis/adaptive-lighting-redux",

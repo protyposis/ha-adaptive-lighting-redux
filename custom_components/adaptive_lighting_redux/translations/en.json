@@ -317,14 +317,14 @@
         "adapt_none": "Pause all adaptation"
       }
     },
-        "adapt_mode_optional": {
-          "options": {
-            "none": "Use controller setting",
-            "adapt_all": "Keep adapting and override manual changes",
-            "adapt_partial": "Pause only the adjusted attribute",
-            "adapt_none": "Pause all adaptation"
-          }
-        },
+    "adapt_mode_optional": {
+      "options": {
+        "controller": "Use controller setting",
+        "adapt_all": "Keep adapting and override manual changes",
+        "adapt_partial": "Pause only the adjusted attribute",
+        "adapt_none": "Pause all adaptation"
+      }
+    },
     "brightness_mode": {
       "options": {
         "natural": "Natural (bright plateau at midday, gradual ramps)",

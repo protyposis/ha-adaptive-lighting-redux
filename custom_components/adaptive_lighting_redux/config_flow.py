@@ -287,10 +287,10 @@ def _light_subentry_schema(
         ),
         vol.Optional(
             CONF_OVERRIDE_ADAPT_MODE,
-            default=d.get(CONF_OVERRIDE_ADAPT_MODE, "none"),
+            default=d.get(CONF_OVERRIDE_ADAPT_MODE, "controller"),
         ): selector.SelectSelector(
             selector.SelectSelectorConfig(
-                options=["none"] + [e.value for e in AdaptMode],
+                options=["controller"] + [e.value for e in AdaptMode],
                 translation_key="adapt_mode_optional",
             )
         ),

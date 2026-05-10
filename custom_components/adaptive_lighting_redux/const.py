@@ -106,6 +106,12 @@ def coerce_adapt_mode(raw: object, default: AdaptMode = DEFAULT_ADAPT_MODE) -> A
     return default
 
 
+def coerce_override_adapt_mode(raw: object) -> AdaptMode | None:
+    if raw is None or raw == "controller":
+        return None
+    return coerce_adapt_mode(raw)
+
+
 class BrightnessMode(StrEnum):
     """Shape of the brightness curve."""
 
