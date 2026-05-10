@@ -10,13 +10,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  IS_GITEA: ${{ github.server_url != 'https://github.com' }}
-  IS_GITHUB: ${{ github.server_url == 'https://github.com' }}
-
 jobs:
   checks:
-    if: false
     name: "HA ${{ matrix.ha-version }} (Python ${{ matrix.python-version }})"
     runs-on: ubuntu-latest
 
@@ -118,7 +113,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Prepare workspace for hassfest bind mount (Gitea)
-        if: env.IS_GITEA == 'true'
+        if: env.GITEA_ACTIONS == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -154,7 +149,8 @@ jobs:
 
   hacs:
     name: HACS validation
-    if: env.IS_GITHUB == 'true'
+    # Skip in Gitea due to incompatibility (HACS action uses Github API)
+    if: env.GITEA_ACTIONS != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
