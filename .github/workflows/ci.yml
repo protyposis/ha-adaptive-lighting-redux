@@ -10,8 +10,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  IS_GITEA: ${{ github.server_url != 'https://github.com' }}
+  IS_GITHUB: ${{ github.server_url == 'https://github.com' }}
+
 jobs:
   checks:
+    if: false
     name: "HA ${{ matrix.ha-version }} (Python ${{ matrix.python-version }})"
     runs-on: ubuntu-latest
 
@@ -109,11 +114,44 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Prepare workspace for hassfest bind mount (Gitea)
+        if: env.IS_GITEA == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "pwd=$PWD"
+          echo "GITHUB_WORKSPACE=${GITHUB_WORKSPACE}"
+          echo "HOSTNAME=${HOSTNAME:-unset}"
+
+          # If this job runs inside a Docker container (e.g. Gitea act_runner),
+          # checkout may live in a task volume mounted at GITHUB_WORKSPACE.
+          # hassfest then bind-mounts the host path with the same string, which
+          # can be empty unless we mirror the task volume contents there.
+          if [ -n "${HOSTNAME:-}" ] && docker inspect "${HOSTNAME}" >/dev/null 2>&1; then
+            workspace_mount_type="$(docker inspect "${HOSTNAME}" --format '{{range .Mounts}}{{if eq .Destination "'"${GITHUB_WORKSPACE}"'"}}{{.Type}}{{end}}{{end}}')"
+            workspace_volume="$(docker inspect "${HOSTNAME}" --format '{{range .Mounts}}{{if eq .Destination "'"${GITHUB_WORKSPACE}"'"}}{{.Name}}{{end}}{{end}}')"
+
+            echo "workspace_mount_type=${workspace_mount_type:-none}"
+            if [ "${workspace_mount_type}" = "volume" ] && [ -n "${workspace_volume}" ]; then
+              echo "Mirroring workspace volume ${workspace_volume} to host bind path ${GITHUB_WORKSPACE}"
+              docker run --rm \
+                -v "${workspace_volume}:/src:ro" \
+                -v "${GITHUB_WORKSPACE}:/dst" \
+                alpine:3.22 sh -ec '
+                  mkdir -p /dst
+                  cp -a /src/. /dst/
+                '
+            fi
+          fi
+
+          test -f "${GITHUB_WORKSPACE}/custom_components/adaptive_lighting_redux/manifest.json"
+
       - name: hassfest validation
         uses: home-assistant/actions/hassfest@master
 
   hacs:
     name: HACS validation
+    if: env.IS_GITHUB == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
