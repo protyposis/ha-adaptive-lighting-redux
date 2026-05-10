@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Format all integration JSON files (2-space indent, unicode preserved, trailing newline)."""
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+
+JSON_FILES = [
+    ROOT / "hacs.json",
+    ROOT / "custom_components" / "adaptive_lighting_redux" / "manifest.json",
+    ROOT / "custom_components" / "adaptive_lighting_redux" / "icons.json",
+    *sorted((ROOT / "custom_components" / "adaptive_lighting_redux" / "translations").glob("*.json")),
+]
+
+changed: list[Path] = []
+
+for path in JSON_FILES:
+    raw = path.read_text(encoding="utf-8")
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        print(f"ERROR: {path.relative_to(ROOT)}: invalid JSON — {exc}", file=sys.stderr)
+        sys.exit(1)
+    formatted = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    if raw != formatted:
+        path.write_text(formatted, encoding="utf-8")
+        changed.append(path)
+
+if changed:
+    for path in changed:
+        print(f"formatted {path.relative_to(ROOT)}")
+    print(f"JSON format applied ({len(changed)}/{len(JSON_FILES)} files changed)")
+else:
+    print(f"JSON format OK ({len(JSON_FILES)} files unchanged)")
