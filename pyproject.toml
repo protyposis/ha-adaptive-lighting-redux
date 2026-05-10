@@ -18,6 +18,10 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+filterwarnings = [
+    # Upstream HA: HomeAssistantApplication(web.Application) — fix belongs in core, not here.
+    "ignore:Inheritance class HomeAssistantApplication from web.Application is discouraged:DeprecationWarning",
+]
 
 [tool.pyright]
 include = ["custom_components/adaptive_lighting_redux", "tests"]
