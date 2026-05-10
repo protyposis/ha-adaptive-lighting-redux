@@ -9,10 +9,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
-from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT, WorkaroundType
+from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT, AdaptMode, WorkaroundType
 from .controller import Controller
 from .device_helpers import bind_to_light_device
 from .dispatcher import ConfigUpdated, ControllerConfigUpdated, LightStateChanged, SleepModeChanged
+from .managed_light import LightOverrides
 from .switch import is_adaptation_enabled
 
 type ALConfigEntry = ConfigEntry[Controller]
@@ -28,6 +29,23 @@ _DESCRIPTION = SensorEntityDescription(
 
 def _control_mode_label(workaround: WorkaroundType) -> str:
     return "standard" if workaround == WorkaroundType.NONE else workaround.value
+
+
+def _active_overrides(overrides: LightOverrides) -> dict[str, object]:
+    result: dict[str, object] = {}
+    if overrides.min_brightness is not None:
+        result["min_brightness"] = overrides.min_brightness
+    if overrides.max_brightness is not None:
+        result["max_brightness"] = overrides.max_brightness
+    if overrides.min_color_temp is not None:
+        result["min_color_temp"] = overrides.min_color_temp
+    if overrides.max_color_temp is not None:
+        result["max_color_temp"] = overrides.max_color_temp
+    if overrides.adapt_mode is not None:
+        result["adapt_mode"] = (
+            overrides.adapt_mode.value if isinstance(overrides.adapt_mode, AdaptMode) else str(overrides.adapt_mode)
+        )
+    return result
 
 
 async def async_setup_entry(
@@ -166,7 +184,26 @@ class ALStatusSensor(SensorEntity):
             "control_mode_resolved": _control_mode_label(
                 self._controller.light_controller.get_workaround_type(self._light_entity_id)
             ),
+            "overrides": _active_overrides(light.overrides),
         }
+        adaptive = light.last_adaptive_values
+        if adaptive is not None:
+            attrs["adaptive_brightness_pct"] = adaptive.brightness_pct
+            attrs["adaptive_color_temp_kelvin"] = adaptive.color_temp_kelvin
+        room_clamp = light.last_room_clamp
+        if room_clamp is not None:
+            attrs["room_color_clamp"] = list(room_clamp)
+        applied = light.last_applied_attrs
+        if applied:
+            applied_brightness = applied.get("brightness")
+            if applied_brightness is not None:
+                attrs["applied_brightness"] = applied_brightness
+            applied_kelvin = applied.get("color_temp_kelvin")
+            if applied_kelvin is not None:
+                attrs["applied_color_temp_kelvin"] = applied_kelvin
+            applied_rgb = applied.get("rgb_color")
+            if applied_rgb is not None:
+                attrs["applied_rgb_color"] = applied_rgb
         state = self._hass.states.get(self._light_entity_id)
         if state is not None:
             for key in ("brightness", "color_temp_kelvin", "hs_color", "rgb_color", "xy_color"):

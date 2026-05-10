@@ -109,6 +109,8 @@ class ManagedLight:
         self._capabilities: LightCapabilities | None = None
         self._manual: ManualState = ManualState()
         self._last_applied_attrs: dict[str, object] | None = None
+        self._last_adaptive_values: AdaptiveValues | None = None
+        self._last_room_clamp: tuple[int, int] | None = None
 
         # Unsubscribe handle for the HA state-change listener (set by controller)
         self.state_unsub: Callable[[], None] | None = None
@@ -156,6 +158,23 @@ class ManagedLight:
     @property
     def last_applied_attrs(self) -> Mapping[str, object] | None:
         return self._last_applied_attrs
+
+    def record_compute_inputs(
+        self,
+        adaptive_values: AdaptiveValues,
+        room_clamp: tuple[int, int] | None,
+    ) -> None:
+        """Cache the most recent adaptive curve output and room clamp used for this light."""
+        self._last_adaptive_values = adaptive_values
+        self._last_room_clamp = room_clamp
+
+    @property
+    def last_adaptive_values(self) -> AdaptiveValues | None:
+        return self._last_adaptive_values
+
+    @property
+    def last_room_clamp(self) -> tuple[int, int] | None:
+        return self._last_room_clamp
 
     def matches_last_applied(self, patch: Mapping[str, object]) -> bool:
         """True if every recordable attr in `patch` equals what was last applied."""

@@ -278,6 +278,7 @@ class Controller:
             adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
                 sun_pos, sun_elevation_deg
             )
+            light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
             decision = self._build_decision(
                 entity_id=entity_id,
                 light=light,
@@ -648,6 +649,7 @@ class Controller:
         adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
             tick.sun_position, tick.sun_elevation_deg
         )
+        light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
         decision = self._build_decision(
             entity_id=entity_id,
             light=light,
@@ -679,13 +681,15 @@ class Controller:
         adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
             SunTracker.sun_position(now, today_events), sun_elevation_deg
         )
+        kelvin_clamp = self._kelvin_clamp_for(entity_id)
+        light.record_compute_inputs(adaptive_values, kelvin_clamp)
         return light.build_turn_on_patch(
             adapt_mode=self._get_adapt_mode(entity_id),
             adaptive_values=adaptive_values,
             sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
             kelvin_to_rgb=_kelvin_to_rgb,
-            kelvin_clamp=self._kelvin_clamp_for(entity_id),
+            kelvin_clamp=kelvin_clamp,
         )
 
     def _get_light_owners(self) -> dict[str, str]:

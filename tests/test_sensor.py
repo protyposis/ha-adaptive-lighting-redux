@@ -3,7 +3,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 from adaptive_lighting_redux.capability_checker import CM_BRIGHTNESS, CM_COLOR_TEMP, LightCapabilities
-from adaptive_lighting_redux.const import DOMAIN, WorkaroundType
+from adaptive_lighting_redux.const import DOMAIN, AdaptMode, WorkaroundType
 from adaptive_lighting_redux.dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
@@ -13,6 +13,7 @@ from adaptive_lighting_redux.dispatcher import (
 from adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from adaptive_lighting_redux.manual_control import ManualState
 from adaptive_lighting_redux.sensor import ALStatusSensor
+from adaptive_lighting_redux.sun_tracker import AdaptiveValues
 
 
 def _make_sensor(
@@ -25,10 +26,14 @@ def _make_sensor(
     light_enabled: bool = True,
     supported_color_modes: frozenset[str] | None = None,
     entity_id: str = "light.test",
+    overrides: LightOverrides | None = None,
+    last_adaptive_values: AdaptiveValues | None = None,
+    last_room_clamp: tuple[int, int] | None = None,
+    last_applied_attrs: dict[str, object] | None = None,
 ) -> ALStatusSensor:
     light = ManagedLight(
         entity_id=entity_id,
-        overrides=LightOverrides(),
+        overrides=overrides if overrides is not None else LightOverrides(),
         workaround=WorkaroundType.NONE,
     )
     light._manual = ManualState(brightness_manual=brightness_manual, color_manual=color_manual)
@@ -36,6 +41,15 @@ def _make_sensor(
     light.is_on = is_on
     if supported_color_modes is not None:
         light._capabilities = LightCapabilities(entity_id=entity_id, supported_color_modes=supported_color_modes)
+    if last_adaptive_values is not None or last_room_clamp is not None:
+        light.record_compute_inputs(
+            last_adaptive_values
+            if last_adaptive_values is not None
+            else AdaptiveValues(brightness_pct=100, color_temp_kelvin=6500, sun_position=1.0),
+            last_room_clamp,
+        )
+    if last_applied_attrs is not None:
+        light.record_applied(last_applied_attrs)
 
     controller = MagicMock()
     controller.get_light.return_value = light
@@ -112,6 +126,45 @@ def test_extra_state_attributes_adapting() -> None:
         "color_manual": False,
         "control_mode": "standard",
         "control_mode_resolved": "standard",
+        "overrides": {},
+    }
+
+
+def test_extra_state_attributes_exposes_adaptive_values() -> None:
+    attrs = _make_sensor(
+        last_adaptive_values=AdaptiveValues(brightness_pct=42, color_temp_kelvin=3200, sun_position=-0.3),
+    ).extra_state_attributes
+    assert attrs["adaptive_brightness_pct"] == 42
+    assert attrs["adaptive_color_temp_kelvin"] == 3200
+
+
+def test_extra_state_attributes_exposes_room_clamp() -> None:
+    attrs = _make_sensor(last_room_clamp=(2700, 4000)).extra_state_attributes
+    assert attrs["room_color_clamp"] == [2700, 4000]
+
+
+def test_extra_state_attributes_omits_room_clamp_when_unused() -> None:
+    attrs = _make_sensor().extra_state_attributes
+    assert "room_color_clamp" not in attrs
+
+
+def test_extra_state_attributes_exposes_applied_values() -> None:
+    attrs = _make_sensor(
+        last_applied_attrs={"brightness": 128, "color_temp_kelvin": 3000, "rgb_color": (255, 180, 100)},
+    ).extra_state_attributes
+    assert attrs["applied_brightness"] == 128
+    assert attrs["applied_color_temp_kelvin"] == 3000
+    assert attrs["applied_rgb_color"] == (255, 180, 100)
+
+
+def test_extra_state_attributes_exposes_active_overrides() -> None:
+    attrs = _make_sensor(
+        overrides=LightOverrides(min_brightness=10, max_color_temp=4500, adapt_mode=AdaptMode.ADAPT_ALL),
+    ).extra_state_attributes
+    assert attrs["overrides"] == {
+        "min_brightness": 10,
+        "max_color_temp": 4500,
+        "adapt_mode": AdaptMode.ADAPT_ALL.value,
     }
 
 
