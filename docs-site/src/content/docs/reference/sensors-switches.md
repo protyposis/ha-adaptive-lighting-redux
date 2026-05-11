@@ -55,13 +55,13 @@ Diagnostic sensor showing what the integration is currently doing for this light
 | `applied_brightness` | The brightness value (0-255) actually sent to the light on the last adaptation. Reflects sleep mode and any suppression. Cleared when the light turns off. |
 | `applied_color_temp_kelvin` | The kelvin value actually sent to the light on the last adaptation. Reflects sleep mode, the room color clamp, and any suppression. |
 | `applied_rgb_color` | The RGB triple actually sent, when the light is driven via RGB rather than native color temperature. |
-| `adjustments` | Ordered list of post-adaptive transformations applied to turn `adaptive_*` into `applied_*`. Empty when the curve output went out unchanged. See [Adjustments](#adjustments) below. |
-| `overrides` | Object listing only the per-light overrides that are currently set (`min_brightness`, `max_brightness`, `min_color_temp`, `max_color_temp`, `adapt_mode`). Empty when the light inherits all settings from the controller. These overrides shape the `adaptive_*` curve itself; they never appear in `adjustments` because they are pre-adaptive. |
+| `adjustments` | Ordered list of post-adaptive transformations applied to turn `adaptive_*` into `applied_*`. The string `"none"` when the curve output went out unchanged. See [Adjustments](#adjustments) below. |
+| `overrides` | Object listing only the per-light overrides that are currently set (`min_brightness`, `max_brightness`, `min_color_temp`, `max_color_temp`, `adapt_mode`). The string `"none"` when the light inherits all settings from the controller. These overrides shape the `adaptive_*` curve itself; they never appear in `adjustments` because they are pre-adaptive. |
 | `current_brightness`, `current_color_temp_kelvin`, `current_hs_color`, `current_rgb_color`, `current_xy_color` | Mirrored from the underlying light's state, when present. |
 
 #### Adjustments
 
-`adjustments` lists, in execution order, every transformation applied between `adaptive_*` and `applied_*`. The list is empty when the curve output was sent through verbatim. Possible steps:
+`adjustments` lists, in execution order, every transformation applied between `adaptive_*` and `applied_*`. It is the string `"none"` when the curve output was sent through verbatim. Possible steps:
 
 | Step | Payload | Meaning |
 |---|---|---|
@@ -75,7 +75,7 @@ Reading the attributes for a single light tells you, at a glance, **why** it end
 - `adaptive_*` shows what the curve wanted for *this* light (post-override curve, pre-sleep, pre-clamp).
 - `adjustments` shows the ordered transformations the integration applied next.
 - `applied_*` shows what actually went out.
-- A divergence between `adaptive_*` and `applied_*` is fully explained by the entries in `adjustments`. If `adjustments` is empty and the values still differ, that's a bug — file an issue.
+- A divergence between `adaptive_*` and `applied_*` is fully explained by the entries in `adjustments`. If `adjustments` is `"none"` and the values still differ, that's a bug — file an issue.
 - A divergence between `applied_*` and `current_*` means the bulb itself rounded, debounced, or rejected the value.
 
 The sensor updates push-only — it subscribes to dispatcher events (`LightStateChanged`, `SleepModeChanged`, `ConfigUpdated`, `ControllerConfigUpdated`) and never polls.

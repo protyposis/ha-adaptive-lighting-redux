@@ -128,8 +128,8 @@ def test_extra_state_attributes_adapting() -> None:
         "color_manual": False,
         "control_mode": "standard",
         "control_mode_resolved": "standard",
-        "overrides": {},
-        "adjustments": [],
+        "overrides": "none",
+        "adjustments": "none",
     }
 
 
@@ -150,7 +150,12 @@ def test_adjustments_lists_room_color_clamp() -> None:
 
 def test_adjustments_empty_when_no_post_processing() -> None:
     attrs = _make_sensor().extra_state_attributes
-    assert attrs["adjustments"] == []
+    assert attrs["adjustments"] == "none"
+
+
+def test_overrides_none_when_no_overrides() -> None:
+    attrs = _make_sensor().extra_state_attributes
+    assert attrs["overrides"] == "none"
 
 
 def test_adjustments_lists_sleep_mode_with_configured_values() -> None:
@@ -193,7 +198,7 @@ def test_adjustments_adapt_all_ignores_manual_flags() -> None:
     sensor = _make_sensor(brightness_manual=True, color_manual=True)
     sensor._controller.get_adapt_mode.return_value = AdaptMode.ADAPT_ALL
     attrs = sensor.extra_state_attributes
-    assert all("suppressed" not in s.get("step", "") for s in attrs["adjustments"])
+    assert attrs["adjustments"] == "none"
 
 
 def test_extra_state_attributes_exposes_applied_values() -> None:

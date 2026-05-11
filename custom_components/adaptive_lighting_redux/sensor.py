@@ -36,11 +36,14 @@ _DESCRIPTION = SensorEntityDescription(
 )
 
 
+_NONE_SENTINEL = "none"
+
+
 def _control_mode_label(workaround: WorkaroundType) -> str:
     return "standard" if workaround == WorkaroundType.NONE else workaround.value
 
 
-def _active_overrides(overrides: LightOverrides) -> dict[str, object]:
+def _active_overrides(overrides: LightOverrides) -> dict[str, object] | str:
     result: dict[str, object] = {}
     if overrides.min_brightness is not None:
         result["min_brightness"] = overrides.min_brightness
@@ -54,7 +57,7 @@ def _active_overrides(overrides: LightOverrides) -> dict[str, object]:
         result["adapt_mode"] = (
             overrides.adapt_mode.value if isinstance(overrides.adapt_mode, AdaptMode) else str(overrides.adapt_mode)
         )
-    return result
+    return result if result else _NONE_SENTINEL
 
 
 def _build_adjustments(
@@ -68,7 +71,7 @@ def _build_adjustments(
     supports_color_temp: bool,
     brightness_manual: bool,
     color_manual: bool,
-) -> list[dict[str, object]]:
+) -> list[dict[str, object]] | str:
     steps: list[dict[str, object]] = []
     if sleep_mode:
         steps.append(
@@ -96,7 +99,7 @@ def _build_adjustments(
             steps.append({"step": "brightness_suppressed", "reason": "manual_control"})
         if supports_color_temp and color_manual:
             steps.append({"step": "color_suppressed", "reason": "manual_control"})
-    return steps
+    return steps if steps else _NONE_SENTINEL
 
 
 async def async_setup_entry(
