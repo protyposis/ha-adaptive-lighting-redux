@@ -9,7 +9,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
-from .const import CONF_LIGHT_ENTITY_ID, SUBENTRY_TYPE_LIGHT, AdaptMode, WorkaroundType
+from .const import (
+    CONF_LIGHT_ENTITY_ID,
+    CONF_SLEEP_BRIGHTNESS,
+    CONF_SLEEP_COLOR_TEMP,
+    DEFAULT_SLEEP_BRIGHTNESS,
+    DEFAULT_SLEEP_COLOR_TEMP,
+    SUBENTRY_TYPE_LIGHT,
+    AdaptMode,
+    WorkaroundType,
+)
 from .controller import Controller
 from .device_helpers import bind_to_light_device
 from .dispatcher import ConfigUpdated, ControllerConfigUpdated, LightStateChanged, SleepModeChanged
@@ -46,6 +55,48 @@ def _active_overrides(overrides: LightOverrides) -> dict[str, object]:
             overrides.adapt_mode.value if isinstance(overrides.adapt_mode, AdaptMode) else str(overrides.adapt_mode)
         )
     return result
+
+
+def _build_adjustments(
+    *,
+    sleep_mode: bool,
+    sleep_brightness_pct: int,
+    sleep_color_temp_kelvin: int,
+    room_clamp: tuple[int, int] | None,
+    adapt_mode: AdaptMode,
+    supports_brightness: bool,
+    supports_color_temp: bool,
+    brightness_manual: bool,
+    color_manual: bool,
+) -> list[dict[str, object]]:
+    steps: list[dict[str, object]] = []
+    if sleep_mode:
+        steps.append(
+            {
+                "step": "sleep_mode",
+                "brightness_pct": sleep_brightness_pct,
+                "color_temp_kelvin": sleep_color_temp_kelvin,
+            }
+        )
+    if room_clamp is not None:
+        steps.append(
+            {
+                "step": "room_color_clamp",
+                "min_kelvin": room_clamp[0],
+                "max_kelvin": room_clamp[1],
+            }
+        )
+    if adapt_mode == AdaptMode.ADAPT_NONE:
+        if supports_brightness:
+            steps.append({"step": "brightness_suppressed", "reason": "adapt_mode_none"})
+        if supports_color_temp:
+            steps.append({"step": "color_suppressed", "reason": "adapt_mode_none"})
+    elif adapt_mode == AdaptMode.ADAPT_PARTIAL:
+        if supports_brightness and brightness_manual:
+            steps.append({"step": "brightness_suppressed", "reason": "manual_control"})
+        if supports_color_temp and color_manual:
+            steps.append({"step": "color_suppressed", "reason": "manual_control"})
+    return steps
 
 
 async def async_setup_entry(
@@ -190,9 +241,19 @@ class ALStatusSensor(SensorEntity):
         if adaptive is not None:
             attrs["adaptive_brightness_pct"] = adaptive.brightness_pct
             attrs["adaptive_color_temp_kelvin"] = adaptive.color_temp_kelvin
-        room_clamp = light.last_room_clamp
-        if room_clamp is not None:
-            attrs["room_color_clamp"] = list(room_clamp)
+        caps = light.capabilities
+        options = self._controller.entry.options
+        attrs["adjustments"] = _build_adjustments(
+            sleep_mode=light.sleep_mode,
+            sleep_brightness_pct=int(options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
+            sleep_color_temp_kelvin=int(options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
+            room_clamp=light.last_room_clamp,
+            adapt_mode=self._controller.get_adapt_mode(self._light_entity_id),
+            supports_brightness=caps is None or caps.supports_brightness,
+            supports_color_temp=caps is None or caps.supports_color_temp,
+            brightness_manual=light.manual.brightness_manual,
+            color_manual=light.manual.color_manual,
+        )
         applied = light.last_applied_attrs
         if applied:
             applied_brightness = applied.get("brightness")

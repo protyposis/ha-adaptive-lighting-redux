@@ -54,6 +54,8 @@ def _make_sensor(
     controller = MagicMock()
     controller.get_light.return_value = light
     controller.light_controller.get_workaround_type.return_value = WorkaroundType.NONE
+    controller.get_adapt_mode.return_value = AdaptMode.ADAPT_PARTIAL
+    controller.entry.options = {}
     hass = MagicMock()
     hass.states.get.return_value = None
     hass.data = {
@@ -127,6 +129,7 @@ def test_extra_state_attributes_adapting() -> None:
         "control_mode": "standard",
         "control_mode_resolved": "standard",
         "overrides": {},
+        "adjustments": [],
     }
 
 
@@ -138,14 +141,59 @@ def test_extra_state_attributes_exposes_adaptive_values() -> None:
     assert attrs["adaptive_color_temp_kelvin"] == 3200
 
 
-def test_extra_state_attributes_exposes_room_clamp() -> None:
+def test_adjustments_lists_room_color_clamp() -> None:
     attrs = _make_sensor(last_room_clamp=(2700, 4000)).extra_state_attributes
-    assert attrs["room_color_clamp"] == [2700, 4000]
+    assert attrs["adjustments"] == [
+        {"step": "room_color_clamp", "min_kelvin": 2700, "max_kelvin": 4000},
+    ]
 
 
-def test_extra_state_attributes_omits_room_clamp_when_unused() -> None:
+def test_adjustments_empty_when_no_post_processing() -> None:
     attrs = _make_sensor().extra_state_attributes
-    assert "room_color_clamp" not in attrs
+    assert attrs["adjustments"] == []
+
+
+def test_adjustments_lists_sleep_mode_with_configured_values() -> None:
+    sensor = _make_sensor(sleep=True)
+    sensor._controller.entry.options = {"sleep_brightness": 5, "sleep_color_temp": 1500}
+    attrs = sensor.extra_state_attributes
+    assert attrs["adjustments"] == [
+        {"step": "sleep_mode", "brightness_pct": 5, "color_temp_kelvin": 1500},
+    ]
+
+
+def test_adjustments_sleep_then_room_clamp_in_order() -> None:
+    attrs = _make_sensor(sleep=True, last_room_clamp=(2200, 3500)).extra_state_attributes
+    assert attrs["adjustments"] == [
+        {"step": "sleep_mode", "brightness_pct": 1, "color_temp_kelvin": 1000},
+        {"step": "room_color_clamp", "min_kelvin": 2200, "max_kelvin": 3500},
+    ]
+
+
+def test_adjustments_manual_brightness_suppression() -> None:
+    attrs = _make_sensor(brightness_manual=True).extra_state_attributes
+    assert {"step": "brightness_suppressed", "reason": "manual_control"} in attrs["adjustments"]
+    assert all(s.get("step") != "color_suppressed" for s in attrs["adjustments"])
+
+
+def test_adjustments_manual_color_suppression() -> None:
+    attrs = _make_sensor(color_manual=True).extra_state_attributes
+    assert {"step": "color_suppressed", "reason": "manual_control"} in attrs["adjustments"]
+
+
+def test_adjustments_adapt_none_suppresses_both() -> None:
+    sensor = _make_sensor()
+    sensor._controller.get_adapt_mode.return_value = AdaptMode.ADAPT_NONE
+    attrs = sensor.extra_state_attributes
+    assert {"step": "brightness_suppressed", "reason": "adapt_mode_none"} in attrs["adjustments"]
+    assert {"step": "color_suppressed", "reason": "adapt_mode_none"} in attrs["adjustments"]
+
+
+def test_adjustments_adapt_all_ignores_manual_flags() -> None:
+    sensor = _make_sensor(brightness_manual=True, color_manual=True)
+    sensor._controller.get_adapt_mode.return_value = AdaptMode.ADAPT_ALL
+    attrs = sensor.extra_state_attributes
+    assert all("suppressed" not in s.get("step", "") for s in attrs["adjustments"])
 
 
 def test_extra_state_attributes_exposes_applied_values() -> None:

@@ -50,20 +50,32 @@ Diagnostic sensor showing what the integration is currently doing for this light
 | `color_manual` | `true` if color has been manually set since the last off → on transition. |
 | `control_mode` | The control mode you configured (`standard`, `auto`, `tradfri`, `tradfri_z2m`). |
 | `control_mode_resolved` | The control mode actually in effect after `auto` resolution. |
-| `adaptive_brightness_pct` | The brightness percentage produced by the curve for this light, after per-light overrides are applied but before sleep mode and the room color clamp. The "ideal" target. |
-| `adaptive_color_temp_kelvin` | The color temperature produced by the curve for this light, after per-light overrides but before sleep mode and the room color clamp. |
-| `applied_brightness` | The brightness value (0-255) actually sent to the light on the last adaptation. Reflects sleep mode if active. Cleared when the light turns off. |
-| `applied_color_temp_kelvin` | The kelvin value actually sent to the light on the last adaptation. Reflects sleep mode and the room color clamp when in effect. |
+| `adaptive_brightness_pct` | The brightness percentage produced by the sun curve for this light, after per-light min/max brightness overrides are baked into the curve. This is the raw target *before* sleep mode and the room color clamp. |
+| `adaptive_color_temp_kelvin` | The color temperature produced by the sun curve for this light, after per-light min/max color-temp overrides. Raw target *before* sleep mode and the room color clamp. |
+| `applied_brightness` | The brightness value (0-255) actually sent to the light on the last adaptation. Reflects sleep mode and any suppression. Cleared when the light turns off. |
+| `applied_color_temp_kelvin` | The kelvin value actually sent to the light on the last adaptation. Reflects sleep mode, the room color clamp, and any suppression. |
 | `applied_rgb_color` | The RGB triple actually sent, when the light is driven via RGB rather than native color temperature. |
-| `room_color_clamp` | `[min_kelvin, max_kelvin]` if room color normalization narrowed the kelvin range for this light. Absent when no clamp applied. Compare against `adaptive_color_temp_kelvin` and `applied_color_temp_kelvin` to see whether the clamp was the reason a value moved. |
-| `overrides` | Object listing only the per-light overrides that are currently set (`min_brightness`, `max_brightness`, `min_color_temp`, `max_color_temp`, `adapt_mode`). Empty when the light inherits all settings from the controller. |
+| `adjustments` | Ordered list of post-adaptive transformations applied to turn `adaptive_*` into `applied_*`. Empty when the curve output went out unchanged. See [Adjustments](#adjustments) below. |
+| `overrides` | Object listing only the per-light overrides that are currently set (`min_brightness`, `max_brightness`, `min_color_temp`, `max_color_temp`, `adapt_mode`). Empty when the light inherits all settings from the controller. These overrides shape the `adaptive_*` curve itself; they never appear in `adjustments` because they are pre-adaptive. |
 | `current_brightness`, `current_color_temp_kelvin`, `current_hs_color`, `current_rgb_color`, `current_xy_color` | Mirrored from the underlying light's state, when present. |
+
+#### Adjustments
+
+`adjustments` lists, in execution order, every transformation applied between `adaptive_*` and `applied_*`. The list is empty when the curve output was sent through verbatim. Possible steps:
+
+| Step | Payload | Meaning |
+|---|---|---|
+| `sleep_mode` | `brightness_pct`, `color_temp_kelvin` | Sleep mode is active for this light: brightness and CT were replaced by the controller's configured sleep values *before* the room clamp ran. |
+| `room_color_clamp` | `min_kelvin`, `max_kelvin` | Room color normalization narrowed the kelvin range for this light. The applied kelvin was clamped into this interval. |
+| `brightness_suppressed` | `reason` (`manual_control` or `adapt_mode_none`) | Brightness was not sent to the light. `manual_control` means the user set brightness manually under `adapt_partial`; `adapt_mode_none` means adaptation is fully paused for this light. |
+| `color_suppressed` | `reason` (`manual_control` or `adapt_mode_none`) | Same as above for color/CT. |
 
 Reading the attributes for a single light tells you, at a glance, **why** it ended up at its current values:
 
-- `adaptive_*` shows what the curve wanted for *this* light (post-override).
-- `applied_*` shows what actually went out (post-sleep, post-clamp).
-- A divergence between `adaptive_*` and `applied_*` is explained by `sleep_mode`, `room_color_clamp`, or `*_manual` flags.
+- `adaptive_*` shows what the curve wanted for *this* light (post-override curve, pre-sleep, pre-clamp).
+- `adjustments` shows the ordered transformations the integration applied next.
+- `applied_*` shows what actually went out.
+- A divergence between `adaptive_*` and `applied_*` is fully explained by the entries in `adjustments`. If `adjustments` is empty and the values still differ, that's a bug — file an issue.
 - A divergence between `applied_*` and `current_*` means the bulb itself rounded, debounced, or rejected the value.
 
 The sensor updates push-only — it subscribes to dispatcher events (`LightStateChanged`, `SleepModeChanged`, `ConfigUpdated`, `ControllerConfigUpdated`) and never polls.

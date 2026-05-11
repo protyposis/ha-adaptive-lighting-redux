@@ -531,7 +531,7 @@ class Controller:
             brightness_mode=_coerce_brightness_mode(options.get(CONF_BRIGHTNESS_MODE, BrightnessMode.NATURAL)),
         )
 
-    def _get_adapt_mode(self, entity_id: str) -> AdaptMode:
+    def get_adapt_mode(self, entity_id: str) -> AdaptMode:
         """Return effective adapt mode for a light."""
         light = self._lights.get(entity_id)
         if light is not None and light.overrides.adapt_mode is not None:
@@ -559,7 +559,7 @@ class Controller:
             adaptive_values=adaptive_values,
             capabilities=caps,
             manual_tracker=tracker,
-            adapt_mode=self._get_adapt_mode(entity_id),
+            adapt_mode=self.get_adapt_mode(entity_id),
             kelvin_to_rgb=_kelvin_to_rgb,
             sleep_mode=light.sleep_mode,
             sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
@@ -684,7 +684,7 @@ class Controller:
         kelvin_clamp = self._kelvin_clamp_for(entity_id)
         light.record_compute_inputs(adaptive_values, kelvin_clamp)
         return light.build_turn_on_patch(
-            adapt_mode=self._get_adapt_mode(entity_id),
+            adapt_mode=self.get_adapt_mode(entity_id),
             adaptive_values=adaptive_values,
             sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
@@ -824,7 +824,7 @@ class Controller:
                 has_color=has_color,
                 light_was_on=light_was_on,
             )
-            light.handle_manual_service_call(info, self._get_adapt_mode(entity_id))
+            light.handle_manual_service_call(info, self.get_adapt_mode(entity_id))
             self.dispatcher.dispatch(
                 ManualServiceCall(
                     entity_id=entity_id,
