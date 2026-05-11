@@ -203,6 +203,13 @@ class ALStatusSensor(SensorEntity):
 
     @property
     def native_value(self) -> str:
+        # State semantics: `adapting_*` means the adaptation engine is in control of the
+        # light, regardless of whether it is targeting the daytime curve or sleep-mode
+        # values. Sleep mode is intentionally NOT a separate state — it changes WHAT the
+        # engine targets, not WHETHER the engine is in control. The opposite of
+        # `adapting_*` is `paused` (user has taken manual control), not "sleeping".
+        # Sleep-mode status is exposed via the `sleep_mode` attribute and the `adjustments`
+        # attribute for users who need to distinguish the two adaptation regimes.
         if not is_adaptation_enabled(self._hass, self._entry_id, self._subentry_id):
             return "disabled"
         light = self._controller.get_light(self._light_entity_id)

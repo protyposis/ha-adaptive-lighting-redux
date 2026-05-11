@@ -34,6 +34,14 @@ Sleep is tracked **per-light**, not just on the controller. The switch above is 
 
 The [`sensor.alx_<light>`](../../reference/sensors-switches/) carries a `sleep_mode` attribute reflecting that per-light flag.
 
+## How sleep mode appears in the status sensor
+
+The adaptation status sensor (`sensor.alx_<light>`) does **not** have a dedicated `sleeping` state. When sleep mode is active, the sensor still reports `adapting_all` (or `adapting_brightness` / `adapting_color`), because the adaptation engine is still in control of the light — it has just swapped its targets from the daytime sun curve to the configured sleep values.
+
+The opposite of `adapting_*` is `paused`, which means you have taken manual control. Sleep mode and `paused` are independent: a fully manually-controlled light stays `paused` even when its `sleep_mode` attribute is `true`.
+
+To detect sleep mode programmatically, read the sensor's `sleep_mode` attribute (`true` / `false`), or look for a `sleep_mode` entry in the `adjustments` attribute (which also exposes the brightness and CT values that were applied).
+
 ## Interaction with manual control
 
 Sleep mode and manual control are independent layers:

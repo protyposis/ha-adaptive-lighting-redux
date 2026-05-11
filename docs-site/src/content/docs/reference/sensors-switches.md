@@ -41,6 +41,12 @@ Diagnostic sensor showing what the integration is currently doing for this light
 | `disabled` | Either the controller switch or this light's switch is off. |
 | `unsupported` | The light is on/off only — nothing to adapt. |
 
+:::note[Sleep mode is part of `adapting_*`]
+When sleep mode is active, the sensor still reports `adapting_all` (or `adapting_brightness` / `adapting_color`). This is intentional: `adapting_*` means **the adaptation engine is in control of the light**, regardless of whether it is targeting the daytime sun curve or the configured sleep values. Sleep mode changes **what** the engine targets, not **whether** the engine is in control. The opposite of `adapting_*` is `paused` (you have taken manual control), not "sleeping".
+
+To check whether sleep mode is currently active for a light, read the `sleep_mode` attribute, or look for a `sleep_mode` entry in the `adjustments` attribute.
+:::
+
 #### Attributes
 
 | Attribute | Description |

@@ -13,11 +13,17 @@ tests/                                 # Unit tests (no HA instance needed)
 tests/integration/                     # Integration tests (runnable locally via scripts/test-integration)
 config/                                # HA dev config (config/* gitignored except configuration.yaml)
 config/configuration.yaml             # Pre-configured dev instance: 4 simulated lights + 2 AL controllers
+docs-site/                             # USER-FACING DOCUMENTATION (Astro Starlight). Published to https://protyposis.github.io/adaptive-lighting-redux/
+docs-site/src/content/docs/guides/     # User guides (setup, sleep-mode, manual-control, etc.)
+docs-site/src/content/docs/reference/  # Reference docs (services.md, sensors-switches.md)
+docs/                                  # Internal/developer notes (audits, research, manual QA) — NOT published
 scripts/setup                          # Creates .venv + syncs deps from uv.lock (pyproject.toml)
 scripts/develop                        # Launches HA dev instance against config/
 scripts/restart-ha                     # Kills HA, restarts it, polls until API responds (use this always)
 scripts/test-integration               # Creates .venv-integration + runs integration tests
 ```
+
+**Documentation rule:** When user-visible behavior, semantics, entities, services, or configuration change — or when a non-obvious design decision needs explaining to end users — update the matching page under `docs-site/src/content/docs/`. The `docs/` directory at the repo root is for internal developer notes only; do **not** confuse the two.
 
 ## Environment Setup
 
