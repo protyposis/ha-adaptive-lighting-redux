@@ -216,6 +216,7 @@ class ManagedLight:
 
         just_turned_off = not self.is_on and was_on
         if just_turned_off:
+            _LOGGER.debug("state: %s turned off — clearing manual state and last-applied attrs", self.entity_id)
             self._manual.reset()
             self._last_applied_attrs = None
 

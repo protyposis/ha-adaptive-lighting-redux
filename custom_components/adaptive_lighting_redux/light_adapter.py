@@ -81,6 +81,12 @@ class LightAdapter:
             parent_id=parent_context.id if parent_context is not None else None,
         )
         if was_off:
+            _LOGGER.debug(
+                "Applying turn-on adaptation to %s: %s (context=%s)",
+                entity_id,
+                service_data,
+                context.id,
+            )
             await self._apply_initial_with_context(workaround, entity_id, service_data, context)
         else:
             await self._apply_refresh_with_context(workaround, entity_id, service_data, context)

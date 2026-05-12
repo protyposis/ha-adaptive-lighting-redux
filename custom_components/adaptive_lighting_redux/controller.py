@@ -658,8 +658,21 @@ class Controller:
             return
         decision = classify_external_turn_on(event.attributes, light.last_applied_attrs)
         if decision.brightness_manual or decision.color_manual:
+            _LOGGER.debug(
+                "external turn-on: %s classified as manual (brightness=%s color=%s context=%s)",
+                event.entity_id,
+                decision.brightness_manual,
+                decision.color_manual,
+                event.context_id,
+            )
             light.mark_manual(brightness=decision.brightness_manual, color=decision.color_manual)
             self._notify_manual_state_listeners()
+        else:
+            _LOGGER.debug(
+                "external turn-on: %s classified as non-manual — applying adaptive values (context=%s)",
+                event.entity_id,
+                event.context_id,
+            )
         self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
 
     def _on_controller_tick(self, event: ControllerTick) -> None:
@@ -689,6 +702,12 @@ class Controller:
         if decision.has_changes and not light.matches_last_applied(decision.service_data):
             await self.light_controller.async_apply(decision)
             light.record_applied(decision.service_data)
+        else:
+            _LOGGER.debug(
+                "tick: skipping %s — no change or already applied (has_changes=%s)",
+                entity_id,
+                decision.has_changes,
+            )
 
     async def async_compute_adaptive_patch(self, entity_id: str) -> dict[str, object] | None:
         """Compute the current adaptive light.turn_on patch for one managed light."""
@@ -858,6 +877,16 @@ class Controller:
                 light_was_on=light_was_on,
             )
             light.handle_manual_service_call(info, self.get_adapt_mode(entity_id))
+            _LOGGER.debug(
+                "manual: %s turn-on detected (was_on=%s brightness=%s color=%s context=%s) — manual state now brightness=%s color=%s",
+                entity_id,
+                light_was_on,
+                has_brightness,
+                has_color,
+                context_id,
+                light.manual.brightness_manual,
+                light.manual.color_manual,
+            )
             self.dispatcher.dispatch(
                 ManualServiceCall(
                     entity_id=entity_id,

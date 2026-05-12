@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
@@ -22,6 +23,8 @@ from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, set
 
 if TYPE_CHECKING:
     from .controller import Controller
+
+_LOGGER = logging.getLogger(__name__)
 
 _INTERCEPT_TARGET_KEYS = {ATTR_ENTITY_ID, ATTR_AREA_ID, ATTR_DEVICE_ID, ATTR_LABEL_ID, ATTR_FLOOR_ID}
 
@@ -124,6 +127,12 @@ async def _async_intercept_light_service(
 
         has_brightness, has_color = _manual_attr_flags(data)
         if has_brightness or has_color:
+            _LOGGER.debug(
+                "interceptor: %s turn-on carries user attrs (brightness=%s color=%s) — marking manual before inject",
+                entity_id,
+                has_brightness,
+                has_color,
+            )
             light.mark_manual(brightness=has_brightness, color=has_color)
 
         if light.capabilities is None:
@@ -140,9 +149,20 @@ async def _async_intercept_light_service(
             params.update(patch)
             if user_transition is not None:
                 params["transition"] = user_transition
+            _LOGGER.debug(
+                "interceptor: injecting adaptive patch into turn-on for %s (workaround=none patch=%s)",
+                entity_id,
+                patch,
+            )
             light.record_applied(params)
             return INTERCEPT_PASS
 
+        _LOGGER.debug(
+            "interceptor: injecting adaptive patch into turn-on for %s (workaround=%s patch=%s)",
+            entity_id,
+            plugin_type,
+            patch,
+        )
         await controller.light_controller.async_apply_turn_on_with_patch(
             entity_id,
             patch,
@@ -176,6 +196,12 @@ async def _async_intercept_light_service(
         light_state = hass.states.get(entity_id)
         light_is_on = light_state is not None and light_state.state == STATE_ON
         if has_brightness or has_color:
+            _LOGGER.debug(
+                "interceptor: %s (multi-target) turn-on carries user attrs (brightness=%s color=%s) — marking manual before inject",
+                entity_id,
+                has_brightness,
+                has_color,
+            )
             light.mark_manual(brightness=has_brightness, color=has_color)
 
         if service == "toggle" and light_is_on:
@@ -198,6 +224,12 @@ async def _async_intercept_light_service(
         if patch is not None:
             merged_patch.update(patch)
         merged_patch.pop("transition", None)
+        _LOGGER.debug(
+            "interceptor: injecting adaptive patch into turn-on for %s (multi-target was_off=%s patch=%s)",
+            entity_id,
+            not light_is_on,
+            patch,
+        )
         await controller.light_controller.async_apply_turn_on_with_patch(
             entity_id,
             merged_patch,
