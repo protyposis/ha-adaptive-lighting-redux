@@ -122,7 +122,40 @@ def solar_events_for(observer: Observer, day: date) -> SolarEvents:
     sunset_dt = s.sunset or noon_dt
     dawn_dt = s.dawn or sunrise_dt
     dusk_dt = s.dusk or sunset_dt
-    return SolarEvents(dawn=dawn_dt, sunrise=sunrise_dt, noon=noon_dt, sunset=sunset_dt, dusk=dusk_dt)
+    # Circadian ramp windows: morning = [civil_dawn, sunrise], evening = [sunset, nautical_dusk].
+    # Built from the same s.dawn (civil) and a separate nautical-dusk lookup.
+    nautical_dusk_dt = _try_datetime(lambda: dusk(observer, date=day, depression=Depression.NAUTICAL, tzinfo=UTC))
+    morning_ramp_start: datetime | None = s.dawn if (s.dawn is not None and s.sunrise is not None) else None
+    morning_ramp_end: datetime | None = s.sunrise if (s.dawn is not None and s.sunrise is not None) else None
+    evening_ramp_start: datetime | None = (
+        s.sunset if (s.sunset is not None and nautical_dusk_dt is not None) else None
+    )
+    evening_ramp_end: datetime | None = (
+        nautical_dusk_dt if (s.sunset is not None and nautical_dusk_dt is not None) else None
+    )
+    if (
+        morning_ramp_start is not None
+        and morning_ramp_end is not None
+        and (morning_ramp_end - morning_ramp_start).total_seconds() <= 0.0
+    ):
+        morning_ramp_start = morning_ramp_end = None
+    if (
+        evening_ramp_start is not None
+        and evening_ramp_end is not None
+        and (evening_ramp_end - evening_ramp_start).total_seconds() <= 0.0
+    ):
+        evening_ramp_start = evening_ramp_end = None
+    return SolarEvents(
+        dawn=dawn_dt,
+        sunrise=sunrise_dt,
+        noon=noon_dt,
+        sunset=sunset_dt,
+        dusk=dusk_dt,
+        morning_ramp_start=morning_ramp_start,
+        morning_ramp_end=morning_ramp_end,
+        evening_ramp_start=evening_ramp_start,
+        evening_ramp_end=evening_ramp_end,
+    )
 
 
 def _try_datetime(fn: Callable[[], datetime]) -> datetime | None:
@@ -206,7 +239,7 @@ def all_solar_events(observer: Observer, day: date) -> tuple[dict[str, datetime]
     gh_set = _try_window(lambda: golden_hour(observer, date=day, direction=SunDirection.SETTING, tzinfo=UTC))
 
     unavailable: list[str] = []
-    timed: list[tuple[str, datetime]] = [("noon", s.noon)]
+    timed: list[tuple[str, datetime]] = [("solar noon", s.noon)]
 
     def _add(name: str, dt: datetime | None) -> None:
         if dt is not None:
@@ -311,12 +344,13 @@ def plot(
         sleep_brightness=1,
     )
 
-    modes = ["natural", "linear", "tanh"]
-    colors = ["#e6a817", "#4a90d9", "#5cb85c"]
+    modes = ["natural", "linear", "tanh", "circadian"]
+    colors = ["#e6a817", "#4a90d9", "#5cb85c", "#c060c0"]
     mode_labels = [
         "natural  (flat day, linear night)",
         "linear  (proportional to sun position)",
         "tanh  (S-curve)",
+        "circadian  (flat day, smoothstep twilight ramps)",
     ]
 
     fig, (ax_top, ax_bottom, ax_horizon) = plt.subplots(
@@ -338,8 +372,8 @@ def plot(
         cfg = SunConfig(**cfg_base, brightness_mode=mode)  # type: ignore[arg-type]
         tracker = SunTracker(cfg)
         brightness = [
-            tracker.compute_from_position(pos, elev).brightness_pct
-            for pos, elev in zip(sun_positions, elevations, strict=True)
+            tracker.compute_from_position(pos, elev, now=t, events=events).brightness_pct
+            for pos, elev, t in zip(sun_positions, elevations, times, strict=True)
         ]
         ax_top.plot(hours, brightness, label=mode_label, color=color, linewidth=2, zorder=3)
 

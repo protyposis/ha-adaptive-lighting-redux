@@ -29,7 +29,7 @@ A **controller** holds the global behavior shared by all lights attached to it. 
 | **Midday color temperature** (`max_color_temp`) | int (K) | `6500` | Coolest color used at solar noon. Typical 5000–6500 K. |
 | **Minimum brightness** (`min_brightness`) | int (1-100 %) | `1` | Lowest brightness AL will set. Used at night and in sleep mode. |
 | **Maximum brightness** (`max_brightness`) | int (1-100 %) | `100` | Highest brightness AL will set. Endpoint of the curve, **not** a proportional cap. |
-| **Brightness curve** (`brightness_mode`) | enum | `natural` | `natural`, `linear`, or `tanh`. See [Brightness curves](../visualizations/). |
+| **Brightness curve** (`brightness_mode`) | enum | `natural` | `natural`, `linear`, `tanh`, or `circadian`. See [Brightness curves](../visualizations/). |
 | **Sunrise anchor event** (`sunrise_event`) | enum | `sunrise` | Which solar event drives the morning end of the curve. See [Solar events](../solar-events/). |
 | **Sunset anchor event** (`sunset_event`) | enum | `sunset` | Which solar event drives the evening end of the curve. |
 | **Sunrise offset** (`sunrise_offset_minutes`) | int (-180..180) | `0` | Shift the resolved sunrise earlier (negative) or later (positive). |

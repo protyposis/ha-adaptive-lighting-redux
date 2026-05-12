@@ -1,6 +1,6 @@
 ---
 title: Brightness curves
-description: How natural, linear, and tanh shape the day, with worked scenarios.
+description: How natural, linear, tanh, and circadian shape the day, with worked scenarios.
 ---
 
 import { Image } from 'astro:assets';
@@ -19,7 +19,7 @@ The **brightness curve** (`brightness_mode`) selects how the brightness varies b
 
 <Image src={brightnessCurves} alt="Brightness curves at the default location" />
 
-Each chart plots all three curves over a real day at a real location, using the **default sunrise/sunset anchors**. Color-temperature lines are not shown — they always interpolate linearly between the configured min/max temperatures.
+Each chart plots all four curves over a real day at a real location, using the **default sunrise/sunset anchors**. Color-temperature lines are not shown — they always interpolate linearly between the configured min/max temperatures.
 
 ## Curve shapes
 
@@ -34,6 +34,17 @@ Linearly interpolates between `min_brightness` and `max_brightness` across the f
 ### `tanh` — smooth S-curve
 
 Smooth S-curve centered on the midpoint of `[min, max]`. Output is `(min + max) / 2` at sunrise/sunset and only *approaches* `max_brightness` near solar noon — it never holds at the endpoint for long. Useful in winter or at high latitudes where you want a clearly visible peak instead of a long flat plateau.
+
+### `circadian` — flat day, smoothstep twilight ramps
+
+Holds `max_brightness` flat throughout the day like `natural`, but replaces the sharp dawn/dusk transitions with two smoothstep (`s(t) = 3t² − 2t³`) ramps:
+
+- **Morning ramp** ends at the configured morning anchor (e.g. standard sunrise) and lasts as long as the interval between civil dawn and standard sunrise (typically 15–40 min depending on latitude/season).
+- **Evening ramp** starts at the configured evening anchor (e.g. standard sunset) and lasts as long as the interval between standard sunset and nautical dusk (typically 30–80 min).
+
+Outside the ramps the brightness sits at `max_brightness` during the day and `min_brightness` at night. The ramps are clamped so they never extend past the earliest or latest configured times.
+
+If any of the four ramp endpoints is unavailable for the day (e.g. polar night, midnight sun), the curve falls back to a hard step at standard sunrise/sunset. Sensible alternative fallbacks (e.g. fixed clock-time ramps) are documented in the design notes but intentionally not implemented — pick `natural` or `tanh` plus clock clamps for those latitudes instead.
 
 :::tip
 If two controllers with different curves seem to disagree at the same moment, that is the curve shape, not a bug. Example: with `natural` (max 100) and `tanh` (max 80), midday you may see 100 % on one and ~70 % on the other; near dawn/dusk you may see ~98 % vs ~38 %.

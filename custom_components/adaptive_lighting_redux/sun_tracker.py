@@ -29,6 +29,10 @@ class SolarEvents:
     dusk: datetime
     visible_sunrise: datetime | None = None
     visible_sunset: datetime | None = None
+    morning_ramp_start: datetime | None = None
+    morning_ramp_end: datetime | None = None
+    evening_ramp_start: datetime | None = None
+    evening_ramp_end: datetime | None = None
 
     def __post_init__(self) -> None:
         """Validate ordering."""
@@ -49,7 +53,7 @@ class SunConfig:
     max_brightness: int  # percent 1-100
     sleep_color_temp: int  # Kelvin (e.g. 1000)
     sleep_brightness: int  # percent 1-100
-    brightness_mode: Literal["natural", "linear", "tanh"] = "natural"
+    brightness_mode: Literal["natural", "linear", "tanh", "circadian"] = "natural"
 
     def __post_init__(self) -> None:
         if self.min_color_temp >= self.max_color_temp:
@@ -85,10 +89,17 @@ class SunTracker:
     def __init__(self, config: SunConfig) -> None:
         self._config = config
 
-    def compute_from_position(self, sun_pos: float, sun_elevation_deg: float) -> AdaptiveValues:
+    def compute_from_position(
+        self,
+        sun_pos: float,
+        sun_elevation_deg: float,
+        *,
+        now: datetime,
+        events: SolarEvents,
+    ) -> AdaptiveValues:
         """Compute adaptive values from sun position (anchor-based) and true sun elevation."""
         cfg = self._config
-        brightness = self._compute_brightness(sun_pos, cfg)
+        brightness = self._compute_brightness(sun_pos, cfg, now, events)
         color_temp = self._compute_color_temp_from_elevation(sun_elevation_deg, cfg)
         return AdaptiveValues(
             brightness_pct=brightness,
@@ -140,7 +151,7 @@ class SunTracker:
             return _parabola(t, x=sunrise, h=mid, k=-1.0)
 
     @staticmethod
-    def _compute_brightness(sun_pos: float, cfg: SunConfig) -> int:
+    def _compute_brightness(sun_pos: float, cfg: SunConfig, now: datetime, events: SolarEvents) -> int:
         """Map sun_position → brightness percent."""
         bmin = cfg.min_brightness
         bmax = cfg.max_brightness
@@ -155,6 +166,9 @@ class SunTracker:
         elif cfg.brightness_mode == "tanh":
             # Smooth S-curve via tanh
             raw = bmin + (bmax - bmin) * (math.tanh(2.0 * sun_pos) + 1.0) / 2.0
+
+        elif cfg.brightness_mode == "circadian":
+            raw = _circadian_brightness(now, events, bmin, bmax)
 
         else:
             raw = bmax
@@ -195,3 +209,47 @@ def _parabola(t: float, x: float, h: float, k: float) -> float:
         return k
     val = k * (1.0 - ((t - h) / (h - x)) ** 2)
     return max(-1.0, min(1.0, val))
+
+
+def _smoothstep(t: float) -> float:
+    """Smoothstep s(t) = 3t**2 - 2t**3 on clamped t in [0, 1]."""
+    if t <= 0.0:
+        return 0.0
+    if t >= 1.0:
+        return 1.0
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _circadian_brightness(now: datetime, events: SolarEvents, bmin: int, bmax: int) -> float:
+    """
+    Flat-day plateau with smoothstep twilight ramps.
+
+    Falls back to flat bmax during [sunrise, sunset], bmin otherwise, when any
+    of the four ramp-window timestamps is missing (polar edge cases). Richer
+    fallbacks are documented in the plan but intentionally not implemented.
+    """
+    morning_start = events.morning_ramp_start
+    morning_end = events.morning_ramp_end
+    evening_start = events.evening_ramp_start
+    evening_end = events.evening_ramp_end
+
+    if morning_start is None or morning_end is None or evening_start is None or evening_end is None:
+        return float(bmax) if events.sunrise <= now <= events.sunset else float(bmin)
+
+    if now < morning_start:
+        return float(bmin)
+    if now <= morning_end:
+        span = (morning_end - morning_start).total_seconds()
+        if span <= 0.0:
+            return float(bmax)
+        t = (now - morning_start).total_seconds() / span
+        return float(bmin) + (bmax - bmin) * _smoothstep(t)
+    if now < evening_start:
+        return float(bmax)
+    if now <= evening_end:
+        span = (evening_end - evening_start).total_seconds()
+        if span <= 0.0:
+            return float(bmin)
+        t = (now - evening_start).total_seconds() / span
+        return float(bmax) - (bmax - bmin) * _smoothstep(t)
+    return float(bmin)

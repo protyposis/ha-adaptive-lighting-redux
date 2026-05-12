@@ -107,7 +107,7 @@ def _pos(events: SolarEvents, h: float) -> float:
 
 
 def _val(tracker: SunTracker, events: SolarEvents, h: float, elevation_deg: float = 0.0) -> AdaptiveValues:
-    return tracker.compute_from_position(_pos(events, h), elevation_deg)
+    return tracker.compute_from_position(_pos(events, h), elevation_deg, now=at_hour(h), events=events)
 
 
 def test_sun_position_at_noon_is_one():
@@ -177,8 +177,8 @@ def test_brightness_independent_of_elevation():
     tracker = make_tracker(brightness_mode="linear")
     events = make_events()
     pos = _pos(events, 8)
-    a = tracker.compute_from_position(pos, sun_elevation_deg=-10.0).brightness_pct
-    b = tracker.compute_from_position(pos, sun_elevation_deg=+45.0).brightness_pct
+    a = tracker.compute_from_position(pos, sun_elevation_deg=-10.0, now=at_hour(8), events=events).brightness_pct
+    b = tracker.compute_from_position(pos, sun_elevation_deg=+45.0, now=at_hour(8), events=events).brightness_pct
     assert a == b
 
 
@@ -188,28 +188,35 @@ def test_brightness_independent_of_elevation():
 def test_color_temp_below_civil_twilight_is_min():
     """sun_elevation_deg <= -6 -> warmest (min Kelvin)."""
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    events = make_events()
     for elev in (-6.0, -10.0, -45.0):
-        assert tracker.compute_from_position(0.0, elev).color_temp_kelvin == 2700
+        assert tracker.compute_from_position(0.0, elev, now=at_hour(12), events=events).color_temp_kelvin == 2700
 
 
 def test_color_temp_at_or_above_thirty_degrees_is_max():
     """sun_elevation_deg >= 30 -> coolest (max Kelvin)."""
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    events = make_events()
     for elev in (30.0, 45.0, 89.0):
-        assert tracker.compute_from_position(0.0, elev).color_temp_kelvin == 6500
+        assert tracker.compute_from_position(0.0, elev, now=at_hour(12), events=events).color_temp_kelvin == 6500
 
 
 def test_color_temp_at_zero_elevation_is_one_sixth_into_range():
     """At 0 deg elevation: t = (0 - -6) / 36 = 1/6; CT ~= 2700 + 3800/6 = 3333 -> snap to 3350."""
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
-    assert tracker.compute_from_position(0.0, sun_elevation_deg=0.0).color_temp_kelvin == 3350
+    events = make_events()
+    assert (
+        tracker.compute_from_position(0.0, sun_elevation_deg=0.0, now=at_hour(12), events=events).color_temp_kelvin
+        == 3350
+    )
 
 
 def test_color_temp_linear_in_band_and_snaps_to_50k():
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    events = make_events()
     prev = -1
     for elev in range(-6, 31):
-        ct = tracker.compute_from_position(0.0, float(elev)).color_temp_kelvin
+        ct = tracker.compute_from_position(0.0, float(elev), now=at_hour(12), events=events).color_temp_kelvin
         assert ct % 50 == 0, f"CT {ct} at elev {elev} not snapped to 50K"
         assert ct >= prev, f"CT not monotone: {prev} -> {ct} at elev {elev}"
         prev = ct
@@ -218,16 +225,18 @@ def test_color_temp_linear_in_band_and_snaps_to_50k():
 def test_color_temp_independent_of_sun_position():
     """CT depends on true sun elevation, not on configured anchor sun_position."""
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    events = make_events()
     elev = 15.0
-    a = tracker.compute_from_position(-0.8, elev).color_temp_kelvin
-    b = tracker.compute_from_position(+0.9, elev).color_temp_kelvin
+    a = tracker.compute_from_position(-0.8, elev, now=at_hour(12), events=events).color_temp_kelvin
+    b = tracker.compute_from_position(+0.9, elev, now=at_hour(12), events=events).color_temp_kelvin
     assert a == b
 
 
 def test_color_temp_clamped_to_range():
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    events = make_events()
     for elev in (-90.0, -6.0, 0.0, 15.0, 30.0, 90.0):
-        ct = tracker.compute_from_position(0.0, elev).color_temp_kelvin
+        ct = tracker.compute_from_position(0.0, elev, now=at_hour(12), events=events).color_temp_kelvin
         assert 2700 <= ct <= 6500
 
 
@@ -258,3 +267,92 @@ def test_parabola_clamped():
     # Very far from vertex — should clamp to [-1, 1]
     result = _parabola(100.0, x=0.0, h=5.0, k=1.0)
     assert -1.0 <= result <= 1.0
+
+
+# ── Circadian brightness mode ─────────────────────────────────────────────────
+
+
+def make_circadian_events(
+    morning_start_h: float = 4.5,
+    morning_end_h: float = 5.0,
+    evening_start_h: float = 20.0,
+    evening_end_h: float = 21.0,
+) -> SolarEvents:
+    """SolarEvents with circadian ramp windows populated."""
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    return SolarEvents(
+        dawn=base.replace(hour=4),
+        sunrise=base.replace(hour=5),
+        noon=base.replace(hour=12),
+        sunset=base.replace(hour=20),
+        dusk=base.replace(hour=21),
+        morning_ramp_start=at_hour(morning_start_h),
+        morning_ramp_end=at_hour(morning_end_h),
+        evening_ramp_start=at_hour(evening_start_h),
+        evening_ramp_end=at_hour(evening_end_h),
+    )
+
+
+def _circadian_b(events: SolarEvents, h: float, bmin: int = 10, bmax: int = 100) -> int:
+    tracker = make_tracker(min_brightness=bmin, max_brightness=bmax, brightness_mode="circadian")
+    return tracker.compute_from_position(0.0, sun_elevation_deg=0.0, now=at_hour(h), events=events).brightness_pct
+
+
+def test_circadian_night_before_morning_ramp_is_min():
+    assert _circadian_b(make_circadian_events(), 2.0) == 10
+
+
+def test_circadian_at_morning_ramp_start_is_min():
+    assert _circadian_b(make_circadian_events(), 4.5) == 10
+
+
+def test_circadian_morning_ramp_midpoint_is_halfway():
+    # 30-minute ramp 4:30→5:00; midpoint 4:45 = at_hour(4.75). smoothstep(0.5)=0.5 -> 55
+    assert _circadian_b(make_circadian_events(), 4.75) == 55
+
+
+def test_circadian_at_morning_ramp_end_is_max():
+    assert _circadian_b(make_circadian_events(), 5.0) == 100
+
+
+def test_circadian_day_plateau_is_max():
+    for h in (6.0, 9.0, 12.0, 15.0, 19.0):
+        assert _circadian_b(make_circadian_events(), h) == 100
+
+
+def test_circadian_at_evening_ramp_start_is_max():
+    assert _circadian_b(make_circadian_events(), 20.0) == 100
+
+
+def test_circadian_evening_ramp_midpoint_is_halfway():
+    # 60-minute ramp 20:00→21:00; midpoint 20:30 = at_hour(20.5). smoothstep(0.5)=0.5 -> 55
+    assert _circadian_b(make_circadian_events(), 20.5) == 55
+
+
+def test_circadian_at_evening_ramp_end_is_min():
+    assert _circadian_b(make_circadian_events(), 21.0) == 10
+
+
+def test_circadian_night_after_evening_ramp_is_min():
+    assert _circadian_b(make_circadian_events(), 23.0) == 10
+
+
+def test_circadian_missing_ramp_fields_falls_back_to_flat():
+    """Without ramp fields, behaves as flat bmax during [sunrise, sunset], bmin otherwise."""
+    events = make_events()
+    tracker = make_tracker(min_brightness=10, max_brightness=100, brightness_mode="circadian")
+    assert tracker.compute_from_position(0.0, 0.0, now=at_hour(2), events=events).brightness_pct == 10
+    assert tracker.compute_from_position(0.0, 0.0, now=at_hour(12), events=events).brightness_pct == 100
+    assert tracker.compute_from_position(0.0, 0.0, now=at_hour(22), events=events).brightness_pct == 10
+
+
+def test_circadian_morning_ramp_is_monotone_increasing():
+    events = make_circadian_events()
+    samples = [_circadian_b(events, h) for h in (4.6, 4.7, 4.8, 4.9)]
+    assert samples == sorted(samples)
+
+
+def test_circadian_evening_ramp_is_monotone_decreasing():
+    events = make_circadian_events()
+    samples = [_circadian_b(events, h) for h in (20.2, 20.4, 20.6, 20.8)]
+    assert samples == sorted(samples, reverse=True)

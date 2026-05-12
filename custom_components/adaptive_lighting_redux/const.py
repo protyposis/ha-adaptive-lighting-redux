@@ -118,6 +118,7 @@ class BrightnessMode(StrEnum):
     NATURAL = "natural"  # Flat max during day, linear at night
     LINEAR = "linear"  # Linear interpolation throughout
     TANH = "tanh"  # Smooth S-curve
+    CIRCADIAN = "circadian"  # Flat day with smoothstep twilight ramps
 
 
 class WorkaroundType(StrEnum):

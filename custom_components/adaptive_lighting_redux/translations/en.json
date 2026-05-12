@@ -329,7 +329,8 @@
       "options": {
         "natural": "Natural (bright plateau at midday, gradual ramps)",
         "linear": "Linear (proportional to sun position, peaks at noon)",
-        "tanh": "S-curve (slow at extremes, fast in middle)"
+        "tanh": "S-curve (slow at extremes, fast in middle)",
+        "circadian": "Circadian (flat day with smooth twilight ramps)"
       }
     },
     "sunrise_event": {

@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
+from astral.sun import dusk as astral_dusk
 from astral.sun import elevation as astral_elevation
 from astral.sun import sun
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
@@ -276,7 +277,7 @@ class Controller:
                 continue
 
             adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-                sun_pos, sun_elevation_deg
+                sun_pos, sun_elevation_deg, now=now, events=today_events
             )
             light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
             decision = self._build_decision(
@@ -450,17 +451,43 @@ class Controller:
 
             astral_dawn = dt_util.as_utc(solar["dawn"])
             astral_noon = dt_util.as_utc(solar["noon"])
-            astral_dusk = dt_util.as_utc(solar["dusk"])
+            astral_dusk_civil = dt_util.as_utc(solar["dusk"])
+            astral_sunrise = dt_util.as_utc(solar["sunrise"])
+            astral_sunset = dt_util.as_utc(solar["sunset"])
             sunrise_utc = dt_util.as_utc(resolved_sunrise)
             sunset_utc = dt_util.as_utc(resolved_sunset)
+
+            nautical_dusk = await self.hass.async_add_executor_job(
+                lambda: astral_dusk(observer, date=today, depression=12, tzinfo=tzinfo)
+            )
+            nautical_dusk_utc = dt_util.as_utc(nautical_dusk)
+            morning_duration = astral_sunrise - astral_dawn
+            evening_duration = nautical_dusk_utc - astral_sunset
+            if morning_duration.total_seconds() > 0:
+                morning_ramp_end = sunrise_utc
+                morning_ramp_start = morning_ramp_end - morning_duration
+            else:
+                morning_ramp_start = None
+                morning_ramp_end = None
+            if evening_duration.total_seconds() > 0:
+                evening_ramp_start = sunset_utc
+                evening_ramp_end = evening_ramp_start + evening_duration
+            else:
+                evening_ramp_start = None
+                evening_ramp_end = None
+
             return SolarEvents(
                 dawn=min(astral_dawn, sunrise_utc),
                 sunrise=sunrise_utc,
                 noon=min(max(astral_noon, sunrise_utc), sunset_utc),
                 sunset=sunset_utc,
-                dusk=max(astral_dusk, sunset_utc),
+                dusk=max(astral_dusk_civil, sunset_utc),
                 visible_sunrise=visible_sunrise,
                 visible_sunset=visible_sunset,
+                morning_ramp_start=morning_ramp_start,
+                morning_ramp_end=morning_ramp_end,
+                evening_ramp_start=evening_ramp_start,
+                evening_ramp_end=evening_ramp_end,
             )
         except Exception:
             _LOGGER.exception("Failed to compute solar events for %s", self.entry_id)
@@ -481,7 +508,10 @@ class Controller:
         now = dt_util.utcnow()
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
         return SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-            SunTracker.sun_position(now, today_events), sun_elevation_deg
+            SunTracker.sun_position(now, today_events),
+            sun_elevation_deg,
+            now=now,
+            events=today_events,
         )
 
     async def _async_get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
@@ -647,7 +677,7 @@ class Controller:
         if caps is None:
             return
         adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-            tick.sun_position, tick.sun_elevation_deg
+            tick.sun_position, tick.sun_elevation_deg, now=tick.now, events=tick.solar_events
         )
         light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
         decision = self._build_decision(
@@ -679,7 +709,10 @@ class Controller:
         now = dt_util.utcnow()
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
         adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-            SunTracker.sun_position(now, today_events), sun_elevation_deg
+            SunTracker.sun_position(now, today_events),
+            sun_elevation_deg,
+            now=now,
+            events=today_events,
         )
         kelvin_clamp = self._kelvin_clamp_for(entity_id)
         light.record_compute_inputs(adaptive_values, kelvin_clamp)
@@ -844,12 +877,14 @@ class Controller:
         return self.entry.title or self.entry_id
 
 
-def _coerce_brightness_mode(value: object) -> Literal["natural", "linear", "tanh"]:
+def _coerce_brightness_mode(value: object) -> Literal["natural", "linear", "tanh", "circadian"]:
     raw = value.value if isinstance(value, BrightnessMode) else str(value)
     if raw == BrightnessMode.LINEAR:
         return "linear"
     if raw == BrightnessMode.TANH:
         return "tanh"
+    if raw == BrightnessMode.CIRCADIAN:
+        return "circadian"
     return "natural"
 
 
