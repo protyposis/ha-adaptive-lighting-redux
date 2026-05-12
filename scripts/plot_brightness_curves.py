@@ -19,6 +19,7 @@ Options:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import math
 import sys
 import types as _types
@@ -28,6 +29,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import aiohttp
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 from astral import Depression, Observer, SunDirection
@@ -70,8 +72,8 @@ from custom_components.adaptive_lighting_redux.horizon import (  # noqa: E402
     HorizonProfile,
     HorizonRequestError,
     VisibleSunEvents,
+    async_fetch_pvgis_horizon,
     deserialize_horizon_profile,
-    fetch_pvgis_horizon,
     serialize_horizon_profile,
     visible_sun_events_from_horizon,
 )
@@ -97,7 +99,12 @@ def _fetch_horizon_cached(lat: float, lon: float) -> HorizonProfile:
             return deserialize_horizon_profile(cache_file.read_text(encoding="utf-8"))
         except HorizonDataError, OSError:
             pass
-    profile = fetch_pvgis_horizon(lat, lon)
+
+    async def _fetch() -> HorizonProfile:
+        async with aiohttp.ClientSession() as session:
+            return await async_fetch_pvgis_horizon(session, lat, lon)
+
+    profile = asyncio.run(_fetch())
     try:
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         cache_file.write_text(serialize_horizon_profile(profile), encoding="utf-8")
