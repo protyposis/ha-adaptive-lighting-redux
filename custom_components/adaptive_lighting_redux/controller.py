@@ -5,10 +5,11 @@ from __future__ import annotations
 import contextlib
 import logging
 from collections.abc import Callable, Mapping
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
+from astral.location import Location as AstralLocation
 from astral.sun import dusk as astral_dusk
 from astral.sun import elevation as astral_elevation
 from astral.sun import sun
@@ -133,6 +134,7 @@ class Controller:
         self._interval_unsubscriber: _Unsub | None = None
         self._current_interval_seconds: int | None = None
         self._last_options_snapshot: dict[str, object] = {}
+        self._solar_events_cache: tuple[date, int, SolarEvents] | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
 
@@ -378,12 +380,24 @@ class Controller:
         return is_adaptation_enabled(self.hass, self.entry_id, subentry_id)
 
     async def _async_get_solar_events(self) -> SolarEvents | None:
+        location, _elevation = sun_helper.get_astral_location(self.hass)
+        tz = location.timezone
+        tzinfo = ZoneInfo(tz) if isinstance(tz, str) else tz
+        today = dt_util.now(tzinfo).date()
+        options_hash = hash(tuple(sorted(self.entry.options.items())))
+        cached = self._solar_events_cache
+        if cached is not None and cached[0] == today and cached[1] == options_hash:
+            return cached[2]
+        events = await self._async_compute_solar_events(today, location, tzinfo)
+        if events is not None:
+            self._solar_events_cache = (today, options_hash, events)
+        return events
+
+    async def _async_compute_solar_events(
+        self, today: date, location: AstralLocation, tzinfo: tzinfo
+    ) -> SolarEvents | None:
         try:
-            location, _elevation = sun_helper.get_astral_location(self.hass)
             observer = location.observer
-            tz = location.timezone
-            tzinfo = ZoneInfo(tz) if isinstance(tz, str) else tz
-            today = dt_util.now(tzinfo).date()
             options = self.entry.options
 
             sunrise_event = _coerce_sun_event(options.get(CONF_SUNRISE_EVENT), DEFAULT_SUNRISE_EVENT)
@@ -609,6 +623,7 @@ class Controller:
             return
         self._last_options_snapshot = new_options
         self._room_clamp.invalidate()
+        self._solar_events_cache = None
         new_interval = int(new_options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         if self._interval_unsubscriber is not None and new_interval != self._current_interval_seconds:
             self._stop_timer()
