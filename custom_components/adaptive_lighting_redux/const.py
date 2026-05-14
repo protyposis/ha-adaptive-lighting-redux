@@ -73,6 +73,10 @@ DEFAULT_SLEEP_BRIGHTNESS = 1
 DEFAULT_TRANSITION = 45
 DEFAULT_SLEEP_TRANSITION = 10
 DEFAULT_INTERVAL = 90
+# Extra seconds added to a light's running transition before the periodic tick
+# is allowed to send another adaptive turn_on. Prevents the tick from racing a
+# turn-on that is still ramping (HA fades brightness/color over the transition).
+TRANSITION_SAFETY_MARGIN_S = 2
 DEFAULT_ROOM_COLOR_NORMALIZATION = False
 DEFAULT_SUNRISE_EVENT = SunEventId.SUNRISE
 DEFAULT_SUNSET_EVENT = SunEventId.SUNSET

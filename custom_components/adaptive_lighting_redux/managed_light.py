@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from .adaptation_engine import KelvinToRgb, color_attrs_for_kelvin
@@ -111,6 +112,7 @@ class ManagedLight:
         self._last_applied_attrs: dict[str, object] | None = None
         self._last_adaptive_values: AdaptiveValues | None = None
         self._last_room_clamp: tuple[int, int] | None = None
+        self._transition_until: datetime | None = None
 
         # Unsubscribe handle for the HA state-change listener (set by controller)
         self.state_unsub: Callable[[], None] | None = None
@@ -188,6 +190,15 @@ class ManagedLight:
                 return False
         return True
 
+    def mark_transition(self, now: datetime, transition_s: int, safety_margin_s: int) -> None:
+        if transition_s <= 0:
+            self._transition_until = None
+            return
+        self._transition_until = now + timedelta(seconds=transition_s + safety_margin_s)
+
+    def is_transitioning(self, now: datetime) -> bool:
+        return self._transition_until is not None and now < self._transition_until
+
     # ── Event handlers ─────────────────────────────────────────────────────────
 
     def handle_state_changed(
@@ -219,6 +230,7 @@ class ManagedLight:
             _LOGGER.debug("state: %s turned off — clearing manual state and last-applied attrs", self.entity_id)
             self._manual.reset()
             self._last_applied_attrs = None
+            self._transition_until = None
 
         return just_turned_on
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -335,3 +336,34 @@ def test_build_turn_on_patch_kelvin_clamp_swapped_bounds_normalized() -> None:
     )
     assert patch is not None
     assert patch["color_temp_kelvin"] == 4000
+
+
+def test_mark_transition_sets_window_with_safety_margin() -> None:
+    light = _light()
+    now = datetime(2026, 5, 14, 12, 0, 0, tzinfo=UTC)
+    light.mark_transition(now, transition_s=30, safety_margin_s=2)
+    assert light.is_transitioning(now) is True
+    assert light.is_transitioning(now + timedelta(seconds=31)) is True
+    assert light.is_transitioning(now + timedelta(seconds=32)) is False
+
+
+def test_mark_transition_zero_clears_window() -> None:
+    light = _light()
+    now = datetime(2026, 5, 14, 12, 0, 0, tzinfo=UTC)
+    light.mark_transition(now, transition_s=10, safety_margin_s=2)
+    assert light.is_transitioning(now) is True
+    light.mark_transition(now, transition_s=0, safety_margin_s=2)
+    assert light.is_transitioning(now) is False
+
+
+def test_is_transitioning_false_before_any_mark() -> None:
+    light = _light()
+    assert light.is_transitioning(datetime(2026, 5, 14, 12, 0, 0, tzinfo=UTC)) is False
+
+
+def test_handle_state_changed_off_clears_transition_window() -> None:
+    light = _light()
+    light.is_on = True
+    light.mark_transition(datetime(2026, 5, 14, 12, 0, 0, tzinfo=UTC), transition_s=30, safety_margin_s=2)
+    light.handle_state_changed("off", "on", {})
+    assert light.is_transitioning(datetime(2026, 5, 14, 12, 0, 0, tzinfo=UTC)) is False

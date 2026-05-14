@@ -20,9 +20,10 @@ from homeassistant.const import (
     STATE_ON,
 )
 from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
+from homeassistant.util import dt as dt_util
 
 from .al_context import is_al_context, make_al_context
-from .const import COLOR_ATTRS, DOMAIN, WorkaroundType
+from .const import COLOR_ATTRS, DOMAIN, TRANSITION_SAFETY_MARGIN_S, WorkaroundType
 from .group_expansion import expand_light_groups, extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
 
@@ -259,6 +260,7 @@ async def _async_intercept_light_service(
                 patch,
             )
             light.record_applied(params)
+            light.mark_transition(dt_util.utcnow(), user_transition or 0, TRANSITION_SAFETY_MARGIN_S)
             return INTERCEPT_PASS
 
         _LOGGER.debug(
@@ -275,6 +277,7 @@ async def _async_intercept_light_service(
         )
         light.record_applied(_combined_user_data(data))
         light.record_applied(patch)
+        light.mark_transition(dt_util.utcnow(), user_transition or 0, TRANSITION_SAFETY_MARGIN_S)
         return INTERCEPT_SUPPRESS
 
     controllers = store.get("controllers", {})
@@ -342,6 +345,7 @@ async def _async_intercept_light_service(
             parent_context=call.context,
         )
         light.record_applied(merged_patch)
+        light.mark_transition(dt_util.utcnow(), user_transition or 0, TRANSITION_SAFETY_MARGIN_S)
 
     for entity_id in foreign_leaves:
         child_data = dict(base_service_data)

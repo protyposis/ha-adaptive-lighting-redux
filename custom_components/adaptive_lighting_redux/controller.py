@@ -66,6 +66,7 @@ from .const import (
     DEFAULT_TRANSITION,
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
+    TRANSITION_SAFETY_MARGIN_S,
     AdaptMode,
     BrightnessMode,
     WorkaroundType,
@@ -270,6 +271,7 @@ class Controller:
             if decision.has_changes and not light.matches_last_applied(decision.service_data):
                 await self.light_controller.async_apply(decision)
                 light.record_applied(decision.service_data)
+                light.mark_transition(now, transition, TRANSITION_SAFETY_MARGIN_S)
 
     async def async_add_light(self, subentry: ConfigSubentry, refresh: bool = True) -> None:
         """Add a new light subentry at runtime."""
@@ -665,6 +667,9 @@ class Controller:
     async def _async_apply_tick(self, entity_id: str, light: ManagedLight, tick: ControllerTick) -> None:
         if not self._is_enabled(entity_id):
             return
+        if light.is_transitioning(tick.now):
+            _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
+            return
         caps = light.capabilities
         if caps is None:
             caps = await light.async_fetch_capabilities(self.hass)
@@ -683,6 +688,7 @@ class Controller:
         if decision.has_changes and not light.matches_last_applied(decision.service_data):
             await self.light_controller.async_apply(decision)
             light.record_applied(decision.service_data)
+            light.mark_transition(tick.now, tick.transition, TRANSITION_SAFETY_MARGIN_S)
         else:
             _LOGGER.debug(
                 "tick: skipping %s — no change or already applied (has_changes=%s)",

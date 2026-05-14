@@ -32,6 +32,7 @@ def make_light() -> SimpleNamespace:
         reset_manual=MagicMock(),
         async_fetch_capabilities=AsyncMock(),
         record_applied=MagicMock(),
+        mark_transition=MagicMock(),
     )
 
 
