@@ -109,7 +109,13 @@ class ALDispatcher:
     """
 
     def __init__(self) -> None:
+        # Two parallel maps: live mutable lists for subscribe/unsubscribe (rare),
+        # and immutable tuple snapshots that dispatch iterates without copying.
+        # Snapshot is rebuilt on every subscribe/unsubscribe — that path is rare
+        # (entity setup/teardown). Dispatch is the hot path and must be O(listeners)
+        # with zero per-event allocation.
         self._listeners: defaultdict[type, list[Callable[[Any], None]]] = defaultdict(list)
+        self._snapshots: dict[type, tuple[Callable[[Any], None], ...]] = {}
 
     def subscribe(self, event_type: type[_E], callback: Callable[[_E], None]) -> Callable[[], None]:
         """
@@ -118,19 +124,21 @@ class ALDispatcher:
         Returns an unsubscribe callable.
         """
         self._listeners[event_type].append(callback)
+        self._snapshots[event_type] = tuple(self._listeners[event_type])
 
         def _unsub() -> None:
             with contextlib.suppress(ValueError):
                 self._listeners[event_type].remove(callback)
+                self._snapshots[event_type] = tuple(self._listeners[event_type])
 
         return _unsub
 
     def dispatch(self, event: ALEvent) -> None:
         """Fire an event synchronously to all registered listeners."""
-        listeners = list(self._listeners[type(event)])
-        for listener in listeners:
+        for listener in self._snapshots.get(type(event), ()):
             listener(event)
 
     def clear(self) -> None:
         """Remove all subscriptions (called on controller unload)."""
         self._listeners.clear()
+        self._snapshots.clear()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import time
 from enum import StrEnum
+from functools import lru_cache
 
 from homeassistant.components.light import (
     ATTR_COLOR_NAME,
@@ -99,12 +100,25 @@ class AdaptMode(StrEnum):
 
 DEFAULT_ADAPT_MODE = AdaptMode.ADAPT_PARTIAL
 
+_ADAPT_MODE_VALUES = frozenset(m.value for m in AdaptMode)
+
 
 def coerce_adapt_mode(raw: object, default: AdaptMode = DEFAULT_ADAPT_MODE) -> AdaptMode:
     if isinstance(raw, AdaptMode):
         return raw
-    if isinstance(raw, str) and raw in {m.value for m in AdaptMode}:
+    if isinstance(raw, str):
+        return _coerce_adapt_mode_str(raw, default)
+    return _warn_and_default(raw, default)
+
+
+@lru_cache(maxsize=32)
+def _coerce_adapt_mode_str(raw: str, default: AdaptMode) -> AdaptMode:
+    if raw in _ADAPT_MODE_VALUES:
         return AdaptMode(raw)
+    return _warn_and_default(raw, default)
+
+
+def _warn_and_default(raw: object, default: AdaptMode) -> AdaptMode:
     _LOGGER.warning("Unknown adapt_mode %r; falling back to %s", raw, default.value)
     return default
 
