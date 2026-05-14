@@ -101,8 +101,7 @@ def coerce_adapt_mode(raw: object, default: AdaptMode = DEFAULT_ADAPT_MODE) -> A
         return raw
     if isinstance(raw, str) and raw in {m.value for m in AdaptMode}:
         return AdaptMode(raw)
-    if raw is not None:
-        _LOGGER.warning("Unknown adapt_mode %r; falling back to %s", raw, default.value)
+    _LOGGER.warning("Unknown adapt_mode %r; falling back to %s", raw, default.value)
     return default
 
 
