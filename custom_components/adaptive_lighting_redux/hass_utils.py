@@ -64,6 +64,19 @@ def setup_service_call_interceptor(
     original_target: _ServiceFunc = existing.job.target
     original_schema: VolSchemaType | None = existing.schema
 
+    # Resolve sync-vs-async dispatch once at registration so the per-call
+    # proxy avoids inspect.iscoroutinefunction on every service invocation.
+    if inspect.iscoroutinefunction(original_target):
+        _async_target = original_target
+
+        async def _invoke_original(call: ServiceCall) -> None:
+            await _async_target(call)
+    else:
+        _sync_target = original_target
+
+        async def _invoke_original(call: ServiceCall) -> None:
+            _sync_target(call)
+
     async def _proxy(call: ServiceCall) -> None:
         data: dict[str, object] = dict(call.data)
         params = data.get("params")
@@ -75,10 +88,7 @@ def setup_service_call_interceptor(
         if result == INTERCEPT_SUPPRESS:
             return
         call.data = ReadOnlyDict(data)
-        if inspect.iscoroutinefunction(original_target):
-            await original_target(call)
-        else:
-            original_target(call)
+        await _invoke_original(call)
 
     hass.services.async_register(domain, service, _proxy, original_schema)
 
