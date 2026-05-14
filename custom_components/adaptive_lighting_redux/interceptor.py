@@ -9,16 +9,21 @@ from typing import TYPE_CHECKING
 from homeassistant.const import (
     ATTR_AREA_ID,
     ATTR_DEVICE_ID,
+    ATTR_DOMAIN,
     ATTR_ENTITY_ID,
     ATTR_FLOOR_ID,
     ATTR_LABEL_ID,
+    ATTR_SERVICE,
+    ATTR_SERVICE_DATA,
+    EVENT_CALL_SERVICE,
+    SERVICE_TURN_ON,
     STATE_ON,
 )
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 
 from .al_context import is_al_context, make_al_context
 from .const import COLOR_ATTRS, DOMAIN, WorkaroundType
-from .group_expansion import extract_target_entity_ids, is_light_group
+from .group_expansion import expand_light_groups, extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
 
 if TYPE_CHECKING:
@@ -36,6 +41,8 @@ def ensure_global_state(hass: HomeAssistant) -> None:
     store.setdefault("light_owners", {})
     store.setdefault("interceptor_refcount", 0)
     store.setdefault("interceptor_unsubs", None)
+    store.setdefault("service_call_dispatcher_refcount", 0)
+    store.setdefault("service_call_dispatcher_unsub", None)
 
 
 async def install_global_interceptor(hass: HomeAssistant) -> None:
@@ -80,6 +87,103 @@ async def uninstall_global_interceptor(hass: HomeAssistant) -> None:
     for unsub in unsubs:
         unsub()
     store["interceptor_unsubs"] = None
+
+
+@callback
+def install_global_service_call_dispatcher(hass: HomeAssistant) -> None:
+    """Register the single EVENT_CALL_SERVICE listener that fans out to controllers.
+
+    Detects manual light.turn_on calls (i.e. those NOT issued via an AL context),
+    expands group targets to leaves once, and dispatches each leaf to its owning
+    controller's manual-state handler. Refcounted; the bus subscription is created
+    on first install and torn down when the last entry unloads.
+    """
+    ensure_global_state(hass)
+    store = hass.data[DOMAIN]
+    refcount = int(store["service_call_dispatcher_refcount"])
+    if refcount == 0:
+
+        def _on_event(event: Event) -> None:
+            _async_dispatch_service_call(hass, event)
+
+        store["service_call_dispatcher_unsub"] = hass.bus.async_listen(EVENT_CALL_SERVICE, _on_event)
+    store["service_call_dispatcher_refcount"] = refcount + 1
+
+
+async def uninstall_global_service_call_dispatcher(hass: HomeAssistant) -> None:
+    """Unregister the global service-call dispatcher when the last entry unloads."""
+    ensure_global_state(hass)
+    store = hass.data[DOMAIN]
+    refcount = int(store["service_call_dispatcher_refcount"])
+    if refcount <= 0:
+        store["service_call_dispatcher_refcount"] = 0
+        return
+
+    refcount -= 1
+    store["service_call_dispatcher_refcount"] = refcount
+    if refcount != 0:
+        return
+
+    unsub = store.get("service_call_dispatcher_unsub")
+    if callable(unsub):
+        unsub()
+    store["service_call_dispatcher_unsub"] = None
+
+
+def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
+    if event.data.get(ATTR_DOMAIN) != "light":
+        return
+    if event.data.get(ATTR_SERVICE) != SERVICE_TURN_ON:
+        return
+
+    context_id: str = event.context.id if event.context else ""
+    if is_al_context(hass, context_id):
+        return
+
+    raw_service_data = event.data.get(ATTR_SERVICE_DATA) or {}
+    service_data: Mapping[str, object] = raw_service_data if isinstance(raw_service_data, Mapping) else {}
+
+    raw_entity_id = service_data.get(ATTR_ENTITY_ID)
+    if raw_entity_id is None:
+        return
+    entity_ids: list[str] = (
+        [raw_entity_id]
+        if isinstance(raw_entity_id, str)
+        else [str(e) for e in raw_entity_id]
+        if isinstance(raw_entity_id, (list, tuple))
+        else []
+    )
+    if not entity_ids:
+        return
+
+    has_brightness = "brightness" in service_data or "brightness_pct" in service_data
+    has_color = any(attr in service_data for attr in COLOR_ATTRS)
+
+    ensure_global_state(hass)
+    store = hass.data[DOMAIN]
+    owners: dict[str, str] = store["light_owners"]
+    controllers_obj = store.get("controllers", {})
+    if not isinstance(controllers_obj, dict):
+        return
+
+    affected: set[Controller] = set()
+    for leaf_entity_id in expand_light_groups(hass, entity_ids):
+        owner_entry_id = owners.get(leaf_entity_id)
+        if owner_entry_id is None:
+            continue
+        controller = controllers_obj.get(owner_entry_id)
+        if controller is None:
+            continue
+        if controller.handle_manual_service_call_for_entity(
+            leaf_entity_id,
+            context_id=context_id,
+            has_brightness=has_brightness,
+            has_color=has_color,
+        ):
+            affected.add(controller)
+
+    for controller in affected:
+        controller.notify_manual_state_listeners()
 
 
 async def _async_intercept_light_service(

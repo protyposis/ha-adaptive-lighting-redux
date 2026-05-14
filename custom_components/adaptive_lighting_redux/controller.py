@@ -13,14 +13,6 @@ from astral.sun import dusk as astral_dusk
 from astral.sun import elevation as astral_elevation
 from astral.sun import sun
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.const import (
-    ATTR_DOMAIN,
-    ATTR_ENTITY_ID,
-    ATTR_SERVICE,
-    ATTR_SERVICE_DATA,
-    EVENT_CALL_SERVICE,
-    SERVICE_TURN_ON,
-)
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import sun as sun_helper
 from homeassistant.helpers.area_registry import EVENT_AREA_REGISTRY_UPDATED
@@ -37,7 +29,6 @@ from .adaptation_engine import AdaptationDecision, AdaptationEngine
 from .al_context import is_al_context
 from .area_resolver import RoomClampCalculator
 from .const import (
-    COLOR_ATTRS,
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_EARLIEST_SUNRISE,
@@ -141,7 +132,6 @@ class Controller:
         self._interval_unsubscriber: _Unsub | None = None
         self._current_interval_seconds: int | None = None
         self._last_options_snapshot: dict[str, object] = {}
-        self._service_call_unsubscriber: _Unsub | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
 
@@ -169,11 +159,6 @@ class Controller:
             if getattr(subentry, "subentry_type", None) != SUBENTRY_TYPE_LIGHT:
                 continue
             await self.async_add_light(subentry, refresh=False)
-
-        self._service_call_unsubscriber = self.hass.bus.async_listen(
-            EVENT_CALL_SERVICE,
-            self._async_handle_service_call,
-        )
 
         self._dispatcher_unsubs.append(self.dispatcher.subscribe(ControllerTick, self._on_controller_tick))
         self._dispatcher_unsubs.append(
@@ -205,10 +190,6 @@ class Controller:
     async def async_unload(self) -> None:
         """Cancel timers, listeners, and services."""
         self._stop_timer()
-
-        if self._service_call_unsubscriber is not None:
-            self._service_call_unsubscriber()
-            self._service_call_unsubscriber = None
 
         self._clear_owned_light_owners(list(self._lights))
 
@@ -836,70 +817,57 @@ class Controller:
                 )
             )
 
-    def _async_handle_service_call(self, event: Event[Mapping[str, object]]) -> None:
-        """Detect manual light.turn_on calls and dispatch ManualServiceCall."""
-        if event.data.get(ATTR_DOMAIN) != "light":
-            return
-        if event.data.get(ATTR_SERVICE) != SERVICE_TURN_ON:
-            return
+    def handle_manual_service_call_for_entity(
+        self,
+        entity_id: str,
+        *,
+        context_id: str,
+        has_brightness: bool,
+        has_color: bool,
+    ) -> bool:
+        """
+        Apply a (pre-parsed, pre-expanded) manual light.turn_on call to one owned light.
 
-        context_id: str = event.context.id if event.context else ""
-        if is_al_context(self.hass, context_id):
-            return
-
-        raw_service_data = event.data.get(ATTR_SERVICE_DATA) or {}
-        service_data: Mapping[str, object] = raw_service_data if isinstance(raw_service_data, Mapping) else {}
-        has_brightness = "brightness" in service_data or "brightness_pct" in service_data
-        has_color = any(attr in service_data for attr in COLOR_ATTRS)
-
-        raw_entity_id = service_data.get(ATTR_ENTITY_ID)
-        if raw_entity_id is None:
-            return
-        entity_ids: list[str] = (
-            [raw_entity_id]
-            if isinstance(raw_entity_id, str)
-            else [str(e) for e in raw_entity_id]
-            if isinstance(raw_entity_id, (list, tuple))
-            else []
+        Called by the shared service-call dispatcher (interceptor.py) for each leaf
+        entity_id this controller owns. Returns True if the call touched a managed
+        light (so the dispatcher knows to flush manual-state listeners afterwards).
+        """
+        light = self._lights.get(entity_id)
+        if light is None:
+            return False
+        light_was_on = light.is_on
+        info = ServiceCallInfo(
+            context_id=context_id,
+            entity_id=entity_id,
+            has_brightness=has_brightness,
+            has_color=has_color,
+            light_was_on=light_was_on,
         )
-
-        changed = False
-        for entity_id in expand_light_groups(self.hass, entity_ids):
-            light = self._lights.get(entity_id)
-            if light is None:
-                continue
-            light_was_on = light.is_on
-            info = ServiceCallInfo(
-                context_id=context_id,
+        light.handle_manual_service_call(info, self.get_adapt_mode(entity_id))
+        _LOGGER.debug(
+            "manual: %s turn-on detected (was_on=%s brightness=%s color=%s context=%s) — manual state now brightness=%s color=%s",
+            entity_id,
+            light_was_on,
+            has_brightness,
+            has_color,
+            context_id,
+            light.manual.brightness_manual,
+            light.manual.color_manual,
+        )
+        self.dispatcher.dispatch(
+            ManualServiceCall(
                 entity_id=entity_id,
+                context_id=context_id,
                 has_brightness=has_brightness,
                 has_color=has_color,
                 light_was_on=light_was_on,
             )
-            light.handle_manual_service_call(info, self.get_adapt_mode(entity_id))
-            _LOGGER.debug(
-                "manual: %s turn-on detected (was_on=%s brightness=%s color=%s context=%s) — manual state now brightness=%s color=%s",
-                entity_id,
-                light_was_on,
-                has_brightness,
-                has_color,
-                context_id,
-                light.manual.brightness_manual,
-                light.manual.color_manual,
-            )
-            self.dispatcher.dispatch(
-                ManualServiceCall(
-                    entity_id=entity_id,
-                    context_id=context_id,
-                    has_brightness=has_brightness,
-                    has_color=has_color,
-                    light_was_on=light_was_on,
-                )
-            )
-            changed = True
+        )
+        return True
 
-        if changed:
-            self._notify_manual_state_listeners()
+    def notify_manual_state_listeners(self) -> None:
+        """Public entry point for the shared dispatcher to flush manual-state listeners."""
+        self._notify_manual_state_listeners()
 
     @property
     def controller_name(self) -> str:

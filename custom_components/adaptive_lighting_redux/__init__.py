@@ -66,7 +66,13 @@ from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
 from .horizon import HorizonError
 from .horizon_cache import get_horizon_cache
-from .interceptor import ensure_global_state, install_global_interceptor, uninstall_global_interceptor
+from .interceptor import (
+    ensure_global_state,
+    install_global_interceptor,
+    install_global_service_call_dispatcher,
+    uninstall_global_interceptor,
+    uninstall_global_service_call_dispatcher,
+)
 from .repairs import async_check_entry as async_check_repairs_entry
 from .repairs import async_register_entry_listener as async_register_repairs_listener
 from .services import async_register_services
@@ -235,6 +241,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     ensure_global_state(hass)
     await install_global_interceptor(hass)
+    install_global_service_call_dispatcher(hass)
     _async_schedule_horizon_preload(hass)
     controller = Controller(hass, entry)
     entry.runtime_data = controller
@@ -260,6 +267,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception:
         with contextlib.suppress(Exception):
             await controller.async_unload()
+        await uninstall_global_service_call_dispatcher(hass)
         await uninstall_global_interceptor(hass)
         raise
 
@@ -271,6 +279,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await controller.async_unload()
     finally:
         if entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED:
+            await uninstall_global_service_call_dispatcher(hass)
             await uninstall_global_interceptor(hass)
     return True
 
