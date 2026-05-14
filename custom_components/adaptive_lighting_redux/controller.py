@@ -135,6 +135,7 @@ class Controller:
         self._current_interval_seconds: int | None = None
         self._last_options_snapshot: dict[str, object] = {}
         self._solar_events_cache: tuple[date, int, SolarEvents] | None = None
+        self._sun_elevation_cache: tuple[float, float] | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
 
@@ -491,9 +492,19 @@ class Controller:
             return None
 
     async def _async_get_sun_elevation_deg(self, now: datetime) -> float:
+        # 60 s TTL: per-tick callers (default tick = 90 s; manual refresh bursts
+        # may fire several calls within seconds) reuse the same value instead
+        # of re-running astral_elevation in an executor each time. Drift at
+        # 60 s is well below the resolution of the brightness/CT curves.
+        now_ts = now.timestamp()
+        cached = self._sun_elevation_cache
+        if cached is not None and now_ts - cached[0] < 60.0:
+            return cached[1]
         location, _elevation = sun_helper.get_astral_location(self.hass)
         observer = location.observer
-        return await self.hass.async_add_executor_job(lambda: float(astral_elevation(observer, now)))
+        elevation = await self.hass.async_add_executor_job(lambda: float(astral_elevation(observer, now)))
+        self._sun_elevation_cache = (now_ts, elevation)
+        return elevation
 
     async def async_get_current_sun_elevation_deg(self) -> float:
         return await self._async_get_sun_elevation_deg(dt_util.utcnow())
