@@ -203,14 +203,18 @@ async def _async_intercept_light_service(
     store = hass.data[DOMAIN]
     owners: dict[str, str] = store["light_owners"]
     al_managed_leaves = [entity_id for entity_id in targets if entity_id in owners]
+
+    # extract_target_entity_ids already expands groups, so an empty
+    # al_managed_leaves means no AL light is reachable from this call -
+    # skip is_light_group / target-selector probes (both walk registries).
+    if not al_managed_leaves:
+        return INTERCEPT_PASS
+
     foreign_leaves = [entity_id for entity_id in targets if entity_id not in owners]
     was_group_call = any(
         is_light_group(hass, entity_id) for entity_id in _entity_ids_from_value(call.data.get(ATTR_ENTITY_ID))
     )
     has_target_selector = any(key in call.data for key in _INTERCEPT_TARGET_KEYS - {ATTR_ENTITY_ID})
-
-    if not al_managed_leaves and not was_group_call:
-        return INTERCEPT_PASS
 
     if len(al_managed_leaves) == 1 and len(targets) == 1 and not was_group_call and not has_target_selector:
         if service == "toggle":
