@@ -101,7 +101,7 @@ These two inline suppressions are intentional and must not be removed:
 |---|---|---|
 | `config_flow.py:393` | `# pyright: ignore[reportGeneralTypeIssues, reportCallIssue]` | HA `ConfigFlow(domain=DOMAIN)` uses a metaclass `__init_subclass__` pattern pyright cannot see through |
 
-Six test files (`test_services.py`, `test_controller.py`, `test_global_interceptor.py`, `test_al_context.py`, `test_group_expansion.py`, `test_hass_utils.py`) carry a single-rule `# pyright: reportArgumentType=false` header. These suppress only the false positives from passing `SimpleNamespace` mocks where `HomeAssistant` is annotated. Do not widen these headers — fix the code instead. Do not add headers to other files.
+Four test files (`test_services.py`, `test_controller.py`, `test_global_interceptor.py`, `test_hass_utils.py`) carry a single-rule `# pyright: reportArgumentType=false` header. These suppress only the false positives from passing `SimpleNamespace` mocks where `HomeAssistant` (and `Controller` / `ManagedLight` / `LightAdapter`) are annotated. Each header has a one-line justification above it explaining the specific blocker. Do not widen these headers — fix the code instead. Do not add headers to other files.
 
 ## Integration Tests
 

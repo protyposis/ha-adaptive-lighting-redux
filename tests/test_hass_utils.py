@@ -1,3 +1,5 @@
+# Suppression covers _FakeHass + custom _Call Protocol that intentionally diverge
+# from HomeAssistant/ServiceCall to exercise the interceptor wrapper without HA.
 # pyright: reportArgumentType=false
 from __future__ import annotations
 

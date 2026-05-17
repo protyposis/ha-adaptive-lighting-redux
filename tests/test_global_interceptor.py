@@ -1,5 +1,8 @@
 """Unit tests for the global light service interceptor."""
 
+# Suppression covers SimpleNamespace mocks for Controller/ManagedLight/LightAdapter;
+# inline casts surface secondary type errors in interceptor call shapes, so the
+# file-level header is retained until the test fixtures move to spec'd MagicMocks.
 # pyright: reportArgumentType=false
 from __future__ import annotations
 

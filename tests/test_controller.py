@@ -1,5 +1,7 @@
 """Unit tests for Controller."""
 
+# Suppression covers SimpleNamespace-based hass/entry/subentry mocks passed to
+# Controller; removal requires migrating fixtures to MagicMock(spec=...) shapes.
 # pyright: reportArgumentType=false
 from __future__ import annotations
 

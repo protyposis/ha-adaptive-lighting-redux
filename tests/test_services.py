@@ -1,5 +1,7 @@
 """Unit tests for Adaptive Lighting services."""
 
+# Suppression covers SimpleNamespace-based Controller and HomeAssistant mocks;
+# removal requires migrating fixtures to MagicMock(spec=Controller) + spec=HomeAssistant.
 # pyright: reportArgumentType=false
 from __future__ import annotations
 
