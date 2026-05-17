@@ -22,7 +22,9 @@ from .const import (
     CONF_BRIGHTNESS_MODE,
     CONF_CONTROLLER_NAME,
     CONF_EARLIEST_SUNRISE,
+    CONF_EARLIEST_SUNSET,
     CONF_INTERVAL,
+    CONF_LATEST_SUNRISE,
     CONF_LATEST_SUNSET,
     CONF_LIGHT_ENTITY_ID,
     CONF_LIGHTS,
@@ -119,8 +121,10 @@ _CONTROLLER_YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_SUNSET_OFFSET_MINUTES, default=DEFAULT_OFFSET_MINUTES): vol.All(
             vol.Coerce(int), vol.Range(min=OFFSET_MIN_MINUTES, max=OFFSET_MAX_MINUTES)
         ),
-        vol.Optional(CONF_EARLIEST_SUNRISE): cv.string,
-        vol.Optional(CONF_LATEST_SUNSET): cv.string,
+        vol.Optional(CONF_EARLIEST_SUNRISE): cv.time,
+        vol.Optional(CONF_LATEST_SUNRISE): cv.time,
+        vol.Optional(CONF_EARLIEST_SUNSET): cv.time,
+        vol.Optional(CONF_LATEST_SUNSET): cv.time,
         vol.Optional(CONF_SLEEP_COLOR_TEMP, default=DEFAULT_SLEEP_COLOR_TEMP): vol.All(
             vol.Coerce(int), vol.Range(min=500, max=5000)
         ),
