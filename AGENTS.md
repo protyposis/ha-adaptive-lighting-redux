@@ -241,6 +241,38 @@ Subscriber lifetimes:
 - `coordinator` subscribes in `async_setup` and stores unsubs in `self._dispatcher_unsubs`, drained in `async_shutdown`.
 - Entities (sensor, switch) subscribe in `async_added_to_hass` and wrap each unsub in `self.async_on_remove(unsub)` to avoid listener leaks across reloads.
 
+## Concurrency Discipline
+
+Any state mutation or task scheduling triggered by an HA event listener (`hass.bus.async_listen`, `async_track_state_change_event`, dispatcher subscribers, service interceptors) MUST run on the event loop. If the listener is registered via the non-async variant or its execution thread is uncertain, marshal the work via `hass.loop.call_soon_threadsafe(lambda: ...)`. This applies even when the listener is declared `async def` if it was registered with a synchronous registration API.
+
+**Off-loop state mutation from HA event callbacks — Never.**
+
+**Safe registration APIs** (callback always runs on the event loop):
+- `hass.bus.async_listen(...)`
+- `async_track_state_change_event(...)`
+- `async_track_time_interval(...)`
+- `async_dispatcher_connect(...)`
+
+**Unsafe registration APIs** (callback thread is the caller's thread):
+- `hass.bus.listen(...)` (sync variant)
+- `track_state_change(...)` (sync variant)
+- Any third-party signal that does not document loop execution.
+
+**Worked example** — if a listener registered with `hass.bus.listen` (sync) needs to mutate coordinator state:
+
+```python
+def _on_external_event(event: Event) -> None:
+    def _do() -> None:
+        self._cache.clear()
+        self.async_schedule_refresh()
+
+    self._hass.loop.call_soon_threadsafe(_do)
+
+self._unsub = self._hass.bus.listen("custom_event", _on_external_event)
+```
+
+Current audit: see [`docs/audits/threading-audit.md`](docs/audits/threading-audit.md). All current listeners are registered via the safe APIs; no `call_soon_threadsafe` shim is needed today. Adding a new listener via a sync registration API requires the `_do()` + `call_soon_threadsafe` pattern.
+
 ## Commit Style
 
 Use **semantic commits** in English:
