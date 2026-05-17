@@ -56,6 +56,7 @@ from custom_components.adaptive_lighting_redux.const import (
     BrightnessMode,
     WorkaroundType,
 )
+from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
 _CONTROLLER_OPTIONS = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -155,7 +156,6 @@ async def test_sensor_updates_to_manual_after_brightness_change(
     hass: HomeAssistant,
     entry_two_lights: MockConfigEntry,
 ) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with (
         patch("homeassistant.helpers.sun.get_astral_location"),
@@ -492,7 +492,6 @@ def _fire_external_state_change(
 async def test_external_turn_on_no_attrs_marks_no_manual_flags(
     hass: HomeAssistant,
 ) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         light_entity_id, al_entry = await _setup_demo_ct_light_with_al(
@@ -518,7 +517,6 @@ async def test_external_turn_on_no_attrs_marks_no_manual_flags(
 async def test_external_turn_on_with_user_brightness_marks_brightness_manual_only(
     hass: HomeAssistant,
 ) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         light_entity_id, al_entry = await _setup_demo_ct_light_with_al(
@@ -544,7 +542,6 @@ async def test_external_turn_on_with_user_brightness_marks_brightness_manual_onl
 async def test_external_turn_on_with_user_color_marks_color_manual_only(
     hass: HomeAssistant,
 ) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         light_entity_id, al_entry = await _setup_demo_ct_light_with_al(
@@ -570,7 +567,6 @@ async def test_external_turn_on_with_user_color_marks_color_manual_only(
 async def test_external_turn_on_with_cold_cache_marks_no_manual_flags(
     hass: HomeAssistant,
 ) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         light_entity_id, al_entry = await _setup_demo_ct_light_with_al(

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import datetime
+from types import MappingProxyType
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_ON, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -39,6 +42,9 @@ from custom_components.adaptive_lighting_redux.const import (
     AdaptMode,
     BrightnessMode,
 )
+from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick, SleepModeChanged
+from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
+from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
 
 _CONTROLLER_OPTIONS = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -117,7 +123,6 @@ async def _setup_integration(
 
 
 async def test_managed_entity_ids_after_setup(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
@@ -133,7 +138,6 @@ async def test_managed_entity_ids_after_setup(hass: HomeAssistant) -> None:
 
 
 async def test_controller_name_returns_entry_title(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
@@ -146,7 +150,6 @@ async def test_controller_name_returns_entry_title(hass: HomeAssistant) -> None:
 
 
 async def test_async_remove_light_removes_from_managed(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
@@ -166,11 +169,6 @@ async def test_async_remove_light_removes_from_managed(hass: HomeAssistant) -> N
 
 
 async def test_async_add_light_adds_to_managed(hass: HomeAssistant) -> None:
-    from types import MappingProxyType
-
-    from homeassistant.config_entries import ConfigSubentry
-
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
@@ -221,8 +219,6 @@ async def test_async_refresh_applies_to_on_light(hass: HomeAssistant) -> None:
     assert state is not None
     assert state.state == STATE_ON
 
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
-
     apply_mock = AsyncMock()
     with (
         patch.object(LightAdapter, "async_apply", apply_mock),
@@ -239,7 +235,6 @@ async def test_async_refresh_applies_to_on_light(hass: HomeAssistant) -> None:
 
 
 async def test_async_refresh_skips_off_light(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     apply_mock = AsyncMock()
     with patch.object(LightAdapter, "async_apply", apply_mock):
@@ -270,8 +265,6 @@ async def test_set_sleep_mode_dispatches_and_refreshes(hass: HomeAssistant) -> N
     light_entity_id = entity_ids[0]
     controller = entry.runtime_data
 
-    from custom_components.adaptive_lighting_redux.dispatcher import SleepModeChanged
-
     dispatched: list[SleepModeChanged] = []
     controller.dispatcher.subscribe(SleepModeChanged, dispatched.append)
 
@@ -290,7 +283,6 @@ async def test_set_sleep_mode_dispatches_and_refreshes(hass: HomeAssistant) -> N
 
 
 async def test_get_light_returns_none_for_unknown(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
@@ -321,14 +313,8 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
         )
         await hass.async_block_till_done()
 
-    from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
-    from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
-
     controller = entry.runtime_data
     apply_mock = AsyncMock()
-
-    import datetime
 
     now = datetime.datetime.now(tz=datetime.UTC)
     solar = SolarEvents(
@@ -361,7 +347,6 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
 
 
 async def test_manual_state_listener_called_on_set_manual_control(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(

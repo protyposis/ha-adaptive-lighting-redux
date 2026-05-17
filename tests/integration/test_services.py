@@ -40,6 +40,7 @@ from custom_components.adaptive_lighting_redux.const import (
     AdaptMode,
     BrightnessMode,
 )
+from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
 _CONTROLLER_OPTIONS = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -117,7 +118,6 @@ async def _setup_integration(
 
 
 async def test_set_manual_control_true_marks_light_manual(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
@@ -142,7 +142,6 @@ async def test_set_manual_control_true_marks_light_manual(hass: HomeAssistant) -
 
 
 async def test_set_manual_control_false_clears_manual_flags(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
@@ -176,7 +175,6 @@ async def test_set_manual_control_false_clears_manual_flags(hass: HomeAssistant)
 
 
 async def test_set_manual_control_unknown_entity_is_ignored(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         await _setup_integration(
@@ -194,7 +192,6 @@ async def test_set_manual_control_unknown_entity_is_ignored(hass: HomeAssistant)
 
 
 async def test_set_manual_control_two_lights_independent(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
@@ -223,7 +220,6 @@ async def test_set_manual_control_two_lights_independent(hass: HomeAssistant) ->
 
 
 async def test_services_registered_after_setup(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         await _setup_integration(
@@ -235,7 +231,6 @@ async def test_services_registered_after_setup(hass: HomeAssistant) -> None:
 
 
 async def test_services_removed_after_unload(hass: HomeAssistant) -> None:
-    from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
