@@ -37,10 +37,13 @@ from .const import (
     CONF_OVERRIDE_MAX_COLOR_TEMP,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_OVERRIDE_MIN_COLOR_TEMP,
+    CONF_ROOM_COLOR_NORMALIZATION,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SLEEP_TRANSITION,
+    CONF_SUNRISE_EVENT,
     CONF_SUNRISE_OFFSET_MINUTES,
+    CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     CONF_WORKAROUND,
@@ -51,9 +54,12 @@ from .const import (
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
     DEFAULT_OFFSET_MINUTES,
+    DEFAULT_ROOM_COLOR_NORMALIZATION,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
     DEFAULT_SLEEP_TRANSITION,
+    DEFAULT_SUNRISE_EVENT,
+    DEFAULT_SUNSET_EVENT,
     DEFAULT_TRANSITION,
     DOMAIN,
     ENTRY_TYPE_SIMULATED,
@@ -62,6 +68,7 @@ from .const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
+    SunEventId,
     WorkaroundType,
 )
 from .dispatcher import ControllerConfigUpdated
@@ -102,6 +109,9 @@ _LIGHT_YAML_SCHEMA = vol.Schema(
 _CONTROLLER_YAML_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_CONTROLLER_NAME): cv.string,
+        vol.Optional(CONF_ROOM_COLOR_NORMALIZATION, default=DEFAULT_ROOM_COLOR_NORMALIZATION): cv.boolean,
+        vol.Optional(CONF_SUNRISE_EVENT, default=DEFAULT_SUNRISE_EVENT.value): vol.In([e.value for e in SunEventId]),
+        vol.Optional(CONF_SUNSET_EVENT, default=DEFAULT_SUNSET_EVENT.value): vol.In([e.value for e in SunEventId]),
         vol.Optional(CONF_MIN_COLOR_TEMP, default=DEFAULT_MIN_COLOR_TEMP): vol.All(
             vol.Coerce(int), vol.Range(min=1000, max=10000)
         ),
