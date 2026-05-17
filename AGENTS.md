@@ -126,6 +126,12 @@ The script uses the same `.venv/` as the dev environment (Python 3.14). Run `scr
 - **Level 1 — Controller** (`ConfigEntry`): global settings (temperature range, brightness range, curve, offsets, sleep mode, intervals).
 - **Level 2 — Light** (`ConfigSubentry`): per-light overrides and control modes.
 
+### Schema parity rule (YAML ↔ UI)
+
+Any change to a controller config field must touch `config_flow.py` (UI), `__init__.py` `CONTROLLER_SCHEMA` (YAML), and `tests/test_yaml_schema.py` (rejection test) in the same commit. Reviewers must reject schema changes that touch only one of the three.
+
+Current parity audit: [`docs/audits/schema-parity.md`](docs/audits/schema-parity.md).
+
 ### Auto-split light groups
 
 Picking a light group entity in the add-light subentry flow (`LightSubentryFlow.async_step_user`) does not create a single subentry pointing at the group. Instead the flow:
