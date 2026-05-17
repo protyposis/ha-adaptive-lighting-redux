@@ -1,4 +1,3 @@
-# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from collections import OrderedDict
@@ -6,6 +5,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from homeassistant.core import HomeAssistant
 
 from custom_components.adaptive_lighting_redux.al_context import (
     _AL_CONTEXT_GRACE_SECONDS,
@@ -19,11 +19,11 @@ _ULID_LEN = 26
 _ULID_ALPHABET = set("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
 
 
-def _make_hass() -> SimpleNamespace:
-    return SimpleNamespace(data={})
+def _make_hass() -> HomeAssistant:
+    return cast(HomeAssistant, SimpleNamespace(data={}))
 
 
-def _tracker(hass: SimpleNamespace) -> OrderedDict[str, float]:
+def _tracker(hass: HomeAssistant) -> OrderedDict[str, float]:
     return cast(OrderedDict[str, float], hass.data[DOMAIN][_AL_CONTEXT_TRACKER_KEY])
 
 

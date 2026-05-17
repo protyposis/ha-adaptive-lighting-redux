@@ -1,25 +1,28 @@
 """Unit tests for light group expansion helpers."""
 
-# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import MagicMock
 
 import homeassistant.helpers.entity_registry as er_mod
 import pytest
 from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.core import State
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers.target import SelectedEntities, TargetSelection
 
 import custom_components.adaptive_lighting_redux.group_expansion as group_expansion
 
 
-def make_hass(states: dict[str, State] | None = None) -> SimpleNamespace:
+def make_hass(states: dict[str, State] | None = None) -> HomeAssistant:
     state_lookup = states or {}
-    return SimpleNamespace(
-        data={},
-        states=SimpleNamespace(get=MagicMock(side_effect=lambda entity_id: state_lookup.get(entity_id))),
+    return cast(
+        HomeAssistant,
+        SimpleNamespace(
+            data={},
+            states=SimpleNamespace(get=MagicMock(side_effect=lambda entity_id: state_lookup.get(entity_id))),
+        ),
     )
 
 
@@ -148,7 +151,7 @@ def test_expand_light_groups_handles_missing_state(monkeypatch: pytest.MonkeyPat
 
 def test_extract_target_entity_ids_resolves_area_selector(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
-    captured: dict[str, TargetSelection | bool] = {}
+    captured: dict[str, object] = {}
     registry = make_registry({"light.area_light": SimpleNamespace(domain="light", platform="mqtt")})
     monkeypatch.setattr(er_mod, "async_get", MagicMock(return_value=registry))
 
