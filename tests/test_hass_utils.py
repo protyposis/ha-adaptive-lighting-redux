@@ -1,15 +1,18 @@
+# _FakeHass and the _Call Protocol intentionally diverge from HomeAssistant and
+# ServiceCall: this file exercises the interceptor wrapper against the private
+# hass.services._services dict shape, deliberately bypassing the real HA service
+# registry. Migrating to the real `hass` fixture would defeat the purpose of the
+# test. See AGENTS.md.
+# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Protocol, cast
-
-from homeassistant.core import HomeAssistant
+from typing import Protocol
 
 from custom_components.adaptive_lighting_redux.hass_utils import (
     INTERCEPT_PASS,
     INTERCEPT_SUPPRESS,
-    InterceptFunc,
     setup_service_call_interceptor,
 )
 
@@ -56,7 +59,7 @@ async def test_interceptor_returning_suppress_does_not_call_original_target() ->
         data["foo"] = "bar"
         return INTERCEPT_SUPPRESS
 
-    setup_service_call_interceptor(cast(HomeAssistant, hass), "light", "turn_on", cast(InterceptFunc, intercept))
+    setup_service_call_interceptor(hass, "light", "turn_on", intercept)
     proxy = hass.services._services["light"]["turn_on"].job.target
 
     call = SimpleNamespace(data={"entity_id": "light.test"})
@@ -78,7 +81,7 @@ async def test_interceptor_returning_pass_calls_original_target_with_mutated_dat
         data["foo"] = "bar"
         return INTERCEPT_PASS
 
-    setup_service_call_interceptor(cast(HomeAssistant, hass), "light", "turn_on", cast(InterceptFunc, intercept))
+    setup_service_call_interceptor(hass, "light", "turn_on", intercept)
     proxy = hass.services._services["light"]["turn_on"].job.target
 
     call = SimpleNamespace(data={"entity_id": "light.test"})
@@ -100,7 +103,7 @@ async def test_interceptor_returning_none_calls_original_target_with_mutated_dat
         data["foo"] = "bar"
         return None
 
-    setup_service_call_interceptor(cast(HomeAssistant, hass), "light", "turn_on", cast(InterceptFunc, intercept))
+    setup_service_call_interceptor(hass, "light", "turn_on", intercept)
     proxy = hass.services._services["light"]["turn_on"].job.target
 
     call = SimpleNamespace(data={"entity_id": "light.test"})
@@ -122,9 +125,7 @@ async def test_interceptor_async_function_supported_for_suppress_and_pass() -> N
         data["foo"] = "bar"
         return INTERCEPT_SUPPRESS
 
-    setup_service_call_interceptor(
-        cast(HomeAssistant, suppress_hass), "light", "turn_on", cast(InterceptFunc, suppress_intercept)
-    )
+    setup_service_call_interceptor(suppress_hass, "light", "turn_on", suppress_intercept)
     suppress_proxy = suppress_hass.services._services["light"]["turn_on"].job.target
 
     suppress_call = SimpleNamespace(data={"entity_id": "light.test"})
@@ -141,9 +142,7 @@ async def test_interceptor_async_function_supported_for_suppress_and_pass() -> N
         data["foo"] = "bar"
         return INTERCEPT_PASS
 
-    setup_service_call_interceptor(
-        cast(HomeAssistant, pass_hass), "light", "turn_on", cast(InterceptFunc, pass_intercept)
-    )
+    setup_service_call_interceptor(pass_hass, "light", "turn_on", pass_intercept)
     pass_proxy = pass_hass.services._services["light"]["turn_on"].job.target
 
     pass_call = SimpleNamespace(data={"entity_id": "light.test"})

@@ -1,15 +1,20 @@
 """Unit tests for Controller."""
 
+# SimpleNamespace fakes stand in for HomeAssistant, ConfigEntry, and ConfigSubentry
+# passed to Controller. spec'd MagicMocks do not help because the relevant attributes
+# (entry.subentries, subentry.data, etc.) are instance attributes, not class-level.
+# Migrating to the real `hass` fixture + MockConfigEntry is viable for HA-owned types
+# but does not eliminate suppression: Controller itself still needs structural fakes
+# (its public surface is __init__-assigned). See AGENTS.md.
+# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from collections.abc import Coroutine
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import STATE_ON
 
 from custom_components.adaptive_lighting_redux.adaptation_engine import AdaptationDecision
@@ -52,25 +57,19 @@ def make_hass() -> MagicMock:
     return hass
 
 
-def make_entry(subentries: dict | None = None, options: dict | None = None) -> ConfigEntry:
-    return cast(
-        ConfigEntry,
-        SimpleNamespace(
-            entry_id="entry-1",
-            subentries=subentries or {},
-            options=options or {},
-        ),
+def make_entry(subentries: dict | None = None, options: dict | None = None) -> SimpleNamespace:
+    return SimpleNamespace(
+        entry_id="entry-1",
+        subentries=subentries or {},
+        options=options or {},
     )
 
 
-def make_subentry(entity_id: str, *, subentry_type: str = SUBENTRY_TYPE_LIGHT) -> ConfigSubentry:
-    return cast(
-        ConfigSubentry,
-        SimpleNamespace(
-            subentry_id=f"subentry:{entity_id}",
-            subentry_type=subentry_type,
-            data={CONF_LIGHT_ENTITY_ID: entity_id},
-        ),
+def make_subentry(entity_id: str, *, subentry_type: str = SUBENTRY_TYPE_LIGHT) -> SimpleNamespace:
+    return SimpleNamespace(
+        subentry_id=f"subentry:{entity_id}",
+        subentry_type=subentry_type,
+        data={CONF_LIGHT_ENTITY_ID: entity_id},
     )
 
 
@@ -414,18 +413,15 @@ async def test_async_update_light_rebuilds_overrides_and_dispatches() -> None:
     controller.dispatcher.subscribe(ConfigUpdated, received.append)
     controller.light_controller.set_workaround = MagicMock()
 
-    subentry = cast(
-        ConfigSubentry,
-        SimpleNamespace(
-            subentry_id="subentry:light.test",
-            subentry_type=SUBENTRY_TYPE_LIGHT,
-            data={
-                CONF_LIGHT_ENTITY_ID: "light.test",
-                CONF_OVERRIDE_MIN_BRIGHTNESS: 25,
-                CONF_OVERRIDE_MAX_BRIGHTNESS: 75,
-                CONF_WORKAROUND: WorkaroundType.TRADFRI,
-            },
-        ),
+    subentry = SimpleNamespace(
+        subentry_id="subentry:light.test",
+        subentry_type=SUBENTRY_TYPE_LIGHT,
+        data={
+            CONF_LIGHT_ENTITY_ID: "light.test",
+            CONF_OVERRIDE_MIN_BRIGHTNESS: 25,
+            CONF_OVERRIDE_MAX_BRIGHTNESS: 75,
+            CONF_WORKAROUND: WorkaroundType.TRADFRI,
+        },
     )
 
     await controller.async_update_light(subentry)
@@ -449,17 +445,14 @@ async def test_async_update_light_noop_when_unchanged() -> None:
     controller.dispatcher.subscribe(ConfigUpdated, received.append)
     controller.light_controller.set_workaround = MagicMock()
 
-    subentry = cast(
-        ConfigSubentry,
-        SimpleNamespace(
-            subentry_id="subentry:light.test",
-            subentry_type=SUBENTRY_TYPE_LIGHT,
-            data={
-                CONF_LIGHT_ENTITY_ID: "light.test",
-                CONF_OVERRIDE_MIN_BRIGHTNESS: 25,
-                CONF_WORKAROUND: WorkaroundType.NONE,
-            },
-        ),
+    subentry = SimpleNamespace(
+        subentry_id="subentry:light.test",
+        subentry_type=SUBENTRY_TYPE_LIGHT,
+        data={
+            CONF_LIGHT_ENTITY_ID: "light.test",
+            CONF_OVERRIDE_MIN_BRIGHTNESS: 25,
+            CONF_WORKAROUND: WorkaroundType.NONE,
+        },
     )
 
     await controller.async_update_light(subentry)
@@ -474,13 +467,10 @@ async def test_async_update_light_skips_unknown_entity() -> None:
     received: list[ConfigUpdated] = []
     controller.dispatcher.subscribe(ConfigUpdated, received.append)
 
-    subentry = cast(
-        ConfigSubentry,
-        SimpleNamespace(
-            subentry_id="subentry:light.unknown",
-            subentry_type=SUBENTRY_TYPE_LIGHT,
-            data={CONF_LIGHT_ENTITY_ID: "light.unknown"},
-        ),
+    subentry = SimpleNamespace(
+        subentry_id="subentry:light.unknown",
+        subentry_type=SUBENTRY_TYPE_LIGHT,
+        data={CONF_LIGHT_ENTITY_ID: "light.unknown"},
     )
 
     await controller.async_update_light(subentry)

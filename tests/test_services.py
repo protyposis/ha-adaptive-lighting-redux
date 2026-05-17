@@ -1,14 +1,20 @@
 """Unit tests for Adaptive Lighting services."""
 
+# SimpleNamespace fakes stand in for Controller and HomeAssistant. spec'd MagicMocks
+# do not help: Controller's public attributes are set in __init__, not declared on the
+# class, so MagicMock(spec=Controller) rejects them. Replacing the header with inline
+# cast(Controller, ...) / cast(HomeAssistant, ...) at fixture boundaries plus
+# cast(AsyncMock, ...) at every assertion site trades one suppression for ~40 casts
+# that erase the same type information without adding safety; see AGENTS.md.
+# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
 from custom_components.adaptive_lighting_redux import services as services_module
@@ -16,7 +22,6 @@ from custom_components.adaptive_lighting_redux.const import (
     DOMAIN,
     SERVICE_SET_MANUAL_CONTROL,
 )
-from custom_components.adaptive_lighting_redux.controller import Controller
 from custom_components.adaptive_lighting_redux.services import (
     _async_remove_controller,
     _get_controllers,
@@ -46,21 +51,18 @@ class FakeServiceRegistry:
         await self._handlers[(domain, service)](SimpleNamespace(data=data or {}))
 
 
-def make_hass() -> HomeAssistant:
+def make_hass() -> SimpleNamespace:
     """Create a minimal hass stub."""
-    return cast(HomeAssistant, SimpleNamespace(data={}, services=FakeServiceRegistry()))
+    return SimpleNamespace(data={}, services=FakeServiceRegistry())
 
 
-def make_controller(entry_id: str, entity_ids: list[str]) -> Controller:
+def make_controller(entry_id: str, entity_ids: list[str]) -> SimpleNamespace:
     """Create a controller stub."""
-    return cast(
-        Controller,
-        SimpleNamespace(
-            entry_id=entry_id,
-            managed_entity_ids=entity_ids,
-            async_refresh=AsyncMock(),
-            async_set_manual_control=AsyncMock(),
-        ),
+    return SimpleNamespace(
+        entry_id=entry_id,
+        managed_entity_ids=entity_ids,
+        async_refresh=AsyncMock(),
+        async_set_manual_control=AsyncMock(),
     )
 
 
@@ -79,7 +81,7 @@ async def test_set_manual_control_delegates_to_controller(monkeypatch: pytest.Mo
         {"entity_id": ["light.one"], "manual_control": True},
     )
 
-    cast(AsyncMock, controller.async_set_manual_control).assert_awaited_once_with(["light.one"], True)
+    controller.async_set_manual_control.assert_awaited_once_with(["light.one"], True)
 
 
 @pytest.mark.asyncio
@@ -102,7 +104,7 @@ async def test_set_manual_control_expands_light_groups(monkeypatch: pytest.Monke
         {"entity_id": ["light.group"], "manual_control": True},
     )
 
-    cast(AsyncMock, controller.async_set_manual_control).assert_awaited_once_with(["light.a", "light.b"], True)
+    controller.async_set_manual_control.assert_awaited_once_with(["light.a", "light.b"], True)
 
 
 @pytest.mark.asyncio
@@ -127,8 +129,8 @@ async def test_set_manual_control_routes_to_owning_controller(monkeypatch: pytes
         {"entity_id": ["light.group"], "manual_control": False},
     )
 
-    cast(AsyncMock, controller_one.async_set_manual_control).assert_awaited_once_with(["light.a"], False)
-    cast(AsyncMock, controller_two.async_set_manual_control).assert_awaited_once_with(["light.b"], False)
+    controller_one.async_set_manual_control.assert_awaited_once_with(["light.a"], False)
+    controller_two.async_set_manual_control.assert_awaited_once_with(["light.b"], False)
 
 
 @pytest.mark.asyncio
@@ -144,7 +146,7 @@ async def test_set_manual_control_by_controller_id_targets_all_managed_lights() 
         {"controller_id": ["entry-1"], "manual_control": True},
     )
 
-    cast(AsyncMock, controller.async_set_manual_control).assert_awaited_once_with(["light.a", "light.b"], True)
+    controller.async_set_manual_control.assert_awaited_once_with(["light.a", "light.b"], True)
 
 
 @pytest.mark.asyncio
@@ -169,12 +171,10 @@ async def test_set_manual_control_unions_entity_id_and_controller_id(monkeypatch
         },
     )
 
-    await_args = cast(AsyncMock, controller_one.async_set_manual_control).await_args
-    assert await_args is not None
-    awaited_one = await_args.args[0]
+    awaited_one = controller_one.async_set_manual_control.await_args.args[0]
     assert set(awaited_one) == {"light.a", "light.b"}
     assert len(awaited_one) == 2
-    cast(AsyncMock, controller_two.async_set_manual_control).assert_awaited_once_with(["light.c"], True)
+    controller_two.async_set_manual_control.assert_awaited_once_with(["light.c"], True)
 
 
 @pytest.mark.asyncio
@@ -190,7 +190,7 @@ async def test_set_manual_control_unknown_controller_id_is_ignored() -> None:
         {"controller_id": ["entry-does-not-exist"], "manual_control": True},
     )
 
-    cast(AsyncMock, controller.async_set_manual_control).assert_not_awaited()
+    controller.async_set_manual_control.assert_not_awaited()
 
 
 @pytest.mark.asyncio
