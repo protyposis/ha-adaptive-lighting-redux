@@ -643,3 +643,23 @@ def test_horizon_cache_core_config_update_clears_state() -> None:
 
     assert len(cache._cache) == 0
     assert len(cache._unavailable) == 0
+
+
+def test_horizon_cache_registers_with_loop_safe_async_listen() -> None:
+    """Regression guard: cache must subscribe via bus.async_listen (loop-thread guaranteed).
+
+    See docs/audits/threading-audit.md - mutating self._cache from bus.listen (sync) would
+    race with async readers. async_listen guarantees callback execution on the event loop.
+    """
+    hass = make_hass()
+    hass.data = {}
+    hass.bus = SimpleNamespace(
+        async_listen=MagicMock(return_value=lambda: None),
+        listen=MagicMock(side_effect=AssertionError("must use async_listen, not sync listen")),
+    )
+    cache = HorizonCache(hass)
+
+    cache.async_setup()
+
+    assert hass.bus.async_listen.call_count == 1
+    hass.bus.listen.assert_not_called()
