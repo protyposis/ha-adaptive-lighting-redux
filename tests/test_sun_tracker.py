@@ -55,12 +55,12 @@ def at_hour(h: float) -> datetime:
 # ── SolarEvents validation ────────────────────────────────────────────────────
 
 
-def test_solar_events_valid():
+def test_solar_events_valid() -> None:
     events = make_events()
     assert events.sunrise < events.noon < events.sunset
 
 
-def test_solar_events_invalid_order_raises():
+def test_solar_events_invalid_order_raises() -> None:
     base = datetime(2024, 6, 21, tzinfo=UTC)
     with pytest.raises(ValueError, match="ordered"):
         SolarEvents(
@@ -75,7 +75,7 @@ def test_solar_events_invalid_order_raises():
 # ── SunConfig validation ──────────────────────────────────────────────────────
 
 
-def test_sun_config_invalid_color_temp_order():
+def test_sun_config_invalid_color_temp_order() -> None:
     with pytest.raises(ValueError, match="min_color_temp"):
         SunConfig(
             min_color_temp=6500,
@@ -87,7 +87,7 @@ def test_sun_config_invalid_color_temp_order():
         )
 
 
-def test_sun_config_invalid_brightness_range():
+def test_sun_config_invalid_brightness_range() -> None:
     with pytest.raises(ValueError, match="brightness"):
         SunConfig(
             min_color_temp=2700,
@@ -110,28 +110,28 @@ def _val(tracker: SunTracker, events: SolarEvents, h: float, elevation_deg: floa
     return tracker.compute_from_position(_pos(events, h), elevation_deg, now=at_hour(h), events=events)
 
 
-def test_sun_position_at_noon_is_one():
+def test_sun_position_at_noon_is_one() -> None:
     assert _pos(make_events(), 12) == pytest.approx(1.0, abs=0.01)
 
 
-def test_sun_position_at_sunrise_is_zero():
+def test_sun_position_at_sunrise_is_zero() -> None:
     assert _pos(make_events(), 5) == pytest.approx(0.0, abs=0.05)
 
 
-def test_sun_position_at_sunset_is_zero():
+def test_sun_position_at_sunset_is_zero() -> None:
     assert _pos(make_events(), 20) == pytest.approx(0.0, abs=0.05)
 
 
-def test_sun_position_at_night_is_negative():
+def test_sun_position_at_night_is_negative() -> None:
     assert _pos(make_events(), 2) < 0
 
 
-def test_sun_position_between_dawn_and_sunrise_is_not_positive():
+def test_sun_position_between_dawn_and_sunrise_is_not_positive() -> None:
     """Dawn < sunrise: position in that gap must still be <= 0 (nighttime)."""
     assert _pos(make_events(), 4.5) <= 0.0
 
 
-def test_sun_position_at_midday_is_between_zero_and_one():
+def test_sun_position_at_midday_is_between_zero_and_one() -> None:
     pos = _pos(make_events(), 8)
     assert 0.0 <= pos <= 1.0
 
@@ -139,24 +139,24 @@ def test_sun_position_at_midday_is_between_zero_and_one():
 # ── Brightness (driven by sun_position only) ──────────────────────────────────
 
 
-def test_brightness_at_noon_is_max():
+def test_brightness_at_noon_is_max() -> None:
     tracker = make_tracker(min_brightness=10, max_brightness=100)
     assert _val(tracker, make_events(), 12).brightness_pct == 100
 
 
-def test_brightness_at_night_is_min_in_default_mode():
+def test_brightness_at_night_is_min_in_default_mode() -> None:
     tracker = make_tracker(min_brightness=10, max_brightness=100, brightness_mode="natural")
     assert _val(tracker, make_events(), 0).brightness_pct == pytest.approx(10, abs=5)
 
 
-def test_brightness_linear_mode_is_monotone():
+def test_brightness_linear_mode_is_monotone() -> None:
     tracker = make_tracker(brightness_mode="linear")
     events = make_events()
     brightnesses = [_val(tracker, events, h).brightness_pct for h in (2, 5, 8, 12)]
     assert brightnesses == sorted(brightnesses)
 
 
-def test_brightness_tanh_mode_mid_is_between():
+def test_brightness_tanh_mode_mid_is_between() -> None:
     tracker = make_tracker(min_brightness=10, max_brightness=100, brightness_mode="tanh")
     events = make_events()
     night = _val(tracker, events, 2).brightness_pct
@@ -165,14 +165,14 @@ def test_brightness_tanh_mode_mid_is_between():
     assert night < mid < noon
 
 
-def test_brightness_clamped_to_range():
+def test_brightness_clamped_to_range() -> None:
     tracker = make_tracker(min_brightness=30, max_brightness=80)
     events = make_events()
     for h in (0, 3, 6, 9, 12, 15, 18, 21):
         assert 30 <= _val(tracker, events, h).brightness_pct <= 80
 
 
-def test_brightness_independent_of_elevation():
+def test_brightness_independent_of_elevation() -> None:
     """Brightness depends on sun_position (anchors), not on true sun elevation."""
     tracker = make_tracker(brightness_mode="linear")
     events = make_events()
@@ -185,7 +185,7 @@ def test_brightness_independent_of_elevation():
 # ── Color temperature (driven by true solar elevation only) ───────────────────
 
 
-def test_color_temp_below_civil_twilight_is_min():
+def test_color_temp_below_civil_twilight_is_min() -> None:
     """sun_elevation_deg <= -6 -> warmest (min Kelvin)."""
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
     events = make_events()
@@ -193,7 +193,7 @@ def test_color_temp_below_civil_twilight_is_min():
         assert tracker.compute_from_position(0.0, elev, now=at_hour(12), events=events).color_temp_kelvin == 2700
 
 
-def test_color_temp_at_or_above_thirty_degrees_is_max():
+def test_color_temp_at_or_above_thirty_degrees_is_max() -> None:
     """sun_elevation_deg >= 30 -> coolest (max Kelvin)."""
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
     events = make_events()
@@ -201,7 +201,7 @@ def test_color_temp_at_or_above_thirty_degrees_is_max():
         assert tracker.compute_from_position(0.0, elev, now=at_hour(12), events=events).color_temp_kelvin == 6500
 
 
-def test_color_temp_at_zero_elevation_is_one_sixth_into_range():
+def test_color_temp_at_zero_elevation_is_one_sixth_into_range() -> None:
     """At 0 deg elevation: t = (0 - -6) / 36 = 1/6; CT ~= 2700 + 3800/6 = 3333 -> snap to 3350."""
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
     events = make_events()
@@ -211,7 +211,7 @@ def test_color_temp_at_zero_elevation_is_one_sixth_into_range():
     )
 
 
-def test_color_temp_linear_in_band_and_snaps_to_50k():
+def test_color_temp_linear_in_band_and_snaps_to_50k() -> None:
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
     events = make_events()
     prev = -1
@@ -222,7 +222,7 @@ def test_color_temp_linear_in_band_and_snaps_to_50k():
         prev = ct
 
 
-def test_color_temp_independent_of_sun_position():
+def test_color_temp_independent_of_sun_position() -> None:
     """CT depends on true sun elevation, not on configured anchor sun_position."""
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
     events = make_events()
@@ -232,7 +232,7 @@ def test_color_temp_independent_of_sun_position():
     assert a == b
 
 
-def test_color_temp_clamped_to_range():
+def test_color_temp_clamped_to_range() -> None:
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
     events = make_events()
     for elev in (-90.0, -6.0, 0.0, 15.0, 30.0, 90.0):
@@ -243,7 +243,7 @@ def test_color_temp_clamped_to_range():
 # ── AdaptiveValues dataclass ──────────────────────────────────────────────────
 
 
-def test_adaptive_values_fields():
+def test_adaptive_values_fields() -> None:
     v = AdaptiveValues(brightness_pct=75, color_temp_kelvin=4500, sun_position=0.5)
     assert v.brightness_pct == 75
     assert v.color_temp_kelvin == 4500
@@ -253,17 +253,17 @@ def test_adaptive_values_fields():
 # ── _parabola utility ─────────────────────────────────────────────────────────
 
 
-def test_parabola_vertex():
+def test_parabola_vertex() -> None:
     # At t=h, should equal k
     assert _parabola(10.0, x=5.0, h=10.0, k=1.0) == pytest.approx(1.0)
 
 
-def test_parabola_zero_at_x():
+def test_parabola_zero_at_x() -> None:
     # At t=x, should equal 0
     assert _parabola(5.0, x=5.0, h=10.0, k=1.0) == pytest.approx(0.0)
 
 
-def test_parabola_clamped():
+def test_parabola_clamped() -> None:
     # Very far from vertex — should clamp to [-1, 1]
     result = _parabola(100.0, x=0.0, h=5.0, k=1.0)
     assert -1.0 <= result <= 1.0
@@ -298,46 +298,46 @@ def _circadian_b(events: SolarEvents, h: float, bmin: int = 10, bmax: int = 100)
     return tracker.compute_from_position(0.0, sun_elevation_deg=0.0, now=at_hour(h), events=events).brightness_pct
 
 
-def test_circadian_night_before_morning_ramp_is_min():
+def test_circadian_night_before_morning_ramp_is_min() -> None:
     assert _circadian_b(make_circadian_events(), 2.0) == 10
 
 
-def test_circadian_at_morning_ramp_start_is_min():
+def test_circadian_at_morning_ramp_start_is_min() -> None:
     assert _circadian_b(make_circadian_events(), 4.5) == 10
 
 
-def test_circadian_morning_ramp_midpoint_is_halfway():
+def test_circadian_morning_ramp_midpoint_is_halfway() -> None:
     # 30-minute ramp 4:30→5:00; midpoint 4:45 = at_hour(4.75). smoothstep(0.5)=0.5 -> 55
     assert _circadian_b(make_circadian_events(), 4.75) == 55
 
 
-def test_circadian_at_morning_ramp_end_is_max():
+def test_circadian_at_morning_ramp_end_is_max() -> None:
     assert _circadian_b(make_circadian_events(), 5.0) == 100
 
 
-def test_circadian_day_plateau_is_max():
+def test_circadian_day_plateau_is_max() -> None:
     for h in (6.0, 9.0, 12.0, 15.0, 19.0):
         assert _circadian_b(make_circadian_events(), h) == 100
 
 
-def test_circadian_at_evening_ramp_start_is_max():
+def test_circadian_at_evening_ramp_start_is_max() -> None:
     assert _circadian_b(make_circadian_events(), 20.0) == 100
 
 
-def test_circadian_evening_ramp_midpoint_is_halfway():
+def test_circadian_evening_ramp_midpoint_is_halfway() -> None:
     # 60-minute ramp 20:00→21:00; midpoint 20:30 = at_hour(20.5). smoothstep(0.5)=0.5 -> 55
     assert _circadian_b(make_circadian_events(), 20.5) == 55
 
 
-def test_circadian_at_evening_ramp_end_is_min():
+def test_circadian_at_evening_ramp_end_is_min() -> None:
     assert _circadian_b(make_circadian_events(), 21.0) == 10
 
 
-def test_circadian_night_after_evening_ramp_is_min():
+def test_circadian_night_after_evening_ramp_is_min() -> None:
     assert _circadian_b(make_circadian_events(), 23.0) == 10
 
 
-def test_circadian_missing_ramp_fields_falls_back_to_flat():
+def test_circadian_missing_ramp_fields_falls_back_to_flat() -> None:
     """Without ramp fields, behaves as flat bmax during [sunrise, sunset], bmin otherwise."""
     events = make_events()
     tracker = make_tracker(min_brightness=10, max_brightness=100, brightness_mode="circadian")
@@ -346,13 +346,13 @@ def test_circadian_missing_ramp_fields_falls_back_to_flat():
     assert tracker.compute_from_position(0.0, 0.0, now=at_hour(22), events=events).brightness_pct == 10
 
 
-def test_circadian_morning_ramp_is_monotone_increasing():
+def test_circadian_morning_ramp_is_monotone_increasing() -> None:
     events = make_circadian_events()
     samples = [_circadian_b(events, h) for h in (4.6, 4.7, 4.8, 4.9)]
     assert samples == sorted(samples)
 
 
-def test_circadian_evening_ramp_is_monotone_decreasing():
+def test_circadian_evening_ramp_is_monotone_decreasing() -> None:
     events = make_circadian_events()
     samples = [_circadian_b(events, h) for h in (20.2, 20.4, 20.6, 20.8)]
     assert samples == sorted(samples, reverse=True)

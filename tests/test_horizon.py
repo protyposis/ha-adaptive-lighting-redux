@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Coroutine
 from datetime import UTC, date, datetime
 from typing import Self
 
@@ -270,7 +271,7 @@ class _FakeSession:
         return _FakeResponse(self._body, status=self._status)
 
 
-def _run(coro):  # type: ignore[no-untyped-def]
+def _run[T](coro: Coroutine[object, object, T]) -> T:
     loop = asyncio.new_event_loop()
     try:
         return loop.run_until_complete(coro)

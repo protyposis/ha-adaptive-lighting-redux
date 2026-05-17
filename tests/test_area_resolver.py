@@ -20,12 +20,12 @@ def _ct_caps(entity_id: str, lo: int | None, hi: int | None) -> LightCapabilitie
     )
 
 
-def test_intersection_two_ranges():
+def test_intersection_two_ranges() -> None:
     result = compute_room_kelvin_intersection([_ct_caps("light.a", 2000, 4000), _ct_caps("light.b", 2000, 6000)])
     assert result == (2000, 4000)
 
 
-def test_intersection_three_ranges():
+def test_intersection_three_ranges() -> None:
     result = compute_room_kelvin_intersection(
         [
             _ct_caps("light.a", 2200, 6500),
@@ -36,27 +36,27 @@ def test_intersection_three_ranges():
     assert result == (2700, 5500)
 
 
-def test_intersection_empty_when_no_overlap():
+def test_intersection_empty_when_no_overlap() -> None:
     result = compute_room_kelvin_intersection([_ct_caps("light.a", 2000, 3000), _ct_caps("light.b", 4000, 6000)])
     assert result is None
 
 
-def test_intersection_ignores_lights_without_kelvin_data():
+def test_intersection_ignores_lights_without_kelvin_data() -> None:
     result = compute_room_kelvin_intersection([_ct_caps("light.a", None, None), _ct_caps("light.b", 2700, 5500)])
     assert result == (2700, 5500)
 
 
-def test_intersection_returns_none_when_all_lights_lack_data():
+def test_intersection_returns_none_when_all_lights_lack_data() -> None:
     result = compute_room_kelvin_intersection([_ct_caps("light.a", None, None)])
     assert result is None
 
 
-def test_intersection_swapped_bounds_normalized():
+def test_intersection_swapped_bounds_normalized() -> None:
     result = compute_room_kelvin_intersection([_ct_caps("light.a", 6000, 2000)])
     assert result == (2000, 6000)
 
 
-def test_intersection_single_light_returns_its_range():
+def test_intersection_single_light_returns_its_range() -> None:
     result = compute_room_kelvin_intersection([_ct_caps("light.a", 2700, 4000)])
     assert result == (2700, 4000)
 
@@ -102,7 +102,7 @@ def _patched_calc(monkeypatch, ent_reg, dev_reg) -> tuple[RoomClampCalculator, _
     return RoomClampCalculator(), _FakeHass(ent_reg, dev_reg)
 
 
-def test_clamp_returns_none_when_only_one_ct_light_in_room(monkeypatch):
+def test_clamp_returns_none_when_only_one_ct_light_in_room(monkeypatch) -> None:
     ent_reg = _FakeEntityRegistry(
         {
             "light.a": _FakeRegEntry(area_id="kitchen"),
@@ -119,7 +119,7 @@ def test_clamp_returns_none_when_only_one_ct_light_in_room(monkeypatch):
     assert calc.clamp_for_light(hass, "light.a", ["light.a", "light.b"], caps) is None
 
 
-def test_clamp_intersects_two_ct_lights_in_same_room(monkeypatch):
+def test_clamp_intersects_two_ct_lights_in_same_room(monkeypatch) -> None:
     ent_reg = _FakeEntityRegistry(
         {
             "light.a": _FakeRegEntry(area_id="kitchen"),
@@ -136,7 +136,7 @@ def test_clamp_intersects_two_ct_lights_in_same_room(monkeypatch):
     assert calc.clamp_for_light(hass, "light.a", ["light.a", "light.b"], caps) == (2000, 4000)
 
 
-def test_clamp_uses_device_area_fallback(monkeypatch):
+def test_clamp_uses_device_area_fallback(monkeypatch) -> None:
     ent_reg = _FakeEntityRegistry(
         {
             "light.a": _FakeRegEntry(area_id=None, device_id="dev1"),
@@ -153,7 +153,7 @@ def test_clamp_uses_device_area_fallback(monkeypatch):
     assert calc.clamp_for_light(hass, "light.a", ["light.a", "light.b"], caps) == (2000, 4000)
 
 
-def test_clamp_excludes_lights_in_other_rooms(monkeypatch):
+def test_clamp_excludes_lights_in_other_rooms(monkeypatch) -> None:
     ent_reg = _FakeEntityRegistry(
         {
             "light.a": _FakeRegEntry(area_id="kitchen"),
@@ -172,14 +172,14 @@ def test_clamp_excludes_lights_in_other_rooms(monkeypatch):
     assert calc.clamp_for_light(hass, "light.a", ["light.a", "light.b", "light.c"], caps) == (2000, 4000)
 
 
-def test_clamp_returns_none_for_unknown_room(monkeypatch):
+def test_clamp_returns_none_for_unknown_room(monkeypatch) -> None:
     ent_reg = _FakeEntityRegistry({"light.a": _FakeRegEntry(area_id=None, device_id=None)})
     dev_reg = _FakeDeviceRegistry({})
     calc, hass = _patched_calc(monkeypatch, ent_reg, dev_reg)
     assert calc.clamp_for_light(hass, "light.a", ["light.a"], {}) is None
 
 
-def test_clamp_returns_none_when_intersection_empty_and_warns_once(monkeypatch, caplog):
+def test_clamp_returns_none_when_intersection_empty_and_warns_once(monkeypatch, caplog) -> None:
     ent_reg = _FakeEntityRegistry(
         {
             "light.a": _FakeRegEntry(area_id="kitchen"),
@@ -200,7 +200,7 @@ def test_clamp_returns_none_when_intersection_empty_and_warns_once(monkeypatch, 
     assert len(warnings) == 1
 
 
-def test_invalidate_clears_cache(monkeypatch):
+def test_invalidate_clears_cache(monkeypatch) -> None:
     ent_reg = _FakeEntityRegistry(
         {
             "light.a": _FakeRegEntry(area_id="kitchen"),

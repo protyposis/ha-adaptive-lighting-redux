@@ -44,7 +44,7 @@ def _make_entry(entry_id: str, title: str, options: dict, lights: dict) -> Simpl
         def get_light(self, entity_id: str) -> ManagedLight | None:
             return self._lights.get(entity_id)
 
-        async def _async_get_solar_events(self):
+        async def _async_get_solar_events(self) -> None:
             return None
 
         async def async_get_current_sun_elevation_deg(self) -> float:
@@ -119,7 +119,7 @@ async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
         def get_light(self, entity_id: str) -> None:
             return None
 
-        async def _async_get_solar_events(self):
+        async def _async_get_solar_events(self) -> None:
             return None
 
         async def async_get_current_sun_elevation_deg(self) -> float:

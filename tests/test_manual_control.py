@@ -45,7 +45,7 @@ def make_call(
 # ── ManualState ───────────────────────────────────────────────────────────────
 
 
-def test_manual_state_initial():
+def test_manual_state_initial() -> None:
     s = ManualState()
     assert not s.brightness_manual
     assert not s.color_manual
@@ -53,7 +53,7 @@ def test_manual_state_initial():
     assert not s.all_manual
 
 
-def test_manual_state_mark_brightness():
+def test_manual_state_mark_brightness() -> None:
     s = ManualState()
     s.mark(brightness=True)
     assert s.brightness_manual
@@ -62,13 +62,13 @@ def test_manual_state_mark_brightness():
     assert not s.all_manual
 
 
-def test_manual_state_mark_both():
+def test_manual_state_mark_both() -> None:
     s = ManualState()
     s.mark(brightness=True, color=True)
     assert s.all_manual
 
 
-def test_manual_state_reset():
+def test_manual_state_reset() -> None:
     s = ManualState()
     s.mark(brightness=True, color=True)
     s.reset()
@@ -79,7 +79,7 @@ def test_manual_state_reset():
 # ── ManualControlTracker: context detection ───────────────────────────────────
 
 
-def test_al_context_recognized():
+def test_al_context_recognized() -> None:
     tracker = ManualControlTracker(_is_al)
     assert tracker.is_al_context(al_ctx())
     assert not tracker.is_al_context(user_ctx())
@@ -88,7 +88,7 @@ def test_al_context_recognized():
 # ── ManualControlTracker: service call processing ─────────────────────────────
 
 
-def test_al_call_resets_manual_state():
+def test_al_call_resets_manual_state() -> None:
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True, color=True)
     call = make_call(context_id=al_ctx(), has_brightness=True, has_color=True)
@@ -97,7 +97,7 @@ def test_al_call_resets_manual_state():
     assert not state.any_manual
 
 
-def test_user_call_on_on_light_marks_brightness():
+def test_user_call_on_on_light_marks_brightness() -> None:
     tracker = ManualControlTracker(_is_al)
     call = make_call(has_brightness=True, has_color=False, light_was_on=True)
     tracker.process_service_call(call, AdaptMode.ADAPT_PARTIAL)
@@ -106,7 +106,7 @@ def test_user_call_on_on_light_marks_brightness():
     assert not state.color_manual
 
 
-def test_user_call_on_on_light_marks_color():
+def test_user_call_on_on_light_marks_color() -> None:
     tracker = ManualControlTracker(_is_al)
     call = make_call(has_brightness=False, has_color=True, light_was_on=True)
     tracker.process_service_call(call, AdaptMode.ADAPT_PARTIAL)
@@ -115,7 +115,7 @@ def test_user_call_on_on_light_marks_color():
     assert state.color_manual
 
 
-def test_adapt_all_never_marks_manual_on_turn_on():
+def test_adapt_all_never_marks_manual_on_turn_on() -> None:
     tracker = ManualControlTracker(_is_al)
     call = make_call(has_brightness=True, has_color=True, light_was_on=False)
     tracker.process_service_call(call, AdaptMode.ADAPT_ALL)
@@ -123,7 +123,7 @@ def test_adapt_all_never_marks_manual_on_turn_on():
     assert not state.any_manual  # ADAPT_ALL: AL will override anyway
 
 
-def test_adapt_none_marks_all_on_bare_turn_on():
+def test_adapt_none_marks_all_on_bare_turn_on() -> None:
     tracker = ManualControlTracker(_is_al)
     call = make_call(has_brightness=False, has_color=False, light_was_on=False)
     tracker.process_service_call(call, AdaptMode.ADAPT_NONE)
@@ -135,20 +135,20 @@ def test_adapt_none_marks_all_on_bare_turn_on():
 # ── Adaptation decisions ──────────────────────────────────────────────────────
 
 
-def test_adapt_all_always_adapts():
+def test_adapt_all_always_adapts() -> None:
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True, color=True)
     assert tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_ALL)
     assert tracker.should_adapt_color("light.test", AdaptMode.ADAPT_ALL)
 
 
-def test_adapt_none_never_adapts():
+def test_adapt_none_never_adapts() -> None:
     tracker = ManualControlTracker(_is_al)
     assert not tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_NONE)
     assert not tracker.should_adapt_color("light.test", AdaptMode.ADAPT_NONE)
 
 
-def test_adapt_partial_respects_manual_flags():
+def test_adapt_partial_respects_manual_flags() -> None:
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True)
     assert not tracker.should_adapt_brightness("light.test", AdaptMode.ADAPT_PARTIAL)
@@ -158,7 +158,7 @@ def test_adapt_partial_respects_manual_flags():
 # ── Auto-reset ────────────────────────────────────────────────────────────────
 
 
-def test_auto_reset_expired():
+def test_auto_reset_expired() -> None:
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True)
     state = tracker.get_state("light.test")
@@ -169,7 +169,7 @@ def test_auto_reset_expired():
     assert not state.any_manual
 
 
-def test_auto_reset_not_expired():
+def test_auto_reset_not_expired() -> None:
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", color=True)
     reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=300)
@@ -177,7 +177,7 @@ def test_auto_reset_not_expired():
     assert tracker.get_state("light.test").color_manual
 
 
-def test_auto_reset_zero_disabled():
+def test_auto_reset_zero_disabled() -> None:
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True)
     state = tracker.get_state("light.test")

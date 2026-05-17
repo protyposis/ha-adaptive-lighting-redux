@@ -17,7 +17,7 @@ def _events() -> SolarEvents:
     )
 
 
-def test_controller_tick_carries_sun_elevation_deg():
+def test_controller_tick_carries_sun_elevation_deg() -> None:
     tick = ControllerTick(
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
         solar_events=_events(),
@@ -28,7 +28,7 @@ def test_controller_tick_carries_sun_elevation_deg():
     assert tick.sun_elevation_deg == 62.5
 
 
-def test_controller_tick_sun_elevation_deg_can_be_negative():
+def test_controller_tick_sun_elevation_deg_can_be_negative() -> None:
     tick = ControllerTick(
         now=datetime(2024, 6, 21, 0, tzinfo=UTC),
         solar_events=_events(),

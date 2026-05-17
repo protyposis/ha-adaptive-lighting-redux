@@ -3,6 +3,7 @@
 # pyright: reportArgumentType=false
 from __future__ import annotations
 
+from collections.abc import Coroutine
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -36,7 +37,7 @@ from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
 
 
 def make_hass() -> MagicMock:
-    def async_create_task(coro):
+    def async_create_task(coro: Coroutine[object, object, object]) -> MagicMock:
         coro.close()
         return MagicMock()
 
