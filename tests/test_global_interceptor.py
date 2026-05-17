@@ -1,17 +1,14 @@
 """Unit tests for the global light service interceptor."""
 
-# Suppression covers SimpleNamespace mocks for Controller/ManagedLight/LightAdapter;
-# inline casts surface secondary type errors in interceptor call shapes, so the
-# file-level header is retained until the test fixtures move to spec'd MagicMocks.
-# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from homeassistant.const import STATE_OFF, STATE_ON
-from homeassistant.core import Context, ServiceCall
+from homeassistant.core import Context, HomeAssistant, ServiceCall
 
 import custom_components.adaptive_lighting_redux.interceptor as integration
 from custom_components.adaptive_lighting_redux.al_context import is_al_context, make_al_context
@@ -49,7 +46,7 @@ def make_controller(
         entry_id=entry_id,
         _lights=lights,
         get_light=lambda entity_id: lights.get(entity_id),
-        light_controller=LightAdapter(hass),
+        light_controller=LightAdapter(cast(HomeAssistant, hass)),
         async_compute_adaptive_patch=AsyncMock(side_effect=lambda entity_id: dict(patch_by_entity[entity_id])),
     )
 
@@ -61,7 +58,7 @@ def make_service_call(
     *,
     context: Context | None = None,
 ) -> ServiceCall:
-    return ServiceCall(hass, "light", service, data, context=context)
+    return ServiceCall(cast(HomeAssistant, hass), "light", service, data, context=context)
 
 
 @pytest.mark.asyncio
@@ -72,7 +69,7 @@ async def test_passes_through_al_context_unchanged(monkeypatch: pytest.MonkeyPat
         hass,
         "turn_on",
         data,
-        context=make_al_context(hass),
+        context=make_al_context(cast(HomeAssistant, hass)),
     )
 
     def fail_extract(*_args: object, **_kwargs: object) -> list[str]:
@@ -80,7 +77,7 @@ async def test_passes_through_al_context_unchanged(monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(integration, "extract_target_entity_ids", fail_extract)
 
-    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+    result = await integration._async_intercept_light_service(cast(HomeAssistant, hass), "turn_on", call, data)
 
     assert result == INTERCEPT_PASS
     assert data == {"entity_id": "light.kitchen", "params": {"brightness": 123}}
@@ -107,7 +104,7 @@ async def test_single_managed_leaf_no_group_mutates_in_place_with_adaptive_patch
     monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.kitchen"])
     monkeypatch.setattr(integration, "is_light_group", lambda *_args: False)
 
-    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+    result = await integration._async_intercept_light_service(cast(HomeAssistant, hass), "turn_on", call, data)
 
     assert result == INTERCEPT_PASS
     assert data == {
@@ -140,7 +137,7 @@ async def test_single_managed_leaf_without_user_attrs_does_not_touch_manual_stat
     monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.kitchen"])
     monkeypatch.setattr(integration, "is_light_group", lambda *_args: False)
 
-    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+    result = await integration._async_intercept_light_service(cast(HomeAssistant, hass), "turn_on", call, data)
 
     assert result == INTERCEPT_PASS
     light.reset_manual.assert_not_called()
@@ -163,13 +160,13 @@ async def test_group_call_suppresses_and_fans_out_to_owned_children(monkeypatch:
     )
     hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
-    data = {"entity_id": ["light.group_all"]}
+    data: dict[str, object] = {"entity_id": ["light.group_all"]}
     call = make_service_call(hass, "turn_on", data, context=Context(user_id="user-1", id="ctx-1"))
 
     monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.a", "light.b"])
     monkeypatch.setattr(integration, "is_light_group", lambda _hass, entity_id: entity_id == "light.group_all")
 
-    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+    result = await integration._async_intercept_light_service(cast(HomeAssistant, hass), "turn_on", call, data)
 
     assert result == INTERCEPT_SUPPRESS
     assert hass.services.async_call.await_count == 2
@@ -191,7 +188,7 @@ async def test_group_call_suppresses_and_fans_out_to_owned_children(monkeypatch:
     for awaited in hass.services.async_call.await_args_list:
         assert awaited.kwargs["blocking"] is False
         child_context = awaited.kwargs["context"]
-        assert is_al_context(hass, child_context.id)
+        assert is_al_context(cast(HomeAssistant, hass), child_context.id)
         assert child_context.user_id == "user-1"
         assert child_context.parent_id == "ctx-1"
 
@@ -218,7 +215,9 @@ async def test_cross_controller_group_routes_each_leaf_to_owning_controller(monk
     monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.a", "light.b"])
     monkeypatch.setattr(integration, "is_light_group", lambda _hass, entity_id: entity_id == "light.group_all")
 
-    result = await integration._async_intercept_light_service(hass, "turn_on", call, {"entity_id": "light.group_all"})
+    result = await integration._async_intercept_light_service(
+        cast(HomeAssistant, hass), "turn_on", call, {"entity_id": "light.group_all"}
+    )
 
     assert result == INTERCEPT_SUPPRESS
     controller_a.async_compute_adaptive_patch.assert_awaited_once_with("light.a")
@@ -247,7 +246,7 @@ async def test_foreign_leaves_in_group_get_passthrough_with_original_user_contex
     monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.al", "light.foreign"])
     monkeypatch.setattr(integration, "is_light_group", lambda _hass, entity_id: entity_id == "light.group_all")
 
-    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+    result = await integration._async_intercept_light_service(cast(HomeAssistant, hass), "turn_on", call, data)
 
     assert result == INTERCEPT_SUPPRESS
     assert hass.services.async_call.await_count == 2
@@ -272,13 +271,13 @@ async def test_toggle_on_group_splits_off_and_on_children(monkeypatch: pytest.Mo
     hass.states.get.side_effect = lambda entity_id: SimpleNamespace(
         state=STATE_ON if entity_id == "light.on_leaf" else STATE_OFF
     )
-    data = {"entity_id": "light.group_all"}
+    data: dict[str, object] = {"entity_id": "light.group_all"}
     call = make_service_call(hass, "toggle", data, context=Context(id="ctx-toggle"))
 
     monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.on_leaf", "light.off_leaf"])
     monkeypatch.setattr(integration, "is_light_group", lambda _hass, entity_id: entity_id == "light.group_all")
 
-    result = await integration._async_intercept_light_service(hass, "toggle", call, data)
+    result = await integration._async_intercept_light_service(cast(HomeAssistant, hass), "toggle", call, data)
 
     assert result == INTERCEPT_SUPPRESS
     assert hass.services.async_call.await_args_list[0].args == (
@@ -331,7 +330,7 @@ async def test_explicit_brightness_in_group_call_marks_each_owned_child_manual(
     monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.a", "light.b"])
     monkeypatch.setattr(integration, "is_light_group", lambda _hass, entity_id: entity_id == "light.group_all")
 
-    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+    result = await integration._async_intercept_light_service(cast(HomeAssistant, hass), "turn_on", call, data)
 
     assert result == INTERCEPT_SUPPRESS
     light_a.mark_manual.assert_called_once_with(brightness=True, color=False)
@@ -359,7 +358,7 @@ async def test_single_managed_leaf_preserves_explicit_user_transition(
     monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.kitchen"])
     monkeypatch.setattr(integration, "is_light_group", lambda *_args: False)
 
-    result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
+    result = await integration._async_intercept_light_service(cast(HomeAssistant, hass), "turn_on", call, data)
 
     assert result == INTERCEPT_PASS
     assert data == {
@@ -388,18 +387,18 @@ async def test_global_interceptor_refcount_install_uninstall(monkeypatch: pytest
 
     monkeypatch.setattr(integration, "setup_service_call_interceptor", fake_setup_service_call_interceptor)
 
-    integration.ensure_global_state(hass)
-    await integration.install_global_interceptor(hass)
-    await integration.install_global_interceptor(hass)
+    integration.ensure_global_state(cast(HomeAssistant, hass))
+    await integration.install_global_interceptor(cast(HomeAssistant, hass))
+    await integration.install_global_interceptor(cast(HomeAssistant, hass))
 
     assert install_events == ["install:light.turn_on", "install:light.toggle"]
     assert hass.data[DOMAIN]["interceptor_refcount"] == 2
 
-    await integration.uninstall_global_interceptor(hass)
+    await integration.uninstall_global_interceptor(cast(HomeAssistant, hass))
     assert install_events == ["install:light.turn_on", "install:light.toggle"]
     assert hass.data[DOMAIN]["interceptor_refcount"] == 1
 
-    await integration.uninstall_global_interceptor(hass)
+    await integration.uninstall_global_interceptor(cast(HomeAssistant, hass))
 
     assert install_events == [
         "install:light.turn_on",
