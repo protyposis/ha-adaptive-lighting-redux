@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, TypeVar
 
+from .daylight_control import DaylightWindow
 from .sun_tracker import SolarEvents
 
 # ── Event types ───────────────────────────────────────────────────────────────
@@ -32,6 +33,8 @@ class ControllerTick:
     transition: int
     sun_position: float
     sun_elevation_deg: float
+    daylight_window_real: DaylightWindow | None = None
+    daylight_window_user: DaylightWindow | None = None
 
 
 @dataclass(frozen=True)

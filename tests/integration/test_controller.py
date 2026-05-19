@@ -339,6 +339,8 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
                 transition=30,
                 sun_position=0.5,
                 sun_elevation_deg=15.0,
+                daylight_window_real=None,
+                daylight_window_user=None,
             )
         )
         await hass.async_block_till_done()
