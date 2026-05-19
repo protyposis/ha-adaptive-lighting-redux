@@ -335,11 +335,14 @@ async def test_async_refresh_handles_none_solar_events() -> None:
         patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=None)),
         patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
         patch.object(controller, "_build_decision", return_value=decision),
-        patch("custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position") as sun_position,
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position",
+            return_value=None,
+        ) as sun_position,
     ):
         await controller.async_refresh(["light.test"])
 
-    sun_position.assert_not_called()
+    sun_position.assert_called_once()
     controller.light_controller.async_apply.assert_awaited_once_with(decision)
 
 
@@ -386,11 +389,14 @@ async def test_async_compute_adaptive_patch_handles_none_solar_events() -> None:
         patch.object(controller, "_is_enabled", return_value=True),
         patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=None)),
         patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
-        patch("custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position") as sun_position,
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position",
+            return_value=None,
+        ) as sun_position,
     ):
         patch_data = await controller.async_compute_adaptive_patch("light.test")
 
-    sun_position.assert_not_called()
+    sun_position.assert_called_once()
     assert patch_data is not None
     assert "brightness" in patch_data
 
@@ -645,7 +651,7 @@ async def test_handle_interval_dispatches_tick_when_solar_events_none() -> None:
     assert len(ticks) == 1
     assert ticks[0].now == now
     assert ticks[0].solar_events is None
-    assert ticks[0].sun_position is None
+    assert ticks[0].sun_position is not None
     assert ticks[0].sun_elevation_deg == 10.0
     assert ticks[0].daylight_window_real is window
     assert ticks[0].daylight_window_user is window
@@ -677,12 +683,15 @@ async def test_handle_interval_does_not_compute_sun_position_without_sunrise() -
     with (
         patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=solar_events)),
         patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
-        patch("custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position") as sun_position,
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position",
+            return_value=None,
+        ) as sun_position,
     ):
         controller._async_handle_interval(base.replace(hour=12))
         await tasks[0]
 
-    sun_position.assert_not_called()
+    sun_position.assert_called_once()
     assert len(ticks) == 1
     assert ticks[0].solar_events is solar_events
     assert ticks[0].sun_position is None

@@ -379,7 +379,7 @@ async def test_handle_interval_dispatches_tick_payload_with_daylight_windows(has
     tick = dispatched[0]
     assert tick.now == now
     assert tick.solar_events is None
-    assert tick.sun_position is None
+    assert isinstance(tick.sun_position, float)
     assert tick.sun_elevation_deg == 12.5
     assert tick.daylight_window_real is window
     assert tick.daylight_window_user is window

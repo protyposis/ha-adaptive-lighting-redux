@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
+from .daylight_control import DaylightWindow
+
 _CT_ELEVATION_MIN_DEG = -6.0
 _CT_ELEVATION_MAX_DEG = 30.0
 
@@ -122,56 +124,35 @@ class SunTracker:
     # ── Internal helpers ──────────────────────────────────────────────────────
 
     @staticmethod
-    def sun_position(now: datetime, events: SolarEvents | None) -> float | None:
+    def sun_position(
+        now: datetime,
+        events: SolarEvents | None,
+        daylight_window: DaylightWindow | None = None,
+    ) -> float | None:
         """
         Compute normalized sun position in [-1, 1].
 
-        Returns None when events is None (polar day with no solar events available).
-
-        Uses a piecewise parabola anchored at solar events:
-          - Between sunrise and noon: parabola 0 → 1
-          - Between noon and sunset:  parabola 1 → 0
-          - After sunset:             negative parabola 0 → -1 → 0 toward next sunrise
-          - Before sunrise:           negative parabola 0 → -1 → 0 from previous sunset
-
-        The night arc uses sunrise/sunset as its zero-crossings.  Dawn and dusk
-        are civil-twilight markers used only for display, not for position math.
+        Uses a piecewise parabola anchored at solar events.
+        Falls back to DaylightWindow effective events when sunrise/sunset are None.
+        Returns None only when both events and daylight_window are None.
 
         Formula: p = k * (1 - ((t - h) / (h - x))^2)
           where h = midpoint of interval, k = +1 (day) or -1 (night),
           x = one zero-crossing, t = now (as timestamp).
-
-        When sunrise or sunset is None (polar day/night), returns 1.0 (polar day)
-        or -1.0 (polar night) based on whether noon is brighter than dawn/dusk.
         """
-        if events is None:
-            return None
+        if events is not None and events.sunrise is not None and events.sunset is not None:
+            return _sun_position_from_anchors(now, events.sunrise, events.noon, events.sunset)
 
-        if events.sunrise is None or events.sunset is None:
-            return 1.0 if events.sunrise is None and events.sunset is None else 0.0
-
-        t = _ts(now)
-        sunrise = _ts(events.sunrise)
-        noon = _ts(events.noon)
-        sunset = _ts(events.sunset)
-
-        # --- Daytime: sunrise → sunset ---
-        if sunrise <= t <= sunset:
-            if t <= noon:
-                return _parabola(t, x=sunrise, h=noon, k=1.0)
+        if daylight_window is not None:
+            eff_sunrise = daylight_window.effective_sunrise
+            eff_sunset = daylight_window.effective_sunset
+            if events is not None and events.noon is not None:
+                noon = events.noon
             else:
-                return _parabola(t, x=sunset, h=noon, k=1.0)
+                noon = eff_sunrise + (eff_sunset - eff_sunrise) / 2
+            return _sun_position_from_anchors(now, eff_sunrise, noon, eff_sunset)
 
-        # --- Nighttime: arc from 0 at sunset/sunrise, nadir at midpoint ---
-        # Approximate the other day's sunrise/sunset as ±24 h away.
-        if t > sunset:
-            next_sunrise = sunrise + 86400
-            mid = (sunset + next_sunrise) / 2
-            return _parabola(t, x=sunset, h=mid, k=-1.0)
-        else:
-            prev_sunset = sunset - 86400
-            mid = (prev_sunset + sunrise) / 2
-            return _parabola(t, x=sunrise, h=mid, k=-1.0)
+        return None
 
     @staticmethod
     def _compute_brightness(
@@ -184,7 +165,7 @@ class SunTracker:
         bmin = cfg.min_brightness
         bmax = cfg.max_brightness
 
-        if sun_pos is None or events is None:
+        if sun_pos is None:
             return bmax if current_elevation_deg >= 0.0 else bmin
 
         if cfg.brightness_mode == "natural":
@@ -197,7 +178,10 @@ class SunTracker:
             raw = bmin + (bmax - bmin) * (math.tanh(2.0 * sun_pos) + 1.0) / 2.0
 
         elif cfg.brightness_mode == "circadian":
-            raw = _circadian_brightness(now, events, bmin, bmax)
+            if events is None:
+                raw = float(bmax) if current_elevation_deg >= 0.0 else float(bmin)
+            else:
+                raw = _circadian_brightness(now, events, bmin, bmax)
 
         else:
             raw = bmax
@@ -225,6 +209,27 @@ class SunTracker:
 def _ts(dt: datetime) -> float:
     """Convert datetime to Unix timestamp float."""
     return dt.timestamp()
+
+
+def _sun_position_from_anchors(now: datetime, sunrise: datetime, noon: datetime, sunset: datetime) -> float:
+    """Piecewise parabola: +1 at noon, 0 at sunrise/sunset, negative at night."""
+    t = _ts(now)
+    sr = _ts(sunrise)
+    no = _ts(noon)
+    ss = _ts(sunset)
+
+    if sr <= t <= ss:
+        if t <= no:
+            return _parabola(t, x=sr, h=no, k=1.0)
+        return _parabola(t, x=ss, h=no, k=1.0)
+
+    if t > ss:
+        next_sunrise = sr + 86400
+        mid = (ss + next_sunrise) / 2
+        return _parabola(t, x=ss, h=mid, k=-1.0)
+    prev_sunset = ss - 86400
+    mid = (prev_sunset + sr) / 2
+    return _parabola(t, x=sr, h=mid, k=-1.0)
 
 
 def _parabola(t: float, x: float, h: float, k: float) -> float:

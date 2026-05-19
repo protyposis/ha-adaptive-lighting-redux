@@ -28,7 +28,8 @@ def _resolve(
     offset_minutes: int = 0,
     earliest: time | None = None,
     latest: time | None = None,
-    visible_event_provider=None,
+    visible_sunrise: datetime | None = None,
+    visible_sunset: datetime | None = None,
     tz: ZoneInfo = BERLIN,
 ) -> datetime | None:
     return resolve_anchor(
@@ -38,7 +39,8 @@ def _resolve(
         offset_minutes=offset_minutes,
         earliest=earliest,
         latest=latest,
-        visible_event_provider=visible_event_provider,
+        visible_sunrise=visible_sunrise,
+        visible_sunset=visible_sunset,
         tz=tz,
     )
 
@@ -194,18 +196,8 @@ def test_offset_applied_before_clamp() -> None:
     assert local.time() == earliest
 
 
-def test_polar_day_walks_fallback_chain_returns_none() -> None:
-    """At lat=78° on summer solstice the entire morning chain fails → None."""
-    result = _resolve(
-        SunEventId.BLUE_HOUR_START_MORNING,
-        observer=ARCTIC_OBS,
-        day=SUMMER_DAY,
-    )
-    assert result is None
-
-
-def test_polar_day_ultimate_fallback_returns_none() -> None:
-    """When even ASTRONOMICAL_DAWN does not occur, resolver returns None."""
+def test_polar_day_returns_none_for_sunrise() -> None:
+    """At lat=78° on summer solstice, SUNRISE cannot be computed → None."""
     result = _resolve(
         SunEventId.SUNRISE,
         observer=ARCTIC_OBS,
@@ -214,26 +206,18 @@ def test_polar_day_ultimate_fallback_returns_none() -> None:
     assert result is None
 
 
-def test_polar_night_walks_fallback_chain_for_evening() -> None:
-    """At lat=78° on winter solstice the chosen evening event may not exist."""
+def test_polar_day_returns_none_for_blue_hour() -> None:
+    """At lat=78° on summer solstice, BLUE_HOUR_START_MORNING cannot be computed → None."""
     result = _resolve(
-        SunEventId.GOLDEN_HOUR_END_EVENING,
+        SunEventId.BLUE_HOUR_START_MORNING,
         observer=ARCTIC_OBS,
-        day=WINTER_DAY,
+        day=SUMMER_DAY,
     )
-    assert result is not None
-    assert result.tzinfo is not None
+    assert result is None
 
 
-def test_polar_night_ultimate_fallback_for_sunset_returns_none() -> None:
-    """Whole evening chain exhausted → None returned.
-
-    At lat=78° on the SUMMER solstice the sun never sets, so SUNSET and every
-    fallback dusk depression also fail. This is the only scenario that
-    exercises the ultimate fallback for an evening chain (winter solstice
-    still resolves nautical_dusk and astronomical_dusk via astral's
-    pseudo-event computation).
-    """
+def test_polar_day_returns_none_for_sunset() -> None:
+    """At lat=78° on summer solstice, SUNSET cannot be computed → None."""
     result = _resolve(
         SunEventId.SUNSET,
         observer=ARCTIC_OBS,
@@ -242,54 +226,61 @@ def test_polar_night_ultimate_fallback_for_sunset_returns_none() -> None:
     assert result is None
 
 
-def test_visible_sunrise_uses_injected_provider() -> None:
-    """When visible_event_provider returns a datetime, resolver honours it."""
+def test_polar_night_golden_hour_evening_returns_none() -> None:
+    """At lat=78° on winter solstice, GOLDEN_HOUR_END_EVENING cannot be computed → None."""
+    result = _resolve(
+        SunEventId.GOLDEN_HOUR_END_EVENING,
+        observer=ARCTIC_OBS,
+        day=WINTER_DAY,
+    )
+    assert result is None
+
+
+def test_visible_sunrise_uses_injected_value() -> None:
+    """When visible_sunrise is provided, resolver honours it."""
     from astral.sun import sunrise
 
     astral_sunrise = sunrise(BERLIN_OBS, SUMMER_DAY, tzinfo=UTC)
     custom = astral_sunrise.replace(microsecond=0) + (datetime(1, 1, 1, 0, 12) - datetime(1, 1, 1, 0, 0))
 
-    def provider(event: SunEventId, day: date) -> datetime | None:
-        assert event == SunEventId.VISIBLE_SUNRISE
-        assert day == SUMMER_DAY
-        return custom
-
-    result = _resolve(SunEventId.VISIBLE_SUNRISE, visible_event_provider=provider)
+    result = _resolve(SunEventId.VISIBLE_SUNRISE, visible_sunrise=custom)
     assert result == custom
 
 
-def test_visible_sunset_uses_injected_provider() -> None:
-    """VISIBLE_SUNSET uses provider when one is supplied."""
+def test_visible_sunset_uses_injected_value() -> None:
+    """VISIBLE_SUNSET uses visible_sunset when provided."""
     custom = datetime(2026, 6, 21, 19, 30, tzinfo=UTC)
-
-    def provider(event: SunEventId, day: date) -> datetime | None:
-        assert event == SunEventId.VISIBLE_SUNSET
-        return custom
-
-    result = _resolve(SunEventId.VISIBLE_SUNSET, visible_event_provider=provider)
+    result = _resolve(SunEventId.VISIBLE_SUNSET, visible_sunset=custom)
     assert result == custom
 
 
-def test_visible_sunrise_falls_back_to_sunrise_when_provider_returns_none() -> None:
-    """Provider returning None for visible_sunrise → fall back to plain sunrise chain."""
+def test_visible_sunrise_falls_back_to_astral_sunrise_when_none() -> None:
+    """visible_sunrise=None → fall back to plain astral sunrise."""
     from astral.sun import sunrise
 
     expected = sunrise(BERLIN_OBS, SUMMER_DAY, tzinfo=UTC)
-
-    def provider(event: SunEventId, day: date) -> datetime | None:
-        return None
-
-    result = _resolve(SunEventId.VISIBLE_SUNRISE, visible_event_provider=provider)
+    result = _resolve(SunEventId.VISIBLE_SUNRISE, visible_sunrise=None)
     assert result == expected
 
 
-def test_visible_sunrise_without_provider_falls_back_to_sunrise() -> None:
-    """No provider supplied → visible_sunrise resolves to plain sunrise."""
-    from astral.sun import sunrise
+def test_visible_sunset_falls_back_to_astral_sunset_when_none() -> None:
+    """visible_sunset=None → fall back to plain astral sunset."""
+    from astral.sun import sunset
 
-    expected = sunrise(BERLIN_OBS, SUMMER_DAY, tzinfo=UTC)
-    result = _resolve(SunEventId.VISIBLE_SUNRISE, visible_event_provider=None)
+    expected = sunset(BERLIN_OBS, SUMMER_DAY, tzinfo=UTC)
+    result = _resolve(SunEventId.VISIBLE_SUNSET, visible_sunset=None)
     assert result == expected
+
+
+def test_visible_sunrise_polar_day_returns_none_when_no_visible_and_no_astral() -> None:
+    """At lat=78° summer, visible_sunrise=None and astral sunrise fails → None."""
+    result = _resolve(
+        SunEventId.VISIBLE_SUNRISE,
+        observer=ARCTIC_OBS,
+        day=SUMMER_DAY,
+        visible_sunrise=None,
+    )
+    assert result is None
 
 
 def test_clamp_on_dst_spring_forward_day() -> None:

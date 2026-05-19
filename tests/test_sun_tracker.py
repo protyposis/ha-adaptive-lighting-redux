@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from adaptive_lighting_redux.daylight_control import DaylightWindow
 from adaptive_lighting_redux.sun_tracker import (
     AdaptiveValues,
     SolarEvents,
@@ -395,14 +396,14 @@ def test_solar_events_polar_day_invalid_order_raises() -> None:
         )
 
 
-def test_sun_position_polar_day_returns_one() -> None:
+def test_sun_position_polar_day_returns_none_without_daylight_window() -> None:
     base = datetime(2024, 6, 21, tzinfo=UTC)
     events = SolarEvents(
         dawn=base.replace(hour=0),
         noon=base.replace(hour=12),
         dusk=base.replace(hour=23),
     )
-    assert SunTracker.sun_position(base.replace(hour=6), events) == 1.0
+    assert SunTracker.sun_position(base.replace(hour=6), events) is None
 
 
 def test_solar_events_raw_sunrise_sunset_stored_verbatim() -> None:
@@ -448,3 +449,81 @@ def test_compute_brightness_binary_fallback_zero_elevation_returns_max() -> None
     cfg = make_config(min_brightness=10, max_brightness=100)
     result = SunTracker._compute_brightness(None, cfg, at_hour(6), None, 0.0)
     assert result == 100
+
+
+# ── DaylightWindow fallback ───────────────────────────────────────────────────
+
+
+def make_daylight_window(
+    sunrise_h: float = 6.0,
+    sunset_h: float = 20.0,
+) -> DaylightWindow:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    eff_sunrise = base.replace(hour=int(sunrise_h), minute=int((sunrise_h % 1) * 60))
+    eff_sunset = base.replace(hour=int(sunset_h), minute=int((sunset_h % 1) * 60))
+    half_ramp = timedelta(hours=1)
+    return DaylightWindow(
+        effective_dawn=eff_sunrise - half_ramp,
+        effective_sunrise=eff_sunrise,
+        effective_sunset=eff_sunset,
+        effective_dusk=eff_sunset + half_ramp,
+    )
+
+
+def test_sun_position_uses_daylight_window_when_events_is_none() -> None:
+    dw = make_daylight_window(sunrise_h=6.0, sunset_h=20.0)
+    pos = SunTracker.sun_position(at_hour(13), None, dw)
+    assert pos is not None
+    assert pos > 0.0
+
+
+def test_sun_position_daylight_window_at_noon_is_near_one() -> None:
+    dw = make_daylight_window(sunrise_h=6.0, sunset_h=20.0)
+    noon = at_hour(13.0)
+    pos = SunTracker.sun_position(noon, None, dw)
+    assert pos is not None
+    assert pos == pytest.approx(1.0, abs=0.05)
+
+
+def test_sun_position_daylight_window_at_effective_sunrise_is_near_zero() -> None:
+    dw = make_daylight_window(sunrise_h=6.0, sunset_h=20.0)
+    pos = SunTracker.sun_position(at_hour(6.0), None, dw)
+    assert pos is not None
+    assert pos == pytest.approx(0.0, abs=0.05)
+
+
+def test_sun_position_daylight_window_at_night_is_negative() -> None:
+    dw = make_daylight_window(sunrise_h=6.0, sunset_h=20.0)
+    pos = SunTracker.sun_position(at_hour(2.0), None, dw)
+    assert pos is not None
+    assert pos < 0.0
+
+
+def test_sun_position_uses_daylight_window_when_events_has_no_sunrise_sunset() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    events = SolarEvents(
+        dawn=base.replace(hour=0),
+        noon=base.replace(hour=12),
+        dusk=base.replace(hour=23),
+    )
+    dw = make_daylight_window(sunrise_h=6.0, sunset_h=20.0)
+    pos = SunTracker.sun_position(at_hour(12.0), events, dw)
+    assert pos is not None
+    assert pos > 0.9
+
+
+def test_sun_position_uses_events_noon_when_events_has_no_sunrise_sunset() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    events = SolarEvents(
+        dawn=base.replace(hour=0),
+        noon=base.replace(hour=12),
+        dusk=base.replace(hour=23),
+    )
+    dw = make_daylight_window(sunrise_h=6.0, sunset_h=20.0)
+    pos_at_noon = SunTracker.sun_position(base.replace(hour=12), events, dw)
+    assert pos_at_noon is not None
+    assert pos_at_noon == pytest.approx(1.0, abs=0.05)
+
+
+def test_sun_position_returns_none_when_both_events_and_daylight_window_none() -> None:
+    assert SunTracker.sun_position(at_hour(12), None, None) is None

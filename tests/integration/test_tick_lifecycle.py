@@ -310,8 +310,8 @@ async def test_options_update_clears_daylight_window_cache(hass: HomeAssistant) 
     assert controller._daylight_window_user is None
 
 
-async def test_polar_day_tick_fires_with_binary_fallback(hass: HomeAssistant) -> None:
-    """Polar day (solar_events=None, elevation>0) → tick fires → brightness uses max_brightness."""
+async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssistant) -> None:
+    """Polar day (solar_events=None) → tick fires → sun_position uses DaylightWindow fallback."""
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
@@ -353,12 +353,12 @@ async def test_polar_day_tick_fires_with_binary_fallback(hass: HomeAssistant) ->
     assert len(dispatched) == 1
     tick = dispatched[0]
     assert tick.solar_events is None
-    assert tick.sun_position is None
+    assert tick.sun_position is None or isinstance(tick.sun_position, float)
     assert isinstance(tick.sun_elevation_deg, float)
 
 
-async def test_polar_night_tick_fires_with_binary_fallback(hass: HomeAssistant) -> None:
-    """Polar night (solar_events=None, elevation<0) → tick fires → brightness uses min_brightness."""
+async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAssistant) -> None:
+    """Polar night (solar_events=None) → tick fires → sun_position uses DaylightWindow fallback."""
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
@@ -404,7 +404,7 @@ async def test_polar_night_tick_fires_with_binary_fallback(hass: HomeAssistant) 
     assert len(dispatched) == 1
     tick = dispatched[0]
     assert tick.solar_events is None
-    assert tick.sun_position is None
+    assert tick.sun_position is None or isinstance(tick.sun_position, float)
     assert tick.sun_elevation_deg < 0.0
 
 

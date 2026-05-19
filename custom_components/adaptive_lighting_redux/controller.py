@@ -255,7 +255,7 @@ class Controller:
         now = dt_util.utcnow()
         configured_transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
         transition = transition_override if transition_override is not None else configured_transition
-        sun_pos = self._safe_sun_position(now, today_events)
+        sun_pos = self._safe_sun_position(now, today_events, self._daylight_window_user)
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
 
         targets = entity_ids or self.managed_entity_ids
@@ -392,10 +392,10 @@ class Controller:
     def get_light(self, entity_id: str) -> ManagedLight | None:
         return self._lights.get(entity_id)
 
-    def _safe_sun_position(self, now: datetime, events: SolarEvents | None) -> float | None:
-        if events is not None and events.sunrise is not None and events.sunset is not None:
-            return SunTracker.sun_position(now, events)
-        return None
+    def _safe_sun_position(
+        self, now: datetime, events: SolarEvents | None, daylight_window: DaylightWindow | None = None
+    ) -> float | None:
+        return SunTracker.sun_position(now, events, daylight_window)
 
     def _is_enabled(self, entity_id: str) -> bool:
         subentry_id = self._subentry_ids.get(entity_id, "")
@@ -471,13 +471,6 @@ class Controller:
 
         visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
 
-        def _visible_provider(event_id: SunEventId, _day: date) -> datetime | None:
-            if event_id is SunEventId.VISIBLE_SUNRISE:
-                return visible_sunrise
-            if event_id is SunEventId.VISIBLE_SUNSET:
-                return visible_sunset
-            return None
-
         resolved_sunrise = await self.hass.async_add_executor_job(
             lambda: resolve_anchor(
                 sunrise_event,
@@ -486,7 +479,8 @@ class Controller:
                 offset_minutes=sunrise_offset,
                 earliest=earliest_sunrise,
                 latest=latest_sunrise,
-                visible_event_provider=_visible_provider,
+                visible_sunrise=visible_sunrise,
+                visible_sunset=visible_sunset,
                 tz=tzinfo,
             )
         )
@@ -498,7 +492,8 @@ class Controller:
                 offset_minutes=sunset_offset,
                 earliest=earliest_sunset,
                 latest=latest_sunset,
-                visible_event_provider=_visible_provider,
+                visible_sunrise=visible_sunrise,
+                visible_sunset=visible_sunset,
                 tz=tzinfo,
             )
         )
@@ -607,7 +602,7 @@ class Controller:
         today_events = await self._async_get_solar_events()
         now = dt_util.utcnow()
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-        sun_pos = self._safe_sun_position(now, today_events)
+        sun_pos = self._safe_sun_position(now, today_events, self._daylight_window_user)
         return SunTracker(self._get_sun_config(entity_id)).compute_from_position(
             sun_pos,
             sun_elevation_deg,
@@ -834,7 +829,7 @@ class Controller:
 
         now = dt_util.utcnow()
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-        sun_pos = self._safe_sun_position(now, today_events)
+        sun_pos = self._safe_sun_position(now, today_events, self._daylight_window_user)
         adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
             sun_pos,
             sun_elevation_deg,
@@ -882,7 +877,7 @@ class Controller:
         async def _fire() -> None:
             solar_events = await self._async_get_solar_events()
             transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
-            sun_pos = self._safe_sun_position(now, solar_events)
+            sun_pos = self._safe_sun_position(now, solar_events, self._daylight_window_user)
             sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
             self.dispatcher.dispatch(
                 ControllerTick(

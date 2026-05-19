@@ -6,9 +6,7 @@ import pytest
 
 from custom_components.adaptive_lighting_redux.sun_events import (
     EVENING_EVENTS,
-    EVENING_FALLBACK_CHAIN,
     MORNING_EVENTS,
-    MORNING_FALLBACK_CHAIN,
     SunEventId,
     mirror,
 )
@@ -64,42 +62,6 @@ def test_morning_and_evening_are_disjoint_and_union_is_all() -> None:
     """The morning and evening sets partition the enum exactly."""
     assert MORNING_EVENTS.isdisjoint(EVENING_EVENTS)
     assert set(SunEventId) == (MORNING_EVENTS | EVENING_EVENTS)
-
-
-def test_morning_fallback_chain_for_golden_hour_end_morning_ends_in_astronomical_dawn() -> None:
-    """The fallback chain narrows to the broadest astronomical event last."""
-    chain = MORNING_FALLBACK_CHAIN[SunEventId.GOLDEN_HOUR_END_MORNING]
-    assert isinstance(chain, tuple)
-    assert chain[0] == SunEventId.GOLDEN_HOUR_END_MORNING
-    assert chain[-1] == SunEventId.ASTRONOMICAL_DAWN
-    assert all(e in MORNING_EVENTS for e in chain)
-
-
-def test_evening_fallback_chain_for_golden_hour_start_evening_ends_in_astronomical_dusk() -> None:
-    """The evening fallback mirrors the morning chain semantics."""
-    chain = EVENING_FALLBACK_CHAIN[SunEventId.GOLDEN_HOUR_START_EVENING]
-    assert isinstance(chain, tuple)
-    assert chain[0] == SunEventId.GOLDEN_HOUR_START_EVENING
-    assert chain[-1] == SunEventId.ASTRONOMICAL_DUSK
-    assert all(e in EVENING_EVENTS for e in chain)
-
-
-def test_every_morning_event_has_a_fallback_chain() -> None:
-    """All morning events are keys in MORNING_FALLBACK_CHAIN."""
-    assert set(MORNING_FALLBACK_CHAIN.keys()) == MORNING_EVENTS
-
-
-def test_every_evening_event_has_a_fallback_chain() -> None:
-    """All evening events are keys in EVENING_FALLBACK_CHAIN."""
-    assert set(EVENING_FALLBACK_CHAIN.keys()) == EVENING_EVENTS
-
-
-def test_fallback_chain_first_element_is_the_key() -> None:
-    """Each chain begins with its own key (chosen event tried first)."""
-    for key, chain in MORNING_FALLBACK_CHAIN.items():
-        assert chain[0] == key
-    for key, chain in EVENING_FALLBACK_CHAIN.items():
-        assert chain[0] == key
 
 
 def test_mirror_swaps_sunrise_and_sunset() -> None:

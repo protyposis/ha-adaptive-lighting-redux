@@ -1,6 +1,6 @@
 ---
 title: Solar events
-description: Anchors, fallback chains, and how visible sunrise/sunset are computed.
+description: Anchors and how visible sunrise/sunset are computed.
 ---
 
 Adaptive Lighting's curve has two anchors: a **morning event** and an **evening event**. Adaptation ramps brightness and color temperature up to the configured maxima between those anchors and back down outside them. You can pick from 18 different solar events (9 in the morning, 9 in the evening), letting you align your lights with the kind of dawn or dusk you actually experience.
@@ -54,17 +54,11 @@ Subsequent restarts read from the disk cache and do **not** make outbound reques
 
 ### Failure handling
 
-If the PVGIS request fails (no internet, service down, location unsupported) **visible sunrise/sunset are simply unavailable**. Picking either as your anchor in that situation falls back through the chain below — your lights still adapt, just against the geometric event instead of the visible one. The diagnostics dump exposes the exact failure reason ([Debugging](../debugging/)).
+If the PVGIS request fails (no internet, service down, location unsupported) **visible sunrise/sunset are simply unavailable**. Picking either as your anchor in that situation falls back to the plain geometric sunrise/sunset — your lights still adapt, just against the geometric event instead of the visible one. The diagnostics dump exposes the exact failure reason ([Debugging](../debugging/)).
 
-## Fallback chain
+## Polar conditions
 
-Some anchors do not exist on a given day at every latitude — for example astronomical dawn never occurs north of the polar circle in summer (the sun never goes 18° below the horizon). Adaptive Lighting falls back to the next available event in this chain:
-
-**Morning backbone:** *your chosen event* → golden hour end (morning) → sunrise → civil dawn → nautical dawn → astronomical dawn.
-
-**Evening backbone:** *your chosen event* → golden hour start (evening) → sunset → civil dusk → nautical dusk → astronomical dusk.
-
-If none of those resolve (extreme polar conditions in midsummer or midwinter), Adaptive Lighting uses static fallback times of **06:00 local** for sunrise and **18:00 local** for sunset. This guarantees adaptation never stops working anywhere on Earth. The diagnostics dump shows which event was actually used per tick.
+At extreme latitudes, some solar events may not occur on a given day (e.g. the sun never rises in polar winter, or never sets in polar summer). When the configured anchor event cannot be computed, the resolved anchor is `None` and Adaptive Lighting uses the **DaylightWindow** effective sunrise/sunset as fallback zero-crossings for the brightness curve. This guarantees smooth adaptation everywhere on Earth. The diagnostics dump shows which event was actually used per tick.
 
 ## Offsets and clamps
 
@@ -73,7 +67,7 @@ After the anchor event time is resolved you can shift it:
 - **Sunrise/sunset offset (minutes, ±180):** moves the anchor earlier (negative) or later (positive). Useful to start ramping up before the actual sunrise so the room is bright by the time you wake up.
 - **Earliest/latest sunrise & sunset (clock times):** clamp the resolved time to a window. Combat midnight sun in summer (set *latest sunrise* to e.g. 07:00) or polar night in winter (set *earliest sunrise* to e.g. 09:00). The flow rejects an *earliest* time that is not strictly before its *latest* counterpart.
 
-The clamps are applied **after** the offset and the fallback chain, so they always win.
+The clamps are applied **after** the offset, so they always win.
 
 ## Mirror mapping
 
