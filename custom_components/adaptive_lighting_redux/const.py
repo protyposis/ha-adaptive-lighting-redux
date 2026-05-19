@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import time
+from datetime import time, timedelta
 from enum import StrEnum
 from functools import lru_cache
 
@@ -53,6 +53,14 @@ CONF_ROOM_COLOR_NORMALIZATION = "room_color_normalization"  # bool; clamp CT to 
 # Manual control detection (controller-level)
 CONF_ADAPT_MODE = "adapt_mode"  # AdaptMode enum, default ADAPT_PARTIAL
 
+# Daylight Control
+CONF_DAYLIGHT_MIN = "daylight_min"
+CONF_DAYLIGHT_MAX = "daylight_max"
+CONF_MORNING_RAMP_MIN = "morning_ramp_min"
+CONF_MORNING_RAMP_MAX = "morning_ramp_max"
+CONF_EVENING_RAMP_MIN = "evening_ramp_min"
+CONF_EVENING_RAMP_MAX = "evening_ramp_max"
+
 # Per-light subentry (stored in ConfigSubentry.data)
 CONF_LIGHT_ENTITY_ID = "light_entity_id"
 CONF_WORKAROUND = "workaround"  # WorkaroundType enum
@@ -99,6 +107,12 @@ class AdaptMode(StrEnum):
 
 
 DEFAULT_ADAPT_MODE = AdaptMode.ADAPT_PARTIAL
+DEFAULT_DAYLIGHT_MIN = timedelta(hours=8)
+DEFAULT_DAYLIGHT_MAX = timedelta(hours=16)
+DEFAULT_MORNING_RAMP_MIN = timedelta(minutes=20)
+DEFAULT_MORNING_RAMP_MAX = timedelta(hours=1, minutes=30)
+DEFAULT_EVENING_RAMP_MIN = timedelta(hours=1)
+DEFAULT_EVENING_RAMP_MAX = timedelta(hours=4)
 
 _ADAPT_MODE_VALUES = frozenset(m.value for m in AdaptMode)
 
