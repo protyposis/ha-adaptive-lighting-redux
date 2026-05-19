@@ -106,7 +106,8 @@
     },
     "error": {
       "name_required": "Controller name cannot be empty.",
-      "earliest_after_latest": "The earliest time must be strictly before the latest time."
+      "earliest_after_latest": "The earliest time must be strictly before the latest time.",
+      "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value."
     }
   },
   "options": {
@@ -208,7 +209,8 @@
     },
     "error": {
       "name_required": "Controller name cannot be empty.",
-      "earliest_after_latest": "The earliest time must be strictly before the latest time."
+      "earliest_after_latest": "The earliest time must be strictly before the latest time.",
+      "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value."
     }
   },
   "config_subentries": {

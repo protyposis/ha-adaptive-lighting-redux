@@ -37,8 +37,12 @@ from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_CONTROLLER_NAME,
+    CONF_DAYLIGHT_MAX,
+    CONF_DAYLIGHT_MIN,
     CONF_EARLIEST_SUNRISE,
     CONF_EARLIEST_SUNSET,
+    CONF_EVENING_RAMP_MAX,
+    CONF_EVENING_RAMP_MIN,
     CONF_INTERVAL,
     CONF_LATEST_SUNRISE,
     CONF_LATEST_SUNSET,
@@ -48,6 +52,8 @@ from .const import (
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_COLOR_TEMP,
+    CONF_MORNING_RAMP_MAX,
+    CONF_MORNING_RAMP_MIN,
     CONF_OVERRIDE_ADAPT_MODE,
     CONF_OVERRIDE_MAX_BRIGHTNESS,
     CONF_OVERRIDE_MAX_COLOR_TEMP,
@@ -63,11 +69,17 @@ from .const import (
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     CONF_WORKAROUND,
+    DEFAULT_DAYLIGHT_MAX,
+    DEFAULT_DAYLIGHT_MIN,
+    DEFAULT_EVENING_RAMP_MAX,
+    DEFAULT_EVENING_RAMP_MIN,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
     DEFAULT_MAX_COLOR_TEMP,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_MORNING_RAMP_MAX,
+    DEFAULT_MORNING_RAMP_MIN,
     DEFAULT_OFFSET_MINUTES,
     DEFAULT_ROOM_COLOR_NORMALIZATION,
     DEFAULT_SLEEP_BRIGHTNESS,
@@ -225,6 +237,57 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         ),
     }
 
+    daylight_control_fields: dict[object, object] = {
+        vol.Required(
+            CONF_DAYLIGHT_MIN,
+            default=d.get(CONF_DAYLIGHT_MIN, int(DEFAULT_DAYLIGHT_MIN.total_seconds() // 60)),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=1440, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(
+            CONF_DAYLIGHT_MAX,
+            default=d.get(CONF_DAYLIGHT_MAX, int(DEFAULT_DAYLIGHT_MAX.total_seconds() // 60)),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=1440, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(
+            CONF_MORNING_RAMP_MIN,
+            default=d.get(CONF_MORNING_RAMP_MIN, int(DEFAULT_MORNING_RAMP_MIN.total_seconds() // 60)),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=720, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(
+            CONF_MORNING_RAMP_MAX,
+            default=d.get(CONF_MORNING_RAMP_MAX, int(DEFAULT_MORNING_RAMP_MAX.total_seconds() // 60)),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=720, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(
+            CONF_EVENING_RAMP_MIN,
+            default=d.get(CONF_EVENING_RAMP_MIN, int(DEFAULT_EVENING_RAMP_MIN.total_seconds() // 60)),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=720, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(
+            CONF_EVENING_RAMP_MAX,
+            default=d.get(CONF_EVENING_RAMP_MAX, int(DEFAULT_EVENING_RAMP_MAX.total_seconds() // 60)),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=720, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+    }
+
     timing_fields: dict[object, object] = {
         vol.Required(CONF_TRANSITION, default=d.get(CONF_TRANSITION, DEFAULT_TRANSITION)): selector.NumberSelector(
             selector.NumberSelectorConfig(
@@ -250,6 +313,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             {
                 **general_fields,
                 **daylight_fields,
+                **daylight_control_fields,
                 **sleep_fields,
                 **timing_fields,
             }
@@ -259,6 +323,9 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         {
             vol.Required("general"): section(vol.Schema(general_fields), SectionConfig(collapsed=False)),
             vol.Required("daylight"): section(vol.Schema(daylight_fields), SectionConfig(collapsed=True)),
+            vol.Required("daylight_control"): section(
+                vol.Schema(daylight_control_fields), SectionConfig(collapsed=True)
+            ),
             vol.Required("sleep"): section(vol.Schema(sleep_fields), SectionConfig(collapsed=True)),
             vol.Required("timing"): section(vol.Schema(timing_fields), SectionConfig(collapsed=True)),
         }
@@ -405,6 +472,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
             _validate_clamp_windows(flat, errors)
+            _validate_daylight_control(flat, errors)
             if not errors:
                 await self.async_set_unique_id(f"al_controller_{name}")
                 self._abort_if_unique_id_configured()
@@ -473,6 +541,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
             _validate_clamp_windows(flat, errors)
+            _validate_daylight_control(flat, errors)
             if not errors:
                 if name != self._get_reconfigure_entry().title:
                     self.hass.config_entries.async_update_entry(self._get_reconfigure_entry(), title=name)
@@ -513,6 +582,7 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
             _validate_clamp_windows(flat, errors)
+            _validate_daylight_control(flat, errors)
             if not errors:
                 if name != self.config_entry.title:
                     self.hass.config_entries.async_update_entry(self.config_entry, title=name)
@@ -672,7 +742,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
         return self.async_abort(reason="split_aborted")
 
 
-_SECTION_KEYS = {"general", "daylight", "sleep", "timing", "overrides"}
+_SECTION_KEYS = {"general", "daylight", "daylight_control", "sleep", "timing", "overrides"}
 
 
 def _flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
@@ -691,6 +761,26 @@ _CLAMP_PAIRS: tuple[tuple[str, str], ...] = (
     (CONF_EARLIEST_SUNRISE, CONF_LATEST_SUNRISE),
     (CONF_EARLIEST_SUNSET, CONF_LATEST_SUNSET),
 )
+
+
+_DAYLIGHT_CONTROL_PAIRS: tuple[tuple[str, str], ...] = (
+    (CONF_DAYLIGHT_MIN, CONF_DAYLIGHT_MAX),
+    (CONF_MORNING_RAMP_MIN, CONF_MORNING_RAMP_MAX),
+    (CONF_EVENING_RAMP_MIN, CONF_EVENING_RAMP_MAX),
+)
+
+
+def _validate_daylight_control(flat: dict[str, object], errors: dict[str, str]) -> None:
+    for min_key, max_key in _DAYLIGHT_CONTROL_PAIRS:
+        min_val = flat.get(min_key)
+        max_val = flat.get(max_key)
+        if min_val is None or max_val is None:
+            continue
+        if not isinstance(min_val, int | float) or not isinstance(max_val, int | float):
+            continue
+        if float(min_val) > float(max_val):
+            errors[min_key] = "daylight_min_exceeds_max"
+            errors[max_key] = "daylight_min_exceeds_max"
 
 
 def _validate_clamp_windows(flat: dict[str, Any], errors: dict[str, str]) -> None:
