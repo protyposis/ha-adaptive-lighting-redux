@@ -27,6 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 import aiohttp
@@ -125,10 +126,10 @@ class SolarEventCandidates:
 def solar_events_for(observer: Observer, day: date) -> SolarEvents:
     s = _sun_individual(observer, day)
     noon_dt = s.noon
-    sunrise_dt = s.sunrise or noon_dt
-    sunset_dt = s.sunset or noon_dt
-    dawn_dt = s.dawn or sunrise_dt
-    dusk_dt = s.dusk or sunset_dt
+    sunrise_dt = s.sunrise
+    sunset_dt = s.sunset
+    dawn_dt = s.dawn or sunrise_dt or noon_dt
+    dusk_dt = s.dusk or sunset_dt or noon_dt
     # Circadian ramp windows: morning = [civil_dawn, sunrise], evening = [sunset, nautical_dusk].
     # Built from the same s.dawn (civil) and a separate nautical-dusk lookup.
     nautical_dusk_dt = _try_datetime(lambda: dusk(observer, date=day, depression=Depression.NAUTICAL, tzinfo=UTC))
@@ -158,6 +159,8 @@ def solar_events_for(observer: Observer, day: date) -> SolarEvents:
         noon=noon_dt,
         sunset=sunset_dt,
         dusk=dusk_dt,
+        raw_sunrise=s.sunrise,
+        raw_sunset=s.sunset,
         morning_ramp_start=morning_ramp_start,
         morning_ramp_end=morning_ramp_end,
         evening_ramp_start=evening_ramp_start,
@@ -351,7 +354,12 @@ def plot(
         sleep_brightness=1,
     )
 
-    modes = ["natural", "linear", "tanh", "circadian"]
+    modes: tuple[Literal["natural", "linear", "tanh", "circadian"], ...] = (
+        "natural",
+        "linear",
+        "tanh",
+        "circadian",
+    )
     colors = ["#e6a817", "#4a90d9", "#5cb85c", "#c060c0"]
     mode_labels = [
         "natural  (flat day, linear night)",
@@ -376,7 +384,15 @@ def plot(
     sun_positions = [SunTracker.sun_position(t, events) for t in times]
 
     for mode, color, mode_label in zip(modes, colors, mode_labels, strict=True):
-        cfg = SunConfig(**cfg_base, brightness_mode=mode)  # type: ignore[arg-type]
+        cfg = SunConfig(
+            min_color_temp=cfg_base["min_color_temp"],
+            max_color_temp=cfg_base["max_color_temp"],
+            min_brightness=cfg_base["min_brightness"],
+            max_brightness=cfg_base["max_brightness"],
+            sleep_color_temp=cfg_base["sleep_color_temp"],
+            sleep_brightness=cfg_base["sleep_brightness"],
+            brightness_mode=mode,
+        )
         tracker = SunTracker(cfg)
         brightness = [
             tracker.compute_from_position(pos, elev, now=t, events=events).brightness_pct

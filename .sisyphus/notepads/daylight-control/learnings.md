@@ -84,3 +84,10 @@
 - Controller now centralizes sunrise/sunset guarding in `_safe_sun_position(now, events)`, so the only direct `SunTracker.sun_position` call is behind a `events + sunrise + sunset` check.
 - `async_refresh`, `async_get_current_adaptive_values`, `async_compute_adaptive_patch`, and `_async_apply_tick` all pass `sun_pos=None` through to `compute_from_position` when solar events are missing or degenerate.
 - `async_compute_adaptive_patch` can now return a valid brightness patch with `solar_events=None`; color temperature still follows true sun elevation from `_async_get_sun_elevation_deg`.
+
+## T17 — plot_brightness_curves script update (2026-05-19)
+
+- `scripts/plot_brightness_curves.py` had no `resolve_anchor(...)` call site; the only API-shape update needed was `SolarEvents(raw_sunrise=..., raw_sunset=...)` at construction.
+- For polar/degenerate cases, the script keeps `dawn`/`dusk` non-Optional by falling back through `dawn -> sunrise -> noon` and `dusk -> sunset -> noon`, while preserving `sunrise`/`sunset` as Optional.
+- Pyright wanted the brightness-mode loop to carry the literal union type; typing the `modes` tuple as `Literal["natural", "linear", "tanh", "circadian"]` kept the script clean without suppressions.
+- `python3 scripts/plot_brightness_curves.py --help`, `pyright`, `ruff check`, and LSP diagnostics all passed after the update.
