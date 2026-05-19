@@ -66,3 +66,9 @@
 - Error key `"daylight_min_exceeds_max"` added to `en.json` under both `config.error` and `options.error`.
 - Integration tests: `CONTROLLER_INPUT` and `_OPTIONS_SECTIONED` updated to include `daylight_control` section; 4 new integration tests added.
 - All 5 checks passed: ruff check, pyright, ruff format, 582 unit tests, 83 integration tests.
+
+## T10 — Controller DaylightWindow cache
+
+- Controller now stores `_daylight_window_real` and `_daylight_window_user` direct attributes plus an internal `(date, options_hash)` cache key; `_async_handle_interval` passes those attributes into `ControllerTick` without recomputing.
+- Daylight Control option values are read as minutes floats from UI/YAML storage and converted to `timedelta` for `DaylightLimitsConfig`; existing timedelta defaults are accepted directly.
+- User DaylightWindow synthesis catches only `ValueError` at the controller cache call site, logs at WARNING once per local date, and falls back to the real window while preserving `SolarEvents.sunrise/sunset` no-raw-fallback semantics.

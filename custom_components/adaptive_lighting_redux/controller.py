@@ -35,8 +35,12 @@ from .area_resolver import RoomClampCalculator
 from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_DAYLIGHT_MAX,
+    CONF_DAYLIGHT_MIN,
     CONF_EARLIEST_SUNRISE,
     CONF_EARLIEST_SUNSET,
+    CONF_EVENING_RAMP_MAX,
+    CONF_EVENING_RAMP_MIN,
     CONF_INTERVAL,
     CONF_LATEST_SUNRISE,
     CONF_LATEST_SUNSET,
@@ -45,6 +49,8 @@ from .const import (
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_COLOR_TEMP,
+    CONF_MORNING_RAMP_MAX,
+    CONF_MORNING_RAMP_MIN,
     CONF_ROOM_COLOR_NORMALIZATION,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
@@ -55,11 +61,17 @@ from .const import (
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     DEFAULT_ADAPT_MODE,
+    DEFAULT_DAYLIGHT_MAX,
+    DEFAULT_DAYLIGHT_MIN,
+    DEFAULT_EVENING_RAMP_MAX,
+    DEFAULT_EVENING_RAMP_MIN,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
     DEFAULT_MAX_COLOR_TEMP,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
+    DEFAULT_MORNING_RAMP_MAX,
+    DEFAULT_MORNING_RAMP_MIN,
     DEFAULT_OFFSET_MINUTES,
     DEFAULT_ROOM_COLOR_NORMALIZATION,
     DEFAULT_SLEEP_BRIGHTNESS,
@@ -76,6 +88,7 @@ from .const import (
     WorkaroundType,
     coerce_adapt_mode,
 )
+from .daylight_control import DaylightLimitsConfig, DaylightWindow, synthesize_daylight_window
 from .device_helpers import attach_subentry_to_light_device
 from .dispatcher import (
     ALDispatcher,
@@ -136,6 +149,10 @@ class Controller:
         self._current_interval_seconds: int | None = None
         self._last_options_snapshot: dict[str, object] = {}
         self._solar_events_cache: tuple[date, int, SolarEvents] | None = None
+        self._daylight_window_cache_key: tuple[date, int] | None = None
+        self._daylight_window_real: DaylightWindow | None = None
+        self._daylight_window_user: DaylightWindow | None = None
+        self._daylight_user_error_logged_date: date | None = None
         self._sun_elevation_cache: tuple[float, float] | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
@@ -386,7 +403,7 @@ class Controller:
         tz = location.timezone
         tzinfo = ZoneInfo(tz) if isinstance(tz, str) else tz
         today = dt_util.now(tzinfo).date()
-        options_hash = hash(tuple(sorted(self.entry.options.items())))
+        options_hash = _options_hash(self.entry.options)
         cached = self._solar_events_cache
         if cached is not None and cached[0] == today and cached[1] == options_hash:
             return cached[2]
@@ -485,7 +502,18 @@ class Controller:
         user_sunrise: datetime | None = dt_util.as_utc(resolved_sunrise) if resolved_sunrise is not None else None
         user_sunset: datetime | None = dt_util.as_utc(resolved_sunset) if resolved_sunset is not None else None
 
-        _ = noon_elevation_deg
+        self._update_daylight_window_cache(
+            today=today,
+            options_hash=_options_hash(options),
+            raw_sunrise=raw_sunrise,
+            raw_sunset=raw_sunset,
+            user_sunrise=user_sunrise,
+            user_sunset=user_sunset,
+            raw_dawn=raw_dawn,
+            raw_dusk=raw_dusk,
+            raw_solar_noon=raw_solar_noon,
+            noon_elevation_deg=noon_elevation_deg,
+        )
         if raw_dawn is None or raw_dusk is None or raw_solar_noon is None:
             return None
 
@@ -500,6 +528,59 @@ class Controller:
             visible_sunrise=visible_sunrise,
             visible_sunset=visible_sunset,
         )
+
+    def _update_daylight_window_cache(
+        self,
+        *,
+        today: date,
+        options_hash: int,
+        raw_sunrise: datetime | None,
+        raw_sunset: datetime | None,
+        user_sunrise: datetime | None,
+        user_sunset: datetime | None,
+        raw_dawn: datetime | None,
+        raw_dusk: datetime | None,
+        raw_solar_noon: datetime,
+        noon_elevation_deg: float,
+    ) -> None:
+        cache_key = (today, options_hash)
+        if self._daylight_window_cache_key == cache_key:
+            return
+
+        limits = _daylight_limits_from_options(self.entry.options)
+        daylight_window_real = synthesize_daylight_window(
+            raw_sunrise,
+            raw_sunset,
+            raw_dawn,
+            raw_dusk,
+            raw_solar_noon,
+            noon_elevation_deg,
+            limits,
+        )
+        try:
+            daylight_window_user = synthesize_daylight_window(
+                user_sunrise,
+                user_sunset,
+                raw_dawn,
+                raw_dusk,
+                raw_solar_noon,
+                noon_elevation_deg,
+                limits,
+            )
+        except ValueError as exc:
+            if self._daylight_user_error_logged_date != today:
+                _LOGGER.warning(
+                    "Failed to synthesize user daylight window for %s on %s; using real daylight window: %s",
+                    self.entry_id,
+                    today,
+                    exc,
+                )
+                self._daylight_user_error_logged_date = today
+            daylight_window_user = daylight_window_real
+
+        self._daylight_window_cache_key = cache_key
+        self._daylight_window_real = daylight_window_real
+        self._daylight_window_user = daylight_window_user
 
     async def _async_get_sun_elevation_deg(self, now: datetime) -> float:
         # 60 s TTL: per-tick callers (default tick = 90 s; manual refresh bursts
@@ -645,6 +726,9 @@ class Controller:
         self._last_options_snapshot = new_options
         self._room_clamp.invalidate()
         self._solar_events_cache = None
+        self._daylight_window_cache_key = None
+        self._daylight_window_real = None
+        self._daylight_window_user = None
         new_interval = int(new_options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         if self._interval_unsubscriber is not None and new_interval != self._current_interval_seconds:
             self._stop_timer()
@@ -808,8 +892,8 @@ class Controller:
                     transition=transition,
                     sun_position=sun_pos if sun_pos is not None else 0.0,
                     sun_elevation_deg=sun_elevation_deg,
-                    daylight_window_real=None,
-                    daylight_window_user=None,
+                    daylight_window_real=self._daylight_window_real,
+                    daylight_window_user=self._daylight_window_user,
                 )
             )
 
@@ -949,3 +1033,30 @@ def _coerce_optional_time(value: object) -> time | None:
         return time.fromisoformat(str(value))
     except ValueError:
         return None
+
+
+def _options_hash(options: Mapping[str, object]) -> int:
+    return hash(tuple(sorted(options.items())))
+
+
+def _daylight_duration_from_options(options: Mapping[str, object], key: str, default: timedelta) -> timedelta:
+    value = options.get(key, default)
+    if isinstance(value, timedelta):
+        return value
+    if not isinstance(value, int | float | str):
+        return default
+    try:
+        return timedelta(minutes=float(value))
+    except TypeError, ValueError:
+        return default
+
+
+def _daylight_limits_from_options(options: Mapping[str, object]) -> DaylightLimitsConfig:
+    return DaylightLimitsConfig(
+        daylight_min=_daylight_duration_from_options(options, CONF_DAYLIGHT_MIN, DEFAULT_DAYLIGHT_MIN),
+        daylight_max=_daylight_duration_from_options(options, CONF_DAYLIGHT_MAX, DEFAULT_DAYLIGHT_MAX),
+        morning_ramp_min=_daylight_duration_from_options(options, CONF_MORNING_RAMP_MIN, DEFAULT_MORNING_RAMP_MIN),
+        morning_ramp_max=_daylight_duration_from_options(options, CONF_MORNING_RAMP_MAX, DEFAULT_MORNING_RAMP_MAX),
+        evening_ramp_min=_daylight_duration_from_options(options, CONF_EVENING_RAMP_MIN, DEFAULT_EVENING_RAMP_MIN),
+        evening_ramp_max=_daylight_duration_from_options(options, CONF_EVENING_RAMP_MAX, DEFAULT_EVENING_RAMP_MAX),
+    )

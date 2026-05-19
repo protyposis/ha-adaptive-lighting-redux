@@ -20,6 +20,8 @@ from homeassistant.const import STATE_ON
 from custom_components.adaptive_lighting_redux.adaptation_engine import AdaptationDecision
 from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
 from custom_components.adaptive_lighting_redux.const import (
+    CONF_DAYLIGHT_MAX,
+    CONF_DAYLIGHT_MIN,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
     CONF_OVERRIDE_MAX_BRIGHTNESS,
@@ -30,6 +32,7 @@ from custom_components.adaptive_lighting_redux.const import (
     WorkaroundType,
 )
 from custom_components.adaptive_lighting_redux.controller import Controller
+from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow, synthesize_daylight_window
 from custom_components.adaptive_lighting_redux.dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
@@ -131,6 +134,85 @@ async def test_compute_solar_events_preserves_unresolved_user_anchors() -> None:
     assert events.dusk == base.replace(hour=21)
     assert events.raw_sunrise == base.replace(hour=4)
     assert events.raw_sunset == base.replace(hour=20)
+
+
+@pytest.mark.asyncio
+async def test_compute_solar_events_populates_daylight_window_cache_once_per_day() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    controller = Controller(
+        make_hass(),
+        make_entry(options={CONF_DAYLIGHT_MIN: 480.0, CONF_DAYLIGHT_MAX: 960.0}),
+    )
+    location = SimpleNamespace(observer=object(), timezone=UTC)
+
+    with (
+        patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", return_value=base.replace(hour=3)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_elevation", return_value=50.0),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_sunset", return_value=base.replace(hour=20)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_dusk", return_value=base.replace(hour=21)),
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.resolve_anchor",
+            side_effect=[base.replace(hour=5), base.replace(hour=19), base.replace(hour=5), base.replace(hour=19)],
+        ),
+        patch.object(controller, "_async_get_visible_sun_events", AsyncMock(return_value=(None, None))),
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.synthesize_daylight_window",
+            wraps=synthesize_daylight_window,
+        ) as synthesize,
+    ):
+        await controller._async_compute_solar_events(date(2024, 6, 21), location, UTC)
+        await controller._async_compute_solar_events(date(2024, 6, 21), location, UTC)
+
+    assert synthesize.call_count == 2
+    assert controller._daylight_window_cache_key == (
+        date(2024, 6, 21),
+        hash(tuple(sorted(controller.entry.options.items()))),
+    )
+    assert controller._daylight_window_real is not None
+    assert controller._daylight_window_user is not None
+    assert controller._daylight_window_real.effective_sunrise == base.replace(hour=4)
+    assert controller._daylight_window_user.effective_sunrise == base.replace(hour=5)
+
+
+@pytest.mark.asyncio
+async def test_compute_solar_events_daylight_user_window_falls_back_to_real_on_value_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    controller = Controller(make_hass(), make_entry())
+    location = SimpleNamespace(observer=object(), timezone=UTC)
+    real_window = DaylightWindow(
+        effective_dawn=base.replace(hour=3),
+        effective_sunrise=base.replace(hour=4),
+        effective_sunset=base.replace(hour=20),
+        effective_dusk=base.replace(hour=21),
+    )
+
+    with (
+        patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", return_value=base.replace(hour=3)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_elevation", return_value=50.0),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_sunset", return_value=base.replace(hour=20)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_dusk", return_value=base.replace(hour=21)),
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.resolve_anchor",
+            side_effect=[base.replace(hour=5), base.replace(hour=19)],
+        ),
+        patch.object(controller, "_async_get_visible_sun_events", AsyncMock(return_value=(None, None))),
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.synthesize_daylight_window",
+            side_effect=[real_window, ValueError("inverted")],
+        ),
+        caplog.at_level("WARNING"),
+    ):
+        await controller._async_compute_solar_events(date(2024, 6, 21), location, UTC)
+
+    assert controller._daylight_window_real is real_window
+    assert controller._daylight_window_user is real_window
+    assert caplog.text.count("Failed to synthesize user daylight window") == 1
 
 
 @pytest.mark.asyncio
@@ -404,6 +486,28 @@ def test_controller_config_updated_bounces_timer_on_interval_change() -> None:
     assert track.call_count == 2
     assert controller._current_interval_seconds == 30
     assert controller._interval_unsubscriber is second_unsub
+
+
+def test_controller_config_updated_clears_daylight_window_cache() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    controller = Controller(make_hass(), make_entry(options={CONF_INTERVAL: 90}))
+    window = DaylightWindow(
+        effective_dawn=base.replace(hour=3),
+        effective_sunrise=base.replace(hour=4),
+        effective_sunset=base.replace(hour=20),
+        effective_dusk=base.replace(hour=21),
+    )
+    controller._last_options_snapshot = {CONF_INTERVAL: 90}
+    controller._daylight_window_cache_key = (date(2024, 6, 21), 1)
+    controller._daylight_window_real = window
+    controller._daylight_window_user = window
+
+    object.__setattr__(controller.entry, "options", {CONF_INTERVAL: 30})
+    controller._on_controller_config_updated(ControllerConfigUpdated())
+
+    assert controller._daylight_window_cache_key is None
+    assert controller._daylight_window_real is None
+    assert controller._daylight_window_user is None
 
 
 def test_controller_config_updated_noop_when_interval_unchanged() -> None:
