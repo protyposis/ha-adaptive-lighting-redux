@@ -42,9 +42,7 @@ def synthesize_daylight_window(
     limits: DaylightLimitsConfig,
 ) -> DaylightWindow:
     if raw_sunrise is not None and raw_sunset is not None and raw_sunrise > raw_sunset:
-        raise ValueError(
-            f"raw_sunrise ({raw_sunrise}) is after raw_sunset ({raw_sunset})"
-        )
+        raise ValueError(f"raw_sunrise ({raw_sunrise}) is after raw_sunset ({raw_sunset})")
 
     both_present = raw_sunrise is not None and raw_sunset is not None
     neither_present = raw_sunrise is None and raw_sunset is None

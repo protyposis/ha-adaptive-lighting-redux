@@ -103,8 +103,6 @@ from .workarounds import resolve_workaround_type
 
 _LOGGER = logging.getLogger(__name__)
 
-_FALLBACK_SUNRISE_TIME = time(6, 0)
-_FALLBACK_SUNSET_TIME = time(18, 0)
 
 type _EntityId = str
 type _Unsub = Callable[[], None]
@@ -420,7 +418,7 @@ class Controller:
                     return visible_sunset
                 return None
 
-            resolved_sunrise, _sr_fb = await self.hass.async_add_executor_job(
+            resolved_sunrise = await self.hass.async_add_executor_job(
                 lambda: resolve_anchor(
                     sunrise_event,
                     observer,
@@ -428,12 +426,11 @@ class Controller:
                     offset_minutes=sunrise_offset,
                     earliest=earliest_sunrise,
                     latest=latest_sunrise,
-                    fallback_default=_FALLBACK_SUNRISE_TIME,
                     visible_event_provider=_visible_provider,
                     tz=tzinfo,
                 )
             )
-            resolved_sunset, _ss_fb = await self.hass.async_add_executor_job(
+            resolved_sunset = await self.hass.async_add_executor_job(
                 lambda: resolve_anchor(
                     sunset_event,
                     observer,
@@ -441,7 +438,6 @@ class Controller:
                     offset_minutes=sunset_offset,
                     earliest=earliest_sunset,
                     latest=latest_sunset,
-                    fallback_default=_FALLBACK_SUNSET_TIME,
                     visible_event_provider=_visible_provider,
                     tz=tzinfo,
                 )
@@ -452,8 +448,8 @@ class Controller:
             astral_dusk_civil = dt_util.as_utc(solar["dusk"])
             astral_sunrise = dt_util.as_utc(solar["sunrise"])
             astral_sunset = dt_util.as_utc(solar["sunset"])
-            sunrise_utc = dt_util.as_utc(resolved_sunrise)
-            sunset_utc = dt_util.as_utc(resolved_sunset)
+            sunrise_utc = dt_util.as_utc(resolved_sunrise) if resolved_sunrise is not None else astral_sunrise
+            sunset_utc = dt_util.as_utc(resolved_sunset) if resolved_sunset is not None else astral_sunset
 
             nautical_dusk = await self.hass.async_add_executor_job(
                 lambda: astral_dusk(observer, date=today, depression=12, tzinfo=tzinfo)

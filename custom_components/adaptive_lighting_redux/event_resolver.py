@@ -4,13 +4,14 @@ No Home Assistant imports. Imported by the controller to compute brightness
 anchors per tick and by tests for behavioural verification.
 
 Resolution order is: compute event -> apply offset -> apply earliest clamp ->
-apply latest clamp. Clamping never sets ``used_fallback``; only walking past
-the primary entry of the per-event fallback chain (or hitting the ultimate
-``fallback_default``, or a visible-event provider miss) does.
+apply latest clamp.
 
 When both ``earliest`` and ``latest`` are set, the caller MUST guarantee
 ``earliest < latest``. The resolver does not silently swap or repair an
 inverted window — that is a config-flow validation responsibility.
+
+Returns ``None`` when the event (and its entire fallback chain) cannot be
+computed for the given observer and day (e.g. polar day/night).
 """
 
 from __future__ import annotations
@@ -43,22 +44,21 @@ def resolve_anchor(
     offset_minutes: int,
     earliest: time | None,
     latest: time | None,
-    fallback_default: time,
     visible_event_provider: VisibleEventProvider | None,
     tz: tzinfo,
-) -> tuple[datetime, bool]:
+) -> datetime | None:
     """Resolve *event_id* on *day* to a UTC datetime, with offset and clamps.
 
-    Returns ``(resolved_utc, used_fallback)``. ``used_fallback`` is True when
-    the primary event was unavailable (polar day/night) or the visible-event
-    provider returned no value, forcing a chain walk or default-time fallback.
+    Returns ``None`` when the event and its entire fallback chain cannot be
+    computed (e.g. polar day/night exhausts all candidates).
     """
     _validate_window(earliest, latest)
 
-    base, used_fallback = _compute_event(event_id, observer, day, fallback_default, visible_event_provider, tz)
+    base = _compute_event(event_id, observer, day, visible_event_provider, tz)
+    if base is None:
+        return None
     shifted = base + timedelta(minutes=offset_minutes)
-    final = _apply_window(shifted, earliest, latest, day, tz)
-    return final, used_fallback
+    return _apply_window(shifted, earliest, latest, day, tz)
 
 
 def _validate_window(earliest: time | None, latest: time | None) -> None:
@@ -71,44 +71,39 @@ def _compute_event(
     event_id: SunEventId,
     observer: Observer,
     day: date,
-    fallback_default: time,
     visible_event_provider: VisibleEventProvider | None,
     tz: tzinfo,
-) -> tuple[datetime, bool]:
+) -> datetime | None:
     if event_id in (SunEventId.VISIBLE_SUNRISE, SunEventId.VISIBLE_SUNSET):
-        return _compute_visible(event_id, observer, day, fallback_default, visible_event_provider, tz)
+        return _compute_visible(event_id, observer, day, visible_event_provider)
 
     chain = _chain_for(event_id)
-    for index, candidate in enumerate(chain):
+    for candidate in chain:
         try:
-            value = _compute_primitive(candidate, observer, day)
+            return _compute_primitive(candidate, observer, day)
         except ValueError:
             continue
-        return value, index > 0
-    return _local_to_utc(day, fallback_default, tz), True
+    return None
 
 
 def _compute_visible(
     event_id: SunEventId,
     observer: Observer,
     day: date,
-    fallback_default: time,
     visible_event_provider: VisibleEventProvider | None,
-    tz: tzinfo,
-) -> tuple[datetime, bool]:
+) -> datetime | None:
     if visible_event_provider is not None:
         provided = visible_event_provider(event_id, day)
         if provided is not None:
-            return provided, False
+            return provided
     plain = SunEventId.SUNRISE if event_id is SunEventId.VISIBLE_SUNRISE else SunEventId.SUNSET
     chain = _chain_for(plain)
     for candidate in chain:
         try:
-            value = _compute_primitive(candidate, observer, day)
+            return _compute_primitive(candidate, observer, day)
         except ValueError:
             continue
-        return value, True
-    return _local_to_utc(day, fallback_default, tz), True
+    return None
 
 
 def _chain_for(event_id: SunEventId) -> tuple[SunEventId, ...]:

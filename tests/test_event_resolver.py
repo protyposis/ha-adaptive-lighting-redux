@@ -194,15 +194,14 @@ def test_offset_applied_before_clamp() -> None:
     assert local.time() == earliest
 
 
-def test_polar_day_walks_fallback_chain() -> None:
-    """At lat=78° on summer solstice the chosen morning event may not exist."""
+def test_polar_day_walks_fallback_chain_returns_none() -> None:
+    """At lat=78° on summer solstice the entire morning chain fails → None."""
     result = _resolve(
         SunEventId.BLUE_HOUR_START_MORNING,
         observer=ARCTIC_OBS,
         day=SUMMER_DAY,
     )
-    assert result is not None
-    assert result.tzinfo is not None
+    assert result is None
 
 
 def test_polar_day_ultimate_fallback_returns_none() -> None:
@@ -222,8 +221,8 @@ def test_polar_night_walks_fallback_chain_for_evening() -> None:
         observer=ARCTIC_OBS,
         day=WINTER_DAY,
     )
-    # Chain walk may succeed or return None; either way no exception
-    assert result is None or result.tzinfo is not None
+    assert result is not None
+    assert result.tzinfo is not None
 
 
 def test_polar_night_ultimate_fallback_for_sunset_returns_none() -> None:
