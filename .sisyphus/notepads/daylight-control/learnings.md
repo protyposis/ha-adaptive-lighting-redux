@@ -78,3 +78,9 @@
 - `ControllerTick.solar_events` and `ControllerTick.sun_position` are now Optional so interval ticks can represent polar/no-event days without using a `0.0` sentinel at dispatch.
 - `_async_handle_interval` always dispatches after fetching sun elevation; it only calls `SunTracker.sun_position` when `solar_events`, `solar_events.sunrise`, and `solar_events.sunset` are all present.
 - Daylight windows in ticks come directly from the controller cache attributes; tests cover `solar_events=None` and missing-sunrise payloads.
+
+## T12 — Optional solar events in adaptive-value paths
+
+- Controller now centralizes sunrise/sunset guarding in `_safe_sun_position(now, events)`, so the only direct `SunTracker.sun_position` call is behind a `events + sunrise + sunset` check.
+- `async_refresh`, `async_get_current_adaptive_values`, `async_compute_adaptive_patch`, and `_async_apply_tick` all pass `sun_pos=None` through to `compute_from_position` when solar events are missing or degenerate.
+- `async_compute_adaptive_patch` can now return a valid brightness patch with `solar_events=None`; color temperature still follows true sun elevation from `_async_get_sun_elevation_deg`.

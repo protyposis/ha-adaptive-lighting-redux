@@ -313,6 +313,37 @@ async def test_async_refresh_applies_to_on_lights() -> None:
 
 
 @pytest.mark.asyncio
+async def test_async_refresh_handles_none_solar_events() -> None:
+    hass = make_hass()
+    entry = make_entry()
+    controller = Controller(hass, entry)
+    light = make_managed_light("light.test", is_on=True)
+    controller._lights["light.test"] = light
+    hass.states.get.return_value = make_state(
+        "light.test",
+        STATE_ON,
+        {"supported_color_modes": ["brightness"]},
+    )
+    light._capabilities = LightCapabilities(
+        entity_id="light.test",
+        supported_color_modes=frozenset({"brightness"}),
+    )
+    decision = AdaptationDecision("light.test", {"brightness": 123})
+    controller.light_controller.async_apply = AsyncMock()
+
+    with (
+        patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=None)),
+        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
+        patch.object(controller, "_build_decision", return_value=decision),
+        patch("custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position") as sun_position,
+    ):
+        await controller.async_refresh(["light.test"])
+
+    sun_position.assert_not_called()
+    controller.light_controller.async_apply.assert_awaited_once_with(decision)
+
+
+@pytest.mark.asyncio
 async def test_async_refresh_skips_when_decision_matches_last_applied() -> None:
     hass = make_hass()
     entry = make_entry()
@@ -339,6 +370,29 @@ async def test_async_refresh_skips_when_decision_matches_last_applied() -> None:
         await controller.async_refresh()
 
     controller.light_controller.async_apply.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_async_compute_adaptive_patch_handles_none_solar_events() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    light._capabilities = LightCapabilities(
+        entity_id="light.test",
+        supported_color_modes=frozenset({"brightness"}),
+    )
+    controller._lights["light.test"] = light
+
+    with (
+        patch.object(controller, "_is_enabled", return_value=True),
+        patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=None)),
+        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
+        patch("custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position") as sun_position,
+    ):
+        patch_data = await controller.async_compute_adaptive_patch("light.test")
+
+    sun_position.assert_not_called()
+    assert patch_data is not None
+    assert "brightness" in patch_data
 
 
 @pytest.mark.asyncio

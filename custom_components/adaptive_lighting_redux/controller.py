@@ -251,13 +251,11 @@ class Controller:
     ) -> None:
         """Compute and apply current adaptive values to managed lights."""
         today_events = await self._async_get_solar_events()
-        if today_events is None:
-            return
 
         now = dt_util.utcnow()
         configured_transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
         transition = transition_override if transition_override is not None else configured_transition
-        sun_pos = SunTracker.sun_position(now, today_events)
+        sun_pos = self._safe_sun_position(now, today_events)
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
 
         targets = entity_ids or self.managed_entity_ids
@@ -393,6 +391,11 @@ class Controller:
 
     def get_light(self, entity_id: str) -> ManagedLight | None:
         return self._lights.get(entity_id)
+
+    def _safe_sun_position(self, now: datetime, events: SolarEvents | None) -> float | None:
+        if events is not None and events.sunrise is not None and events.sunset is not None:
+            return SunTracker.sun_position(now, events)
+        return None
 
     def _is_enabled(self, entity_id: str) -> bool:
         subentry_id = self._subentry_ids.get(entity_id, "")
@@ -602,12 +605,11 @@ class Controller:
 
     async def async_get_current_adaptive_values(self, entity_id: str) -> AdaptiveValues | None:
         today_events = await self._async_get_solar_events()
-        if today_events is None:
-            return None
         now = dt_util.utcnow()
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
+        sun_pos = self._safe_sun_position(now, today_events)
         return SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-            SunTracker.sun_position(now, today_events),
+            sun_pos,
             sun_elevation_deg,
             now=now,
             events=today_events,
@@ -826,16 +828,15 @@ class Controller:
             return None
 
         today_events = await self._async_get_solar_events()
-        if today_events is None:
-            return None
 
         if light.capabilities is None:
             await light.async_fetch_capabilities(self.hass)
 
         now = dt_util.utcnow()
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
+        sun_pos = self._safe_sun_position(now, today_events)
         adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-            SunTracker.sun_position(now, today_events),
+            sun_pos,
             sun_elevation_deg,
             now=now,
             events=today_events,
@@ -881,10 +882,7 @@ class Controller:
         async def _fire() -> None:
             solar_events = await self._async_get_solar_events()
             transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
-            if solar_events is not None and solar_events.sunrise is not None and solar_events.sunset is not None:
-                sun_pos = SunTracker.sun_position(now, solar_events)
-            else:
-                sun_pos = None
+            sun_pos = self._safe_sun_position(now, solar_events)
             sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
             self.dispatcher.dispatch(
                 ControllerTick(
