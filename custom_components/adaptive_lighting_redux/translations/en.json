@@ -51,6 +51,25 @@
               "latest_sunset": "Never let the resolved sunset be later than this clock time. Leave empty to always follow the sun."
             }
           },
+          "daylight_control": {
+            "name": "Daylight Control",
+            "data": {
+              "daylight_min": "Minimum daylight length (h)",
+              "daylight_max": "Maximum daylight length (h)",
+              "morning_ramp_min": "Morning ramp minimum (min)",
+              "morning_ramp_max": "Morning ramp maximum (min)",
+              "evening_ramp_min": "Evening ramp minimum (min)",
+              "evening_ramp_max": "Evening ramp maximum (min)"
+            },
+            "data_description": {
+              "daylight_min": "Shortest daylight period this controller may use, in hours. Paired with the daylight maximum. Default: 8 h.",
+              "daylight_max": "Longest daylight period this controller may use, in hours. Paired with the daylight minimum. Default: 16 h.",
+              "morning_ramp_min": "Shortest sunrise-to-daytime ramp, in minutes. Paired with the morning ramp maximum. Default: 20 min.",
+              "morning_ramp_max": "Longest sunrise-to-daytime ramp, in minutes. Paired with the morning ramp minimum. Default: 1 h 30 min.",
+              "evening_ramp_min": "Shortest daytime-to-night ramp, in minutes. Paired with the evening ramp maximum. Default: 1 h.",
+              "evening_ramp_max": "Longest daytime-to-night ramp, in minutes. Paired with the evening ramp minimum. Default: 4 h."
+            }
+          },
           "sleep": {
             "name": "Sleep mode",
             "data": {
@@ -139,6 +158,25 @@
               "latest_sunrise": "Never let the resolved sunrise be later than this clock time. Leave empty to always follow the sun.",
               "earliest_sunset": "Never let the resolved sunset be earlier than this clock time. Leave empty to always follow the sun.",
               "latest_sunset": "Never let the resolved sunset be later than this clock time. Leave empty to always follow the sun."
+            }
+          },
+          "daylight_control": {
+            "name": "Daylight Control",
+            "data": {
+              "daylight_min": "Minimum daylight length (h)",
+              "daylight_max": "Maximum daylight length (h)",
+              "morning_ramp_min": "Morning ramp minimum (min)",
+              "morning_ramp_max": "Morning ramp maximum (min)",
+              "evening_ramp_min": "Evening ramp minimum (min)",
+              "evening_ramp_max": "Evening ramp maximum (min)"
+            },
+            "data_description": {
+              "daylight_min": "Shortest daylight period this controller may use, in hours. Paired with the daylight maximum. Default: 8 h.",
+              "daylight_max": "Longest daylight period this controller may use, in hours. Paired with the daylight minimum. Default: 16 h.",
+              "morning_ramp_min": "Shortest sunrise-to-daytime ramp, in minutes. Paired with the morning ramp maximum. Default: 20 min.",
+              "morning_ramp_max": "Longest sunrise-to-daytime ramp, in minutes. Paired with the morning ramp minimum. Default: 1 h 30 min.",
+              "evening_ramp_min": "Shortest daytime-to-night ramp, in minutes. Paired with the evening ramp maximum. Default: 1 h.",
+              "evening_ramp_max": "Longest daytime-to-night ramp, in minutes. Paired with the evening ramp minimum. Default: 4 h."
             }
           },
           "sleep": {
