@@ -8,11 +8,13 @@ import pytest
 from adaptive_lighting_redux.daylight_control import DaylightWindow
 from adaptive_lighting_redux.sun_tracker import (
     AdaptiveValues,
+    CurveConfig,
+    LightClamp,
     SolarEvents,
-    SunConfig,
     SunTracker,
     _circadian_color_temp,
     _parabola,
+    clamp_adaptive_values,
 )
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -30,7 +32,7 @@ def make_events(dawn_h=4, sunrise_h=5, noon_h=12, sunset_h=20, dusk_h=21) -> Sol
     )
 
 
-def make_config(**overrides) -> SunConfig:
+def make_config(**overrides) -> CurveConfig:
     defaults = dict(
         min_color_temp=2700,
         max_color_temp=6500,
@@ -41,7 +43,7 @@ def make_config(**overrides) -> SunConfig:
         brightness_mode="natural",
     )
     defaults.update(overrides)
-    return SunConfig(**defaults)
+    return CurveConfig(**defaults)
 
 
 def make_tracker(**config_overrides) -> SunTracker:
@@ -74,12 +76,12 @@ def test_solar_events_invalid_order_raises() -> None:
         )
 
 
-# ── SunConfig validation ──────────────────────────────────────────────────────
+# ── CurveConfig validation ──────────────────────────────────────────────────────
 
 
 def test_sun_config_invalid_color_temp_order() -> None:
     with pytest.raises(ValueError, match="min_color_temp"):
-        SunConfig(
+        CurveConfig(
             min_color_temp=6500,
             max_color_temp=2700,
             min_brightness=10,
@@ -91,7 +93,7 @@ def test_sun_config_invalid_color_temp_order() -> None:
 
 def test_sun_config_invalid_brightness_range() -> None:
     with pytest.raises(ValueError, match="brightness"):
-        SunConfig(
+        CurveConfig(
             min_color_temp=2700,
             max_color_temp=6500,
             min_brightness=80,
@@ -558,7 +560,7 @@ def make_events_with_ramps(
     )
 
 
-def make_ct_config(min_ct: int = 2700, max_ct: int = 6500) -> SunConfig:
+def make_ct_config(min_ct: int = 2700, max_ct: int = 6500) -> CurveConfig:
     return make_config(min_color_temp=min_ct, max_color_temp=max_ct)
 
 
@@ -683,3 +685,56 @@ def test_compute_from_position_circadian_mode_no_events_falls_back_to_elevation(
     tracker = SunTracker(make_config(color_mode="circadian"))
     result = tracker.compute_from_position(1.0, 35.0, now=at_hour(12), events=None)
     assert result.color_temp_kelvin == make_config().max_color_temp
+
+
+# ── clamp_adaptive_values ─────────────────────────────────────────────────────
+
+_BASE = AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.5)
+
+
+def test_clamp_all_none_returns_same_object() -> None:
+    result = clamp_adaptive_values(_BASE, LightClamp())
+    assert result is _BASE
+
+
+def test_clamp_min_brightness_clamps_up() -> None:
+    result = clamp_adaptive_values(_BASE, LightClamp(min_brightness=70))
+    assert result.brightness_pct == 70
+    assert result.color_temp_kelvin == 4000
+    assert result.sun_position == 0.5
+
+
+def test_clamp_max_brightness_clamps_down() -> None:
+    result = clamp_adaptive_values(_BASE, LightClamp(max_brightness=30))
+    assert result.brightness_pct == 30
+
+
+def test_clamp_min_color_temp_clamps_up() -> None:
+    result = clamp_adaptive_values(_BASE, LightClamp(min_color_temp=5000))
+    assert result.color_temp_kelvin == 5000
+    assert result.brightness_pct == 50
+
+
+def test_clamp_max_color_temp_clamps_down() -> None:
+    result = clamp_adaptive_values(_BASE, LightClamp(max_color_temp=3000))
+    assert result.color_temp_kelvin == 3000
+
+
+def test_clamp_multiple_overrides_applied_together() -> None:
+    result = clamp_adaptive_values(_BASE, LightClamp(min_brightness=60, max_color_temp=3500))
+    assert result.brightness_pct == 60
+    assert result.color_temp_kelvin == 3500
+    assert result.sun_position == 0.5
+
+
+def test_clamp_sun_position_always_unchanged() -> None:
+    v = AdaptiveValues(brightness_pct=20, color_temp_kelvin=2000, sun_position=-0.8)
+    result = clamp_adaptive_values(v, LightClamp(min_brightness=80, min_color_temp=6000))
+    assert result.sun_position == -0.8
+
+
+def test_clamp_no_change_when_values_already_within_bounds_returns_same_object() -> None:
+    result = clamp_adaptive_values(
+        _BASE, LightClamp(min_brightness=10, max_brightness=90, min_color_temp=2000, max_color_temp=6000)
+    )
+    assert result is _BASE

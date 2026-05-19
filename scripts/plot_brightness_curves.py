@@ -80,7 +80,7 @@ from custom_components.adaptive_lighting_redux.horizon import (  # noqa: E402
 )
 from custom_components.adaptive_lighting_redux.sun_tracker import (  # noqa: E402
     SolarEvents,
-    SunConfig,
+    CurveConfig,
     SunTracker,
 )
 
@@ -384,7 +384,7 @@ def plot(
     sun_positions = [SunTracker.sun_position(t, events) for t in times]
 
     for mode, color, mode_label in zip(modes, colors, mode_labels, strict=True):
-        cfg = SunConfig(
+        cfg = CurveConfig(
             min_color_temp=cfg_base["min_color_temp"],
             max_color_temp=cfg_base["max_color_temp"],
             min_brightness=cfg_base["min_brightness"],

@@ -79,6 +79,15 @@ class ControllerConfigUpdated:
 
 
 @dataclass(frozen=True)
+class SolarEventsRefreshed:
+    """Fired after solar events and daylight window are recomputed for the current day."""
+
+    solar_events: SolarEvents | None
+    daylight_window_real: DaylightWindow | None
+    daylight_window_user: DaylightWindow | None
+
+
+@dataclass(frozen=True)
 class ExternalTurnOnDetected:
     """Fired on off→on for a managed light when the originating context is not AL."""
 
@@ -94,6 +103,7 @@ ALEvent = (
     | SleepModeChanged
     | ConfigUpdated
     | ControllerConfigUpdated
+    | SolarEventsRefreshed
     | ExternalTurnOnDetected
 )
 

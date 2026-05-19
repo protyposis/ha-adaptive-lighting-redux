@@ -116,7 +116,7 @@ from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
 from .services import _async_remove_controller, async_add_controller, async_unload_services
 from .sun_events import SunEventId
-from .sun_tracker import AdaptiveValues, SolarEvents, SunConfig, SunTracker
+from .sun_tracker import AdaptiveValues, CurveConfig, SolarEvents, SunTracker
 from .switch import is_adaptation_enabled
 from .workarounds import resolve_workaround_type
 
@@ -641,15 +641,15 @@ class Controller:
             _LOGGER.debug("Visible sunrise/sunset unavailable for %s: %s", self.entry_id, exc)
             return None, None
 
-    def get_sun_config(self, entity_id: str) -> SunConfig:
+    def get_sun_config(self, entity_id: str) -> CurveConfig:
         return self._get_sun_config(entity_id)
 
-    def _get_sun_config(self, entity_id: str) -> SunConfig:
+    def _get_sun_config(self, entity_id: str) -> CurveConfig:
         """Return effective sun config for a light."""
         options = self.entry.options
         light = self._lights.get(entity_id)
         overrides = light.overrides if light is not None else None
-        return SunConfig(
+        return CurveConfig(
             min_color_temp=overrides.min_color_temp
             if overrides and overrides.min_color_temp is not None
             else int(options.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP)),

@@ -13,12 +13,12 @@ for path in (PROJECT_ROOT, PROJECT_ROOT / "custom_components"):
     if path_str not in sys.path:
         sys.path.insert(0, path_str)
 
-from adaptive_lighting_redux.sun_tracker import SunConfig  # noqa: E402
+from adaptive_lighting_redux.sun_tracker import CurveConfig  # noqa: E402
 
 
 @pytest.fixture
-def default_sun_config() -> SunConfig:
-    return SunConfig(
+def default_sun_config() -> CurveConfig:
+    return CurveConfig(
         min_color_temp=2700,
         max_color_temp=6500,
         min_brightness=1,

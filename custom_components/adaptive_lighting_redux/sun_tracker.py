@@ -57,7 +57,7 @@ class SolarEvents:
 
 
 @dataclass(frozen=True)
-class SunConfig:
+class CurveConfig:
     """Configuration for the sun tracker."""
 
     min_color_temp: int  # Kelvin, warmest (e.g. 2700)
@@ -85,6 +85,38 @@ class AdaptiveValues:
     sun_position: float  # -1.0 to 1.0 (informational)
 
 
+@dataclass(frozen=True)
+class LightClamp:
+    """Per-light min/max overrides applied after shared curve computation."""
+
+    min_brightness: int | None = None
+    max_brightness: int | None = None
+    min_color_temp: int | None = None
+    max_color_temp: int | None = None
+
+
+def clamp_adaptive_values(values: AdaptiveValues, clamp: LightClamp) -> AdaptiveValues:
+    brightness = values.brightness_pct
+    color_temp = values.color_temp_kelvin
+
+    if clamp.min_brightness is not None:
+        brightness = max(brightness, clamp.min_brightness)
+    if clamp.max_brightness is not None:
+        brightness = min(brightness, clamp.max_brightness)
+    if clamp.min_color_temp is not None:
+        color_temp = max(color_temp, clamp.min_color_temp)
+    if clamp.max_color_temp is not None:
+        color_temp = min(color_temp, clamp.max_color_temp)
+
+    if brightness == values.brightness_pct and color_temp == values.color_temp_kelvin:
+        return values
+    return AdaptiveValues(
+        brightness_pct=brightness,
+        color_temp_kelvin=color_temp,
+        sun_position=values.sun_position,
+    )
+
+
 # ── Core computation ──────────────────────────────────────────────────────────
 
 
@@ -100,7 +132,7 @@ class SunTracker:
          independent of configured anchors so CT always tracks the real sun.
     """
 
-    def __init__(self, config: SunConfig) -> None:
+    def __init__(self, config: CurveConfig) -> None:
         self._config = config
 
     def compute_from_position(
@@ -161,7 +193,7 @@ class SunTracker:
     @staticmethod
     def _compute_brightness(
         sun_pos: float | None,
-        cfg: SunConfig,
+        cfg: CurveConfig,
         now: datetime,
         events: SolarEvents | None,
         current_elevation_deg: float,
@@ -193,7 +225,7 @@ class SunTracker:
         return max(bmin, min(bmax, round(raw)))
 
     @staticmethod
-    def _compute_color_temp_from_elevation(sun_elevation_deg: float, cfg: SunConfig) -> int:
+    def _compute_color_temp_from_elevation(sun_elevation_deg: float, cfg: CurveConfig) -> int:
         """Map true sun elevation -> color_temp_kelvin via linear ramp -6 deg .. +30 deg, snapped to 50 K."""
         tmin = cfg.min_color_temp
         tmax = cfg.max_color_temp
@@ -295,7 +327,7 @@ def _circadian_brightness(now: datetime, events: SolarEvents, bmin: int, bmax: i
     return float(bmin)
 
 
-def _circadian_color_temp(now: datetime, events: SolarEvents, cfg: SunConfig) -> int:
+def _circadian_color_temp(now: datetime, events: SolarEvents, cfg: CurveConfig) -> int:
     morning_start = events.morning_ramp_start
     morning_end = events.morning_ramp_end
     evening_start = events.evening_ramp_start
