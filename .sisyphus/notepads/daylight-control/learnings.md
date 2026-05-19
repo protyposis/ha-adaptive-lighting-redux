@@ -97,3 +97,18 @@
 - For polar/degenerate cases, the script keeps `dawn`/`dusk` non-Optional by falling back through `dawn -> sunrise -> noon` and `dusk -> sunset -> noon`, while preserving `sunrise`/`sunset` as Optional.
 - Pyright wanted the brightness-mode loop to carry the literal union type; typing the `modes` tuple as `Literal["natural", "linear", "tanh", "circadian"]` kept the script clean without suppressions.
 - `python3 scripts/plot_brightness_curves.py --help`, `pyright`, `ruff check`, and LSP diagnostics all passed after the update.
+
+## T15 — Tick lifecycle and DaylightWindow integration tests (2026-05-19)
+
+- 8 new integration tests added in `tests/integration/test_tick_lifecycle.py`
+- `_async_handle_interval(now)` is the entry point to trigger a tick synchronously in tests; follow with `await hass.async_block_till_done()` to flush the created task
+- Cache identity test: capture `controller._daylight_window_real` before and after second tick; `is` check confirms same object (cache hit)
+- Day rollover: pass different `datetime` objects with different `.date()` values; the cache key includes `(today, options_hash)` so different dates produce different objects
+- Options-update invalidation: `hass.config_entries.async_update_entry(entry, options=new_options)` triggers the HA update listener which calls `_on_controller_config_updated`, setting `_daylight_window_real = None`
+- Polar simulation: patch `astral_dawn/sunrise/sunset/dusk` in `custom_components.adaptive_lighting_redux.controller` to `side_effect=ValueError("polar")`; `astral_elevation` can also be patched for polar night negative elevation
+- Dedup warning test: patch `synthesize_daylight_window` in `controller` module (not `daylight_control`); reset `_daylight_window_cache_key/real/user` to `None` before each tick to force recompute; warning fires once per day via `_daylight_user_error_logged_date` guard
+- `_real_synthesize_daylight_window` imported at module level as alias to avoid in-function imports
+- `DaylightLimitsConfig` must be imported for typed patch function signature
+- `DEFAULT_ADAPT_MODE` not needed in options dict — `AdaptMode.ADAPT_PARTIAL` used directly
+- `SunEventId` not needed directly — `DEFAULT_SUNRISE_EVENT.value` / `DEFAULT_SUNSET_EVENT.value` used as strings
+- All 5 checks pass: 590 unit tests + 92 integration tests
