@@ -64,9 +64,6 @@ from custom_components.adaptive_lighting_redux.daylight_control import (
     DaylightLimitsConfig,
     DaylightWindow,
 )
-from custom_components.adaptive_lighting_redux.daylight_control import (
-    synthesize_daylight_window as _real_synthesize_daylight_window,
-)
 from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
@@ -199,36 +196,30 @@ async def test_tick_payload_has_7_fields_and_daylight_windows(hass: HomeAssistan
 
 async def test_daily_cache_reuse_same_object(hass: HomeAssistant) -> None:
     """Two ticks on the same day reuse the same DaylightWindow object (cache hit)."""
+    mock_loc = _make_location()
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
             [_make_demo_light("cache_reuse_a", "Cache Reuse A")],
+            location=mock_loc,
         )
 
     controller = entry.runtime_data
     now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
-    mock_loc = _make_location()
 
-    with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
-    ):
-        controller._async_handle_interval(now)
-        await hass.async_block_till_done()
+    window_after_setup = controller._daylight_window_real
+    assert window_after_setup is not None
 
+    controller._async_handle_interval(now)
+    await hass.async_block_till_done()
     window_after_first = controller._daylight_window_real
 
-    with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
-    ):
-        controller._async_handle_interval(now + datetime.timedelta(minutes=90))
-        await hass.async_block_till_done()
-
+    controller._async_handle_interval(now + datetime.timedelta(minutes=90))
+    await hass.async_block_till_done()
     window_after_second = controller._daylight_window_real
 
-    assert window_after_first is window_after_second
-    assert window_after_first is not None
+    assert window_after_first is window_after_setup
+    assert window_after_second is window_after_setup
 
 
 async def test_day_rollover_recomputes_cache(hass: HomeAssistant) -> None:
@@ -255,8 +246,7 @@ async def test_day_rollover_recomputes_cache(hass: HomeAssistant) -> None:
             side_effect=lambda tzinfo: day1.astimezone(tzinfo),
         ),
     ):
-        controller._async_handle_interval(day1)
-        await hass.async_block_till_done()
+        await controller._async_refresh_solar_events()
 
     window_day1 = controller._daylight_window_real
 
@@ -270,8 +260,7 @@ async def test_day_rollover_recomputes_cache(hass: HomeAssistant) -> None:
             side_effect=lambda tzinfo: day2.astimezone(tzinfo),
         ),
     ):
-        controller._async_handle_interval(day2)
-        await hass.async_block_till_done()
+        await controller._async_refresh_solar_events()
 
     window_day2 = controller._daylight_window_real
 
@@ -281,33 +270,29 @@ async def test_day_rollover_recomputes_cache(hass: HomeAssistant) -> None:
 
 
 async def test_options_update_clears_daylight_window_cache(hass: HomeAssistant) -> None:
-    """Updating controller options clears the DaylightWindow cache."""
+    """Updating controller options triggers a solar-events refresh."""
+    mock_loc = _make_location()
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
             [_make_demo_light("opts_update_a", "Opts Update A")],
+            location=mock_loc,
         )
 
     controller = entry.runtime_data
-    now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
-    mock_loc = _make_location()
-
-    with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
-    ):
-        controller._async_handle_interval(now)
-        await hass.async_block_till_done()
-
     assert controller._daylight_window_real is not None
 
     new_options = dict(_CONTROLLER_OPTIONS)
     new_options[CONF_TRANSITION] = DEFAULT_TRANSITION + 5
-    hass.config_entries.async_update_entry(entry, options=new_options)
-    await hass.async_block_till_done()
+    with patch(
+        "homeassistant.helpers.sun.get_astral_location",
+        return_value=(mock_loc, 0),
+    ):
+        hass.config_entries.async_update_entry(entry, options=new_options)
+        await hass.async_block_till_done()
 
-    assert controller._daylight_window_real is None
-    assert controller._daylight_window_user is None
+    assert controller._daylight_window_real is not None
+    assert controller._daylight_window_user is not None
 
 
 async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssistant) -> None:
@@ -347,8 +332,12 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
             side_effect=ValueError("polar"),
         ),
     ):
-        controller._async_handle_interval(now)
-        await hass.async_block_till_done()
+        await controller._async_refresh_solar_events()
+
+    assert controller._solar_events is None
+
+    controller._async_handle_interval(now)
+    await hass.async_block_till_done()
 
     assert len(dispatched) == 1
     tick = dispatched[0]
@@ -398,6 +387,14 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
             return_value=-20.0,
         ),
     ):
+        await controller._async_refresh_solar_events()
+
+    assert controller._solar_events is None
+
+    with patch(
+        "custom_components.adaptive_lighting_redux.controller.astral_elevation",
+        return_value=-20.0,
+    ):
         controller._async_handle_interval(now)
         await hass.async_block_till_done()
 
@@ -411,7 +408,7 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
 async def test_inverted_input_dedup_warning_logged_once_per_day(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """ValueError from synthesize_daylight_window is logged at WARNING once per day, not per tick."""
+    """ValueError from synthesize_daylight_window is logged at WARNING; refresh runs once per day."""
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
@@ -419,10 +416,7 @@ async def test_inverted_input_dedup_warning_logged_once_per_day(
         )
 
     controller = entry.runtime_data
-    now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
     mock_loc = _make_location()
-
-    call_count = 0
 
     def _patched_synthesize(
         raw_sunrise: datetime.datetime | None,
@@ -433,13 +427,7 @@ async def test_inverted_input_dedup_warning_logged_once_per_day(
         noon_elevation_deg: float,
         limits: DaylightLimitsConfig,
     ) -> DaylightWindow:
-        nonlocal call_count
-        call_count += 1
-        if call_count % 2 == 0:
-            raise ValueError("inverted sunrise/sunset for test")
-        return _real_synthesize_daylight_window(
-            raw_sunrise, raw_sunset, raw_dawn, raw_dusk, solar_noon, noon_elevation_deg, limits
-        )
+        raise ValueError("inverted sunrise/sunset for test")
 
     with (
         patch(
@@ -452,12 +440,7 @@ async def test_inverted_input_dedup_warning_logged_once_per_day(
         ),
         caplog.at_level(logging.WARNING, logger="custom_components.adaptive_lighting_redux"),
     ):
-        for _ in range(3):
-            controller._daylight_window_cache_key = None
-            controller._daylight_window_real = None
-            controller._daylight_window_user = None
-            controller._async_handle_interval(now)
-            await hass.async_block_till_done()
+        await controller._async_refresh_solar_events()
 
     warning_records = [
         r for r in caplog.records if r.levelno == logging.WARNING and "inverted sunrise/sunset for test" in r.message

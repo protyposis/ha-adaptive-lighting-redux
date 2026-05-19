@@ -369,11 +369,9 @@ async def test_handle_interval_dispatches_tick_payload_with_daylight_windows(has
     )
     controller._daylight_window_real = window
     controller._daylight_window_user = window
+    controller._solar_events = None
 
-    with (
-        patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=None)),
-        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=12.5)),
-    ):
+    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=12.5)):
         controller._async_handle_interval(now)
         await hass.async_block_till_done()
 
@@ -417,5 +415,5 @@ async def test_color_mode_survives_options_flow(hass: HomeAssistant) -> None:
 
     assert entry.options[CONF_COLOR_MODE] == ColorTemperatureMode.ELEVATION.value
     controller = entry.runtime_data
-    sun_cfg = controller.get_sun_config(next(iter(controller.managed_entity_ids)))
+    sun_cfg = controller.get_curve_config()
     assert sun_cfg.color_mode == "elevation"

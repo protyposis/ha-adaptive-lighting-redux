@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import Any, TypeVar
 
 from .daylight_control import DaylightWindow
-from .sun_tracker import SolarEvents
+from .sun_tracker import AdaptiveValues, SolarEvents
 
 # ── Event types ───────────────────────────────────────────────────────────────
 
@@ -35,6 +35,7 @@ class ControllerTick:
     sun_elevation_deg: float
     daylight_window_real: DaylightWindow | None
     daylight_window_user: DaylightWindow | None
+    shared_adaptive_values: AdaptiveValues | None = None
 
 
 @dataclass(frozen=True)

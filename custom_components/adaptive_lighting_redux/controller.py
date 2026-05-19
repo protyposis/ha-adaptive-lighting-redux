@@ -5,11 +5,10 @@ from __future__ import annotations
 import contextlib
 import logging
 from collections.abc import Callable, Mapping
-from datetime import date, datetime, time, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
-from astral.location import Location as AstralLocation
 from astral.sun import dawn as astral_dawn
 from astral.sun import dusk as astral_dusk
 from astral.sun import elevation as astral_elevation
@@ -23,6 +22,7 @@ from homeassistant.helpers.area_registry import EVENT_AREA_REGISTRY_UPDATED
 from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
 from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
 from homeassistant.helpers.event import (
+    async_track_point_in_time,
     async_track_state_change_event,
     async_track_time_interval,
 )
@@ -102,6 +102,7 @@ from .dispatcher import (
     LightStateChanged,
     ManualServiceCall,
     SleepModeChanged,
+    SolarEventsRefreshed,
 )
 from .event_resolver import resolve_anchor
 from .external_turn_on import classify_external_turn_on
@@ -116,7 +117,7 @@ from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
 from .services import _async_remove_controller, async_add_controller, async_unload_services
 from .sun_events import SunEventId
-from .sun_tracker import AdaptiveValues, CurveConfig, SolarEvents, SunTracker
+from .sun_tracker import AdaptiveValues, CurveConfig, LightClamp, SolarEvents, SunTracker, clamp_adaptive_values
 from .switch import is_adaptation_enabled
 from .workarounds import resolve_workaround_type
 
@@ -151,11 +152,10 @@ class Controller:
         self._interval_unsubscriber: _Unsub | None = None
         self._current_interval_seconds: int | None = None
         self._last_options_snapshot: dict[str, object] = {}
-        self._solar_events_cache: tuple[date, int, SolarEvents] | None = None
-        self._daylight_window_cache_key: tuple[date, int] | None = None
+        self._solar_events: SolarEvents | None = None
         self._daylight_window_real: DaylightWindow | None = None
         self._daylight_window_user: DaylightWindow | None = None
-        self._daylight_user_error_logged_date: date | None = None
+        self._midnight_unsub: _Unsub | None = None
         self._sun_elevation_cache: tuple[float, float] | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
@@ -210,11 +210,17 @@ class Controller:
 
         async_add_controller(self.hass, self)
 
+        await self._async_refresh_solar_events()
+
         self._last_options_snapshot = dict(self.entry.options)
 
     async def async_unload(self) -> None:
         """Cancel timers, listeners, and services."""
         self._stop_timer()
+
+        if self._midnight_unsub is not None:
+            self._midnight_unsub()
+            self._midnight_unsub = None
 
         self._clear_owned_light_owners(list(self._lights))
 
@@ -253,13 +259,14 @@ class Controller:
         self, entity_ids: list[str] | None = None, *, transition_override: int | None = None
     ) -> None:
         """Compute and apply current adaptive values to managed lights."""
-        today_events = await self._async_get_solar_events()
-
         now = dt_util.utcnow()
         configured_transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
         transition = transition_override if transition_override is not None else configured_transition
-        sun_pos = self._safe_sun_position(now, today_events, self._daylight_window_user)
+        sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
+        shared_values = SunTracker(self._get_curve_config()).compute_from_position(
+            sun_pos, sun_elevation_deg, now=now, events=self._solar_events
+        )
 
         targets = entity_ids or self.managed_entity_ids
         for entity_id in targets:
@@ -280,8 +287,14 @@ class Controller:
             if caps is None:
                 continue
 
-            adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-                sun_pos, sun_elevation_deg, now=now, events=today_events
+            adaptive_values = clamp_adaptive_values(
+                shared_values,
+                LightClamp(
+                    min_brightness=light.overrides.min_brightness,
+                    max_brightness=light.overrides.max_brightness,
+                    min_color_temp=light.overrides.min_color_temp,
+                    max_color_temp=light.overrides.max_color_temp,
+                ),
             )
             light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
             decision = self._build_decision(
@@ -404,23 +417,20 @@ class Controller:
         subentry_id = self._subentry_ids.get(entity_id, "")
         return is_adaptation_enabled(self.hass, self.entry_id, subentry_id)
 
-    async def _async_get_solar_events(self) -> SolarEvents | None:
-        location, _elevation = sun_helper.get_astral_location(self.hass)
+    async def _async_refresh_solar_events(self) -> None:
+        """Recompute solar events and daylight windows for today, then schedule next midnight refresh."""
+        try:
+            location, _elevation = sun_helper.get_astral_location(self.hass)
+        except ValueError:
+            _LOGGER.debug("No location configured, solar events unavailable for %s", self.entry_id)
+            self._solar_events = None
+            self._daylight_window_real = None
+            self._daylight_window_user = None
+            self._schedule_next_midnight_refresh()
+            return
         tz = location.timezone
         tzinfo = ZoneInfo(tz) if isinstance(tz, str) else tz
         today = dt_util.now(tzinfo).date()
-        options_hash = _options_hash(self.entry.options)
-        cached = self._solar_events_cache
-        if cached is not None and cached[0] == today and cached[1] == options_hash:
-            return cached[2]
-        events = await self._async_compute_solar_events(today, location, tzinfo)
-        if events is not None:
-            self._solar_events_cache = (today, options_hash, events)
-        return events
-
-    async def _async_compute_solar_events(
-        self, today: date, location: AstralLocation, tzinfo: tzinfo
-    ) -> SolarEvents | None:
         observer = location.observer
         options = self.entry.options
 
@@ -503,65 +513,29 @@ class Controller:
         user_sunrise: datetime | None = dt_util.as_utc(resolved_sunrise) if resolved_sunrise is not None else None
         user_sunset: datetime | None = dt_util.as_utc(resolved_sunset) if resolved_sunset is not None else None
 
-        self._update_daylight_window_cache(
-            today=today,
-            options_hash=_options_hash(options),
-            raw_sunrise=raw_sunrise,
-            raw_sunset=raw_sunset,
-            user_sunrise=user_sunrise,
-            user_sunset=user_sunset,
-            raw_dawn=raw_dawn,
-            raw_dusk=raw_dusk,
-            raw_solar_noon=raw_solar_noon,
-            noon_elevation_deg=noon_elevation_deg,
-        )
-        if raw_dawn is None or raw_dusk is None or raw_solar_noon is None:
-            return None
-
-        return SolarEvents(
-            dawn=raw_dawn,
-            sunrise=user_sunrise,
-            noon=raw_solar_noon,
-            sunset=user_sunset,
-            dusk=raw_dusk,
-            raw_sunrise=raw_sunrise,
-            raw_sunset=raw_sunset,
-            visible_sunrise=visible_sunrise,
-            visible_sunset=visible_sunset,
-            morning_ramp_start=raw_dawn,
-            morning_ramp_end=raw_sunrise,
-            evening_ramp_start=raw_sunset,
-            evening_ramp_end=raw_dusk,
-        )
-
-    def _update_daylight_window_cache(
-        self,
-        *,
-        today: date,
-        options_hash: int,
-        raw_sunrise: datetime | None,
-        raw_sunset: datetime | None,
-        user_sunrise: datetime | None,
-        user_sunset: datetime | None,
-        raw_dawn: datetime | None,
-        raw_dusk: datetime | None,
-        raw_solar_noon: datetime,
-        noon_elevation_deg: float,
-    ) -> None:
-        cache_key = (today, options_hash)
-        if self._daylight_window_cache_key == cache_key:
+        limits = _daylight_limits_from_options(options)
+        try:
+            daylight_window_real = synthesize_daylight_window(
+                raw_sunrise,
+                raw_sunset,
+                raw_dawn,
+                raw_dusk,
+                raw_solar_noon,
+                noon_elevation_deg,
+                limits,
+            )
+        except ValueError as exc:
+            _LOGGER.warning(
+                "Failed to synthesize daylight window for %s on %s: %s",
+                self.entry_id,
+                today,
+                exc,
+            )
+            self._daylight_window_real = None
+            self._daylight_window_user = None
+            self._solar_events = None
+            self._schedule_next_midnight_refresh()
             return
-
-        limits = _daylight_limits_from_options(self.entry.options)
-        daylight_window_real = synthesize_daylight_window(
-            raw_sunrise,
-            raw_sunset,
-            raw_dawn,
-            raw_dusk,
-            raw_solar_noon,
-            noon_elevation_deg,
-            limits,
-        )
         try:
             daylight_window_user = synthesize_daylight_window(
                 user_sunrise,
@@ -573,19 +547,65 @@ class Controller:
                 limits,
             )
         except ValueError as exc:
-            if self._daylight_user_error_logged_date != today:
-                _LOGGER.warning(
-                    "Failed to synthesize user daylight window for %s on %s; using real daylight window: %s",
-                    self.entry_id,
-                    today,
-                    exc,
-                )
-                self._daylight_user_error_logged_date = today
+            _LOGGER.warning(
+                "Failed to synthesize user daylight window for %s on %s; using real daylight window: %s",
+                self.entry_id,
+                today,
+                exc,
+            )
             daylight_window_user = daylight_window_real
 
-        self._daylight_window_cache_key = cache_key
         self._daylight_window_real = daylight_window_real
         self._daylight_window_user = daylight_window_user
+
+        if raw_dawn is None or raw_dusk is None or raw_solar_noon is None:
+            self._solar_events = None
+        else:
+            self._solar_events = SolarEvents(
+                dawn=raw_dawn,
+                sunrise=user_sunrise,
+                noon=raw_solar_noon,
+                sunset=user_sunset,
+                dusk=raw_dusk,
+                raw_sunrise=raw_sunrise,
+                raw_sunset=raw_sunset,
+                visible_sunrise=visible_sunrise,
+                visible_sunset=visible_sunset,
+                morning_ramp_start=raw_dawn,
+                morning_ramp_end=raw_sunrise,
+                evening_ramp_start=raw_sunset,
+                evening_ramp_end=raw_dusk,
+            )
+
+        self.dispatcher.dispatch(
+            SolarEventsRefreshed(
+                solar_events=self._solar_events,
+                daylight_window_real=self._daylight_window_real,
+                daylight_window_user=self._daylight_window_user,
+            )
+        )
+        self._schedule_next_midnight_refresh()
+
+    def _schedule_next_midnight_refresh(self) -> None:
+        """Schedule the next solar events refresh at the next solar midnight."""
+        if self._midnight_unsub is not None:
+            self._midnight_unsub()
+            self._midnight_unsub = None
+
+        if self._solar_events is not None:
+            target_time = self._solar_events.noon + timedelta(hours=12)
+        else:
+            target_time = dt_util.utcnow() + timedelta(hours=24)
+
+        self._midnight_unsub = async_track_point_in_time(self.hass, self._async_midnight_refresh, target_time)
+
+    @callback
+    def _async_midnight_refresh(self, _now: datetime) -> None:
+        """Trigger a solar events refresh at solar midnight."""
+        self.hass.async_create_task(self._async_refresh_solar_events())
+
+    async def _async_get_solar_events(self) -> SolarEvents | None:
+        return self._solar_events
 
     async def _async_get_sun_elevation_deg(self, now: datetime) -> float:
         # 60 s TTL: per-tick callers (default tick = 90 s; manual refresh bursts
@@ -606,15 +626,23 @@ class Controller:
         return await self._async_get_sun_elevation_deg(dt_util.utcnow())
 
     async def async_get_current_adaptive_values(self, entity_id: str) -> AdaptiveValues | None:
-        today_events = await self._async_get_solar_events()
         now = dt_util.utcnow()
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-        sun_pos = self._safe_sun_position(now, today_events, self._daylight_window_user)
-        return SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-            sun_pos,
-            sun_elevation_deg,
-            now=now,
-            events=today_events,
+        sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
+        light = self._lights.get(entity_id)
+        shared = SunTracker(self._get_curve_config()).compute_from_position(
+            sun_pos, sun_elevation_deg, now=now, events=self._solar_events
+        )
+        if light is None:
+            return shared
+        return clamp_adaptive_values(
+            shared,
+            LightClamp(
+                min_brightness=light.overrides.min_brightness,
+                max_brightness=light.overrides.max_brightness,
+                min_color_temp=light.overrides.min_color_temp,
+                max_color_temp=light.overrides.max_color_temp,
+            ),
         )
 
     async def _async_get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
@@ -641,27 +669,16 @@ class Controller:
             _LOGGER.debug("Visible sunrise/sunset unavailable for %s: %s", self.entry_id, exc)
             return None, None
 
-    def get_sun_config(self, entity_id: str) -> CurveConfig:
-        return self._get_sun_config(entity_id)
+    def get_curve_config(self) -> CurveConfig:
+        return self._get_curve_config()
 
-    def _get_sun_config(self, entity_id: str) -> CurveConfig:
-        """Return effective sun config for a light."""
+    def _get_curve_config(self) -> CurveConfig:
         options = self.entry.options
-        light = self._lights.get(entity_id)
-        overrides = light.overrides if light is not None else None
         return CurveConfig(
-            min_color_temp=overrides.min_color_temp
-            if overrides and overrides.min_color_temp is not None
-            else int(options.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP)),
-            max_color_temp=overrides.max_color_temp
-            if overrides and overrides.max_color_temp is not None
-            else int(options.get(CONF_MAX_COLOR_TEMP, DEFAULT_MAX_COLOR_TEMP)),
-            min_brightness=overrides.min_brightness
-            if overrides and overrides.min_brightness is not None
-            else int(options.get(CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS)),
-            max_brightness=overrides.max_brightness
-            if overrides and overrides.max_brightness is not None
-            else int(options.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS)),
+            min_color_temp=int(options.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP)),
+            max_color_temp=int(options.get(CONF_MAX_COLOR_TEMP, DEFAULT_MAX_COLOR_TEMP)),
+            min_brightness=int(options.get(CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS)),
+            max_brightness=int(options.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS)),
             sleep_color_temp=int(options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
             sleep_brightness=int(options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             brightness_mode=_coerce_brightness_mode(options.get(CONF_BRIGHTNESS_MODE, BrightnessMode.NATURAL)),
@@ -733,10 +750,7 @@ class Controller:
             return
         self._last_options_snapshot = new_options
         self._room_clamp.invalidate()
-        self._solar_events_cache = None
-        self._daylight_window_cache_key = None
-        self._daylight_window_real = None
-        self._daylight_window_user = None
+        self.hass.async_create_task(self._async_refresh_solar_events())
         new_interval = int(new_options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         if self._interval_unsubscriber is not None and new_interval != self._current_interval_seconds:
             self._stop_timer()
@@ -803,8 +817,19 @@ class Controller:
             caps = await light.async_fetch_capabilities(self.hass)
         if caps is None:
             return
-        adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-            tick.sun_position, tick.sun_elevation_deg, now=tick.now, events=tick.solar_events
+        shared = tick.shared_adaptive_values
+        if shared is None:
+            shared = SunTracker(self._get_curve_config()).compute_from_position(
+                tick.sun_position, tick.sun_elevation_deg, now=tick.now, events=tick.solar_events
+            )
+        adaptive_values = clamp_adaptive_values(
+            shared,
+            LightClamp(
+                min_brightness=light.overrides.min_brightness,
+                max_brightness=light.overrides.max_brightness,
+                min_color_temp=light.overrides.min_color_temp,
+                max_color_temp=light.overrides.max_color_temp,
+            ),
         )
         light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
         decision = self._build_decision(
@@ -833,19 +858,23 @@ class Controller:
         if not self._is_enabled(entity_id):
             return None
 
-        today_events = await self._async_get_solar_events()
-
         if light.capabilities is None:
             await light.async_fetch_capabilities(self.hass)
 
         now = dt_util.utcnow()
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-        sun_pos = self._safe_sun_position(now, today_events, self._daylight_window_user)
-        adaptive_values = SunTracker(self._get_sun_config(entity_id)).compute_from_position(
-            sun_pos,
-            sun_elevation_deg,
-            now=now,
-            events=today_events,
+        sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
+        shared_values = SunTracker(self._get_curve_config()).compute_from_position(
+            sun_pos, sun_elevation_deg, now=now, events=self._solar_events
+        )
+        adaptive_values = clamp_adaptive_values(
+            shared_values,
+            LightClamp(
+                min_brightness=light.overrides.min_brightness,
+                max_brightness=light.overrides.max_brightness,
+                min_color_temp=light.overrides.min_color_temp,
+                max_color_temp=light.overrides.max_color_temp,
+            ),
         )
         kelvin_clamp = self._kelvin_clamp_for(entity_id)
         light.record_compute_inputs(adaptive_values, kelvin_clamp)
@@ -886,19 +915,22 @@ class Controller:
         """Compute solar events and fire a ControllerTick."""
 
         async def _fire() -> None:
-            solar_events = await self._async_get_solar_events()
             transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
-            sun_pos = self._safe_sun_position(now, solar_events, self._daylight_window_user)
+            sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
             sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
+            shared_values = SunTracker(self._get_curve_config()).compute_from_position(
+                sun_pos, sun_elevation_deg, now=now, events=self._solar_events
+            )
             self.dispatcher.dispatch(
                 ControllerTick(
                     now=now,
-                    solar_events=solar_events,
+                    solar_events=self._solar_events,
                     transition=transition,
                     sun_position=sun_pos,
                     sun_elevation_deg=sun_elevation_deg,
                     daylight_window_real=self._daylight_window_real,
                     daylight_window_user=self._daylight_window_user,
+                    shared_adaptive_values=shared_values,
                 )
             )
 
@@ -1045,10 +1077,6 @@ def _coerce_optional_time(value: object) -> time | None:
         return time.fromisoformat(str(value))
     except ValueError:
         return None
-
-
-def _options_hash(options: Mapping[str, object]) -> int:
-    return hash(tuple(sorted(options.items())))
 
 
 def _daylight_duration_from_options(options: Mapping[str, object], key: str, default: timedelta) -> timedelta:
