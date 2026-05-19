@@ -33,8 +33,8 @@ class ControllerTick:
     transition: int
     sun_position: float | None
     sun_elevation_deg: float
-    daylight_window_real: DaylightWindow | None = None
-    daylight_window_user: DaylightWindow | None = None
+    daylight_window_real: DaylightWindow | None
+    daylight_window_user: DaylightWindow | None
 
 
 @dataclass(frozen=True)
