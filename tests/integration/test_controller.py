@@ -16,6 +16,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, setup_
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
@@ -41,6 +42,7 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
+    ColorTemperatureMode,
 )
 from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick, SleepModeChanged
@@ -403,3 +405,17 @@ async def test_manual_state_listener_called_on_set_manual_control(hass: HomeAssi
     await hass.async_block_till_done()
 
     assert len(calls) >= 1
+
+
+async def test_color_mode_survives_options_flow(hass: HomeAssistant) -> None:
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+        entry, _ = await _setup_integration(
+            hass,
+            [_make_demo_light("coord_cm", "Coord CM")],
+            options={**_CONTROLLER_OPTIONS, CONF_COLOR_MODE: ColorTemperatureMode.ELEVATION.value},
+        )
+
+    assert entry.options[CONF_COLOR_MODE] == ColorTemperatureMode.ELEVATION.value
+    controller = entry.runtime_data
+    sun_cfg = controller.get_sun_config(next(iter(controller.managed_entity_ids)))
+    assert sun_cfg.color_mode == "elevation"

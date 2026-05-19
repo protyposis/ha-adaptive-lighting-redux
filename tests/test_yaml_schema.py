@@ -13,6 +13,7 @@ import voluptuous as vol
 
 from custom_components.adaptive_lighting_redux import _CONTROLLER_YAML_SCHEMA
 from custom_components.adaptive_lighting_redux.const import (
+    CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
@@ -36,6 +37,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_ROOM_COLOR_NORMALIZATION,
     DEFAULT_SUNRISE_EVENT,
     DEFAULT_SUNSET_EVENT,
+    ColorTemperatureMode,
     SunEventId,
 )
 
@@ -192,3 +194,23 @@ def test_daylight_max_exactly_24h_accepts() -> None:
 def test_ramp_max_exactly_12h_accepts() -> None:
     result = _CONTROLLER_YAML_SCHEMA({**_base(), CONF_MORNING_RAMP_MAX: timedelta(hours=12)})
     assert result[CONF_MORNING_RAMP_MAX] == 720.0
+
+
+def test_color_mode_rejects_invalid_value() -> None:
+    with pytest.raises(vol.Invalid):
+        _CONTROLLER_YAML_SCHEMA({**_base(), CONF_COLOR_MODE: "not-a-mode"})
+
+
+def test_color_mode_accepts_elevation() -> None:
+    result = _CONTROLLER_YAML_SCHEMA({**_base(), CONF_COLOR_MODE: ColorTemperatureMode.ELEVATION.value})
+    assert result[CONF_COLOR_MODE] == ColorTemperatureMode.ELEVATION.value
+
+
+def test_color_mode_accepts_circadian() -> None:
+    result = _CONTROLLER_YAML_SCHEMA({**_base(), CONF_COLOR_MODE: ColorTemperatureMode.CIRCADIAN.value})
+    assert result[CONF_COLOR_MODE] == ColorTemperatureMode.CIRCADIAN.value
+
+
+def test_color_mode_defaults_to_circadian() -> None:
+    result = _CONTROLLER_YAML_SCHEMA(_base())
+    assert result[CONF_COLOR_MODE] == ColorTemperatureMode.CIRCADIAN.value

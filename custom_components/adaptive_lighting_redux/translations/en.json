@@ -26,6 +26,7 @@
               "min_brightness": "Minimum brightness",
               "max_brightness": "Maximum brightness",
               "brightness_mode": "Brightness curve",
+              "color_mode": "Color temperature curve",
               "sunrise_event": "Sunrise anchor event",
               "sunset_event": "Sunset anchor event",
               "sunrise_offset_minutes": "Sunrise offset",
@@ -41,6 +42,7 @@
               "min_brightness": "Lowest brightness AL will ever set. Used at night or in sleep mode.",
               "max_brightness": "Highest brightness AL will ever set. Usually 100%.",
               "brightness_mode": "Controls how quickly brightness ramps up after sunrise and down after sunset.",
+              "color_mode": "Controls whether color temperature follows the sun's elevation angle or a time-based dawn-to-dusk schedule.",
               "sunrise_event": "Solar event used as the morning anchor (drives brightness curve start).",
               "sunset_event": "Solar event used as the evening anchor (drives brightness curve end).",
               "sunrise_offset_minutes": "Shift the sunrise anchor earlier (negative) or later (positive). In minutes.",
@@ -136,6 +138,7 @@
               "min_brightness": "Minimum brightness",
               "max_brightness": "Maximum brightness",
               "brightness_mode": "Brightness curve",
+              "color_mode": "Color temperature curve",
               "sunrise_event": "Sunrise anchor event",
               "sunset_event": "Sunset anchor event",
               "sunrise_offset_minutes": "Sunrise offset",
@@ -151,6 +154,7 @@
               "min_brightness": "Lowest brightness AL will ever set. Used at night or in sleep mode.",
               "max_brightness": "Highest brightness AL will ever set. Usually 100%.",
               "brightness_mode": "Controls how quickly brightness ramps up after sunrise and down after sunset.",
+              "color_mode": "Controls whether color temperature follows the sun's elevation angle or a time-based dawn-to-dusk schedule.",
               "sunrise_event": "Solar event used as the morning anchor (drives brightness curve start).",
               "sunset_event": "Solar event used as the evening anchor (drives brightness curve end).",
               "sunrise_offset_minutes": "Shift the sunrise anchor earlier (negative) or later (positive). In minutes.",
@@ -371,6 +375,12 @@
         "linear": "Linear (proportional to sun position, peaks at noon)",
         "tanh": "S-curve (slow at extremes, fast in middle)",
         "circadian": "Circadian (flat day with smooth twilight ramps)"
+      }
+    },
+    "color_mode": {
+      "options": {
+        "elevation": "Elevation (follow sun angle)",
+        "circadian": "Circadian (follow dawn-dusk schedule)"
       }
     },
     "sunrise_event": {

@@ -35,6 +35,7 @@ CONF_MAX_COLOR_TEMP = "max_color_temp"  # int, Kelvin, coolest (e.g. 6500)
 CONF_MIN_BRIGHTNESS = "min_brightness"  # int, percent 1-100
 CONF_MAX_BRIGHTNESS = "max_brightness"  # int, percent 1-100
 CONF_BRIGHTNESS_MODE = "brightness_mode"  # BrightnessMode enum
+CONF_COLOR_MODE = "color_mode"  # ColorTemperatureMode enum
 CONF_SUNRISE_EVENT = "sunrise_event"  # SunEventId, anchor for morning
 CONF_SUNSET_EVENT = "sunset_event"  # SunEventId, anchor for evening
 CONF_SUNRISE_OFFSET_MINUTES = "sunrise_offset_minutes"  # int, ±180
@@ -150,6 +151,16 @@ class BrightnessMode(StrEnum):
     LINEAR = "linear"  # Linear interpolation throughout
     TANH = "tanh"  # Smooth S-curve
     CIRCADIAN = "circadian"  # Flat day with smoothstep twilight ramps
+
+
+class ColorTemperatureMode(StrEnum):
+    """Shape of the color temperature curve."""
+
+    ELEVATION = "elevation"
+    CIRCADIAN = "circadian"
+
+
+DEFAULT_COLOR_MODE = ColorTemperatureMode.CIRCADIAN
 
 
 class WorkaroundType(StrEnum):

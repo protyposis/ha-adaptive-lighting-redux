@@ -35,6 +35,7 @@ from .area_resolver import RoomClampCalculator
 from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_COLOR_MODE,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
     CONF_EARLIEST_SUNRISE,
@@ -61,6 +62,7 @@ from .const import (
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     DEFAULT_ADAPT_MODE,
+    DEFAULT_COLOR_MODE,
     DEFAULT_DAYLIGHT_MAX,
     DEFAULT_DAYLIGHT_MIN,
     DEFAULT_EVENING_RAMP_MAX,
@@ -85,6 +87,7 @@ from .const import (
     TRANSITION_SAFETY_MARGIN_S,
     AdaptMode,
     BrightnessMode,
+    ColorTemperatureMode,
     WorkaroundType,
     coerce_adapt_mode,
 )
@@ -525,6 +528,10 @@ class Controller:
             raw_sunset=raw_sunset,
             visible_sunrise=visible_sunrise,
             visible_sunset=visible_sunset,
+            morning_ramp_start=raw_dawn,
+            morning_ramp_end=raw_sunrise,
+            evening_ramp_start=raw_sunset,
+            evening_ramp_end=raw_dusk,
         )
 
     def _update_daylight_window_cache(
@@ -634,6 +641,9 @@ class Controller:
             _LOGGER.debug("Visible sunrise/sunset unavailable for %s: %s", self.entry_id, exc)
             return None, None
 
+    def get_sun_config(self, entity_id: str) -> SunConfig:
+        return self._get_sun_config(entity_id)
+
     def _get_sun_config(self, entity_id: str) -> SunConfig:
         """Return effective sun config for a light."""
         options = self.entry.options
@@ -655,6 +665,7 @@ class Controller:
             sleep_color_temp=int(options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
             sleep_brightness=int(options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             brightness_mode=_coerce_brightness_mode(options.get(CONF_BRIGHTNESS_MODE, BrightnessMode.NATURAL)),
+            color_mode=_coerce_color_mode(options.get(CONF_COLOR_MODE, DEFAULT_COLOR_MODE)),
         )
 
     def get_adapt_mode(self, entity_id: str) -> AdaptMode:
@@ -1005,6 +1016,13 @@ def _coerce_brightness_mode(value: object) -> Literal["natural", "linear", "tanh
     if raw == BrightnessMode.CIRCADIAN:
         return "circadian"
     return "natural"
+
+
+def _coerce_color_mode(value: object) -> Literal["elevation", "circadian"]:
+    raw = value.value if isinstance(value, ColorTemperatureMode) else str(value)
+    if raw == ColorTemperatureMode.ELEVATION:
+        return "elevation"
+    return "circadian"
 
 
 def _coerce_sun_event(value: object, default: SunEventId) -> SunEventId:

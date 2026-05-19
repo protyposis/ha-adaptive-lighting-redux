@@ -20,6 +20,7 @@ from .config_flow import _friendly_title
 from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
@@ -54,6 +55,7 @@ from .const import (
     CONF_TRANSITION,
     CONF_WORKAROUND,
     DEFAULT_ADAPT_MODE,
+    DEFAULT_COLOR_MODE,
     DEFAULT_DAYLIGHT_MAX,
     DEFAULT_DAYLIGHT_MIN,
     DEFAULT_EVENING_RAMP_MAX,
@@ -80,6 +82,7 @@ from .const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
+    ColorTemperatureMode,
     SunEventId,
     WorkaroundType,
 )
@@ -137,6 +140,7 @@ _CONTROLLER_YAML_SCHEMA = vol.Schema(
             vol.Coerce(int), vol.Range(min=1, max=100)
         ),
         vol.Optional(CONF_BRIGHTNESS_MODE, default=BrightnessMode.NATURAL): vol.In([e.value for e in BrightnessMode]),
+        vol.Optional(CONF_COLOR_MODE, default=DEFAULT_COLOR_MODE): vol.In([e.value for e in ColorTemperatureMode]),
         vol.Optional(CONF_SUNRISE_OFFSET_MINUTES, default=DEFAULT_OFFSET_MINUTES): vol.All(
             vol.Coerce(int), vol.Range(min=OFFSET_MIN_MINUTES, max=OFFSET_MAX_MINUTES)
         ),

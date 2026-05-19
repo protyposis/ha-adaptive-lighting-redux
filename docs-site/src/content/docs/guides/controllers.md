@@ -30,6 +30,7 @@ A **controller** holds the global behavior shared by all lights attached to it. 
 | **Minimum brightness** (`min_brightness`) | int (1-100 %) | `1` | Lowest brightness AL will set. Used at night and in sleep mode. |
 | **Maximum brightness** (`max_brightness`) | int (1-100 %) | `100` | Highest brightness AL will set. Endpoint of the curve, **not** a proportional cap. |
 | **Brightness curve** (`brightness_mode`) | enum | `natural` | `natural`, `linear`, `tanh`, or `circadian`. See [Brightness curves](../visualizations/). |
+| **Color temperature curve** (`color_mode`) | enum | `circadian` | `elevation` or `circadian`. See below. |
 | **Sunrise anchor event** (`sunrise_event`) | enum | `sunrise` | Which solar event drives the morning end of the curve. See [Solar events](../solar-events/). |
 | **Sunset anchor event** (`sunset_event`) | enum | `sunset` | Which solar event drives the evening end of the curve. |
 | **Sunrise offset** (`sunrise_offset_minutes`) | int (-180..180) | `0` | Shift the resolved sunrise earlier (negative) or later (positive). |
@@ -40,6 +41,15 @@ A **controller** holds the global behavior shared by all lights attached to it. 
 | **Latest sunset** (`latest_sunset`) | time | *empty* | Never let the resolved sunset be later than this clock time. |
 
 `earliest_*` and `latest_*` are clock clamps — useful at high latitudes where the sun comes up at 03:00 in summer or never rises in winter. Leave empty to always follow the sun. The flow rejects an `earliest_*` that is not strictly before its `latest_*`.
+
+### Color temperature curve (`color_mode`)
+
+| Value | Behavior |
+|---|---|
+| `circadian` | **Default.** Color temperature follows a linear ramp from warm at civil dawn to cool at sunrise, holds cool through the day, then ramps back to warm from sunset to civil dusk. |
+| `elevation` | Color temperature tracks the sun's true elevation angle (legacy behavior). |
+
+The default is `circadian` for both new and existing controllers. Existing controllers that do not have `color_mode` in their stored options will automatically use `circadian` on next load — no manual migration needed.
 
 ## Sleep mode
 
@@ -70,6 +80,7 @@ max_color_temp: 6500        # coolest, used at solar noon
 min_brightness: 1
 max_brightness: 100
 brightness_mode: natural
+color_mode: circadian
 sunrise_event: sunrise
 sunset_event: sunset
 sunrise_offset_minutes: 0

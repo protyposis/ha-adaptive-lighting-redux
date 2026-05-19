@@ -67,6 +67,7 @@ class SunConfig:
     sleep_color_temp: int  # Kelvin (e.g. 1000)
     sleep_brightness: int  # percent 1-100
     brightness_mode: Literal["natural", "linear", "tanh", "circadian"] = "natural"
+    color_mode: Literal["elevation", "circadian"] = "circadian"
 
     def __post_init__(self) -> None:
         if self.min_color_temp >= self.max_color_temp:
@@ -113,7 +114,10 @@ class SunTracker:
         """Compute adaptive values from sun position (anchor-based) and true sun elevation."""
         cfg = self._config
         brightness = self._compute_brightness(sun_pos, cfg, now, events, sun_elevation_deg)
-        color_temp = self._compute_color_temp_from_elevation(sun_elevation_deg, cfg)
+        if cfg.color_mode == "circadian" and events is not None:
+            color_temp = _circadian_color_temp(now, events, cfg)
+        else:
+            color_temp = self._compute_color_temp_from_elevation(sun_elevation_deg, cfg)
         stored_sun_pos = 0.0 if sun_pos is None else round(sun_pos, 4)
         return AdaptiveValues(
             brightness_pct=brightness,
@@ -289,3 +293,35 @@ def _circadian_brightness(now: datetime, events: SolarEvents, bmin: int, bmax: i
         t = (now - evening_start).total_seconds() / span
         return float(bmax) - (bmax - bmin) * _smoothstep(t)
     return float(bmin)
+
+
+def _circadian_color_temp(now: datetime, events: SolarEvents, cfg: SunConfig) -> int:
+    morning_start = events.morning_ramp_start
+    morning_end = events.morning_ramp_end
+    evening_start = events.evening_ramp_start
+    evening_end = events.evening_ramp_end
+    tmin = cfg.min_color_temp
+    tmax = cfg.max_color_temp
+
+    if morning_start is None or morning_end is None or evening_start is None or evening_end is None:
+        if events.sunrise is not None and events.sunset is not None and events.sunrise <= now <= events.sunset:
+            return tmax
+        return tmin
+
+    if now < morning_start:
+        return tmin
+    if now <= morning_end:
+        span = (morning_end - morning_start).total_seconds()
+        if span <= 0:
+            return tmax
+        t = (now - morning_start).total_seconds() / span
+        return round(tmin + (tmax - tmin) * t)
+    if now < evening_start:
+        return tmax
+    if now <= evening_end:
+        span = (evening_end - evening_start).total_seconds()
+        if span <= 0:
+            return tmin
+        t = (now - evening_start).total_seconds() / span
+        return round(tmax - (tmax - tmin) * t)
+    return tmin

@@ -36,6 +36,7 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
@@ -69,6 +70,7 @@ from .const import (
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
     CONF_WORKAROUND,
+    DEFAULT_COLOR_MODE,
     DEFAULT_DAYLIGHT_MAX,
     DEFAULT_DAYLIGHT_MIN,
     DEFAULT_EVENING_RAMP_MAX,
@@ -96,6 +98,7 @@ from .const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     BrightnessMode,
+    ColorTemperatureMode,
     WorkaroundType,
 )
 from .group_expansion import expand_light_groups, is_light_group
@@ -156,6 +159,12 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             selector.SelectSelectorConfig(
                 options=[e.value for e in BrightnessMode],
                 translation_key="brightness_mode",
+            )
+        ),
+        vol.Required(CONF_COLOR_MODE, default=d.get(CONF_COLOR_MODE, DEFAULT_COLOR_MODE)): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[e.value for e in ColorTemperatureMode],
+                translation_key="color_mode",
             )
         ),
         vol.Optional(

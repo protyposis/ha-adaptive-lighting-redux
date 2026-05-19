@@ -11,6 +11,7 @@ from adaptive_lighting_redux.sun_tracker import (
     SolarEvents,
     SunConfig,
     SunTracker,
+    _circadian_color_temp,
     _parabola,
 )
 
@@ -188,7 +189,7 @@ def test_brightness_independent_of_elevation() -> None:
 
 def test_color_temp_below_civil_twilight_is_min() -> None:
     """sun_elevation_deg <= -6 -> warmest (min Kelvin)."""
-    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500, color_mode="elevation")
     events = make_events()
     for elev in (-6.0, -10.0, -45.0):
         assert tracker.compute_from_position(0.0, elev, now=at_hour(12), events=events).color_temp_kelvin == 2700
@@ -196,7 +197,7 @@ def test_color_temp_below_civil_twilight_is_min() -> None:
 
 def test_color_temp_at_or_above_thirty_degrees_is_max() -> None:
     """sun_elevation_deg >= 30 -> coolest (max Kelvin)."""
-    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500, color_mode="elevation")
     events = make_events()
     for elev in (30.0, 45.0, 89.0):
         assert tracker.compute_from_position(0.0, elev, now=at_hour(12), events=events).color_temp_kelvin == 6500
@@ -204,7 +205,7 @@ def test_color_temp_at_or_above_thirty_degrees_is_max() -> None:
 
 def test_color_temp_at_zero_elevation_is_one_sixth_into_range() -> None:
     """At 0 deg elevation: t = (0 - -6) / 36 = 1/6; CT ~= 2700 + 3800/6 = 3333 -> snap to 3350."""
-    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500, color_mode="elevation")
     events = make_events()
     assert (
         tracker.compute_from_position(0.0, sun_elevation_deg=0.0, now=at_hour(12), events=events).color_temp_kelvin
@@ -213,7 +214,7 @@ def test_color_temp_at_zero_elevation_is_one_sixth_into_range() -> None:
 
 
 def test_color_temp_linear_in_band_and_snaps_to_50k() -> None:
-    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500, color_mode="elevation")
     events = make_events()
     prev = -1
     for elev in range(-6, 31):
@@ -225,7 +226,7 @@ def test_color_temp_linear_in_band_and_snaps_to_50k() -> None:
 
 def test_color_temp_independent_of_sun_position() -> None:
     """CT depends on true sun elevation, not on configured anchor sun_position."""
-    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
+    tracker = make_tracker(min_color_temp=2700, max_color_temp=6500, color_mode="elevation")
     events = make_events()
     elev = 15.0
     a = tracker.compute_from_position(-0.8, elev, now=at_hour(12), events=events).color_temp_kelvin
@@ -527,3 +528,158 @@ def test_sun_position_uses_events_noon_when_events_has_no_sunrise_sunset() -> No
 
 def test_sun_position_returns_none_when_both_events_and_daylight_window_none() -> None:
     assert SunTracker.sun_position(at_hour(12), None, None) is None
+
+
+# ── _circadian_color_temp ─────────────────────────────────────────────────────
+
+
+def make_events_with_ramps(
+    dawn_h: float = 4,
+    sunrise_h: float = 5,
+    noon_h: float = 12,
+    sunset_h: float = 20,
+    dusk_h: float = 21,
+) -> SolarEvents:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+
+    def h(hour: float) -> datetime:
+        return base + timedelta(hours=hour)
+
+    return SolarEvents(
+        dawn=h(dawn_h),
+        sunrise=h(sunrise_h),
+        noon=h(noon_h),
+        sunset=h(sunset_h),
+        dusk=h(dusk_h),
+        morning_ramp_start=h(dawn_h),
+        morning_ramp_end=h(sunrise_h),
+        evening_ramp_start=h(sunset_h),
+        evening_ramp_end=h(dusk_h),
+    )
+
+
+def make_ct_config(min_ct: int = 2700, max_ct: int = 6500) -> SunConfig:
+    return make_config(min_color_temp=min_ct, max_color_temp=max_ct)
+
+
+def test_circadian_ct_before_dawn_returns_min() -> None:
+    events = make_events_with_ramps()
+    cfg = make_ct_config()
+    result = _circadian_color_temp(at_hour(2), events, cfg)
+    assert result == cfg.min_color_temp
+
+
+def test_circadian_ct_after_dusk_returns_min() -> None:
+    events = make_events_with_ramps()
+    cfg = make_ct_config()
+    result = _circadian_color_temp(at_hour(22), events, cfg)
+    assert result == cfg.min_color_temp
+
+
+def test_circadian_ct_at_midday_returns_max() -> None:
+    events = make_events_with_ramps()
+    cfg = make_ct_config()
+    result = _circadian_color_temp(at_hour(12), events, cfg)
+    assert result == cfg.max_color_temp
+
+
+def test_circadian_ct_morning_ramp_midpoint_is_interpolated() -> None:
+    events = make_events_with_ramps(dawn_h=4, sunrise_h=6)
+    cfg = make_ct_config(min_ct=2000, max_ct=6000)
+    result = _circadian_color_temp(at_hour(5), events, cfg)
+    # Linear at t=0.5: 2000 + (6000-2000)*0.5 = 4000
+    assert result == pytest.approx(4000, abs=50)
+
+
+def test_circadian_ct_evening_ramp_midpoint_is_interpolated() -> None:
+    events = make_events_with_ramps(sunset_h=20, dusk_h=22)
+    cfg = make_ct_config(min_ct=2000, max_ct=6000)
+    result = _circadian_color_temp(at_hour(21), events, cfg)
+    # Linear at t=0.5: 6000 - (6000-2000)*0.5 = 4000
+    assert result == pytest.approx(4000, abs=50)
+
+
+def test_circadian_ct_polar_fallback_during_day_returns_max() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    events = SolarEvents(
+        dawn=base.replace(hour=4),
+        sunrise=base.replace(hour=5),
+        noon=base.replace(hour=12),
+        sunset=base.replace(hour=20),
+        dusk=base.replace(hour=21),
+    )
+    cfg = make_ct_config()
+    result = _circadian_color_temp(at_hour(12), events, cfg)
+    assert result == cfg.max_color_temp
+
+
+def test_circadian_ct_polar_fallback_at_night_returns_min() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    events = SolarEvents(
+        dawn=base.replace(hour=4),
+        sunrise=base.replace(hour=5),
+        noon=base.replace(hour=12),
+        sunset=base.replace(hour=20),
+        dusk=base.replace(hour=21),
+    )
+    cfg = make_ct_config()
+    result = _circadian_color_temp(at_hour(2), events, cfg)
+    assert result == cfg.min_color_temp
+
+
+def test_circadian_ct_zero_duration_morning_ramp_returns_max() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    same_time = base.replace(hour=5)
+    events = SolarEvents(
+        dawn=base.replace(hour=4),
+        sunrise=base.replace(hour=5),
+        noon=base.replace(hour=12),
+        sunset=base.replace(hour=20),
+        dusk=base.replace(hour=21),
+        morning_ramp_start=same_time,
+        morning_ramp_end=same_time,
+        evening_ramp_start=base.replace(hour=20),
+        evening_ramp_end=base.replace(hour=21),
+    )
+    cfg = make_ct_config()
+    result = _circadian_color_temp(same_time, events, cfg)
+    assert result == cfg.max_color_temp
+
+
+def test_circadian_ct_zero_duration_evening_ramp_returns_min() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    same_time = base.replace(hour=20)
+    events = SolarEvents(
+        dawn=base.replace(hour=4),
+        sunrise=base.replace(hour=5),
+        noon=base.replace(hour=12),
+        sunset=base.replace(hour=20),
+        dusk=base.replace(hour=21),
+        morning_ramp_start=base.replace(hour=4),
+        morning_ramp_end=base.replace(hour=5),
+        evening_ramp_start=same_time,
+        evening_ramp_end=same_time,
+    )
+    cfg = make_ct_config()
+    result = _circadian_color_temp(same_time, events, cfg)
+    assert result == cfg.min_color_temp
+
+
+def test_compute_from_position_elevation_mode_uses_elevation() -> None:
+    tracker = SunTracker(make_config(color_mode="elevation"))
+    events = make_events_with_ramps()
+    result = tracker.compute_from_position(1.0, 35.0, now=at_hour(12), events=events)
+    assert result.color_temp_kelvin == make_config().max_color_temp
+
+
+def test_compute_from_position_circadian_mode_uses_circadian() -> None:
+    tracker = SunTracker(make_config(color_mode="circadian"))
+    events = make_events_with_ramps()
+    result = tracker.compute_from_position(1.0, 0.0, now=at_hour(12), events=events)
+    assert result.color_temp_kelvin == make_config().max_color_temp
+
+
+def test_compute_from_position_circadian_mode_no_events_falls_back_to_elevation() -> None:
+    tracker = SunTracker(make_config(color_mode="circadian"))
+    result = tracker.compute_from_position(1.0, 35.0, now=at_hour(12), events=None)
+    assert result.color_temp_kelvin == make_config().max_color_temp
