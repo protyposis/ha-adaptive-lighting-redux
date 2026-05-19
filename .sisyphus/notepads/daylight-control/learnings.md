@@ -16,3 +16,53 @@
 - Local QA may need `basedpyright` installed in the venv before `lsp_diagnostics` works
 - Translation entries for controller options should mirror the existing `config.step.user.sections` and `options.step.init.sections` nesting, including both `data` labels and `data_description` help text.
 - Daylight Control copy should mention units and the min/max pairing directly in help text, along with the default ranges.
+
+## T6: Making sunrise/sunset Optional in SolarEvents
+
+- Moved `sunrise` and `sunset` fields after `dusk` with `field(default=None)` — all existing call sites use keyword args so no positional breakage.
+- `__post_init__` now validates `dawn≤noon≤dusk` always, then conditionally checks `dawn≤sunrise≤noon` and `noon≤sunset≤dusk` when non-None.
+- `sun_position()` early-returns `1.0` when both sunrise and sunset are None (polar day), `0.0` when only one is None (degenerate case).
+- `_circadian_brightness` fallback path guards `events.sunrise <= now <= events.sunset` with a None check; returns `bmax` when sunrise/sunset are both None (polar day = always bright).
+- `diagnostics.py` already used `.isoformat()` directly on sunrise/sunset — guarded with `if solar_events.sunrise else None` pattern.
+- `dataclasses.field` import needed alongside `dataclass` when using `field(default=None)`.
+- All 561 unit tests + 79 integration tests pass after changes.
+
+## T8 — SunTracker polar day fallback (2026-05-19)
+
+- `sun_position(now, events: SolarEvents | None) -> float | None`: returns `None` only when `events is None`. Polar day with `sunrise=None, sunset=None` still returns `1.0` (existing behavior preserved).
+- `_compute_brightness` gained `current_elevation_deg: float` param and `sun_pos: float | None` + `events: SolarEvents | None`. Binary fallback: `max_brightness` if `elevation >= 0.0` else `min_brightness`.
+- `compute_from_position` now accepts `sun_pos: float | None` and `events: SolarEvents | None`; converts `None → 0.0` internally before storing in `AdaptiveValues.sun_position` (which stays `float`).
+- `ControllerTick.sun_position: float` — convert `None → 0.0` at dispatch site in `_async_handle_interval`.
+- All existing call sites in `controller.py` already guard `today_events is None` before calling `sun_position`, so `None` return only occurs if explicitly passed `None`.
+- 4 new tests added covering: `sun_position` returns None for None events, binary fallback at positive/negative/zero elevation.
+
+## T7 — ControllerTick extended with DaylightWindow fields
+
+- `DaylightWindow` in `daylight_control.py` has fields: `effective_dawn`, `effective_sunrise`, `effective_sunset`, `effective_dusk` (NOT morning_start/end etc.)
+- Adding optional fields with `= None` default to a frozen dataclass works cleanly — no construction sites need updating for correctness, but explicit `=None` was added for clarity
+- `SunTracker.sun_position` returns `float | None` (changed in T6); the controller already had a ternary guard `sun_pos if sun_pos is not None else 0.0` to satisfy pyright
+- Construction sites: `controller.py` (1), `tests/integration/test_controller.py` (1), `tests/test_dispatcher_payloads.py` (2 existing + 3 new)
+- All 5 checks passed cleanly after changes
+
+## T6 addendum: raw_sunrise/raw_sunset fields
+
+- Added `raw_sunrise: datetime | None = None` and `raw_sunset: datetime | None = None` to `SolarEvents` after `sunset` field, alongside other Optional fields.
+- No ordering validation needed for raw fields in `__post_init__` — they store pre-synthesis astral values verbatim.
+- Tests confirm: stored verbatim when provided, default to None when omitted.
+
+## T9 — Per-event solar extraction in Controller
+
+- `_async_compute_solar_events` now extracts raw dawn/sunrise/noon/sunset/dusk and noon elevation once; only dawn/sunrise/sunset/dusk catch `ValueError`/`AttributeError` individually.
+- `resolve_anchor(...)` results propagate as `None` for `SolarEvents.sunrise`/`sunset`; raw astral sunrise/sunset are kept separately in `raw_sunrise`/`raw_sunset` and are not fallback user anchors.
+- Existing Daylight Control branch had two unrelated verification blockers: invalid `en.json` root structure and YAML daylight-control defaults passed as minute numbers through `cv.time_period` (interpreted as seconds). Fixed while preserving intended minute output.
+
+## T13+T14 — Daylight Control UI + YAML + parity tests (2026-05-19)
+
+- Storage format: total minutes as float (matching NumberSelector output). UI uses `NumberSelector` with `unit_of_measurement="min"`, min=0, max=1440 for daylight fields and max=720 for ramp fields.
+- YAML schema: `vol.All(cv.time_period, lambda td: td.total_seconds() / 60, vol.Range(...))` — convert timedelta to minutes float, then range-check.
+- Defaults in UI: `int(DEFAULT_*.total_seconds() // 60)` — integer minutes for clean display.
+- Validators in config_flow.py: `_validate_daylight_control` checks min≤max for each pair; range constraints (max≤24h/12h) enforced by selector bounds.
+- New section key `"daylight_control"` added to `_SECTION_KEYS` for `_flatten_sections`.
+- Error key `"daylight_min_exceeds_max"` added to `en.json` under both `config.error` and `options.error`.
+- Integration tests: `CONTROLLER_INPUT` and `_OPTIONS_SECTIONED` updated to include `daylight_control` section; 4 new integration tests added.
+- All 5 checks passed: ruff check, pyright, ruff format, 582 unit tests, 83 integration tests.

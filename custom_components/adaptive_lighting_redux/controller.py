@@ -10,9 +10,12 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from astral.location import Location as AstralLocation
+from astral.sun import dawn as astral_dawn
 from astral.sun import dusk as astral_dusk
 from astral.sun import elevation as astral_elevation
-from astral.sun import sun
+from astral.sun import noon as astral_noon
+from astral.sun import sunrise as astral_sunrise
+from astral.sun import sunset as astral_sunset
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import sun as sun_helper
@@ -395,97 +398,108 @@ class Controller:
     async def _async_compute_solar_events(
         self, today: date, location: AstralLocation, tzinfo: tzinfo
     ) -> SolarEvents | None:
+        observer = location.observer
+        options = self.entry.options
+
+        sunrise_event = _coerce_sun_event(options.get(CONF_SUNRISE_EVENT), DEFAULT_SUNRISE_EVENT)
+        sunset_event = _coerce_sun_event(options.get(CONF_SUNSET_EVENT), DEFAULT_SUNSET_EVENT)
+        sunrise_offset = int(options.get(CONF_SUNRISE_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
+        sunset_offset = int(options.get(CONF_SUNSET_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
+        earliest_sunrise = _coerce_optional_time(options.get(CONF_EARLIEST_SUNRISE))
+        latest_sunrise = _coerce_optional_time(options.get(CONF_LATEST_SUNRISE))
+        earliest_sunset = _coerce_optional_time(options.get(CONF_EARLIEST_SUNSET))
+        latest_sunset = _coerce_optional_time(options.get(CONF_LATEST_SUNSET))
+
         try:
-            observer = location.observer
-            options = self.entry.options
-
-            sunrise_event = _coerce_sun_event(options.get(CONF_SUNRISE_EVENT), DEFAULT_SUNRISE_EVENT)
-            sunset_event = _coerce_sun_event(options.get(CONF_SUNSET_EVENT), DEFAULT_SUNSET_EVENT)
-            sunrise_offset = int(options.get(CONF_SUNRISE_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
-            sunset_offset = int(options.get(CONF_SUNSET_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
-            earliest_sunrise = _coerce_optional_time(options.get(CONF_EARLIEST_SUNRISE))
-            latest_sunrise = _coerce_optional_time(options.get(CONF_LATEST_SUNRISE))
-            earliest_sunset = _coerce_optional_time(options.get(CONF_EARLIEST_SUNSET))
-            latest_sunset = _coerce_optional_time(options.get(CONF_LATEST_SUNSET))
-
-            solar = await self.hass.async_add_executor_job(lambda: sun(observer, date=today, tzinfo=tzinfo))
-            visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
-
-            def _visible_provider(event_id: SunEventId, _day: date) -> datetime | None:
-                if event_id is SunEventId.VISIBLE_SUNRISE:
-                    return visible_sunrise
-                if event_id is SunEventId.VISIBLE_SUNSET:
-                    return visible_sunset
-                return None
-
-            resolved_sunrise = await self.hass.async_add_executor_job(
-                lambda: resolve_anchor(
-                    sunrise_event,
-                    observer,
-                    today,
-                    offset_minutes=sunrise_offset,
-                    earliest=earliest_sunrise,
-                    latest=latest_sunrise,
-                    visible_event_provider=_visible_provider,
-                    tz=tzinfo,
+            raw_dawn = dt_util.as_utc(
+                await self.hass.async_add_executor_job(
+                    lambda: astral_dawn(observer, today, depression=6, tzinfo=tzinfo)
                 )
             )
-            resolved_sunset = await self.hass.async_add_executor_job(
-                lambda: resolve_anchor(
-                    sunset_event,
-                    observer,
-                    today,
-                    offset_minutes=sunset_offset,
-                    earliest=earliest_sunset,
-                    latest=latest_sunset,
-                    visible_event_provider=_visible_provider,
-                    tz=tzinfo,
+        except ValueError, AttributeError:
+            raw_dawn = None
+
+        try:
+            raw_sunrise = dt_util.as_utc(
+                await self.hass.async_add_executor_job(lambda: astral_sunrise(observer, today, tzinfo=tzinfo))
+            )
+        except ValueError, AttributeError:
+            raw_sunrise = None
+
+        raw_solar_noon = dt_util.as_utc(
+            await self.hass.async_add_executor_job(lambda: astral_noon(observer, today, tzinfo=tzinfo))
+        )
+        noon_elevation_deg = float(
+            await self.hass.async_add_executor_job(lambda: astral_elevation(observer, raw_solar_noon))
+        )
+
+        try:
+            raw_sunset = dt_util.as_utc(
+                await self.hass.async_add_executor_job(lambda: astral_sunset(observer, today, tzinfo=tzinfo))
+            )
+        except ValueError, AttributeError:
+            raw_sunset = None
+
+        try:
+            raw_dusk = dt_util.as_utc(
+                await self.hass.async_add_executor_job(
+                    lambda: astral_dusk(observer, today, depression=6, tzinfo=tzinfo)
                 )
             )
+        except ValueError, AttributeError:
+            raw_dusk = None
 
-            astral_dawn = dt_util.as_utc(solar["dawn"])
-            astral_noon = dt_util.as_utc(solar["noon"])
-            astral_dusk_civil = dt_util.as_utc(solar["dusk"])
-            astral_sunrise = dt_util.as_utc(solar["sunrise"])
-            astral_sunset = dt_util.as_utc(solar["sunset"])
-            sunrise_utc = dt_util.as_utc(resolved_sunrise) if resolved_sunrise is not None else astral_sunrise
-            sunset_utc = dt_util.as_utc(resolved_sunset) if resolved_sunset is not None else astral_sunset
+        visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
 
-            nautical_dusk = await self.hass.async_add_executor_job(
-                lambda: astral_dusk(observer, date=today, depression=12, tzinfo=tzinfo)
-            )
-            nautical_dusk_utc = dt_util.as_utc(nautical_dusk)
-            morning_duration = astral_sunrise - astral_dawn
-            evening_duration = nautical_dusk_utc - astral_sunset
-            if morning_duration.total_seconds() > 0:
-                morning_ramp_end = sunrise_utc
-                morning_ramp_start = morning_ramp_end - morning_duration
-            else:
-                morning_ramp_start = None
-                morning_ramp_end = None
-            if evening_duration.total_seconds() > 0:
-                evening_ramp_start = sunset_utc
-                evening_ramp_end = evening_ramp_start + evening_duration
-            else:
-                evening_ramp_start = None
-                evening_ramp_end = None
-
-            return SolarEvents(
-                dawn=min(astral_dawn, sunrise_utc),
-                sunrise=sunrise_utc,
-                noon=min(max(astral_noon, sunrise_utc), sunset_utc),
-                sunset=sunset_utc,
-                dusk=max(astral_dusk_civil, sunset_utc),
-                visible_sunrise=visible_sunrise,
-                visible_sunset=visible_sunset,
-                morning_ramp_start=morning_ramp_start,
-                morning_ramp_end=morning_ramp_end,
-                evening_ramp_start=evening_ramp_start,
-                evening_ramp_end=evening_ramp_end,
-            )
-        except Exception:
-            _LOGGER.exception("Failed to compute solar events for %s", self.entry_id)
+        def _visible_provider(event_id: SunEventId, _day: date) -> datetime | None:
+            if event_id is SunEventId.VISIBLE_SUNRISE:
+                return visible_sunrise
+            if event_id is SunEventId.VISIBLE_SUNSET:
+                return visible_sunset
             return None
+
+        resolved_sunrise = await self.hass.async_add_executor_job(
+            lambda: resolve_anchor(
+                sunrise_event,
+                observer,
+                today,
+                offset_minutes=sunrise_offset,
+                earliest=earliest_sunrise,
+                latest=latest_sunrise,
+                visible_event_provider=_visible_provider,
+                tz=tzinfo,
+            )
+        )
+        resolved_sunset = await self.hass.async_add_executor_job(
+            lambda: resolve_anchor(
+                sunset_event,
+                observer,
+                today,
+                offset_minutes=sunset_offset,
+                earliest=earliest_sunset,
+                latest=latest_sunset,
+                visible_event_provider=_visible_provider,
+                tz=tzinfo,
+            )
+        )
+        user_sunrise: datetime | None = dt_util.as_utc(resolved_sunrise) if resolved_sunrise is not None else None
+        user_sunset: datetime | None = dt_util.as_utc(resolved_sunset) if resolved_sunset is not None else None
+
+        _ = noon_elevation_deg
+        if raw_dawn is None or raw_dusk is None or raw_solar_noon is None:
+            return None
+
+        return SolarEvents(
+            dawn=raw_dawn,
+            sunrise=user_sunrise,
+            noon=raw_solar_noon,
+            sunset=user_sunset,
+            dusk=raw_dusk,
+            raw_sunrise=raw_sunrise,
+            raw_sunset=raw_sunset,
+            visible_sunrise=visible_sunrise,
+            visible_sunset=visible_sunset,
+        )
 
     async def _async_get_sun_elevation_deg(self, now: datetime) -> float:
         # 60 s TTL: per-tick callers (default tick = 90 s; manual refresh bursts

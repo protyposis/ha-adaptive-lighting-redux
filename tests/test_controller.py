@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from collections.abc import Coroutine
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -103,6 +103,55 @@ def make_managed_light(entity_id: str, *, is_on: bool = False) -> ManagedLight:
     )
     light.is_on = is_on
     return light
+
+
+@pytest.mark.asyncio
+async def test_compute_solar_events_preserves_unresolved_user_anchors() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    controller = Controller(make_hass(), make_entry())
+    location = SimpleNamespace(observer=object(), timezone=UTC)
+
+    with (
+        patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", return_value=base.replace(hour=3)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_elevation", return_value=50.0),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_sunset", return_value=base.replace(hour=20)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_dusk", return_value=base.replace(hour=21)),
+        patch("custom_components.adaptive_lighting_redux.controller.resolve_anchor", side_effect=[None, None]),
+        patch.object(controller, "_async_get_visible_sun_events", AsyncMock(return_value=(None, None))),
+    ):
+        events = await controller._async_compute_solar_events(date(2024, 6, 21), location, UTC)
+
+    assert events is not None
+    assert events.dawn == base.replace(hour=3)
+    assert events.sunrise is None
+    assert events.noon == base.replace(hour=12)
+    assert events.sunset is None
+    assert events.dusk == base.replace(hour=21)
+    assert events.raw_sunrise == base.replace(hour=4)
+    assert events.raw_sunset == base.replace(hour=20)
+
+
+@pytest.mark.asyncio
+async def test_compute_solar_events_returns_none_when_required_raw_event_missing() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    controller = Controller(make_hass(), make_entry())
+    location = SimpleNamespace(observer=object(), timezone=UTC)
+
+    with (
+        patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", side_effect=ValueError),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_elevation", return_value=50.0),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_sunset", return_value=base.replace(hour=20)),
+        patch("custom_components.adaptive_lighting_redux.controller.astral_dusk", return_value=base.replace(hour=21)),
+        patch("custom_components.adaptive_lighting_redux.controller.resolve_anchor", side_effect=[None, None]),
+        patch.object(controller, "_async_get_visible_sun_events", AsyncMock(return_value=(None, None))),
+    ):
+        events = await controller._async_compute_solar_events(date(2024, 6, 21), location, UTC)
+
+    assert events is None
 
 
 @pytest.mark.asyncio
