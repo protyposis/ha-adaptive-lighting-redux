@@ -403,3 +403,25 @@ def test_sun_position_polar_day_returns_one() -> None:
         dusk=base.replace(hour=23),
     )
     assert SunTracker.sun_position(base.replace(hour=6), events) == 1.0
+
+
+def test_sun_position_returns_none_when_events_is_none() -> None:
+    assert SunTracker.sun_position(at_hour(12), None) is None
+
+
+def test_compute_brightness_binary_fallback_positive_elevation_returns_max() -> None:
+    cfg = make_config(min_brightness=10, max_brightness=100)
+    result = SunTracker._compute_brightness(None, cfg, at_hour(12), None, 5.0)
+    assert result == 100
+
+
+def test_compute_brightness_binary_fallback_negative_elevation_returns_min() -> None:
+    cfg = make_config(min_brightness=10, max_brightness=100)
+    result = SunTracker._compute_brightness(None, cfg, at_hour(0), None, -10.0)
+    assert result == 10
+
+
+def test_compute_brightness_binary_fallback_zero_elevation_returns_max() -> None:
+    cfg = make_config(min_brightness=10, max_brightness=100)
+    result = SunTracker._compute_brightness(None, cfg, at_hour(6), None, 0.0)
+    assert result == 100

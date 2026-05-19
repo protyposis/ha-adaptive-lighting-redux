@@ -100,28 +100,31 @@ class SunTracker:
 
     def compute_from_position(
         self,
-        sun_pos: float,
+        sun_pos: float | None,
         sun_elevation_deg: float,
         *,
         now: datetime,
-        events: SolarEvents,
+        events: SolarEvents | None,
     ) -> AdaptiveValues:
         """Compute adaptive values from sun position (anchor-based) and true sun elevation."""
         cfg = self._config
-        brightness = self._compute_brightness(sun_pos, cfg, now, events)
+        brightness = self._compute_brightness(sun_pos, cfg, now, events, sun_elevation_deg)
         color_temp = self._compute_color_temp_from_elevation(sun_elevation_deg, cfg)
+        stored_sun_pos = 0.0 if sun_pos is None else round(sun_pos, 4)
         return AdaptiveValues(
             brightness_pct=brightness,
             color_temp_kelvin=color_temp,
-            sun_position=round(sun_pos, 4),
+            sun_position=stored_sun_pos,
         )
 
     # ── Internal helpers ──────────────────────────────────────────────────────
 
     @staticmethod
-    def sun_position(now: datetime, events: SolarEvents) -> float:
+    def sun_position(now: datetime, events: SolarEvents | None) -> float | None:
         """
         Compute normalized sun position in [-1, 1].
+
+        Returns None when events is None (polar day with no solar events available).
 
         Uses a piecewise parabola anchored at solar events:
           - Between sunrise and noon: parabola 0 → 1
@@ -139,6 +142,9 @@ class SunTracker:
         When sunrise or sunset is None (polar day/night), returns 1.0 (polar day)
         or -1.0 (polar night) based on whether noon is brighter than dawn/dusk.
         """
+        if events is None:
+            return None
+
         if events.sunrise is None or events.sunset is None:
             return 1.0 if events.sunrise is None and events.sunset is None else 0.0
 
@@ -166,20 +172,26 @@ class SunTracker:
             return _parabola(t, x=sunrise, h=mid, k=-1.0)
 
     @staticmethod
-    def _compute_brightness(sun_pos: float, cfg: SunConfig, now: datetime, events: SolarEvents) -> int:
-        """Map sun_position → brightness percent."""
+    def _compute_brightness(
+        sun_pos: float | None,
+        cfg: SunConfig,
+        now: datetime,
+        events: SolarEvents | None,
+        current_elevation_deg: float,
+    ) -> int:
         bmin = cfg.min_brightness
         bmax = cfg.max_brightness
+
+        if sun_pos is None or events is None:
+            return bmax if current_elevation_deg >= 0.0 else bmin
 
         if cfg.brightness_mode == "natural":
             raw = bmax if sun_pos >= 0 else bmin + (bmax - bmin) * (1.0 + sun_pos)
 
         elif cfg.brightness_mode == "linear":
-            # Full linear: bmin at sun_pos=-1, bmax at sun_pos=+1
             raw = bmin + (bmax - bmin) * (sun_pos + 1.0) / 2.0
 
         elif cfg.brightness_mode == "tanh":
-            # Smooth S-curve via tanh
             raw = bmin + (bmax - bmin) * (math.tanh(2.0 * sun_pos) + 1.0) / 2.0
 
         elif cfg.brightness_mode == "circadian":

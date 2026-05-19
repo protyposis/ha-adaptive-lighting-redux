@@ -792,8 +792,10 @@ class Controller:
                     now=now,
                     solar_events=solar_events,
                     transition=transition,
-                    sun_position=sun_pos,
+                    sun_position=sun_pos if sun_pos is not None else 0.0,
                     sun_elevation_deg=sun_elevation_deg,
+                    daylight_window_real=None,
+                    daylight_window_user=None,
                 )
             )
 
