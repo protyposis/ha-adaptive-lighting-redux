@@ -10,21 +10,18 @@ When both ``earliest`` and ``latest`` are set, the caller MUST guarantee
 ``earliest < latest``. The resolver does not silently swap or repair an
 inverted window — that is a config-flow validation responsibility.
 
-Returns ``None`` when the event (and its entire fallback chain) cannot be
-computed for the given observer and day (e.g. polar day/night).
+Returns ``None`` when the event cannot be computed for the given observer and
+day (e.g. polar day/night).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
 from astral import Observer
 from astral.sun import SunDirection, blue_hour, dawn, dusk, golden_hour, sunrise, sunset
 
-from .sun_events import EVENING_FALLBACK_CHAIN, MORNING_EVENTS, MORNING_FALLBACK_CHAIN, SunEventId
-
-VisibleEventProvider = Callable[[SunEventId, date], datetime | None]
+from .sun_events import MORNING_EVENTS, SunEventId
 
 _DEPRESSION_BY_EVENT: dict[SunEventId, int] = {
     SunEventId.CIVIL_DAWN: 6,
@@ -44,17 +41,17 @@ def resolve_anchor(
     offset_minutes: int,
     earliest: time | None,
     latest: time | None,
-    visible_event_provider: VisibleEventProvider | None,
+    visible_sunrise: datetime | None,
+    visible_sunset: datetime | None,
     tz: tzinfo,
 ) -> datetime | None:
     """Resolve *event_id* on *day* to a UTC datetime, with offset and clamps.
 
-    Returns ``None`` when the event and its entire fallback chain cannot be
-    computed (e.g. polar day/night exhausts all candidates).
+    Returns ``None`` when the event cannot be computed (e.g. polar day/night).
     """
     _validate_window(earliest, latest)
 
-    base = _compute_event(event_id, observer, day, visible_event_provider, tz)
+    base = _compute_event(event_id, observer, day, visible_sunrise, visible_sunset)
     if base is None:
         return None
     shifted = base + timedelta(minutes=offset_minutes)
@@ -71,45 +68,29 @@ def _compute_event(
     event_id: SunEventId,
     observer: Observer,
     day: date,
-    visible_event_provider: VisibleEventProvider | None,
-    tz: tzinfo,
+    visible_sunrise: datetime | None,
+    visible_sunset: datetime | None,
 ) -> datetime | None:
-    if event_id in (SunEventId.VISIBLE_SUNRISE, SunEventId.VISIBLE_SUNSET):
-        return _compute_visible(event_id, observer, day, visible_event_provider)
-
-    chain = _chain_for(event_id)
-    for candidate in chain:
+    if event_id is SunEventId.VISIBLE_SUNRISE:
+        if visible_sunrise is not None:
+            return visible_sunrise
         try:
-            return _compute_primitive(candidate, observer, day)
+            return sunrise(observer, day, tzinfo=UTC)
         except ValueError:
-            continue
-    return None
+            return None
 
-
-def _compute_visible(
-    event_id: SunEventId,
-    observer: Observer,
-    day: date,
-    visible_event_provider: VisibleEventProvider | None,
-) -> datetime | None:
-    if visible_event_provider is not None:
-        provided = visible_event_provider(event_id, day)
-        if provided is not None:
-            return provided
-    plain = SunEventId.SUNRISE if event_id is SunEventId.VISIBLE_SUNRISE else SunEventId.SUNSET
-    chain = _chain_for(plain)
-    for candidate in chain:
+    if event_id is SunEventId.VISIBLE_SUNSET:
+        if visible_sunset is not None:
+            return visible_sunset
         try:
-            return _compute_primitive(candidate, observer, day)
+            return sunset(observer, day, tzinfo=UTC)
         except ValueError:
-            continue
-    return None
+            return None
 
-
-def _chain_for(event_id: SunEventId) -> tuple[SunEventId, ...]:
-    if event_id in MORNING_EVENTS:
-        return MORNING_FALLBACK_CHAIN[event_id]
-    return EVENING_FALLBACK_CHAIN[event_id]
+    try:
+        return _compute_primitive(event_id, observer, day)
+    except ValueError:
+        return None
 
 
 def _compute_primitive(event_id: SunEventId, observer: Observer, day: date) -> datetime:

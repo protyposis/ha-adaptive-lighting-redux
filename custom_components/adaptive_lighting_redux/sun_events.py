@@ -1,4 +1,4 @@
-"""Canonical sun-event identifiers and fallback chains.
+"""Canonical sun-event identifiers.
 
 Pure module: NO Home Assistant imports. Imported by config schema, resolver,
 and controller to anchor sunrise/sunset configuration to a single source of
@@ -93,36 +93,3 @@ _MIRROR: Mapping[SunEventId, SunEventId] = MappingProxyType(
 def mirror(event: SunEventId) -> SunEventId:
     """Return the morning/evening counterpart of *event*."""
     return _MIRROR[event]
-
-
-_MORNING_BACKBONE: tuple[SunEventId, ...] = (
-    SunEventId.GOLDEN_HOUR_END_MORNING,
-    SunEventId.SUNRISE,
-    SunEventId.CIVIL_DAWN,
-    SunEventId.NAUTICAL_DAWN,
-    SunEventId.ASTRONOMICAL_DAWN,
-)
-
-_EVENING_BACKBONE: tuple[SunEventId, ...] = (
-    SunEventId.GOLDEN_HOUR_START_EVENING,
-    SunEventId.SUNSET,
-    SunEventId.CIVIL_DUSK,
-    SunEventId.NAUTICAL_DUSK,
-    SunEventId.ASTRONOMICAL_DUSK,
-)
-
-
-def _build_chain(event: SunEventId, backbone: tuple[SunEventId, ...]) -> tuple[SunEventId, ...]:
-    if event in backbone:
-        idx = backbone.index(event)
-        return backbone[idx:]
-    return (event, *backbone)
-
-
-MORNING_FALLBACK_CHAIN: Mapping[SunEventId, tuple[SunEventId, ...]] = MappingProxyType(
-    {event: _build_chain(event, _MORNING_BACKBONE) for event in MORNING_EVENTS}
-)
-
-EVENING_FALLBACK_CHAIN: Mapping[SunEventId, tuple[SunEventId, ...]] = MappingProxyType(
-    {event: _build_chain(event, _EVENING_BACKBONE) for event in EVENING_EVENTS}
-)
