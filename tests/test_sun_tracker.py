@@ -356,3 +356,50 @@ def test_circadian_evening_ramp_is_monotone_decreasing() -> None:
     events = make_circadian_events()
     samples = [_circadian_b(events, h) for h in (20.2, 20.4, 20.6, 20.8)]
     assert samples == sorted(samples, reverse=True)
+
+
+# ── Polar day (sunrise=None, sunset=None) ─────────────────────────────────────
+
+
+def test_solar_events_polar_day_construction() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    events = SolarEvents(
+        dawn=base.replace(hour=0),
+        noon=base.replace(hour=12),
+        dusk=base.replace(hour=23),
+    )
+    assert events.sunrise is None
+    assert events.sunset is None
+
+
+def test_solar_events_polar_day_ordering_validation_skips_none() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    events = SolarEvents(
+        dawn=base.replace(hour=0),
+        noon=base.replace(hour=12),
+        dusk=base.replace(hour=23),
+        sunrise=None,
+        sunset=None,
+    )
+    assert events.sunrise is None
+    assert events.sunset is None
+
+
+def test_solar_events_polar_day_invalid_order_raises() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    with pytest.raises(ValueError):
+        SolarEvents(
+            dawn=base.replace(hour=10),
+            noon=base.replace(hour=12),
+            dusk=base.replace(hour=8),
+        )
+
+
+def test_sun_position_polar_day_returns_one() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    events = SolarEvents(
+        dawn=base.replace(hour=0),
+        noon=base.replace(hour=12),
+        dusk=base.replace(hour=23),
+    )
+    assert SunTracker.sun_position(base.replace(hour=6), events) == 1.0

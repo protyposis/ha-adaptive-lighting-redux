@@ -67,9 +67,9 @@ async def async_get_config_entry_diagnostics(
     if solar_events is not None:
         base["solar_events"] = {
             "dawn": solar_events.dawn.isoformat(),
-            "sunrise": solar_events.sunrise.isoformat(),
+            "sunrise": solar_events.sunrise.isoformat() if solar_events.sunrise else None,
             "noon": solar_events.noon.isoformat(),
-            "sunset": solar_events.sunset.isoformat(),
+            "sunset": solar_events.sunset.isoformat() if solar_events.sunset else None,
             "dusk": solar_events.dusk.isoformat(),
             "visible_sunrise": solar_events.visible_sunrise.isoformat() if solar_events.visible_sunrise else None,
             "visible_sunset": solar_events.visible_sunset.isoformat() if solar_events.visible_sunset else None,

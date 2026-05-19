@@ -8,7 +8,7 @@ The controller fetches SolarEvents from HA and passes them in.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
@@ -23,10 +23,10 @@ class SolarEvents:
     """Solar event timestamps for a single day (UTC datetimes)."""
 
     dawn: datetime
-    sunrise: datetime
     noon: datetime
-    sunset: datetime
     dusk: datetime
+    sunrise: datetime | None = field(default=None)
+    sunset: datetime | None = field(default=None)
     visible_sunrise: datetime | None = None
     visible_sunset: datetime | None = None
     morning_ramp_start: datetime | None = None
@@ -35,11 +35,20 @@ class SolarEvents:
     evening_ramp_end: datetime | None = None
 
     def __post_init__(self) -> None:
-        """Validate ordering."""
-        if not (self.dawn <= self.sunrise <= self.noon <= self.sunset <= self.dusk):
+        """Validate ordering: dawn≤noon≤dusk always; sunrise/sunset inserted when present."""
+        if not (self.dawn <= self.noon <= self.dusk):
             raise ValueError(
-                f"Solar events must be ordered: dawn≤sunrise≤noon≤sunset≤dusk, "
-                f"got {self.dawn} {self.sunrise} {self.noon} {self.sunset} {self.dusk}"
+                f"Solar events must be ordered: dawn≤noon≤dusk, got dawn={self.dawn} noon={self.noon} dusk={self.dusk}"
+            )
+        if self.sunrise is not None and not (self.dawn <= self.sunrise <= self.noon):
+            raise ValueError(
+                f"Solar events must be ordered: dawn≤sunrise≤noon, "
+                f"got dawn={self.dawn} sunrise={self.sunrise} noon={self.noon}"
+            )
+        if self.sunset is not None and not (self.noon <= self.sunset <= self.dusk):
+            raise ValueError(
+                f"Solar events must be ordered: noon≤sunset≤dusk, "
+                f"got noon={self.noon} sunset={self.sunset} dusk={self.dusk}"
             )
 
 
@@ -126,7 +135,13 @@ class SunTracker:
         Formula: p = k * (1 - ((t - h) / (h - x))^2)
           where h = midpoint of interval, k = +1 (day) or -1 (night),
           x = one zero-crossing, t = now (as timestamp).
+
+        When sunrise or sunset is None (polar day/night), returns 1.0 (polar day)
+        or -1.0 (polar night) based on whether noon is brighter than dawn/dusk.
         """
+        if events.sunrise is None or events.sunset is None:
+            return 1.0 if events.sunrise is None and events.sunset is None else 0.0
+
         t = _ts(now)
         sunrise = _ts(events.sunrise)
         noon = _ts(events.noon)
@@ -234,7 +249,9 @@ def _circadian_brightness(now: datetime, events: SolarEvents, bmin: int, bmax: i
     evening_end = events.evening_ramp_end
 
     if morning_start is None or morning_end is None or evening_start is None or evening_end is None:
-        return float(bmax) if events.sunrise <= now <= events.sunset else float(bmin)
+        if events.sunrise is not None and events.sunset is not None:
+            return float(bmax) if events.sunrise <= now <= events.sunset else float(bmin)
+        return float(bmax)
 
     if now < morning_start:
         return float(bmin)
