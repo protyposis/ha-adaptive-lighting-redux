@@ -880,17 +880,18 @@ class Controller:
 
         async def _fire() -> None:
             solar_events = await self._async_get_solar_events()
-            if solar_events is None:
-                return
             transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
-            sun_pos = SunTracker.sun_position(now, solar_events)
+            if solar_events is not None and solar_events.sunrise is not None and solar_events.sunset is not None:
+                sun_pos = SunTracker.sun_position(now, solar_events)
+            else:
+                sun_pos = None
             sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
             self.dispatcher.dispatch(
                 ControllerTick(
                     now=now,
                     solar_events=solar_events,
                     transition=transition,
-                    sun_position=sun_pos if sun_pos is not None else 0.0,
+                    sun_position=sun_pos,
                     sun_elevation_deg=sun_elevation_deg,
                     daylight_window_real=self._daylight_window_real,
                     daylight_window_user=self._daylight_window_user,

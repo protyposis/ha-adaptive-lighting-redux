@@ -29,9 +29,9 @@ class ControllerTick:
     """Fired once per interval by the controller timer."""
 
     now: datetime
-    solar_events: SolarEvents
+    solar_events: SolarEvents | None
     transition: int
-    sun_position: float
+    sun_position: float | None
     sun_elevation_deg: float
     daylight_window_real: DaylightWindow | None = None
     daylight_window_user: DaylightWindow | None = None

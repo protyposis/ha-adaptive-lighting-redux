@@ -42,6 +42,7 @@ from custom_components.adaptive_lighting_redux.const import (
     AdaptMode,
     BrightnessMode,
 )
+from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick, SleepModeChanged
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
@@ -346,6 +347,42 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
         await hass.async_block_till_done()
 
     assert apply_mock.await_count >= 1
+
+
+async def test_handle_interval_dispatches_tick_payload_with_daylight_windows(hass: HomeAssistant) -> None:
+    entry, _ = await _setup_integration(
+        hass,
+        [_make_demo_light("coord_tick_payload", "Coord Tick Payload")],
+    )
+    controller = entry.runtime_data
+    dispatched: list[ControllerTick] = []
+    controller.dispatcher.subscribe(ControllerTick, dispatched.append)
+
+    now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
+    window = DaylightWindow(
+        effective_dawn=now.replace(hour=3),
+        effective_sunrise=now.replace(hour=4),
+        effective_sunset=now.replace(hour=20),
+        effective_dusk=now.replace(hour=21),
+    )
+    controller._daylight_window_real = window
+    controller._daylight_window_user = window
+
+    with (
+        patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=None)),
+        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=12.5)),
+    ):
+        controller._async_handle_interval(now)
+        await hass.async_block_till_done()
+
+    assert len(dispatched) == 1
+    tick = dispatched[0]
+    assert tick.now == now
+    assert tick.solar_events is None
+    assert tick.sun_position is None
+    assert tick.sun_elevation_deg == 12.5
+    assert tick.daylight_window_real is window
+    assert tick.daylight_window_user is window
 
 
 async def test_manual_state_listener_called_on_set_manual_control(hass: HomeAssistant) -> None:

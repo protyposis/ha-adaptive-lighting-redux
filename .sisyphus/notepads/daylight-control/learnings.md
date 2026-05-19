@@ -72,3 +72,9 @@
 - Controller now stores `_daylight_window_real` and `_daylight_window_user` direct attributes plus an internal `(date, options_hash)` cache key; `_async_handle_interval` passes those attributes into `ControllerTick` without recomputing.
 - Daylight Control option values are read as minutes floats from UI/YAML storage and converted to `timedelta` for `DaylightLimitsConfig`; existing timedelta defaults are accepted directly.
 - User DaylightWindow synthesis catches only `ValueError` at the controller cache call site, logs at WARNING once per local date, and falls back to the real window while preserving `SolarEvents.sunrise/sunset` no-raw-fallback semantics.
+
+## T11 — Tick dispatch on polar days
+
+- `ControllerTick.solar_events` and `ControllerTick.sun_position` are now Optional so interval ticks can represent polar/no-event days without using a `0.0` sentinel at dispatch.
+- `_async_handle_interval` always dispatches after fetching sun elevation; it only calls `SunTracker.sun_position` when `solar_events`, `solar_events.sunrise`, and `solar_events.sunset` are all present.
+- Daylight windows in ticks come directly from the controller cache attributes; tests cover `solar_events=None` and missing-sunrise payloads.

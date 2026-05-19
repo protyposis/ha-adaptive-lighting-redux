@@ -9,6 +9,7 @@
 # pyright: reportArgumentType=false
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Coroutine
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
@@ -36,6 +37,7 @@ from custom_components.adaptive_lighting_redux.daylight_control import DaylightW
 from custom_components.adaptive_lighting_redux.dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
+    ControllerTick,
     ExternalTurnOnDetected,
 )
 from custom_components.adaptive_lighting_redux.horizon import HorizonRequestError
@@ -553,6 +555,83 @@ def test_stop_timer_clears_current_interval() -> None:
     unsub.assert_called_once_with()
     assert controller._current_interval_seconds is None
     assert controller._interval_unsubscriber is None
+
+
+@pytest.mark.asyncio
+async def test_handle_interval_dispatches_tick_when_solar_events_none() -> None:
+    hass = make_hass()
+    tasks: list[asyncio.Task[None]] = []
+
+    def async_create_task(coro: Coroutine[object, object, None]) -> asyncio.Task[None]:
+        task = asyncio.create_task(coro)
+        tasks.append(task)
+        return task
+
+    hass.async_create_task = MagicMock(side_effect=async_create_task)
+    controller = Controller(hass, make_entry())
+    window = DaylightWindow(
+        effective_dawn=datetime(2024, 6, 21, 3, tzinfo=UTC),
+        effective_sunrise=datetime(2024, 6, 21, 4, tzinfo=UTC),
+        effective_sunset=datetime(2024, 6, 21, 20, tzinfo=UTC),
+        effective_dusk=datetime(2024, 6, 21, 21, tzinfo=UTC),
+    )
+    controller._daylight_window_real = window
+    controller._daylight_window_user = window
+    ticks: list[ControllerTick] = []
+    controller.dispatcher.subscribe(ControllerTick, ticks.append)
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
+
+    with (
+        patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=None)),
+        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
+    ):
+        controller._async_handle_interval(now)
+        await tasks[0]
+
+    assert len(ticks) == 1
+    assert ticks[0].now == now
+    assert ticks[0].solar_events is None
+    assert ticks[0].sun_position is None
+    assert ticks[0].sun_elevation_deg == 10.0
+    assert ticks[0].daylight_window_real is window
+    assert ticks[0].daylight_window_user is window
+
+
+@pytest.mark.asyncio
+async def test_handle_interval_does_not_compute_sun_position_without_sunrise() -> None:
+    hass = make_hass()
+    tasks: list[asyncio.Task[None]] = []
+
+    def async_create_task(coro: Coroutine[object, object, None]) -> asyncio.Task[None]:
+        task = asyncio.create_task(coro)
+        tasks.append(task)
+        return task
+
+    hass.async_create_task = MagicMock(side_effect=async_create_task)
+    controller = Controller(hass, make_entry())
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    solar_events = SolarEvents(
+        dawn=base.replace(hour=3),
+        sunrise=None,
+        noon=base.replace(hour=12),
+        sunset=base.replace(hour=20),
+        dusk=base.replace(hour=21),
+    )
+    ticks: list[ControllerTick] = []
+    controller.dispatcher.subscribe(ControllerTick, ticks.append)
+
+    with (
+        patch.object(controller, "_async_get_solar_events", AsyncMock(return_value=solar_events)),
+        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
+        patch("custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position") as sun_position,
+    ):
+        controller._async_handle_interval(base.replace(hour=12))
+        await tasks[0]
+
+    sun_position.assert_not_called()
+    assert len(ticks) == 1
+    assert ticks[0].solar_events is solar_events
+    assert ticks[0].sun_position is None
 
 
 @pytest.mark.asyncio
