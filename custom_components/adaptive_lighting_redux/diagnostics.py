@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import ENTRY_TYPE_SIMULATED
 from .controller import Controller
+from .daylight_control import DaylightWindow
 from .event_resolver import _compute_primitive
 from .horizon import (
     HorizonError,
@@ -26,6 +27,7 @@ from .sun_events import (
     MORNING_EVENTS_CHRONOLOGICAL,
     SunEventId,
 )
+from .sun_tracker import SolarEvents
 
 
 async def async_get_config_entry_diagnostics(
@@ -64,16 +66,9 @@ async def async_get_config_entry_diagnostics(
     except Exception as exc:
         base["sun_elevation_deg_error"] = str(exc)
     solar_events = await controller._async_get_solar_events()
-    if solar_events is not None:
-        base["solar_events"] = {
-            "dawn": solar_events.dawn.isoformat(),
-            "sunrise": solar_events.sunrise.isoformat() if solar_events.sunrise else None,
-            "noon": solar_events.noon.isoformat(),
-            "sunset": solar_events.sunset.isoformat() if solar_events.sunset else None,
-            "dusk": solar_events.dusk.isoformat(),
-            "visible_sunrise": solar_events.visible_sunrise.isoformat() if solar_events.visible_sunrise else None,
-            "visible_sunset": solar_events.visible_sunset.isoformat() if solar_events.visible_sunset else None,
-        }
+    base["solar_events"] = _serialize_solar_events(solar_events)
+    base["daylight_window_real"] = _serialize_daylight_window(getattr(controller, "_daylight_window_real", None))
+    base["daylight_window_user"] = _serialize_daylight_window(getattr(controller, "_daylight_window_user", None))
     base["today_sun_events"], base["horizon_profile"] = await _build_today_sun_events(hass)
     lights: dict[str, Any] = {}
     for entity_id in controller.managed_entity_ids:
@@ -107,6 +102,41 @@ async def async_get_config_entry_diagnostics(
         }
     base["lights"] = lights
     return base
+
+
+def _serialize_datetime(moment: datetime | None) -> str | None:
+    return moment.isoformat() if moment is not None else None
+
+
+def _serialize_solar_events(solar_events: SolarEvents | None) -> dict[str, str | None] | None:
+    if solar_events is None:
+        return None
+    return {
+        "dawn": _serialize_datetime(solar_events.dawn),
+        "noon": _serialize_datetime(solar_events.noon),
+        "dusk": _serialize_datetime(solar_events.dusk),
+        "sunrise": _serialize_datetime(solar_events.sunrise),
+        "sunset": _serialize_datetime(solar_events.sunset),
+        "raw_sunrise": _serialize_datetime(solar_events.raw_sunrise),
+        "raw_sunset": _serialize_datetime(solar_events.raw_sunset),
+        "visible_sunrise": _serialize_datetime(solar_events.visible_sunrise),
+        "visible_sunset": _serialize_datetime(solar_events.visible_sunset),
+        "morning_ramp_start": _serialize_datetime(solar_events.morning_ramp_start),
+        "morning_ramp_end": _serialize_datetime(solar_events.morning_ramp_end),
+        "evening_ramp_start": _serialize_datetime(solar_events.evening_ramp_start),
+        "evening_ramp_end": _serialize_datetime(solar_events.evening_ramp_end),
+    }
+
+
+def _serialize_daylight_window(window: DaylightWindow | None) -> dict[str, str] | None:
+    if window is None:
+        return None
+    return {
+        "effective_dawn": window.effective_dawn.isoformat(),
+        "effective_sunrise": window.effective_sunrise.isoformat(),
+        "effective_sunset": window.effective_sunset.isoformat(),
+        "effective_dusk": window.effective_dusk.isoformat(),
+    }
 
 
 async def _build_today_sun_events(

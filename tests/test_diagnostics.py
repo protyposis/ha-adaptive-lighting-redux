@@ -1,15 +1,17 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
 from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
 from custom_components.adaptive_lighting_redux.const import WorkaroundType
+from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
 from custom_components.adaptive_lighting_redux.diagnostics import async_get_config_entry_diagnostics
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
-from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues
+from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues, SolarEvents
 
 
 def _make_light(
@@ -30,7 +32,16 @@ def _make_light(
     return light
 
 
-def _make_entry(entry_id: str, title: str, options: dict, lights: dict) -> SimpleNamespace:
+def _make_entry(
+    entry_id: str,
+    title: str,
+    options: dict,
+    lights: dict,
+    *,
+    solar_events: SolarEvents | None = None,
+    daylight_window_real: DaylightWindow | None = None,
+    daylight_window_user: DaylightWindow | None = None,
+) -> SimpleNamespace:
     class FakeLightController:
         def get_workaround_type(self, _entity_id: str) -> WorkaroundType:
             return WorkaroundType.NONE
@@ -40,12 +51,14 @@ def _make_entry(entry_id: str, title: str, options: dict, lights: dict) -> Simpl
             self.managed_entity_ids = list(lights.keys())
             self._lights = lights
             self.light_controller = FakeLightController()
+            self._daylight_window_real = daylight_window_real
+            self._daylight_window_user = daylight_window_user
 
         def get_light(self, entity_id: str) -> ManagedLight | None:
             return self._lights.get(entity_id)
 
-        async def _async_get_solar_events(self) -> None:
-            return None
+        async def _async_get_solar_events(self) -> SolarEvents | None:
+            return solar_events
 
         async def async_get_current_sun_elevation_deg(self) -> float:
             return 42.0
@@ -90,6 +103,9 @@ async def test_diagnostics_light_with_no_capabilities() -> None:
     assert info["manual"]["color_manual"] is False
     assert info["adaptive_brightness_pct"] == 80
     assert info["adaptive_color_temp_kelvin"] == 4000
+    assert result["solar_events"] is None
+    assert result["daylight_window_real"] is None
+    assert result["daylight_window_user"] is None
     assert result["sun_elevation_deg"] == 42.0
 
 
@@ -111,12 +127,83 @@ async def test_diagnostics_light_with_capabilities() -> None:
 
 
 @pytest.mark.asyncio
+async def test_diagnostics_serializes_solar_events_and_daylight_windows() -> None:
+    moment = datetime(2026, 5, 19, 12, tzinfo=UTC)
+    solar_events = SolarEvents(
+        dawn=moment,
+        noon=moment + timedelta(hours=1),
+        dusk=moment + timedelta(hours=2),
+        sunrise=None,
+        sunset=None,
+        raw_sunrise=moment + timedelta(minutes=5),
+        raw_sunset=moment + timedelta(minutes=115),
+        visible_sunrise=None,
+        visible_sunset=moment + timedelta(minutes=116),
+        morning_ramp_start=None,
+        morning_ramp_end=moment + timedelta(minutes=20),
+        evening_ramp_start=moment + timedelta(minutes=100),
+        evening_ramp_end=None,
+    )
+    real_window = DaylightWindow(
+        effective_dawn=moment + timedelta(minutes=1),
+        effective_sunrise=moment + timedelta(minutes=2),
+        effective_sunset=moment + timedelta(minutes=3),
+        effective_dusk=moment + timedelta(minutes=4),
+    )
+    user_window = DaylightWindow(
+        effective_dawn=moment + timedelta(minutes=11),
+        effective_sunrise=moment + timedelta(minutes=12),
+        effective_sunset=moment + timedelta(minutes=13),
+        effective_dusk=moment + timedelta(minutes=14),
+    )
+    entry = _make_entry(
+        "e1",
+        "T",
+        {},
+        {},
+        solar_events=solar_events,
+        daylight_window_real=real_window,
+        daylight_window_user=user_window,
+    )
+
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+
+    assert result["solar_events"] == {
+        "dawn": moment.isoformat(),
+        "noon": (moment + timedelta(hours=1)).isoformat(),
+        "dusk": (moment + timedelta(hours=2)).isoformat(),
+        "sunrise": None,
+        "sunset": None,
+        "raw_sunrise": (moment + timedelta(minutes=5)).isoformat(),
+        "raw_sunset": (moment + timedelta(minutes=115)).isoformat(),
+        "visible_sunrise": None,
+        "visible_sunset": (moment + timedelta(minutes=116)).isoformat(),
+        "morning_ramp_start": None,
+        "morning_ramp_end": (moment + timedelta(minutes=20)).isoformat(),
+        "evening_ramp_start": (moment + timedelta(minutes=100)).isoformat(),
+        "evening_ramp_end": None,
+    }
+    assert result["daylight_window_real"] == {
+        "effective_dawn": (moment + timedelta(minutes=1)).isoformat(),
+        "effective_sunrise": (moment + timedelta(minutes=2)).isoformat(),
+        "effective_sunset": (moment + timedelta(minutes=3)).isoformat(),
+        "effective_dusk": (moment + timedelta(minutes=4)).isoformat(),
+    }
+    assert result["daylight_window_user"] == {
+        "effective_dawn": (moment + timedelta(minutes=11)).isoformat(),
+        "effective_sunrise": (moment + timedelta(minutes=12)).isoformat(),
+        "effective_sunset": (moment + timedelta(minutes=13)).isoformat(),
+        "effective_dusk": (moment + timedelta(minutes=14)).isoformat(),
+    }
+
+
+@pytest.mark.asyncio
 async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
     class FakeController:
         managed_entity_ids = ["light.ghost"]
         light_controller = SimpleNamespace(get_workaround_type=lambda _eid: WorkaroundType.NONE)
 
-        def get_light(self, entity_id: str) -> None:
+        def get_light(self, _entity_id: str) -> None:
             return None
 
         async def _async_get_solar_events(self) -> None:

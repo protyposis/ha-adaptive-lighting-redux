@@ -85,6 +85,12 @@
 - `async_refresh`, `async_get_current_adaptive_values`, `async_compute_adaptive_patch`, and `_async_apply_tick` all pass `sun_pos=None` through to `compute_from_position` when solar events are missing or degenerate.
 - `async_compute_adaptive_patch` can now return a valid brightness patch with `solar_events=None`; color temperature still follows true sun elevation from `_async_get_sun_elevation_deg`.
 
+## T16 — Diagnostics serialization update (2026-05-19)
+
+- Diagnostics should treat missing `solar_events` as JSON `null`; serialize the full `SolarEvents` payload when present, including `raw_sunrise` / `raw_sunset` and other optional fields as `null` when absent.
+- `daylight_window_real` and `daylight_window_user` belong at the top level of diagnostics and serialize as four ISO 8601 timestamps (`effective_dawn`, `effective_sunrise`, `effective_sunset`, `effective_dusk`).
+- Integration test `test_day_rollover_recomputes_cache` needed explicit `controller.dt_util.now` patching; `_async_get_solar_events()` keys its cache off `dt_util.now(tzinfo).date()`, not the `_async_handle_interval(now)` argument.
+
 ## T17 — plot_brightness_curves script update (2026-05-19)
 
 - `scripts/plot_brightness_curves.py` had no `resolve_anchor(...)` call site; the only API-shape update needed was `SolarEvents(raw_sunrise=..., raw_sunset=...)` at construction.
