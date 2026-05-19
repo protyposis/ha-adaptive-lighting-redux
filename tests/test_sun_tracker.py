@@ -405,6 +405,29 @@ def test_sun_position_polar_day_returns_one() -> None:
     assert SunTracker.sun_position(base.replace(hour=6), events) == 1.0
 
 
+def test_solar_events_raw_sunrise_sunset_stored_verbatim() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    raw_sr = base.replace(hour=5, minute=30)
+    raw_ss = base.replace(hour=19, minute=45)
+    events = SolarEvents(
+        dawn=base.replace(hour=4),
+        noon=base.replace(hour=12),
+        dusk=base.replace(hour=21),
+        sunrise=base.replace(hour=5),
+        sunset=base.replace(hour=20),
+        raw_sunrise=raw_sr,
+        raw_sunset=raw_ss,
+    )
+    assert events.raw_sunrise == raw_sr
+    assert events.raw_sunset == raw_ss
+
+
+def test_solar_events_raw_sunrise_sunset_default_none() -> None:
+    events = make_events()
+    assert events.raw_sunrise is None
+    assert events.raw_sunset is None
+
+
 def test_sun_position_returns_none_when_events_is_none() -> None:
     assert SunTracker.sun_position(at_hour(12), None) is None
 

@@ -27,6 +27,8 @@ class SolarEvents:
     dusk: datetime
     sunrise: datetime | None = field(default=None)
     sunset: datetime | None = field(default=None)
+    raw_sunrise: datetime | None = None
+    raw_sunset: datetime | None = None
     visible_sunrise: datetime | None = None
     visible_sunset: datetime | None = None
     morning_ramp_start: datetime | None = None
