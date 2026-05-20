@@ -27,12 +27,20 @@ scripts/test-integration               # Creates .venv-integration + runs integr
 
 ## Environment Setup
 
+Before running `scripts/setup` for the first time, ensure the required system packages are installed:
+
+```bash
+sudo apt-get install -y gcc libc-dev
+```
+
+These are needed to compile C extensions (`lru-dict`, `pymicro-vad`, `pyspeex-noise`) that have no pre-built wheels for Python 3.14. Without them, `uv sync` will fail.
+
 ```bash
 scripts/setup          # creates .venv, installs all deps from uv.lock + compiled HA deps
 source .venv/bin/activate
 ```
 
-Use `python3` (not `python`). The interpreter is Python 3.14.2. A C compiler (`g++`) is required for the first run — HA's `assist_satellite` component pulls in `pymicro-vad` and `pyspeex-noise` which must be compiled.
+Use `python3` (not `python`). The interpreter is Python 3.14.2 (managed by uv, not the system Python).
 
 ## Definition of Done
 
