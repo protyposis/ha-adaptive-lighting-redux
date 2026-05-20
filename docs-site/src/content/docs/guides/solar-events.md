@@ -60,14 +60,11 @@ If the PVGIS request fails (no internet, service down, location unsupported) **v
 
 At extreme latitudes, some solar events may not occur on a given day (e.g. the sun never rises in polar winter, or never sets in polar summer). When the configured anchor event cannot be computed, the resolved anchor is `None` and Adaptive Lighting uses the **DaylightWindow** effective sunrise/sunset as fallback zero-crossings for the brightness curve. This guarantees smooth adaptation everywhere on Earth. The diagnostics dump shows which event was actually used per tick.
 
-## Offsets and clamps
+## Offsets
 
 After the anchor event time is resolved you can shift it:
 
 - **Sunrise/sunset offset (minutes, ±180):** moves the anchor earlier (negative) or later (positive). Useful to start ramping up before the actual sunrise so the room is bright by the time you wake up.
-- **Earliest/latest sunrise & sunset (clock times):** clamp the resolved time to a window. Combat midnight sun in summer (set *latest sunrise* to e.g. 07:00) or polar night in winter (set *earliest sunrise* to e.g. 09:00). The flow rejects an *earliest* time that is not strictly before its *latest* counterpart.
-
-The clamps are applied **after** the offset, so they always win.
 
 ## Mirror mapping
 
