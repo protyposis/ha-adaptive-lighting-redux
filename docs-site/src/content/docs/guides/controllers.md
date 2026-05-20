@@ -35,12 +35,12 @@ A **controller** holds the global behavior shared by all lights attached to it. 
 | **Sunset anchor event** (`sunset_event`) | enum | `sunset` | Which solar event drives the evening end of the curve. |
 | **Sunrise offset** (`sunrise_offset_minutes`) | int (-180..180) | `0` | Shift the resolved sunrise earlier (negative) or later (positive). |
 | **Sunset offset** (`sunset_offset_minutes`) | int (-180..180) | `0` | Shift the resolved sunset earlier (negative) or later (positive). |
-| **Earliest sunrise** (`earliest_sunrise`) | time | *empty* | Never let the resolved sunrise be earlier than this clock time. |
-| **Latest sunrise** (`latest_sunrise`) | time | *empty* | Never let the resolved sunrise be later than this clock time. |
-| **Earliest sunset** (`earliest_sunset`) | time | *empty* | Never let the resolved sunset be earlier than this clock time. |
-| **Latest sunset** (`latest_sunset`) | time | *empty* | Never let the resolved sunset be later than this clock time. |
+| **Earliest sunrise** (`earliest_sunrise`) | time | *empty* | Never let the resolved sunrise be earlier than this clock time. Applied before daylight synthesis. |
+| **Latest sunrise** (`latest_sunrise`) | time | *empty* | Never let the resolved sunrise be later than this clock time. Applied before daylight synthesis. |
+| **Earliest sunset** (`earliest_sunset`) | time | *empty* | Never let the resolved sunset be earlier than this clock time. Applied before daylight synthesis. |
+| **Latest sunset** (`latest_sunset`) | time | *empty* | Never let the resolved sunset be later than this clock time. Applied before daylight synthesis. |
 
-`earliest_*` and `latest_*` are clock clamps — useful at high latitudes where the sun comes up at 03:00 in summer or never rises in winter. Leave empty to always follow the sun. The flow rejects an `earliest_*` that is not strictly before its `latest_*`.
+`earliest_*` and `latest_*` are absolute clock clamps applied to the resolved sunrise/sunset anchors (after event selection and offset) before the daylight window is synthesized. They are not equivalent to `daylight_min/max` or ramp limits — they constrain the anchor times directly. Useful at high latitudes where the sun comes up at 03:00 in summer or never rises in winter. Leave empty to always follow the sun. The flow rejects an `earliest_*` that is not strictly before its `latest_*`.
 
 ### Color temperature curve (`color_mode`)
 
@@ -50,6 +50,27 @@ A **controller** holds the global behavior shared by all lights attached to it. 
 | `elevation` | Color temperature tracks the sun's true elevation angle (legacy behavior). |
 
 The default is `circadian` for both new and existing controllers. Existing controllers that do not have `color_mode` in their stored options will automatically use `circadian` on next load — no manual migration needed.
+
+## Daylight control
+
+These settings shape the synthesized daylight window that drives adaptation. The window is computed from the resolved sunrise/sunset anchors (after applying earliest/latest clamps) and then used as the authoritative source for brightness and color temperature curves.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| **Minimum daylight duration** (`daylight_min`) | duration | `8h` | Shortest total sunrise→sunset daylight AL will synthesize, centered on solar noon. |
+| **Maximum daylight duration** (`daylight_max`) | duration | `16h` | Longest total daylight AL will synthesize. |
+| **Minimum morning ramp** (`morning_ramp_min`) | duration | `20m` | Shortest dawn→sunrise ramp. |
+| **Maximum morning ramp** (`morning_ramp_max`) | duration | `1h 30m` | Longest dawn→sunrise ramp. |
+| **Minimum evening ramp** (`evening_ramp_min`) | duration | `1h` | Shortest sunset→dusk ramp. |
+| **Maximum evening ramp** (`evening_ramp_max`) | duration | `4h` | Longest sunset→dusk ramp. |
+
+How the three layers interact:
+
+1. **earliest/latest clamps** — applied first, constraining the resolved sunrise/sunset anchor times.
+2. **daylight_min/max** — cap the total synthesized sunrise→sunset daylight duration centered on solar noon. On very short winter days the window is expanded to `daylight_min`; on very long summer days it is capped at `daylight_max`.
+3. **ramp min/max** — cap the synthesized dawn→sunrise (morning) and sunset→dusk (evening) ramp lengths within the daylight window.
+
+The resulting daylight window (effective dawn, sunrise, sunset, dusk) then drives all adaptation: sun position, circadian brightness ramps, and circadian color temperature ramps.
 
 ## Sleep mode
 
@@ -85,6 +106,12 @@ sunrise_event: sunrise
 sunset_event: sunset
 sunrise_offset_minutes: 0
 sunset_offset_minutes: 0
+daylight_min: "8:00:00"
+daylight_max: "16:00:00"
+morning_ramp_min: "0:20:00"
+morning_ramp_max: "1:30:00"
+evening_ramp_min: "1:00:00"
+evening_ramp_max: "4:00:00"
 sleep_color_temp: 1000
 sleep_brightness: 1
 transition: 45
