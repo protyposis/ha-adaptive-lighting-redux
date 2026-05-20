@@ -46,7 +46,7 @@ Users want more control over how CT and brightness evolve through the day. Sub-r
 - **Identical curve options for brightness and CT** (#1007) — users expect the same set of curve shapes for both axes.
 
 **Implementation notes:**
-- Add `CONF_COLOR_TEMP_MODE` (`default`/`linear`/`tanh`) to controller config alongside existing `CONF_BRIGHTNESS_MODE`. Wire through `SunConfig` → `SunTracker.compute()`. Pure change in `sun_tracker.py` and `adaptation_engine.py`.
+- Add `CONF_COLOR_TEMP_MODE` (`default`/`linear`/`tanh`) to controller config alongside existing `CONF_BRIGHTNESS_MODE`. Wire through `CurveConfig` → `SunTracker.compute()`. Pure change in `sun_tracker.py` and `adaptation_engine.py`.
 - Add `CONF_SUNRISE_DURATION_MINUTES` / `CONF_SUNSET_DURATION_MINUTES` to control the half-width of the ramp window around each event. ~3h.
 - CT cap: document the existing `override_max_color_temp` subentry field in the README.
 
@@ -249,7 +249,7 @@ Quick wins: well-scoped, isolated changes with the best effort-to-impact ratio.
 | LHF-2 | **Sleep transition duration** | #841 | 7 | ~1h | Pass `sleep_transition` as `transition_override` in `set_sleep_mode()` |
 | LHF-3 | **Sleep turn-off at 0% brightness** | #854 #1199 #915 | 23 | ~1h | Emit `light.turn_off` when `sleep_brightness == 0`; add `CONF_SLEEP_TURN_OFF` boolean |
 | LHF-4 | **Zigbee update jitter** | #939 #996 | 43 | ~2h | `random.uniform(0, jitter_s)` sleep before each tick; new `CONF_UPDATE_JITTER` |
-| LHF-5 | **Color temp curve mode** | #62 #892 #1237 | 93 | ~2h | Add `CONF_COLOR_TEMP_MODE` mirroring `CONF_BRIGHTNESS_MODE`; wire through `SunConfig` |
+| LHF-5 | **Color temp curve mode** | #62 #892 #1237 | 93 | ~2h | Add `CONF_COLOR_TEMP_MODE` mirroring `CONF_BRIGHTNESS_MODE`; wire through `CurveConfig` |
 | LHF-6 | **Per-light brightness offset** | #102 #1370 | 54 | ~2h | Add `brightness_offset_pct` to `LightOverrides`; apply + clamp in `AdaptationEngine` |
 | LHF-7 | **Persistent manual control across off→on** | #1051 | 5 | ~1h | `CONF_KEEP_MANUAL_ON_TURN_OFF` flag; skip `reset_manual()` on turn-off when set |
 | LHF-8 | **Duplicate controller** | #1035 #1339 | 34 | ~2h | Pre-populate new config flow from existing entry data |
