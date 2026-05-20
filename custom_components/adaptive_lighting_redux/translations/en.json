@@ -56,20 +56,20 @@
           "daylight_control": {
             "name": "Daylight Control",
             "data": {
-              "daylight_min": "Minimum daylight length (h)",
-              "daylight_max": "Maximum daylight length (h)",
-              "morning_ramp_min": "Morning ramp minimum (min)",
-              "morning_ramp_max": "Morning ramp maximum (min)",
-              "evening_ramp_min": "Evening ramp minimum (min)",
-              "evening_ramp_max": "Evening ramp maximum (min)"
+              "daylight_min": "Minimum daylight length",
+              "daylight_max": "Maximum daylight length",
+              "morning_ramp_min": "Morning ramp minimum",
+              "morning_ramp_max": "Morning ramp maximum",
+              "evening_ramp_min": "Evening ramp minimum",
+              "evening_ramp_max": "Evening ramp maximum"
             },
             "data_description": {
-              "daylight_min": "Shortest daylight period this controller may use, in hours. Paired with the daylight maximum. Default: 8 h.",
-              "daylight_max": "Longest daylight period this controller may use, in hours. Paired with the daylight minimum. Default: 16 h.",
-              "morning_ramp_min": "Shortest sunrise-to-daytime ramp, in minutes. Paired with the morning ramp maximum. Default: 20 min.",
-              "morning_ramp_max": "Longest sunrise-to-daytime ramp, in minutes. Paired with the morning ramp minimum. Default: 1 h 30 min.",
-              "evening_ramp_min": "Shortest daytime-to-night ramp, in minutes. Paired with the evening ramp maximum. Default: 1 h.",
-              "evening_ramp_max": "Longest daytime-to-night ramp, in minutes. Paired with the evening ramp minimum. Default: 4 h."
+              "daylight_min": "Shortest daylight period this controller may use. Paired with the daylight maximum.",
+              "daylight_max": "Longest daylight period this controller may use. Paired with the daylight minimum.",
+              "morning_ramp_min": "Shortest sunrise-to-daytime ramp. Paired with the morning ramp maximum.",
+              "morning_ramp_max": "Longest sunrise-to-daytime ramp. Paired with the morning ramp minimum.",
+              "evening_ramp_min": "Shortest daytime-to-night ramp. Paired with the evening ramp maximum.",
+              "evening_ramp_max": "Longest daytime-to-night ramp. Paired with the evening ramp minimum."
             }
           },
           "sleep": {
@@ -109,7 +109,8 @@
     "error": {
       "name_required": "Controller name cannot be empty.",
       "earliest_after_latest": "The earliest time must be strictly before the latest time.",
-      "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value."
+      "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value.",
+      "daylight_duration_out_of_range": "Duration is outside the allowed range."
     }
   },
   "options": {
@@ -168,20 +169,20 @@
           "daylight_control": {
             "name": "Daylight Control",
             "data": {
-              "daylight_min": "Minimum daylight length (h)",
-              "daylight_max": "Maximum daylight length (h)",
-              "morning_ramp_min": "Morning ramp minimum (min)",
-              "morning_ramp_max": "Morning ramp maximum (min)",
-              "evening_ramp_min": "Evening ramp minimum (min)",
-              "evening_ramp_max": "Evening ramp maximum (min)"
+              "daylight_min": "Minimum daylight length",
+              "daylight_max": "Maximum daylight length",
+              "morning_ramp_min": "Morning ramp minimum",
+              "morning_ramp_max": "Morning ramp maximum",
+              "evening_ramp_min": "Evening ramp minimum",
+              "evening_ramp_max": "Evening ramp maximum"
             },
             "data_description": {
-              "daylight_min": "Shortest daylight period this controller may use, in hours. Paired with the daylight maximum. Default: 8 h.",
-              "daylight_max": "Longest daylight period this controller may use, in hours. Paired with the daylight minimum. Default: 16 h.",
-              "morning_ramp_min": "Shortest sunrise-to-daytime ramp, in minutes. Paired with the morning ramp maximum. Default: 20 min.",
-              "morning_ramp_max": "Longest sunrise-to-daytime ramp, in minutes. Paired with the morning ramp minimum. Default: 1 h 30 min.",
-              "evening_ramp_min": "Shortest daytime-to-night ramp, in minutes. Paired with the evening ramp maximum. Default: 1 h.",
-              "evening_ramp_max": "Longest daytime-to-night ramp, in minutes. Paired with the evening ramp minimum. Default: 4 h."
+              "daylight_min": "Shortest daylight period this controller may use. Paired with the daylight maximum.",
+              "daylight_max": "Longest daylight period this controller may use. Paired with the daylight minimum.",
+              "morning_ramp_min": "Shortest sunrise-to-daytime ramp. Paired with the morning ramp maximum.",
+              "morning_ramp_max": "Longest sunrise-to-daytime ramp. Paired with the morning ramp minimum.",
+              "evening_ramp_min": "Shortest daytime-to-night ramp. Paired with the evening ramp maximum.",
+              "evening_ramp_max": "Longest daytime-to-night ramp. Paired with the evening ramp minimum."
             }
           },
           "sleep": {
@@ -214,7 +215,8 @@
     "error": {
       "name_required": "Controller name cannot be empty.",
       "earliest_after_latest": "The earliest time must be strictly before the latest time.",
-      "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value."
+      "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value.",
+      "daylight_duration_out_of_range": "Duration is outside the allowed range."
     }
   },
   "config_subentries": {

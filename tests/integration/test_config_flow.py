@@ -32,17 +32,11 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_SUNRISE_OFFSET_MINUTES,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
-    DEFAULT_DAYLIGHT_MAX,
-    DEFAULT_DAYLIGHT_MIN,
-    DEFAULT_EVENING_RAMP_MAX,
-    DEFAULT_EVENING_RAMP_MIN,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
     DEFAULT_MAX_COLOR_TEMP,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
-    DEFAULT_MORNING_RAMP_MAX,
-    DEFAULT_MORNING_RAMP_MIN,
     DEFAULT_OFFSET_MINUTES,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
@@ -69,12 +63,12 @@ CONTROLLER_INPUT = {
         CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     },
     "daylight_control": {
-        CONF_DAYLIGHT_MIN: int(DEFAULT_DAYLIGHT_MIN.total_seconds() // 60),
-        CONF_DAYLIGHT_MAX: int(DEFAULT_DAYLIGHT_MAX.total_seconds() // 60),
-        CONF_MORNING_RAMP_MIN: int(DEFAULT_MORNING_RAMP_MIN.total_seconds() // 60),
-        CONF_MORNING_RAMP_MAX: int(DEFAULT_MORNING_RAMP_MAX.total_seconds() // 60),
-        CONF_EVENING_RAMP_MIN: int(DEFAULT_EVENING_RAMP_MIN.total_seconds() // 60),
-        CONF_EVENING_RAMP_MAX: int(DEFAULT_EVENING_RAMP_MAX.total_seconds() // 60),
+        CONF_DAYLIGHT_MIN: {"hours": 8, "minutes": 0, "seconds": 0},
+        CONF_DAYLIGHT_MAX: {"hours": 16, "minutes": 0, "seconds": 0},
+        CONF_MORNING_RAMP_MIN: {"hours": 0, "minutes": 20, "seconds": 0},
+        CONF_MORNING_RAMP_MAX: {"hours": 1, "minutes": 30, "seconds": 0},
+        CONF_EVENING_RAMP_MIN: {"hours": 1, "minutes": 0, "seconds": 0},
+        CONF_EVENING_RAMP_MAX: {"hours": 4, "minutes": 0, "seconds": 0},
     },
     "sleep": {
         CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -101,12 +95,12 @@ _OPTIONS_SECTIONED = {
         CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     },
     "daylight_control": {
-        CONF_DAYLIGHT_MIN: int(DEFAULT_DAYLIGHT_MIN.total_seconds() // 60),
-        CONF_DAYLIGHT_MAX: int(DEFAULT_DAYLIGHT_MAX.total_seconds() // 60),
-        CONF_MORNING_RAMP_MIN: int(DEFAULT_MORNING_RAMP_MIN.total_seconds() // 60),
-        CONF_MORNING_RAMP_MAX: int(DEFAULT_MORNING_RAMP_MAX.total_seconds() // 60),
-        CONF_EVENING_RAMP_MIN: int(DEFAULT_EVENING_RAMP_MIN.total_seconds() // 60),
-        CONF_EVENING_RAMP_MAX: int(DEFAULT_EVENING_RAMP_MAX.total_seconds() // 60),
+        CONF_DAYLIGHT_MIN: {"hours": 8, "minutes": 0, "seconds": 0},
+        CONF_DAYLIGHT_MAX: {"hours": 16, "minutes": 0, "seconds": 0},
+        CONF_MORNING_RAMP_MIN: {"hours": 0, "minutes": 20, "seconds": 0},
+        CONF_MORNING_RAMP_MAX: {"hours": 1, "minutes": 30, "seconds": 0},
+        CONF_EVENING_RAMP_MIN: {"hours": 1, "minutes": 0, "seconds": 0},
+        CONF_EVENING_RAMP_MAX: {"hours": 4, "minutes": 0, "seconds": 0},
     },
     "sleep": {
         CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -845,12 +839,12 @@ async def test_config_flow_daylight_control_defaults_stored(hass: HomeAssistant)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
     assert result.get("type") == FlowResultType.CREATE_ENTRY
     options = result.get("options") or {}
-    assert options[CONF_DAYLIGHT_MIN] == int(DEFAULT_DAYLIGHT_MIN.total_seconds() // 60)
-    assert options[CONF_DAYLIGHT_MAX] == int(DEFAULT_DAYLIGHT_MAX.total_seconds() // 60)
-    assert options[CONF_MORNING_RAMP_MIN] == int(DEFAULT_MORNING_RAMP_MIN.total_seconds() // 60)
-    assert options[CONF_MORNING_RAMP_MAX] == int(DEFAULT_MORNING_RAMP_MAX.total_seconds() // 60)
-    assert options[CONF_EVENING_RAMP_MIN] == int(DEFAULT_EVENING_RAMP_MIN.total_seconds() // 60)
-    assert options[CONF_EVENING_RAMP_MAX] == int(DEFAULT_EVENING_RAMP_MAX.total_seconds() // 60)
+    assert options[CONF_DAYLIGHT_MIN] == {"hours": 8, "minutes": 0, "seconds": 0}
+    assert options[CONF_DAYLIGHT_MAX] == {"hours": 16, "minutes": 0, "seconds": 0}
+    assert options[CONF_MORNING_RAMP_MIN] == {"hours": 0, "minutes": 20, "seconds": 0}
+    assert options[CONF_MORNING_RAMP_MAX] == {"hours": 1, "minutes": 30, "seconds": 0}
+    assert options[CONF_EVENING_RAMP_MIN] == {"hours": 1, "minutes": 0, "seconds": 0}
+    assert options[CONF_EVENING_RAMP_MAX] == {"hours": 4, "minutes": 0, "seconds": 0}
 
 
 async def test_config_flow_daylight_min_exceeds_max_returns_error(hass: HomeAssistant) -> None:
@@ -859,8 +853,8 @@ async def test_config_flow_daylight_min_exceeds_max_returns_error(hass: HomeAssi
         **CONTROLLER_INPUT,
         "daylight_control": {
             **CONTROLLER_INPUT["daylight_control"],
-            CONF_DAYLIGHT_MIN: 900,
-            CONF_DAYLIGHT_MAX: 480,
+            CONF_DAYLIGHT_MIN: {"hours": 15, "minutes": 0, "seconds": 0},
+            CONF_DAYLIGHT_MAX: {"hours": 8, "minutes": 0, "seconds": 0},
         },
     }
     result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=bad_input)
@@ -870,14 +864,29 @@ async def test_config_flow_daylight_min_exceeds_max_returns_error(hass: HomeAssi
     assert errors.get(CONF_DAYLIGHT_MAX) == "daylight_min_exceeds_max"
 
 
+async def test_config_flow_daylight_duration_over_24h_returns_error(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    bad_input = {
+        **CONTROLLER_INPUT,
+        "daylight_control": {
+            **CONTROLLER_INPUT["daylight_control"],
+            CONF_DAYLIGHT_MAX: {"hours": 24, "minutes": 0, "seconds": 1},
+        },
+    }
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=bad_input)
+    assert result.get("type") == FlowResultType.FORM
+    errors = result.get("errors") or {}
+    assert errors.get(CONF_DAYLIGHT_MAX) == "daylight_duration_out_of_range"
+
+
 async def test_config_flow_morning_ramp_min_exceeds_max_returns_error(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     bad_input = {
         **CONTROLLER_INPUT,
         "daylight_control": {
             **CONTROLLER_INPUT["daylight_control"],
-            CONF_MORNING_RAMP_MIN: 120,
-            CONF_MORNING_RAMP_MAX: 60,
+            CONF_MORNING_RAMP_MIN: {"hours": 2, "minutes": 0, "seconds": 0},
+            CONF_MORNING_RAMP_MAX: {"hours": 1, "minutes": 0, "seconds": 0},
         },
     }
     result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=bad_input)
@@ -893,8 +902,8 @@ async def test_config_flow_evening_ramp_min_exceeds_max_returns_error(hass: Home
         **CONTROLLER_INPUT,
         "daylight_control": {
             **CONTROLLER_INPUT["daylight_control"],
-            CONF_EVENING_RAMP_MIN: 300,
-            CONF_EVENING_RAMP_MAX: 120,
+            CONF_EVENING_RAMP_MIN: {"hours": 5, "minutes": 0, "seconds": 0},
+            CONF_EVENING_RAMP_MAX: {"hours": 2, "minutes": 0, "seconds": 0},
         },
     }
     result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=bad_input)
@@ -902,3 +911,60 @@ async def test_config_flow_evening_ramp_min_exceeds_max_returns_error(hass: Home
     errors = result.get("errors") or {}
     assert errors.get(CONF_EVENING_RAMP_MIN) == "daylight_min_exceeds_max"
     assert errors.get(CONF_EVENING_RAMP_MAX) == "daylight_min_exceeds_max"
+
+
+async def test_config_flow_ramp_duration_over_12h_returns_error(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    bad_input = {
+        **CONTROLLER_INPUT,
+        "daylight_control": {
+            **CONTROLLER_INPUT["daylight_control"],
+            CONF_MORNING_RAMP_MAX: {"hours": 12, "minutes": 0, "seconds": 1},
+        },
+    }
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=bad_input)
+    assert result.get("type") == FlowResultType.FORM
+    errors = result.get("errors") or {}
+    assert errors.get(CONF_MORNING_RAMP_MAX) == "daylight_duration_out_of_range"
+
+
+async def test_reconfigure_flow_old_minute_float_options_normalized_to_dict(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Living Room",
+        data={CONF_CONTROLLER_NAME: "Living Room"},
+        options={
+            CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+            CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+            CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+            CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+            CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
+            CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
+            CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
+            CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
+            CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+            CONF_TRANSITION: DEFAULT_TRANSITION,
+            CONF_INTERVAL: DEFAULT_INTERVAL,
+            CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
+            CONF_DAYLIGHT_MIN: 480.0,
+            CONF_DAYLIGHT_MAX: 960.0,
+            CONF_MORNING_RAMP_MIN: 20.0,
+            CONF_MORNING_RAMP_MAX: 90.0,
+            CONF_EVENING_RAMP_MIN: 60.0,
+            CONF_EVENING_RAMP_MAX: 240.0,
+        },
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    )
+    assert result.get("type") == FlowResultType.FORM
+    assert result.get("step_id") == "reconfigure"
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=_OPTIONS_SECTIONED)
+    assert result.get("type") == FlowResultType.ABORT
+    assert result.get("reason") == "reconfigure_successful"
+    assert entry.options[CONF_DAYLIGHT_MIN] == {"hours": 8, "minutes": 0, "seconds": 0}

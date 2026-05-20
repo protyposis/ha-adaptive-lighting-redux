@@ -10,6 +10,7 @@ A light entity can only belong to ONE controller (enforced by checking all exist
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from types import MappingProxyType
 from typing import Any
 
@@ -249,52 +250,28 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
     daylight_control_fields: dict[object, object] = {
         vol.Required(
             CONF_DAYLIGHT_MIN,
-            default=d.get(CONF_DAYLIGHT_MIN, int(DEFAULT_DAYLIGHT_MIN.total_seconds() // 60)),
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0, max=1440, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
+            default=_duration_selector_default(d.get(CONF_DAYLIGHT_MIN), DEFAULT_DAYLIGHT_MIN),
+        ): selector.DurationSelector(selector.DurationSelectorConfig(enable_day=False, enable_second=False)),
         vol.Required(
             CONF_DAYLIGHT_MAX,
-            default=d.get(CONF_DAYLIGHT_MAX, int(DEFAULT_DAYLIGHT_MAX.total_seconds() // 60)),
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0, max=1440, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
+            default=_duration_selector_default(d.get(CONF_DAYLIGHT_MAX), DEFAULT_DAYLIGHT_MAX),
+        ): selector.DurationSelector(selector.DurationSelectorConfig(enable_day=False, enable_second=False)),
         vol.Required(
             CONF_MORNING_RAMP_MIN,
-            default=d.get(CONF_MORNING_RAMP_MIN, int(DEFAULT_MORNING_RAMP_MIN.total_seconds() // 60)),
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0, max=720, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
+            default=_duration_selector_default(d.get(CONF_MORNING_RAMP_MIN), DEFAULT_MORNING_RAMP_MIN),
+        ): selector.DurationSelector(selector.DurationSelectorConfig(enable_day=False, enable_second=False)),
         vol.Required(
             CONF_MORNING_RAMP_MAX,
-            default=d.get(CONF_MORNING_RAMP_MAX, int(DEFAULT_MORNING_RAMP_MAX.total_seconds() // 60)),
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0, max=720, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
+            default=_duration_selector_default(d.get(CONF_MORNING_RAMP_MAX), DEFAULT_MORNING_RAMP_MAX),
+        ): selector.DurationSelector(selector.DurationSelectorConfig(enable_day=False, enable_second=False)),
         vol.Required(
             CONF_EVENING_RAMP_MIN,
-            default=d.get(CONF_EVENING_RAMP_MIN, int(DEFAULT_EVENING_RAMP_MIN.total_seconds() // 60)),
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0, max=720, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
+            default=_duration_selector_default(d.get(CONF_EVENING_RAMP_MIN), DEFAULT_EVENING_RAMP_MIN),
+        ): selector.DurationSelector(selector.DurationSelectorConfig(enable_day=False, enable_second=False)),
         vol.Required(
             CONF_EVENING_RAMP_MAX,
-            default=d.get(CONF_EVENING_RAMP_MAX, int(DEFAULT_EVENING_RAMP_MAX.total_seconds() // 60)),
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0, max=720, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
+            default=_duration_selector_default(d.get(CONF_EVENING_RAMP_MAX), DEFAULT_EVENING_RAMP_MAX),
+        ): selector.DurationSelector(selector.DurationSelectorConfig(enable_day=False, enable_second=False)),
     }
 
     timing_fields: dict[object, object] = {
@@ -778,16 +755,91 @@ _DAYLIGHT_CONTROL_PAIRS: tuple[tuple[str, str], ...] = (
     (CONF_EVENING_RAMP_MIN, CONF_EVENING_RAMP_MAX),
 )
 
+_DAYLIGHT_CONTROL_MAX_SECONDS: dict[str, int] = {
+    CONF_DAYLIGHT_MIN: 86400,
+    CONF_DAYLIGHT_MAX: 86400,
+    CONF_MORNING_RAMP_MIN: 43200,
+    CONF_MORNING_RAMP_MAX: 43200,
+    CONF_EVENING_RAMP_MIN: 43200,
+    CONF_EVENING_RAMP_MAX: 43200,
+}
+
+
+def _duration_selector_default(value: object, fallback: timedelta) -> dict[str, int]:
+    """Normalize a stored duration value to a DurationSelector-compatible dict.
+
+    Handles three legacy/current shapes:
+    - dict with hours/minutes/seconds keys (from DurationSelector) — returned as-is
+      with values coerced to int.
+    - int/float — treated as minutes (old storage format before DurationSelector).
+    - timedelta — converted to hours/minutes/seconds.
+    Falls back to ``fallback`` timedelta on any parse error.
+    """
+    if isinstance(value, dict):
+        try:
+            return {
+                "hours": int(float(value.get("hours", 0) or 0)),
+                "minutes": int(float(value.get("minutes", 0) or 0)),
+                "seconds": int(float(value.get("seconds", 0) or 0)),
+            }
+        except TypeError, ValueError:
+            pass
+    elif isinstance(value, int | float):
+        try:
+            total_seconds = int(float(value) * 60)
+            return {
+                "hours": total_seconds // 3600,
+                "minutes": (total_seconds % 3600) // 60,
+                "seconds": total_seconds % 60,
+            }
+        except TypeError, ValueError:
+            pass
+    elif isinstance(value, timedelta):
+        total_seconds = int(value.total_seconds())
+        return {
+            "hours": total_seconds // 3600,
+            "minutes": (total_seconds % 3600) // 60,
+            "seconds": total_seconds % 60,
+        }
+    total_seconds = int(fallback.total_seconds())
+    return {
+        "hours": total_seconds // 3600,
+        "minutes": (total_seconds % 3600) // 60,
+        "seconds": total_seconds % 60,
+    }
+
+
+def _duration_dict_to_seconds(value: object) -> float | None:
+    if isinstance(value, dict):
+        try:
+            return (
+                float(value.get("hours", 0) or 0) * 3600
+                + float(value.get("minutes", 0) or 0) * 60
+                + float(value.get("seconds", 0) or 0)
+            )
+        except TypeError, ValueError:
+            return None
+    if isinstance(value, int | float):
+        return float(value) * 60
+    return None
+
 
 def _validate_daylight_control(flat: dict[str, object], errors: dict[str, str]) -> None:
+    for key, max_secs in _DAYLIGHT_CONTROL_MAX_SECONDS.items():
+        secs = _duration_dict_to_seconds(flat.get(key))
+        if secs is None:
+            continue
+        if secs < 0 or secs > max_secs:
+            errors[key] = "daylight_duration_out_of_range"
+
     for min_key, max_key in _DAYLIGHT_CONTROL_PAIRS:
-        min_val = flat.get(min_key)
-        max_val = flat.get(max_key)
-        if min_val is None or max_val is None:
+        if min_key in errors or max_key in errors:
             continue
-        if not isinstance(min_val, int | float) or not isinstance(max_val, int | float):
+        min_secs = _duration_dict_to_seconds(flat.get(min_key))
+        max_secs = _duration_dict_to_seconds(flat.get(max_key))
+        if min_secs is None or max_secs is None:
             continue
-        if float(min_val) > float(max_val):
+        if min_secs > max_secs:
             errors[min_key] = "daylight_min_exceeds_max"
             errors[max_key] = "daylight_min_exceeds_max"
 
