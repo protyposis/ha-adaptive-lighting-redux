@@ -41,13 +41,9 @@ from .const import (
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
-    CONF_EARLIEST_SUNRISE,
-    CONF_EARLIEST_SUNSET,
     CONF_EVENING_RAMP_MAX,
     CONF_EVENING_RAMP_MIN,
     CONF_INTERVAL,
-    CONF_LATEST_SUNRISE,
-    CONF_LATEST_SUNSET,
     CONF_LIGHT_ENTITY_ID,
     CONF_LIGHTS,
     CONF_MAX_BRIGHTNESS,
@@ -212,22 +208,6 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 mode=selector.NumberSelectorMode.BOX,
             )
         ),
-        vol.Optional(
-            CONF_EARLIEST_SUNRISE,
-            description={"suggested_value": d.get(CONF_EARLIEST_SUNRISE)},
-        ): selector.TimeSelector(),
-        vol.Optional(
-            CONF_LATEST_SUNRISE,
-            description={"suggested_value": d.get(CONF_LATEST_SUNRISE)},
-        ): selector.TimeSelector(),
-        vol.Optional(
-            CONF_EARLIEST_SUNSET,
-            description={"suggested_value": d.get(CONF_EARLIEST_SUNSET)},
-        ): selector.TimeSelector(),
-        vol.Optional(
-            CONF_LATEST_SUNSET,
-            description={"suggested_value": d.get(CONF_LATEST_SUNSET)},
-        ): selector.TimeSelector(),
     }
 
     sleep_fields: dict[object, object] = {
@@ -457,7 +437,6 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             name = flat.get(CONF_CONTROLLER_NAME, "").strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
-            _validate_clamp_windows(flat, errors)
             _validate_daylight_control(flat, errors)
             if not errors:
                 await self.async_set_unique_id(f"al_controller_{name}")
@@ -526,7 +505,6 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             name = flat.get(CONF_CONTROLLER_NAME, "").strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
-            _validate_clamp_windows(flat, errors)
             _validate_daylight_control(flat, errors)
             if not errors:
                 if name != self._get_reconfigure_entry().title:
@@ -567,7 +545,6 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
             name = flat.get(CONF_CONTROLLER_NAME, "").strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
-            _validate_clamp_windows(flat, errors)
             _validate_daylight_control(flat, errors)
             if not errors:
                 if name != self.config_entry.title:
@@ -741,14 +718,6 @@ def _flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
     return flat
 
 
-_OPTIONAL_TIME_KEYS = {CONF_EARLIEST_SUNRISE, CONF_LATEST_SUNRISE, CONF_EARLIEST_SUNSET, CONF_LATEST_SUNSET}
-
-_CLAMP_PAIRS: tuple[tuple[str, str], ...] = (
-    (CONF_EARLIEST_SUNRISE, CONF_LATEST_SUNRISE),
-    (CONF_EARLIEST_SUNSET, CONF_LATEST_SUNSET),
-)
-
-
 _DAYLIGHT_CONTROL_PAIRS: tuple[tuple[str, str], ...] = (
     (CONF_DAYLIGHT_MIN, CONF_DAYLIGHT_MAX),
     (CONF_MORNING_RAMP_MIN, CONF_MORNING_RAMP_MAX),
@@ -844,21 +813,6 @@ def _validate_daylight_control(flat: dict[str, object], errors: dict[str, str]) 
             errors[max_key] = "daylight_min_exceeds_max"
 
 
-def _validate_clamp_windows(flat: dict[str, Any], errors: dict[str, str]) -> None:
-    for earliest_key, latest_key in _CLAMP_PAIRS:
-        earliest = flat.get(earliest_key)
-        latest = flat.get(latest_key)
-        if earliest is None or latest is None:
-            continue
-        if str(earliest) >= str(latest):
-            errors[earliest_key] = "earliest_after_latest"
-            errors[latest_key] = "earliest_after_latest"
-
-
 def _options_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
     skip = {CONF_CONTROLLER_NAME}
-    result: dict[str, Any] = {k: v for k, v in user_input.items() if k not in skip and v is not None}
-    for key in _OPTIONAL_TIME_KEYS:
-        if key not in result:
-            result[key] = None
-    return result
+    return {k: v for k, v in user_input.items() if k not in skip and v is not None}

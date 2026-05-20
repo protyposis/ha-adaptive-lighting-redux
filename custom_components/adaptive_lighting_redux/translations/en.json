@@ -30,11 +30,7 @@
               "sunrise_event": "Sunrise anchor event",
               "sunset_event": "Sunset anchor event",
               "sunrise_offset_minutes": "Sunrise offset",
-              "sunset_offset_minutes": "Sunset offset",
-              "earliest_sunrise": "Earliest sunrise",
-              "latest_sunrise": "Latest sunrise",
-              "earliest_sunset": "Earliest sunset",
-              "latest_sunset": "Latest sunset"
+              "sunset_offset_minutes": "Sunset offset"
             },
             "data_description": {
               "min_color_temp": "Warmest (most amber) color used at night. Typical values: 1800–2700 K.",
@@ -46,11 +42,7 @@
               "sunrise_event": "Solar event used as the morning anchor (drives brightness curve start).",
               "sunset_event": "Solar event used as the evening anchor (drives brightness curve end).",
               "sunrise_offset_minutes": "Shift the sunrise anchor earlier (negative) or later (positive). In minutes.",
-              "sunset_offset_minutes": "Shift the sunset anchor earlier (negative) or later (positive). In minutes.",
-              "earliest_sunrise": "Never let the resolved sunrise be earlier than this clock time. Leave empty to always follow the sun.",
-              "latest_sunrise": "Never let the resolved sunrise be later than this clock time. Leave empty to always follow the sun.",
-              "earliest_sunset": "Never let the resolved sunset be earlier than this clock time. Leave empty to always follow the sun.",
-              "latest_sunset": "Never let the resolved sunset be later than this clock time. Leave empty to always follow the sun."
+              "sunset_offset_minutes": "Shift the sunset anchor earlier (negative) or later (positive). In minutes."
             }
           },
           "daylight_control": {
@@ -108,7 +100,6 @@
     },
     "error": {
       "name_required": "Controller name cannot be empty.",
-      "earliest_after_latest": "The earliest time must be strictly before the latest time.",
       "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value.",
       "daylight_duration_out_of_range": "Duration is outside the allowed range."
     }
@@ -143,11 +134,7 @@
               "sunrise_event": "Sunrise anchor event",
               "sunset_event": "Sunset anchor event",
               "sunrise_offset_minutes": "Sunrise offset",
-              "sunset_offset_minutes": "Sunset offset",
-              "earliest_sunrise": "Earliest sunrise",
-              "latest_sunrise": "Latest sunrise",
-              "earliest_sunset": "Earliest sunset",
-              "latest_sunset": "Latest sunset"
+              "sunset_offset_minutes": "Sunset offset"
             },
             "data_description": {
               "min_color_temp": "Warmest (most amber) color used at night. Typical values: 1800–2700 K.",
@@ -159,11 +146,7 @@
               "sunrise_event": "Solar event used as the morning anchor (drives brightness curve start).",
               "sunset_event": "Solar event used as the evening anchor (drives brightness curve end).",
               "sunrise_offset_minutes": "Shift the sunrise anchor earlier (negative) or later (positive). In minutes.",
-              "sunset_offset_minutes": "Shift the sunset anchor earlier (negative) or later (positive). In minutes.",
-              "earliest_sunrise": "Never let the resolved sunrise be earlier than this clock time. Leave empty to always follow the sun.",
-              "latest_sunrise": "Never let the resolved sunrise be later than this clock time. Leave empty to always follow the sun.",
-              "earliest_sunset": "Never let the resolved sunset be earlier than this clock time. Leave empty to always follow the sun.",
-              "latest_sunset": "Never let the resolved sunset be later than this clock time. Leave empty to always follow the sun."
+              "sunset_offset_minutes": "Shift the sunset anchor earlier (negative) or later (positive). In minutes."
             }
           },
           "daylight_control": {
@@ -214,7 +197,6 @@
     },
     "error": {
       "name_required": "Controller name cannot be empty.",
-      "earliest_after_latest": "The earliest time must be strictly before the latest time.",
       "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value.",
       "daylight_duration_out_of_range": "Duration is outside the allowed range."
     }

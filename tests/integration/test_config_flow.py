@@ -13,11 +13,9 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
-    CONF_EARLIEST_SUNRISE,
     CONF_EVENING_RAMP_MAX,
     CONF_EVENING_RAMP_MIN,
     CONF_INTERVAL,
-    CONF_LATEST_SUNSET,
     CONF_LIGHT_ENTITY_ID,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
@@ -301,28 +299,6 @@ async def test_options_flow_empty_name_returns_error(hass: HomeAssistant) -> Non
     errors = result.get("errors")
     assert errors is not None
     assert errors[CONF_CONTROLLER_NAME] == "name_required"
-
-
-async def test_options_flow_clears_sunrise_sunset_times(hass: HomeAssistant) -> None:
-    entry = await _create_entry(hass)
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    with_times = {
-        **_OPTIONS_SECTIONED,
-        "daylight": {
-            **_OPTIONS_SECTIONED["daylight"],
-            CONF_EARLIEST_SUNRISE: "07:00:00",
-            CONF_LATEST_SUNSET: "20:00:00",
-        },
-    }
-    await hass.config_entries.options.async_configure(result["flow_id"], user_input=with_times)
-    assert entry.options.get(CONF_EARLIEST_SUNRISE) == "07:00:00"
-    assert entry.options.get(CONF_LATEST_SUNSET) == "20:00:00"
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    await hass.config_entries.options.async_configure(result["flow_id"], user_input=_OPTIONS_SECTIONED)
-    assert entry.options.get(CONF_EARLIEST_SUNRISE) is None
-    assert entry.options.get(CONF_LATEST_SUNSET) is None
 
 
 async def test_config_flow_creates_controller_subentry_first(hass: HomeAssistant) -> None:
