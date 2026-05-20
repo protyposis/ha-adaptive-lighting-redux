@@ -426,6 +426,13 @@ class Controller:
             self._solar_events = None
             self._daylight_window_real = None
             self._daylight_window_user = None
+            self.dispatcher.dispatch(
+                SolarEventsRefreshed(
+                    solar_events=None,
+                    daylight_window_real=None,
+                    daylight_window_user=None,
+                )
+            )
             self._schedule_next_midnight_refresh()
             return
         tz = location.timezone
@@ -534,6 +541,13 @@ class Controller:
             self._daylight_window_real = None
             self._daylight_window_user = None
             self._solar_events = None
+            self.dispatcher.dispatch(
+                SolarEventsRefreshed(
+                    solar_events=None,
+                    daylight_window_real=None,
+                    daylight_window_user=None,
+                )
+            )
             self._schedule_next_midnight_refresh()
             return
         try:
