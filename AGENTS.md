@@ -30,7 +30,7 @@ scripts/test-integration               # Creates .venv-integration + runs integr
 Before running `scripts/setup` for the first time, ensure the required system packages are installed:
 
 ```bash
-sudo apt-get install -y gcc libc-dev
+sudo apt-get install -y gcc g++ libc-dev
 ```
 
 These are needed to compile C extensions (`lru-dict`, `pymicro-vad`, `pyspeex-noise`) that have no pre-built wheels for Python 3.14. Without them, `uv sync` will fail.

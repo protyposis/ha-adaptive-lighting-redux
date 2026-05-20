@@ -9,7 +9,3 @@ if ! command -v uv &>/dev/null; then
 fi
 
 uv sync --group dev
-
-# HA's assist_satellite and camera components import these at startup regardless
-# of config. They require a C compiler and are not declared in HA's package metadata.
-uv pip install pymicro-vad==1.0.1 pyspeex-noise==1.0.2 PyTurboJPEG
