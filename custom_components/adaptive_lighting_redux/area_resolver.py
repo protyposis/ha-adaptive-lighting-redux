@@ -81,11 +81,13 @@ class RoomClampCalculator:
     """
 
     _room_clamp: dict[str, tuple[int, int] | None] = field(default_factory=dict)
+    _room_clamp_built: bool = False
     _empty_warned: set[str] = field(default_factory=set)
     _light_room: dict[str, str | None] = field(default_factory=dict)
 
     def invalidate(self) -> None:
         self._room_clamp.clear()
+        self._room_clamp_built = False
         self._empty_warned.clear()
         self._light_room.clear()
 
@@ -100,29 +102,41 @@ class RoomClampCalculator:
         if room is None:
             return None
 
-        if room in self._room_clamp:
-            return self._room_clamp[room]
+        if not self._room_clamp_built:
+            self._build_all_room_clamps(hass, attached_entity_ids, capability_lookup)
 
-        siblings = [
-            capability_lookup[eid]
-            for eid in attached_entity_ids
-            if eid in capability_lookup and self._room_for(hass, eid) == room
-        ]
-        ct_siblings = [c for c in siblings if c.supports_color_temp]
-        if len(ct_siblings) < 2:
-            self._room_clamp[room] = None
-            return None
+        return self._room_clamp.get(room)
 
-        clamp = compute_room_kelvin_intersection(ct_siblings)
-        if clamp is None and room not in self._empty_warned:
-            _LOGGER.warning(
-                "Room %s has no overlapping color-temperature range across its lights; "
-                "room color normalization disabled for this room",
-                room,
-            )
-            self._empty_warned.add(room)
-        self._room_clamp[room] = clamp
-        return clamp
+    def _build_all_room_clamps(
+        self,
+        hass: HomeAssistant,
+        attached_entity_ids: Iterable[str],
+        capability_lookup: dict[str, LightCapabilities],
+    ) -> None:
+        room_caps: dict[str, list[LightCapabilities]] = {}
+        for eid in attached_entity_ids:
+            if eid not in capability_lookup:
+                continue
+            r = self._room_for(hass, eid)
+            if r is None:
+                continue
+            room_caps.setdefault(r, []).append(capability_lookup[eid])
+
+        for r, caps in room_caps.items():
+            ct_caps = [c for c in caps if c.supports_color_temp]
+            if len(ct_caps) < 2:
+                self._room_clamp[r] = None
+                continue
+            clamp = compute_room_kelvin_intersection(ct_caps)
+            if clamp is None and r not in self._empty_warned:
+                _LOGGER.warning(
+                    "Room %s has no overlapping color-temperature range across its lights; "
+                    "room color normalization disabled for this room",
+                    r,
+                )
+                self._empty_warned.add(r)
+            self._room_clamp[r] = clamp
+        self._room_clamp_built = True
 
     def _room_for(self, hass: HomeAssistant, entity_id: str) -> str | None:
         if entity_id not in self._light_room:

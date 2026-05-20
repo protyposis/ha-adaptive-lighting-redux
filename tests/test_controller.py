@@ -562,9 +562,15 @@ def test_controller_config_updated_schedules_solar_refresh() -> None:
     controller._daylight_window_user = window
 
     object.__setattr__(controller.entry, "options", {CONF_INTERVAL: 30})
-    controller._on_controller_config_updated(ControllerConfigUpdated())
 
-    hass.async_create_task.assert_called()
+    mock_refresh = AsyncMock()
+    with patch.object(controller, "_async_refresh_solar_events", mock_refresh):
+        controller._on_controller_config_updated(ControllerConfigUpdated())
+
+    mock_refresh.assert_called_once()
+    hass.async_create_task.assert_called_once()
+    scheduled = hass.async_create_task.call_args[0][0]
+    assert hasattr(scheduled, "cr_frame") or hasattr(scheduled, "send")
 
 
 def test_controller_config_updated_noop_when_interval_unchanged() -> None:

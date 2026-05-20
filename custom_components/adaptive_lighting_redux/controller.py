@@ -32,6 +32,7 @@ from homeassistant.util.color import color_temperature_to_rgb as _ha_kelvin_to_r
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
 from .al_context import is_al_context
 from .area_resolver import RoomClampCalculator
+from .capability_checker import LightCapabilities
 from .const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
@@ -159,6 +160,9 @@ class Controller:
         self._sun_elevation_cache: tuple[float, float] | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
         self._manual_state_listeners: list[_Unsub] = []
+
+        self._capability_lookup: dict[str, LightCapabilities] | None = None
+        self._entity_ids_list: list[str] | None = None
 
         # Registered by sensor.py / switch.py; called when new subentries arrive at runtime.
         self._new_subentry_handlers: list[Callable[[ConfigSubentry], None]] = []
@@ -342,7 +346,7 @@ class Controller:
         if refresh:
             await self.async_refresh([entity_id], transition_override=0)
 
-        self._room_clamp.invalidate()
+        self._invalidate_room_clamp_cache()
         self._update_timer()
 
     async def async_remove_light(self, entity_id: str) -> None:
@@ -355,7 +359,7 @@ class Controller:
         self._subentry_ids.pop(entity_id, None)
         self._get_light_owners().pop(entity_id, None)
         self.light_controller.remove_workaround(entity_id)
-        self._room_clamp.invalidate()
+        self._invalidate_room_clamp_cache()
         self._update_timer()
 
     async def async_update_light(self, subentry: ConfigSubentry) -> None:
@@ -618,9 +622,6 @@ class Controller:
         """Trigger a solar events refresh at solar midnight."""
         self.hass.async_create_task(self._async_refresh_solar_events())
 
-    async def _async_get_solar_events(self) -> SolarEvents | None:
-        return self._solar_events
-
     async def _async_get_sun_elevation_deg(self, now: datetime) -> float:
         # 60 s TTL: per-tick callers (default tick = 90 s; manual refresh bursts
         # may fire several calls within seconds) reuse the same value instead
@@ -763,7 +764,7 @@ class Controller:
         if new_options == self._last_options_snapshot:
             return
         self._last_options_snapshot = new_options
-        self._room_clamp.invalidate()
+        self._invalidate_room_clamp_cache()
         self.hass.async_create_task(self._async_refresh_solar_events())
         new_interval = int(new_options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         if self._interval_unsubscriber is not None and new_interval != self._current_interval_seconds:
@@ -775,15 +776,23 @@ class Controller:
 
     @callback
     def _on_registry_updated(self, _event: Event[Mapping[str, Any]]) -> None:
+        self._invalidate_room_clamp_cache()
+
+    def _invalidate_room_clamp_cache(self) -> None:
         self._room_clamp.invalidate()
+        self._capability_lookup = None
+        self._entity_ids_list = None
 
     def _kelvin_clamp_for(self, entity_id: str) -> tuple[int, int] | None:
         if not self.entry.options.get(CONF_ROOM_COLOR_NORMALIZATION, DEFAULT_ROOM_COLOR_NORMALIZATION):
             return None
-        capability_lookup = {
-            eid: light.capabilities for eid, light in self._lights.items() if light.capabilities is not None
-        }
-        return self._room_clamp.clamp_for_light(self.hass, entity_id, list(self._lights.keys()), capability_lookup)
+        if self._capability_lookup is None:
+            self._capability_lookup = {
+                eid: light.capabilities for eid, light in self._lights.items() if light.capabilities is not None
+            }
+        if self._entity_ids_list is None:
+            self._entity_ids_list = list(self._lights.keys())
+        return self._room_clamp.clamp_for_light(self.hass, entity_id, self._entity_ids_list, self._capability_lookup)
 
     def _on_config_updated(self, event: ConfigUpdated) -> None:
         light = self._lights.get(event.entity_id)
@@ -966,6 +975,7 @@ class Controller:
         attributes = new_state.attributes if new_state is not None else {}
 
         light.handle_state_changed(new_state_str, old_state_str, attributes)
+        self._invalidate_room_clamp_cache()
 
         if light.is_on:
             self._active_lights.add(entity_id)

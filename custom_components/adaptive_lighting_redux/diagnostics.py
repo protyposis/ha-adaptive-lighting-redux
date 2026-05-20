@@ -65,8 +65,7 @@ async def async_get_config_entry_diagnostics(
         base["sun_elevation_deg"] = await controller.async_get_current_sun_elevation_deg()
     except Exception as exc:
         base["sun_elevation_deg_error"] = str(exc)
-    solar_events = await controller._async_get_solar_events()
-    base["solar_events"] = _serialize_solar_events(solar_events)
+    base["solar_events"] = _serialize_solar_events(controller._solar_events)
     base["daylight_window_real"] = _serialize_daylight_window(getattr(controller, "_daylight_window_real", None))
     base["daylight_window_user"] = _serialize_daylight_window(getattr(controller, "_daylight_window_user", None))
     base["today_sun_events"], base["horizon_profile"] = await _build_today_sun_events(hass)
