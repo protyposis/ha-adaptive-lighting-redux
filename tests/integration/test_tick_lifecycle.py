@@ -20,7 +20,6 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
-    CONF_EARLIEST_SUNRISE,
     CONF_EVENING_RAMP_MAX,
     CONF_EVENING_RAMP_MIN,
     CONF_INTERVAL,
@@ -446,35 +445,3 @@ async def test_inverted_input_dedup_warning_logged_once_per_day(
         r for r in caplog.records if r.levelno == logging.WARNING and "inverted sunrise/sunset for test" in r.message
     ]
     assert len(warning_records) == 1
-
-
-async def test_user_anchor_differs_from_real_anchor(hass: HomeAssistant) -> None:
-    """User sunrise anchor different from solar sunrise → two DaylightWindows differ on effective_sunrise."""
-    options = dict(_CONTROLLER_OPTIONS)
-    options[CONF_EARLIEST_SUNRISE] = datetime.time(4, 0, 0)
-
-    with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, _ = await _setup_integration(
-            hass,
-            [_make_demo_light("user_anchor_a", "User Anchor A")],
-            options=options,
-        )
-
-    controller = entry.runtime_data
-    now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
-    mock_loc = _make_location()
-
-    with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
-    ):
-        controller._async_handle_interval(now)
-        await hass.async_block_till_done()
-
-    real_window = controller._daylight_window_real
-    user_window = controller._daylight_window_user
-
-    assert isinstance(real_window, DaylightWindow)
-    assert isinstance(user_window, DaylightWindow)
-    if real_window.effective_sunrise != user_window.effective_sunrise:
-        assert user_window.effective_sunrise != real_window.effective_sunrise

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -16,8 +16,6 @@ BERLIN_OBS = Observer(latitude=52.5200, longitude=13.4050)
 ARCTIC_OBS = Observer(latitude=78.0, longitude=15.0)
 SUMMER_DAY = date(2026, 6, 21)
 WINTER_DAY = date(2026, 12, 21)
-DST_SPRING = date(2026, 3, 29)
-DST_AUTUMN = date(2026, 10, 25)
 
 
 def _resolve(
@@ -26,22 +24,16 @@ def _resolve(
     observer: Observer = BERLIN_OBS,
     day: date = SUMMER_DAY,
     offset_minutes: int = 0,
-    earliest: time | None = None,
-    latest: time | None = None,
     visible_sunrise: datetime | None = None,
     visible_sunset: datetime | None = None,
-    tz: ZoneInfo = BERLIN,
 ) -> datetime | None:
     return resolve_anchor(
         event_id,
         observer,
         day,
         offset_minutes=offset_minutes,
-        earliest=earliest,
-        latest=latest,
         visible_sunrise=visible_sunrise,
         visible_sunset=visible_sunset,
-        tz=tz,
     )
 
 
@@ -147,55 +139,6 @@ def test_negative_offset_shifts_result_backward() -> None:
     assert (shifted - base).total_seconds() == -45 * 60
 
 
-def test_earliest_clamp_pulls_late_anchor_forward() -> None:
-    """A sunrise before earliest=07:00 local is clamped up to 07:00 local."""
-    earliest = time(12, 0)
-    result = _resolve(SunEventId.SUNRISE, earliest=earliest)
-    assert result is not None
-    local = result.astimezone(BERLIN)
-    assert local.time() == earliest
-    assert local.date() == SUMMER_DAY
-
-
-def test_earliest_clamp_does_not_delay_already_late_anchor() -> None:
-    """If anchor already ≥ earliest, clamp is a no-op."""
-    base = _resolve(SunEventId.SUNRISE)
-    earliest = time(0, 0)
-    result = _resolve(SunEventId.SUNRISE, earliest=earliest)
-    assert result == base
-
-
-def test_latest_clamp_pulls_early_anchor_back() -> None:
-    """A sunset after latest=21:00 local is clamped down to 21:00 local."""
-    latest = time(12, 0)
-    result = _resolve(SunEventId.SUNSET, latest=latest)
-    assert result is not None
-    local = result.astimezone(BERLIN)
-    assert local.time() == latest
-    assert local.date() == SUMMER_DAY
-
-
-def test_latest_clamp_does_not_advance_already_early_anchor() -> None:
-    """If anchor already ≤ latest, clamp is a no-op."""
-    base = _resolve(SunEventId.SUNSET)
-    latest = time(23, 59, 59)
-    result = _resolve(SunEventId.SUNSET, latest=latest)
-    assert result == base
-
-
-def test_offset_applied_before_clamp() -> None:
-    """Offset is applied first, then clamp; verifies ordering."""
-    earliest = time(13, 0)
-    result = _resolve(
-        SunEventId.SUNRISE,
-        offset_minutes=-120,
-        earliest=earliest,
-    )
-    assert result is not None
-    local = result.astimezone(BERLIN)
-    assert local.time() == earliest
-
-
 def test_polar_day_returns_none_for_sunrise() -> None:
     """At lat=78° on summer solstice, SUNRISE cannot be computed → None."""
     result = _resolve(
@@ -283,34 +226,6 @@ def test_visible_sunrise_polar_day_returns_none_when_no_visible_and_no_astral() 
     assert result is None
 
 
-def test_clamp_on_dst_spring_forward_day() -> None:
-    """Clamp at 13:00 local on the spring-forward day resolves correctly."""
-    earliest = time(13, 0)
-    result = _resolve(
-        SunEventId.SUNRISE,
-        day=DST_SPRING,
-        earliest=earliest,
-    )
-    assert result is not None
-    local = result.astimezone(BERLIN)
-    assert local.date() == DST_SPRING
-    assert local.time() == earliest
-
-
-def test_clamp_on_dst_fall_back_day() -> None:
-    """Clamp at 02:30 local on the fall-back day resolves to first occurrence."""
-    earliest = time(13, 0)
-    result = _resolve(
-        SunEventId.SUNRISE,
-        day=DST_AUTUMN,
-        earliest=earliest,
-    )
-    assert result is not None
-    local = result.astimezone(BERLIN)
-    assert local.date() == DST_AUTUMN
-    assert local.time() == earliest
-
-
 def test_returned_datetime_is_timezone_aware() -> None:
     """Resolved datetime is always tz-aware (UTC)."""
     result = _resolve(SunEventId.SUNRISE)
@@ -319,31 +234,10 @@ def test_returned_datetime_is_timezone_aware() -> None:
     assert result.utcoffset() == (datetime(1, 1, 1) - datetime(1, 1, 1))
 
 
-def test_invalid_window_earliest_equals_latest_raises() -> None:
-    with pytest.raises(ValueError, match="earliest must be strictly less than latest"):
-        _resolve(SunEventId.SUNRISE, earliest=time(7, 0), latest=time(7, 0))
-
-
-def test_invalid_window_earliest_after_latest_raises() -> None:
-    with pytest.raises(ValueError, match="earliest must be strictly less than latest"):
-        _resolve(SunEventId.SUNRISE, earliest=time(8, 0), latest=time(7, 0))
-
-
-def test_dual_window_clamps_into_range_low_side() -> None:
-    result = _resolve(SunEventId.SUNRISE, earliest=time(12, 0), latest=time(13, 0))
-    assert result is not None
-    local = result.astimezone(BERLIN)
-    assert local.time() == time(12, 0)
-
-
-def test_dual_window_clamps_into_range_high_side() -> None:
-    result = _resolve(SunEventId.SUNSET, earliest=time(12, 0), latest=time(13, 0))
-    assert result is not None
-    local = result.astimezone(BERLIN)
-    assert local.time() == time(13, 0)
-
-
-def test_dual_window_inside_range_is_noop() -> None:
+@pytest.mark.parametrize("offset", [45, -45, 0])
+def test_offset_applied_correctly(offset: int) -> None:
+    """offset_minutes shifts the anchor by exactly that many minutes."""
     base = _resolve(SunEventId.SUNRISE)
-    result = _resolve(SunEventId.SUNRISE, earliest=time(0, 0), latest=time(23, 59))
-    assert result == base
+    shifted = _resolve(SunEventId.SUNRISE, offset_minutes=offset)
+    assert base is not None and shifted is not None
+    assert (shifted - base).total_seconds() == offset * 60

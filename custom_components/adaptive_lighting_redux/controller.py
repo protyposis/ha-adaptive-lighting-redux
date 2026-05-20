@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import logging
 from collections.abc import Callable, Mapping
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -39,13 +39,9 @@ from .const import (
     CONF_COLOR_MODE,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
-    CONF_EARLIEST_SUNRISE,
-    CONF_EARLIEST_SUNSET,
     CONF_EVENING_RAMP_MAX,
     CONF_EVENING_RAMP_MIN,
     CONF_INTERVAL,
-    CONF_LATEST_SUNRISE,
-    CONF_LATEST_SUNSET,
     CONF_LIGHT_ENTITY_ID,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
@@ -449,10 +445,6 @@ class Controller:
         sunset_event = _coerce_sun_event(options.get(CONF_SUNSET_EVENT), DEFAULT_SUNSET_EVENT)
         sunrise_offset = int(options.get(CONF_SUNRISE_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
         sunset_offset = int(options.get(CONF_SUNSET_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
-        earliest_sunrise = _coerce_optional_time(options.get(CONF_EARLIEST_SUNRISE))
-        latest_sunrise = _coerce_optional_time(options.get(CONF_LATEST_SUNRISE))
-        earliest_sunset = _coerce_optional_time(options.get(CONF_EARLIEST_SUNSET))
-        latest_sunset = _coerce_optional_time(options.get(CONF_LATEST_SUNSET))
 
         try:
             raw_dawn = dt_util.as_utc(
@@ -501,11 +493,8 @@ class Controller:
                 observer,
                 today,
                 offset_minutes=sunrise_offset,
-                earliest=earliest_sunrise,
-                latest=latest_sunrise,
                 visible_sunrise=visible_sunrise,
                 visible_sunset=visible_sunset,
-                tz=tzinfo,
             )
         )
         resolved_sunset = await self.hass.async_add_executor_job(
@@ -514,11 +503,8 @@ class Controller:
                 observer,
                 today,
                 offset_minutes=sunset_offset,
-                earliest=earliest_sunset,
-                latest=latest_sunset,
                 visible_sunrise=visible_sunrise,
                 visible_sunset=visible_sunset,
-                tz=tzinfo,
             )
         )
         user_sunrise: datetime | None = dt_util.as_utc(resolved_sunrise) if resolved_sunrise is not None else None
@@ -1098,17 +1084,6 @@ def _coerce_sun_event(value: object, default: SunEventId) -> SunEventId:
         return SunEventId(str(value))
     except ValueError:
         return default
-
-
-def _coerce_optional_time(value: object) -> time | None:
-    if value is None or value == "":
-        return None
-    if isinstance(value, time):
-        return value
-    try:
-        return time.fromisoformat(str(value))
-    except ValueError:
-        return None
 
 
 def _daylight_duration_from_options(options: Mapping[str, object], key: str, default: timedelta) -> timedelta:
