@@ -12,6 +12,7 @@ from adaptive_lighting_redux.sun_tracker import (
     LightClamp,
     SolarEvents,
     SunTracker,
+    _circadian_brightness,
     _circadian_color_temp,
     _parabola,
     clamp_adaptive_values,
@@ -738,3 +739,107 @@ def test_clamp_no_change_when_values_already_within_bounds_returns_same_object()
         _BASE, LightClamp(min_brightness=10, max_brightness=90, min_color_temp=2000, max_color_temp=6000)
     )
     assert result is _BASE
+
+
+# ── DaylightWindow is authoritative for sun_position ─────────────────────────
+
+
+def test_sun_position_prefers_daylight_window_over_events_sunrise_sunset() -> None:
+    events = make_events(dawn_h=4, sunrise_h=5, noon_h=12, sunset_h=20, dusk_h=21)
+    dw = make_daylight_window(sunrise_h=7.0, sunset_h=18.0)
+    pos_with_dw = SunTracker.sun_position(at_hour(6), events, dw)
+    pos_without_dw = SunTracker.sun_position(at_hour(6), events)
+    assert pos_with_dw is not None
+    assert pos_without_dw is not None
+    assert pos_with_dw < 0
+    assert pos_without_dw > 0
+
+
+def test_sun_position_daylight_window_uses_events_noon_when_available() -> None:
+    events = make_events(dawn_h=4, sunrise_h=5, noon_h=12, sunset_h=20, dusk_h=21)
+    dw = make_daylight_window(sunrise_h=6.0, sunset_h=20.0)
+    pos = SunTracker.sun_position(at_hour(12), events, dw)
+    assert pos is not None
+    assert pos == pytest.approx(1.0, abs=0.05)
+
+
+# ── DaylightWindow is authoritative for circadian brightness ──────────────────
+
+
+def test_circadian_brightness_uses_daylight_window_ramps_over_events_ramps() -> None:
+    events = make_circadian_events(morning_start_h=4.5, morning_end_h=5.0, evening_start_h=20.0, evening_end_h=21.0)
+    dw = make_daylight_window(sunrise_h=8.0, sunset_h=16.0)
+    result_with_dw = _circadian_brightness(at_hour(6.0), events, 10, 100, dw)
+    result_without_dw = _circadian_brightness(at_hour(6.0), events, 10, 100)
+    assert result_with_dw == 10.0
+    assert result_without_dw == 100.0
+
+
+def test_circadian_brightness_daylight_window_ramp_midpoint() -> None:
+    dawn_h = 7.0
+    dusk_h = 17.0
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    dw2 = DaylightWindow(
+        effective_dawn=base.replace(hour=int(dawn_h)),
+        effective_sunrise=base.replace(hour=8),
+        effective_sunset=base.replace(hour=16),
+        effective_dusk=base.replace(hour=int(dusk_h)),
+    )
+    result = _circadian_brightness(at_hour(7.5), None, 10, 100, dw2)
+    assert 10 < result < 100
+
+
+def test_compute_from_position_circadian_uses_daylight_window_brightness() -> None:
+    tracker = make_tracker(brightness_mode="circadian", min_brightness=10, max_brightness=100)
+    events = make_circadian_events(morning_start_h=4.5, morning_end_h=5.0, evening_start_h=20.0, evening_end_h=21.0)
+    dw = make_daylight_window(sunrise_h=8.0, sunset_h=16.0)
+    result_with_dw = tracker.compute_from_position(0.5, 0.0, now=at_hour(6.0), events=events, daylight_window=dw)
+    result_without_dw = tracker.compute_from_position(0.5, 0.0, now=at_hour(6.0), events=events)
+    assert result_with_dw.brightness_pct != result_without_dw.brightness_pct
+
+
+# ── DaylightWindow is authoritative for circadian color temp ──────────────────
+
+
+def test_circadian_ct_uses_daylight_window_ramps_over_events_ramps() -> None:
+    events = make_events_with_ramps(dawn_h=4, sunrise_h=5, noon_h=12, sunset_h=20, dusk_h=21)
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    dw = DaylightWindow(
+        effective_dawn=base.replace(hour=7),
+        effective_sunrise=base.replace(hour=8),
+        effective_sunset=base.replace(hour=16),
+        effective_dusk=base.replace(hour=17),
+    )
+    cfg = make_ct_config()
+    result_with_dw = _circadian_color_temp(at_hour(6.0), events, cfg, dw)
+    result_without_dw = _circadian_color_temp(at_hour(6.0), events, cfg)
+    assert result_with_dw == cfg.min_color_temp
+    assert result_without_dw == cfg.max_color_temp
+
+
+def test_circadian_ct_daylight_window_ramp_midpoint() -> None:
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    dw = DaylightWindow(
+        effective_dawn=base.replace(hour=6),
+        effective_sunrise=base.replace(hour=8),
+        effective_sunset=base.replace(hour=16),
+        effective_dusk=base.replace(hour=18),
+    )
+    cfg = make_ct_config(min_ct=2000, max_ct=6000)
+    result = _circadian_color_temp(at_hour(7), None, cfg, dw)
+    assert result == pytest.approx(4000, abs=50)
+
+
+def test_compute_from_position_circadian_uses_daylight_window_ct() -> None:
+    tracker = make_tracker(color_mode="circadian")
+    events = make_events_with_ramps(dawn_h=4, sunrise_h=5, noon_h=12, sunset_h=20, dusk_h=21)
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    dw = DaylightWindow(
+        effective_dawn=base.replace(hour=7),
+        effective_sunrise=base.replace(hour=8),
+        effective_sunset=base.replace(hour=16),
+        effective_dusk=base.replace(hour=17),
+    )
+    result_with_dw = tracker.compute_from_position(0.5, 0.0, now=at_hour(6.0), events=events, daylight_window=dw)
+    result_without_dw = tracker.compute_from_position(0.5, 0.0, now=at_hour(6.0), events=events)
+    assert result_with_dw.color_temp_kelvin != result_without_dw.color_temp_kelvin

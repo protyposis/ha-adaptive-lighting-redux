@@ -269,7 +269,7 @@ class Controller:
         sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
         shared_values = SunTracker(self._get_curve_config()).compute_from_position(
-            sun_pos, sun_elevation_deg, now=now, events=self._solar_events
+            sun_pos, sun_elevation_deg, now=now, events=self._solar_events, daylight_window=self._daylight_window_user
         )
 
         targets = entity_ids or self.managed_entity_ids
@@ -646,7 +646,7 @@ class Controller:
         sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         light = self._lights.get(entity_id)
         shared = SunTracker(self._get_curve_config()).compute_from_position(
-            sun_pos, sun_elevation_deg, now=now, events=self._solar_events
+            sun_pos, sun_elevation_deg, now=now, events=self._solar_events, daylight_window=self._daylight_window_user
         )
         if light is None:
             return shared
@@ -843,7 +843,11 @@ class Controller:
         shared = tick.shared_adaptive_values
         if shared is None:
             shared = SunTracker(self._get_curve_config()).compute_from_position(
-                tick.sun_position, tick.sun_elevation_deg, now=tick.now, events=tick.solar_events
+                tick.sun_position,
+                tick.sun_elevation_deg,
+                now=tick.now,
+                events=tick.solar_events,
+                daylight_window=tick.daylight_window_user,
             )
         adaptive_values = clamp_adaptive_values(
             shared,
@@ -888,7 +892,7 @@ class Controller:
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
         sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         shared_values = SunTracker(self._get_curve_config()).compute_from_position(
-            sun_pos, sun_elevation_deg, now=now, events=self._solar_events
+            sun_pos, sun_elevation_deg, now=now, events=self._solar_events, daylight_window=self._daylight_window_user
         )
         adaptive_values = clamp_adaptive_values(
             shared_values,
@@ -942,7 +946,11 @@ class Controller:
             sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
             sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
             shared_values = SunTracker(self._get_curve_config()).compute_from_position(
-                sun_pos, sun_elevation_deg, now=now, events=self._solar_events
+                sun_pos,
+                sun_elevation_deg,
+                now=now,
+                events=self._solar_events,
+                daylight_window=self._daylight_window_user,
             )
             self.dispatcher.dispatch(
                 ControllerTick(
@@ -1107,6 +1115,15 @@ def _daylight_duration_from_options(options: Mapping[str, object], key: str, def
     value = options.get(key, default)
     if isinstance(value, timedelta):
         return value
+    if isinstance(value, dict):
+        try:
+            return timedelta(
+                hours=float(value.get("hours", 0) or 0),
+                minutes=float(value.get("minutes", 0) or 0),
+                seconds=float(value.get("seconds", 0) or 0),
+            )
+        except TypeError, ValueError:
+            return default
     if not isinstance(value, int | float | str):
         return default
     try:

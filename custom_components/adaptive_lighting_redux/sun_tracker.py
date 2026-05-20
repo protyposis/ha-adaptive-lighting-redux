@@ -142,12 +142,13 @@ class SunTracker:
         *,
         now: datetime,
         events: SolarEvents | None,
+        daylight_window: DaylightWindow | None = None,
     ) -> AdaptiveValues:
         """Compute adaptive values from sun position (anchor-based) and true sun elevation."""
         cfg = self._config
-        brightness = self._compute_brightness(sun_pos, cfg, now, events, sun_elevation_deg)
-        if cfg.color_mode == "circadian" and events is not None:
-            color_temp = _circadian_color_temp(now, events, cfg)
+        brightness = self._compute_brightness(sun_pos, cfg, now, events, sun_elevation_deg, daylight_window)
+        if cfg.color_mode == "circadian" and (events is not None or daylight_window is not None):
+            color_temp = _circadian_color_temp(now, events, cfg, daylight_window)
         else:
             color_temp = self._compute_color_temp_from_elevation(sun_elevation_deg, cfg)
         stored_sun_pos = 0.0 if sun_pos is None else round(sun_pos, 4)
@@ -165,28 +166,14 @@ class SunTracker:
         events: SolarEvents | None,
         daylight_window: DaylightWindow | None = None,
     ) -> float | None:
-        """
-        Compute normalized sun position in [-1, 1].
-
-        Uses a piecewise parabola anchored at solar events.
-        Falls back to DaylightWindow effective events when sunrise/sunset are None.
-        Returns None only when both events and daylight_window are None.
-
-        Formula: p = k * (1 - ((t - h) / (h - x))^2)
-          where h = midpoint of interval, k = +1 (day) or -1 (night),
-          x = one zero-crossing, t = now (as timestamp).
-        """
-        if events is not None and events.sunrise is not None and events.sunset is not None:
-            return _sun_position_from_anchors(now, events.sunrise, events.noon, events.sunset)
-
         if daylight_window is not None:
             eff_sunrise = daylight_window.effective_sunrise
             eff_sunset = daylight_window.effective_sunset
-            if events is not None and events.noon is not None:
-                noon = events.noon
-            else:
-                noon = eff_sunrise + (eff_sunset - eff_sunrise) / 2
+            noon = events.noon if events is not None else eff_sunrise + (eff_sunset - eff_sunrise) / 2
             return _sun_position_from_anchors(now, eff_sunrise, noon, eff_sunset)
+
+        if events is not None and events.sunrise is not None and events.sunset is not None:
+            return _sun_position_from_anchors(now, events.sunrise, events.noon, events.sunset)
 
         return None
 
@@ -197,6 +184,7 @@ class SunTracker:
         now: datetime,
         events: SolarEvents | None,
         current_elevation_deg: float,
+        daylight_window: DaylightWindow | None = None,
     ) -> int:
         bmin = cfg.min_brightness
         bmax = cfg.max_brightness
@@ -214,10 +202,10 @@ class SunTracker:
             raw = bmin + (bmax - bmin) * (math.tanh(2.0 * sun_pos) + 1.0) / 2.0
 
         elif cfg.brightness_mode == "circadian":
-            if events is None:
+            if events is None and daylight_window is None:
                 raw = float(bmax) if current_elevation_deg >= 0.0 else float(bmin)
             else:
-                raw = _circadian_brightness(now, events, bmin, bmax)
+                raw = _circadian_brightness(now, events, bmin, bmax, daylight_window)
 
         else:
             raw = bmax
@@ -290,21 +278,38 @@ def _smoothstep(t: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def _circadian_brightness(now: datetime, events: SolarEvents, bmin: int, bmax: int) -> float:
-    """
-    Flat-day plateau with smoothstep twilight ramps.
+def _ramp_times(
+    events: SolarEvents | None,
+    daylight_window: DaylightWindow | None,
+) -> tuple[datetime | None, datetime | None, datetime | None, datetime | None]:
+    if daylight_window is not None:
+        return (
+            daylight_window.effective_dawn,
+            daylight_window.effective_sunrise,
+            daylight_window.effective_sunset,
+            daylight_window.effective_dusk,
+        )
+    if events is not None:
+        return (
+            events.morning_ramp_start,
+            events.morning_ramp_end,
+            events.evening_ramp_start,
+            events.evening_ramp_end,
+        )
+    return (None, None, None, None)
 
-    Falls back to flat bmax during [sunrise, sunset], bmin otherwise, when any
-    of the four ramp-window timestamps is missing (polar edge cases). Richer
-    fallbacks are documented in the plan but intentionally not implemented.
-    """
-    morning_start = events.morning_ramp_start
-    morning_end = events.morning_ramp_end
-    evening_start = events.evening_ramp_start
-    evening_end = events.evening_ramp_end
+
+def _circadian_brightness(
+    now: datetime,
+    events: SolarEvents | None,
+    bmin: int,
+    bmax: int,
+    daylight_window: DaylightWindow | None = None,
+) -> float:
+    morning_start, morning_end, evening_start, evening_end = _ramp_times(events, daylight_window)
 
     if morning_start is None or morning_end is None or evening_start is None or evening_end is None:
-        if events.sunrise is not None and events.sunset is not None:
+        if events is not None and events.sunrise is not None and events.sunset is not None:
             return float(bmax) if events.sunrise <= now <= events.sunset else float(bmin)
         return float(bmax)
 
@@ -327,16 +332,23 @@ def _circadian_brightness(now: datetime, events: SolarEvents, bmin: int, bmax: i
     return float(bmin)
 
 
-def _circadian_color_temp(now: datetime, events: SolarEvents, cfg: CurveConfig) -> int:
-    morning_start = events.morning_ramp_start
-    morning_end = events.morning_ramp_end
-    evening_start = events.evening_ramp_start
-    evening_end = events.evening_ramp_end
+def _circadian_color_temp(
+    now: datetime,
+    events: SolarEvents | None,
+    cfg: CurveConfig,
+    daylight_window: DaylightWindow | None = None,
+) -> int:
+    morning_start, morning_end, evening_start, evening_end = _ramp_times(events, daylight_window)
     tmin = cfg.min_color_temp
     tmax = cfg.max_color_temp
 
     if morning_start is None or morning_end is None or evening_start is None or evening_end is None:
-        if events.sunrise is not None and events.sunset is not None and events.sunrise <= now <= events.sunset:
+        if (
+            events is not None
+            and events.sunrise is not None
+            and events.sunset is not None
+            and events.sunrise <= now <= events.sunset
+        ):
             return tmax
         return tmin
 
