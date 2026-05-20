@@ -49,3 +49,4 @@ config/*
 
 # Agent working files (plans, transcripts, scratch state)
 .sisyphus/
+.omo/
