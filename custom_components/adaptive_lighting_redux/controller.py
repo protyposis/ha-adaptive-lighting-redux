@@ -97,9 +97,7 @@ from .dispatcher import (
     ControllerTick,
     ExternalTurnOnDetected,
     LightStateChanged,
-    ManualServiceCall,
     SleepModeChanged,
-    SolarEventsRefreshed,
 )
 from .event_resolver import resolve_anchor
 from .external_turn_on import classify_external_turn_on
@@ -426,13 +424,6 @@ class Controller:
             self._solar_events = None
             self._daylight_window_real = None
             self._daylight_window_user = None
-            self.dispatcher.dispatch(
-                SolarEventsRefreshed(
-                    solar_events=None,
-                    daylight_window_real=None,
-                    daylight_window_user=None,
-                )
-            )
             self._schedule_next_midnight_refresh()
             return
         tz = location.timezone
@@ -531,13 +522,6 @@ class Controller:
             self._daylight_window_real = None
             self._daylight_window_user = None
             self._solar_events = None
-            self.dispatcher.dispatch(
-                SolarEventsRefreshed(
-                    solar_events=None,
-                    daylight_window_real=None,
-                    daylight_window_user=None,
-                )
-            )
             self._schedule_next_midnight_refresh()
             return
         try:
@@ -581,13 +565,6 @@ class Controller:
                 evening_ramp_end=raw_dusk,
             )
 
-        self.dispatcher.dispatch(
-            SolarEventsRefreshed(
-                solar_events=self._solar_events,
-                daylight_window_real=self._daylight_window_real,
-                daylight_window_user=self._daylight_window_user,
-            )
-        )
         self._schedule_next_midnight_refresh()
 
     def _schedule_next_midnight_refresh(self) -> None:
@@ -945,7 +922,6 @@ class Controller:
                     transition=transition,
                     sun_position=sun_pos,
                     sun_elevation_deg=sun_elevation_deg,
-                    daylight_window_real=self._daylight_window_real,
                     daylight_window_user=self._daylight_window_user,
                     shared_adaptive_values=shared_values,
                 )
@@ -982,14 +958,7 @@ class Controller:
         if new_state_str != old_state_str:
             self._notify_manual_state_listeners()
 
-        self.dispatcher.dispatch(
-            LightStateChanged(
-                entity_id=entity_id,
-                new_state=new_state_str,
-                old_state=old_state_str,
-                attributes=attributes,
-            )
-        )
+        self.dispatcher.dispatch(LightStateChanged(entity_id=entity_id))
 
         context_id = event.context.id if event.context else ""
         if old_state_str == "off" and new_state_str == "on" and not is_al_context(self.hass, context_id):
@@ -1037,15 +1006,6 @@ class Controller:
             context_id,
             light.manual.brightness_manual,
             light.manual.color_manual,
-        )
-        self.dispatcher.dispatch(
-            ManualServiceCall(
-                entity_id=entity_id,
-                context_id=context_id,
-                has_brightness=has_brightness,
-                has_color=has_color,
-                light_was_on=light_was_on,
-            )
         )
         return True
 

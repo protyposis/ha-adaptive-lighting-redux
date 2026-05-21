@@ -186,10 +186,8 @@ async def test_tick_payload_has_7_fields_and_daylight_windows(hass: HomeAssistan
     assert isinstance(tick.transition, int)
     assert tick.sun_position is None or isinstance(tick.sun_position, float)
     assert isinstance(tick.sun_elevation_deg, float)
-    assert tick.daylight_window_real is None or isinstance(tick.daylight_window_real, DaylightWindow)
     assert tick.daylight_window_user is None or isinstance(tick.daylight_window_user, DaylightWindow)
 
-    assert tick.daylight_window_real is not None
     assert tick.daylight_window_user is not None
 
 

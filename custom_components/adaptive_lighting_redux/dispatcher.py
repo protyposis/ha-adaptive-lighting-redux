@@ -33,7 +33,6 @@ class ControllerTick:
     transition: int
     sun_position: float | None
     sun_elevation_deg: float
-    daylight_window_real: DaylightWindow | None
     daylight_window_user: DaylightWindow | None
     shared_adaptive_values: AdaptiveValues | None = None
 
@@ -43,20 +42,6 @@ class LightStateChanged:
     """Fired when HA reports a state change for a managed light."""
 
     entity_id: str
-    new_state: str | None
-    old_state: str | None
-    attributes: dict[str, Any]
-
-
-@dataclass(frozen=True)
-class ManualServiceCall:
-    """Fired when a non-AL light.turn_on is detected."""
-
-    entity_id: str
-    context_id: str
-    has_brightness: bool
-    has_color: bool
-    light_was_on: bool
 
 
 @dataclass(frozen=True)
@@ -80,15 +65,6 @@ class ControllerConfigUpdated:
 
 
 @dataclass(frozen=True)
-class SolarEventsRefreshed:
-    """Fired after solar events and daylight window are recomputed for the current day."""
-
-    solar_events: SolarEvents | None
-    daylight_window_real: DaylightWindow | None
-    daylight_window_user: DaylightWindow | None
-
-
-@dataclass(frozen=True)
 class ExternalTurnOnDetected:
     """Fired on off→on for a managed light when the originating context is not AL."""
 
@@ -100,11 +76,9 @@ class ExternalTurnOnDetected:
 ALEvent = (
     ControllerTick
     | LightStateChanged
-    | ManualServiceCall
     | SleepModeChanged
     | ConfigUpdated
     | ControllerConfigUpdated
-    | SolarEventsRefreshed
     | ExternalTurnOnDetected
 )
 

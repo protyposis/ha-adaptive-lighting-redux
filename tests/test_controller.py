@@ -39,7 +39,6 @@ from custom_components.adaptive_lighting_redux.dispatcher import (
     ControllerConfigUpdated,
     ControllerTick,
     ExternalTurnOnDetected,
-    SolarEventsRefreshed,
 )
 from custom_components.adaptive_lighting_redux.horizon import HorizonRequestError
 from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
@@ -652,7 +651,6 @@ async def test_handle_interval_dispatches_tick_when_solar_events_none() -> None:
     assert ticks[0].solar_events is None
     assert ticks[0].sun_position is not None
     assert ticks[0].sun_elevation_deg == 10.0
-    assert ticks[0].daylight_window_real is window
     assert ticks[0].daylight_window_user is window
 
 
@@ -969,12 +967,9 @@ async def test_async_setup_calls_refresh_solar_events() -> None:
 
 
 @pytest.mark.asyncio
-async def test_async_refresh_solar_events_dispatches_event() -> None:
+async def test_async_refresh_solar_events_updates_controller_state() -> None:
     base = datetime(2024, 6, 21, tzinfo=UTC)
     controller = Controller(make_hass(), make_entry())
-
-    received: list[SolarEventsRefreshed] = []
-    controller.dispatcher.subscribe(SolarEventsRefreshed, received.append)
 
     with (
         patch("custom_components.adaptive_lighting_redux.controller.sun_helper.get_astral_location") as mock_loc,
@@ -991,15 +986,13 @@ async def test_async_refresh_solar_events_dispatches_event() -> None:
         mock_loc.return_value = (SimpleNamespace(observer=object(), timezone=UTC), 0)
         await controller._async_refresh_solar_events()
 
-    assert len(received) == 1
+    assert controller._solar_events is not None
 
 
 @pytest.mark.asyncio
-async def test_async_refresh_solar_events_dispatches_on_no_location() -> None:
+async def test_async_refresh_solar_events_clears_state_on_no_location() -> None:
     controller = Controller(make_hass(), make_entry())
-
-    received: list[SolarEventsRefreshed] = []
-    controller.dispatcher.subscribe(SolarEventsRefreshed, received.append)
+    controller._solar_events = make_solar_events()
 
     with (
         patch(
@@ -1010,10 +1003,9 @@ async def test_async_refresh_solar_events_dispatches_on_no_location() -> None:
     ):
         await controller._async_refresh_solar_events()
 
-    assert len(received) == 1
-    assert received[0].solar_events is None
-    assert received[0].daylight_window_real is None
-    assert received[0].daylight_window_user is None
+    assert controller._solar_events is None
+    assert controller._daylight_window_real is None
+    assert controller._daylight_window_user is None
 
 
 def test_schedule_next_midnight_refresh_registers_callback() -> None:
@@ -1051,7 +1043,6 @@ async def test_async_apply_tick_uses_shared_adaptive_values() -> None:
         transition=30,
         sun_position=0.5,
         sun_elevation_deg=45.0,
-        daylight_window_real=None,
         daylight_window_user=None,
         shared_adaptive_values=shared,
     )

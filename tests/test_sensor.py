@@ -280,9 +280,7 @@ def test_on_light_state_changed_writes_state_for_own_light() -> None:
     sensor = _make_sensor()
     sensor.async_write_ha_state = MagicMock()
 
-    sensor._on_light_state_changed(
-        LightStateChanged(entity_id="light.test", new_state="on", old_state="off", attributes={})
-    )
+    sensor._on_light_state_changed(LightStateChanged(entity_id="light.test"))
     sensor.async_write_ha_state.assert_called_once_with()
 
 
@@ -290,7 +288,5 @@ def test_on_light_state_changed_ignores_other_light() -> None:
     sensor = _make_sensor()
     sensor.async_write_ha_state = MagicMock()
 
-    sensor._on_light_state_changed(
-        LightStateChanged(entity_id="light.other", new_state="on", old_state="off", attributes={})
-    )
+    sensor._on_light_state_changed(LightStateChanged(entity_id="light.other"))
     sensor.async_write_ha_state.assert_not_called()

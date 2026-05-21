@@ -342,7 +342,6 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
                 transition=30,
                 sun_position=0.5,
                 sun_elevation_deg=15.0,
-                daylight_window_real=None,
                 daylight_window_user=None,
             )
         )
@@ -381,7 +380,6 @@ async def test_handle_interval_dispatches_tick_payload_with_daylight_windows(has
     assert tick.solar_events is None
     assert isinstance(tick.sun_position, float)
     assert tick.sun_elevation_deg == 12.5
-    assert tick.daylight_window_real is window
     assert tick.daylight_window_user is window
 
 
