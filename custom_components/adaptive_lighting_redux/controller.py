@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
@@ -128,6 +129,23 @@ def _kelvin_to_rgb(kelvin: int) -> tuple[int, int, int]:
     return (round(r), round(g), round(b))
 
 
+@dataclass(frozen=True, slots=True)
+class RuntimeOptions:
+    """Per-tick snapshot of controller-level options.
+
+    Built once per `async_refresh` / `_async_apply_tick` to avoid N repeated
+    dict lookups across N managed lights. All values are coerced to their
+    final types at snapshot time so the per-light loop only does attribute
+    reads.
+    """
+
+    transition: int
+    adapt_mode_default: AdaptMode
+    sleep_brightness_pct: int
+    sleep_color_temp: int
+    curve_config: CurveConfig
+
+
 class Controller:
     """Wire HA runtime to the pure-Python adaptive lighting modules."""
 
@@ -240,11 +258,11 @@ class Controller:
     ) -> None:
         """Compute and apply current adaptive values to managed lights."""
         now = dt_util.utcnow()
-        configured_transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
-        transition = transition_override if transition_override is not None else configured_transition
+        runtime = self._snapshot_runtime_options()
+        transition = transition_override if transition_override is not None else runtime.transition
         sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-        shared_values = SunTracker(self._get_curve_config()).compute_from_position(
+        shared_values = SunTracker(runtime.curve_config).compute_from_position(
             sun_pos, sun_elevation_deg, now=now, events=self._solar_events, daylight_window=self._daylight_window_user
         )
 
@@ -253,40 +271,57 @@ class Controller:
             light = self._lights.get(entity_id)
             if light is None or not light.is_on:
                 continue
-
             if not self._is_enabled(entity_id):
                 continue
-
-            state = self.hass.states.get(entity_id)
-            if state is None:
+            if self.hass.states.get(entity_id) is None:
                 continue
-
-            caps = light.capabilities
-            if caps is None:
-                caps = await light.async_fetch_capabilities(self.hass)
-            if caps is None:
-                continue
-
-            adaptive_values = clamp_adaptive_values(
-                shared_values,
-                LightClamp(
-                    min_brightness=light.overrides.min_brightness,
-                    max_brightness=light.overrides.max_brightness,
-                    min_color_temp=light.overrides.min_color_temp,
-                    max_color_temp=light.overrides.max_color_temp,
-                ),
+            await self._async_apply_light(
+                entity_id, light, shared=shared_values, runtime=runtime, transition=transition, now=now
             )
-            light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
-            decision = self._build_decision(
-                entity_id=entity_id,
-                light=light,
-                adaptive_values=adaptive_values,
-                transition=transition,
+
+    async def _async_apply_light(
+        self,
+        entity_id: str,
+        light: ManagedLight,
+        *,
+        shared: AdaptiveValues,
+        runtime: RuntimeOptions,
+        transition: int,
+        now: datetime,
+    ) -> None:
+        caps = light.capabilities
+        if caps is None:
+            caps = await light.async_fetch_capabilities(self.hass)
+        if caps is None:
+            return
+
+        adaptive_values = clamp_adaptive_values(
+            shared,
+            LightClamp(
+                min_brightness=light.overrides.min_brightness,
+                max_brightness=light.overrides.max_brightness,
+                min_color_temp=light.overrides.min_color_temp,
+                max_color_temp=light.overrides.max_color_temp,
+            ),
+        )
+        light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
+        decision = self._build_decision(
+            entity_id=entity_id,
+            light=light,
+            adaptive_values=adaptive_values,
+            transition=transition,
+            runtime=runtime,
+        )
+        if decision.has_changes and not light.matches_last_applied(decision.service_data):
+            await self.light_controller.async_apply(decision)
+            light.record_applied(decision.service_data)
+            light.mark_transition(now, transition, TRANSITION_SAFETY_MARGIN_S)
+        else:
+            _LOGGER.debug(
+                "skipping %s — no change or already applied (has_changes=%s)",
+                entity_id,
+                decision.has_changes,
             )
-            if decision.has_changes and not light.matches_last_applied(decision.service_data):
-                await self.light_controller.async_apply(decision)
-                light.record_applied(decision.service_data)
-                light.mark_transition(now, transition, TRANSITION_SAFETY_MARGIN_S)
 
     async def async_add_light(self, subentry: ConfigSubentry, refresh: bool = True) -> None:
         """Add a new light subentry at runtime."""
@@ -645,6 +680,16 @@ class Controller:
             color_mode=_coerce_color_mode(options.get(CONF_COLOR_MODE, DEFAULT_COLOR_MODE)),
         )
 
+    def _snapshot_runtime_options(self) -> RuntimeOptions:
+        options = self.entry.options
+        return RuntimeOptions(
+            transition=int(options.get(CONF_TRANSITION, DEFAULT_TRANSITION)),
+            adapt_mode_default=coerce_adapt_mode(options.get(CONF_ADAPT_MODE, DEFAULT_ADAPT_MODE)),
+            sleep_brightness_pct=int(options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
+            sleep_color_temp=int(options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
+            curve_config=self._get_curve_config(),
+        )
+
     def get_adapt_mode(self, entity_id: str) -> AdaptMode:
         """Return effective adapt mode for a light."""
         light = self._lights.get(entity_id)
@@ -659,8 +704,8 @@ class Controller:
         light: ManagedLight,
         adaptive_values: AdaptiveValues,
         transition: int,
+        runtime: RuntimeOptions,
     ) -> AdaptationDecision:
-        """Create an adaptation decision for one light."""
         caps = light.capabilities
         if caps is None:
             return AdaptationDecision(entity_id=entity_id, service_data={})
@@ -668,16 +713,19 @@ class Controller:
         tracker = ManualControlTracker()
         tracker._states[entity_id] = light.manual
 
+        adapt_mode = (
+            light.overrides.adapt_mode if light.overrides.adapt_mode is not None else runtime.adapt_mode_default
+        )
         return self.adaptation_engine.compute(
             entity_id=entity_id,
             adaptive_values=adaptive_values,
             capabilities=caps,
             manual_tracker=tracker,
-            adapt_mode=self.get_adapt_mode(entity_id),
+            adapt_mode=adapt_mode,
             kelvin_to_rgb=_kelvin_to_rgb,
             sleep_mode=light.sleep_mode,
-            sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
-            sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
+            sleep_brightness_pct=runtime.sleep_brightness_pct,
+            sleep_color_temp=runtime.sleep_color_temp,
             kelvin_clamp=self._kelvin_clamp_for(entity_id),
         ).with_transition(transition)
 
@@ -769,57 +817,32 @@ class Controller:
         self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
 
     def _on_controller_tick(self, event: ControllerTick) -> None:
+        runtime = self._snapshot_runtime_options()
         for entity_id, light in self._lights.items():
             if not light.is_on:
                 continue
-            self.hass.async_create_task(self._async_apply_tick(entity_id, light, event))
+            self.hass.async_create_task(self._async_apply_tick(entity_id, light, event, runtime))
 
-    async def _async_apply_tick(self, entity_id: str, light: ManagedLight, tick: ControllerTick) -> None:
+    async def _async_apply_tick(
+        self, entity_id: str, light: ManagedLight, tick: ControllerTick, runtime: RuntimeOptions
+    ) -> None:
         if not self._is_enabled(entity_id):
             return
         if light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
             return
-        caps = light.capabilities
-        if caps is None:
-            caps = await light.async_fetch_capabilities(self.hass)
-        if caps is None:
-            return
         shared = tick.shared_adaptive_values
         if shared is None:
-            shared = SunTracker(self._get_curve_config()).compute_from_position(
+            shared = SunTracker(runtime.curve_config).compute_from_position(
                 tick.sun_position,
                 tick.sun_elevation_deg,
                 now=tick.now,
                 events=tick.solar_events,
                 daylight_window=tick.daylight_window_user,
             )
-        adaptive_values = clamp_adaptive_values(
-            shared,
-            LightClamp(
-                min_brightness=light.overrides.min_brightness,
-                max_brightness=light.overrides.max_brightness,
-                min_color_temp=light.overrides.min_color_temp,
-                max_color_temp=light.overrides.max_color_temp,
-            ),
+        await self._async_apply_light(
+            entity_id, light, shared=shared, runtime=runtime, transition=tick.transition, now=tick.now
         )
-        light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
-        decision = self._build_decision(
-            entity_id=entity_id,
-            light=light,
-            adaptive_values=adaptive_values,
-            transition=tick.transition,
-        )
-        if decision.has_changes and not light.matches_last_applied(decision.service_data):
-            await self.light_controller.async_apply(decision)
-            light.record_applied(decision.service_data)
-            light.mark_transition(tick.now, tick.transition, TRANSITION_SAFETY_MARGIN_S)
-        else:
-            _LOGGER.debug(
-                "tick: skipping %s — no change or already applied (has_changes=%s)",
-                entity_id,
-                decision.has_changes,
-            )
 
     async def async_compute_adaptive_patch(self, entity_id: str) -> dict[str, object] | None:
         """Compute the current adaptive light.turn_on patch for one managed light."""
@@ -834,9 +857,10 @@ class Controller:
             await light.async_fetch_capabilities(self.hass)
 
         now = dt_util.utcnow()
+        runtime = self._snapshot_runtime_options()
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
         sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
-        shared_values = SunTracker(self._get_curve_config()).compute_from_position(
+        shared_values = SunTracker(runtime.curve_config).compute_from_position(
             sun_pos, sun_elevation_deg, now=now, events=self._solar_events, daylight_window=self._daylight_window_user
         )
         adaptive_values = clamp_adaptive_values(
@@ -850,11 +874,14 @@ class Controller:
         )
         kelvin_clamp = self._kelvin_clamp_for(entity_id)
         light.record_compute_inputs(adaptive_values, kelvin_clamp)
+        adapt_mode = (
+            light.overrides.adapt_mode if light.overrides.adapt_mode is not None else runtime.adapt_mode_default
+        )
         return light.build_turn_on_patch(
-            adapt_mode=self.get_adapt_mode(entity_id),
+            adapt_mode=adapt_mode,
             adaptive_values=adaptive_values,
-            sleep_brightness_pct=int(self.entry.options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
-            sleep_color_temp=int(self.entry.options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
+            sleep_brightness_pct=runtime.sleep_brightness_pct,
+            sleep_color_temp=runtime.sleep_color_temp,
             kelvin_to_rgb=_kelvin_to_rgb,
             kelvin_clamp=kelvin_clamp,
         )

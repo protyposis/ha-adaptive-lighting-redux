@@ -1057,7 +1057,7 @@ async def test_async_apply_tick_uses_shared_adaptive_values() -> None:
         patch.object(SunTracker, "compute_from_position", MagicMock()) as mock_compute,
         patch.object(controller, "_is_enabled", return_value=True),
     ):
-        await controller._async_apply_tick("light.test", light, tick)
+        await controller._async_apply_tick("light.test", light, tick, controller._snapshot_runtime_options())
 
     mock_compute.assert_not_called()
 

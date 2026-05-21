@@ -185,8 +185,8 @@ def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
             affected.append((controller, leaf_entity_id))
 
     for controller, leaf_entity_id in affected:
-        event = ManualStateChanged(entity_id=leaf_entity_id)
-        controller.hass.loop.call_soon_threadsafe(controller.dispatcher.dispatch, event)
+        manual_event = ManualStateChanged(entity_id=leaf_entity_id)
+        controller.hass.loop.call_soon_threadsafe(controller.dispatcher.dispatch, manual_event)
 
 
 async def _async_intercept_light_service(
