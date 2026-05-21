@@ -198,6 +198,51 @@ The file is in `/tmp/` so it is automatically cleared on reboot / new login sess
 **Log:** `logs/ha-dev.log`  
 **UI:** `http://localhost:8123`
 
+## Core Architecture Principles
+
+Four principles the codebase upholds today. Aspirational pieces are called out explicitly — do not pretend they are enforced when they are not.
+
+### Event-Based State Propagation
+
+Runtime state that affects entities must be pushed through `ALDispatcher` (`dispatcher.py`), not discovered by polling or ad-hoc listener lists. The dispatcher is the source of truth for controller ticks, light state changes, sleep mode, config changes, and external turn-on classification. Manual/status listener callbacks on `Controller` (`notify_manual_state_listeners`, `_manual_state_listeners`) are legacy and should be replaced rather than expanded.
+
+- Add a dispatcher event for every new user-visible runtime state change.
+- Do not mutate `hass.data` for enable/disable or manual/adaptation state without publishing a matching dispatcher event.
+- Sensors, switches, and other subscribers must subscribe in `async_added_to_hass` and unregister with `async_on_remove`.
+- Do not add polling entities for state already known inside the controller.
+
+### Modular HA Boundaries
+
+Pure computation modules must stay importable without Home Assistant. HA-facing adapters wrap them. The boundary is the line that lets us unit-test logic without `pytest-homeassistant-custom-component`.
+
+| Layer | Modules | HA import allowed |
+|---|---|---|
+| Pure | `adaptation_engine.py`, `sun_tracker.py`, `event_resolver.py`, `daylight_control.py`, `manual_control.py` | No |
+| Mixed (pure logic + thin HA registry helper) | `area_resolver.py` | Yes, registry-only |
+| HA adapter | `controller.py`, `light_adapter.py`, `interceptor.py`, `sensor.py`, `switch.py`, `hass_utils.py` | Yes |
+
+- Do not add HA imports to pure computation modules.
+- Put registry/service/state access behind controller or adapter helpers.
+- Cache derived registry results (room membership, room CT intersections); do not cache raw registry lookups unless measurement proves it helps — registry calls are already O(1) dict lookups.
+
+### Independent Adaptation Strategies
+
+Brightness curve, color-temperature curve, manual-control gating, sleep-mode override, room CT clamp, and device workaround are separate strategy dimensions. They are separated by modules and data objects today, but they are **not** fully pluggable — manual control in particular still spans `manual_control.py`, `managed_light.py`, `controller.py`, `interceptor.py`, and `sensor.py`. New work must improve that separation, not entrench it.
+
+- Add new brightness behavior in the brightness strategy path, not in service interception.
+- Add new color-temperature behavior in the color strategy path, not in manual-control code.
+- Keep device workaround logic in `workarounds.py` / `light_adapter.py`.
+- If a feature must touch controller, managed light, interceptor, and sensor at once, define the event/data boundary first and review with Oracle.
+
+### Unit And Integration Test Coverage
+
+Pure logic gets unit tests; HA boundary behavior gets integration tests. Refactors that touch service interception, dispatcher events, registry/room caching, config updates, subentries, or runtime entity state are not complete with unit tests alone.
+
+- Unit-test pure modules without HA fixtures (no `pytest-homeassistant-custom-component`).
+- Integration-test HA service calls, entity state updates, registry interactions, and config-entry/subentry behavior under `tests/integration/`.
+- Performance refactors must include a regression test for the invalidation contract they change (see `tests/test_horizon_cache_threading.py` for the pattern).
+- Run the full Definition of Done before declaring completion.
+
 ## Architecture Decisions
 
 ### Layered internal architecture
@@ -208,13 +253,18 @@ The integration is split into pure-Python modules with no HA dependency, and thi
 |---|---|---|
 | `adaptation_engine.py` | Computes adaptive brightness/CT values from sun position | None |
 | `sun_tracker.py` | Solar event math via `astral` | None |
+| `event_resolver.py` | Resolves named solar events to timestamps with fallback chains | None |
+| `daylight_control.py` | Daylight-window math (rise/set anchors, duration limits) | None |
+| `manual_control.py` | Per-light manual override decision logic | None |
 | `capability_checker.py` | Detects what a light supports from state attributes | Type-check only |
-| `manual_tracker.py` | Tracks per-light manual override state | None |
-| `area_resolver.py` | Pure intersection logic + thin HA helper for entity→area resolution (entity area, device area fallback). Mirrors `config_flow._friendly_title`'s registry-lookup pattern; results are cached in the controller and invalidated on registry events, never recomputed per tick. | Light |
-| `coordinator.py` | Orchestrates all of the above; wires HA events and timers | Heavy |
-| `light_controller.py` | Issues `light.turn_on` service calls with AL context | Heavy |
-| `hass_utils.py` | Service call interception utility | Heavy |
-| `sensor.py` | Exposes per-light adaptation status as sensor entities | Heavy |
+| `area_resolver.py` | Pure room-intersection logic + thin HA registry helper for entity→area resolution. Results are cached on the controller and invalidated on registry events, never recomputed per tick. | Registry-only |
+| `controller.py` | Orchestrates everything; wires HA events, timers, dispatcher | Heavy |
+| `managed_light.py` | Per-light state holder with capability cache and manual flags | Heavy |
+| `light_adapter.py` | Issues `light.turn_on` service calls with AL context | Heavy |
+| `interceptor.py` | Service-call interception for `light.turn_on`/`light.toggle` | Heavy |
+| `hass_utils.py` | Service-call interception primitive | Heavy |
+| `sensor.py` | Per-light adaptation status sensor entities | Heavy |
+| `switch.py` | Master / per-light / sleep-mode switch entities | Heavy |
 
 Pure modules are unit-testable without a running HA instance. Keep them free of HA imports.
 
