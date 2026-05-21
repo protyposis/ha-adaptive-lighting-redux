@@ -13,7 +13,7 @@ from homeassistant.util import slugify
 
 from .const import CONF_LIGHT_ENTITY_ID, DOMAIN, SUBENTRY_TYPE_CONTROLLER, SUBENTRY_TYPE_LIGHT
 from .device_helpers import bind_to_light_device, controller_device_info
-from .dispatcher import SleepModeChanged
+from .dispatcher import ControllerEnabledChanged, SleepModeChanged
 
 if TYPE_CHECKING:
     from .controller import Controller
@@ -140,13 +140,13 @@ class ALControllerSwitch(RestoreEntity, SwitchEntity):
         controllers: dict[str, bool] = _domain_data(self._hass).setdefault(_CONTROLLER_ENABLED_KEY, {})
         controllers[self._entry_id] = True
         self.async_write_ha_state()
-        self._controller.notify_status_listeners()
+        self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         controllers: dict[str, bool] = _domain_data(self._hass).setdefault(_CONTROLLER_ENABLED_KEY, {})
         controllers[self._entry_id] = False
         self.async_write_ha_state()
-        self._controller.notify_status_listeners()
+        self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
 
 class ALLightSwitch(RestoreEntity, SwitchEntity):
@@ -186,13 +186,13 @@ class ALLightSwitch(RestoreEntity, SwitchEntity):
         lights: dict[str, bool] = _domain_data(self._hass).setdefault(_LIGHT_ENABLED_KEY, {})
         lights[self._subentry_id] = True
         self.async_write_ha_state()
-        self._controller.notify_status_listeners()
+        self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         lights: dict[str, bool] = _domain_data(self._hass).setdefault(_LIGHT_ENABLED_KEY, {})
         lights[self._subentry_id] = False
         self.async_write_ha_state()
-        self._controller.notify_status_listeners()
+        self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
 
 class ALSleepModeSwitch(SwitchEntity):

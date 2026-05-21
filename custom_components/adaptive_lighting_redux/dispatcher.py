@@ -73,6 +73,18 @@ class ExternalTurnOnDetected:
     context_id: str
 
 
+@dataclass(frozen=True)
+class ManualStateChanged:
+    """Fired when a managed light's manual-control flags change."""
+
+    entity_id: str
+
+
+@dataclass(frozen=True)
+class ControllerEnabledChanged:
+    """Fired when a controller-level or per-light enable switch is toggled."""
+
+
 ALEvent = (
     ControllerTick
     | LightStateChanged
@@ -80,6 +92,8 @@ ALEvent = (
     | ConfigUpdated
     | ControllerConfigUpdated
     | ExternalTurnOnDetected
+    | ManualStateChanged
+    | ControllerEnabledChanged
 )
 
 _E = TypeVar("_E", bound=ALEvent)

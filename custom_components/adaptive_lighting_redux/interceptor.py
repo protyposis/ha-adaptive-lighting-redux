@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from .al_context import is_al_context, make_al_context
 from .const import COLOR_ATTRS, DOMAIN, TRANSITION_SAFETY_MARGIN_S, WorkaroundType
+from .dispatcher import ManualStateChanged
 from .group_expansion import expand_light_groups, extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
 
@@ -167,7 +168,7 @@ def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
     if not isinstance(controllers_obj, dict):
         return
 
-    affected: set[Controller] = set()
+    affected: list[tuple[Controller, str]] = []
     for leaf_entity_id in expand_light_groups(hass, entity_ids):
         owner_entry_id = owners.get(leaf_entity_id)
         if owner_entry_id is None:
@@ -181,10 +182,11 @@ def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
             has_brightness=has_brightness,
             has_color=has_color,
         ):
-            affected.add(controller)
+            affected.append((controller, leaf_entity_id))
 
-    for controller in affected:
-        controller.notify_manual_state_listeners()
+    for controller, leaf_entity_id in affected:
+        event = ManualStateChanged(entity_id=leaf_entity_id)
+        controller.hass.loop.call_soon_threadsafe(controller.dispatcher.dispatch, event)
 
 
 async def _async_intercept_light_service(

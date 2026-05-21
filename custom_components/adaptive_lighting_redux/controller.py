@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import logging
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, timedelta
@@ -97,6 +96,7 @@ from .dispatcher import (
     ControllerTick,
     ExternalTurnOnDetected,
     LightStateChanged,
+    ManualStateChanged,
     SleepModeChanged,
 )
 from .event_resolver import resolve_anchor
@@ -153,7 +153,6 @@ class Controller:
         self._midnight_unsub: _Unsub | None = None
         self._sun_elevation_cache: tuple[float, float] | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
-        self._manual_state_listeners: list[_Unsub] = []
 
         self._capability_lookup: dict[str, LightCapabilities] | None = None
         self._entity_ids_list: list[str] | None = None
@@ -235,23 +234,6 @@ class Controller:
         if _async_remove_controller(self.hass, self):
             await async_unload_services(self.hass)
             teardown_horizon_cache(self.hass)
-
-    def async_add_manual_state_listener(self, listener: _Unsub) -> _Unsub:
-        """Register a callback invoked whenever manual state changes."""
-        self._manual_state_listeners.append(listener)
-
-        def _remove() -> None:
-            with contextlib.suppress(ValueError):
-                self._manual_state_listeners.remove(listener)
-
-        return _remove
-
-    def _notify_manual_state_listeners(self) -> None:
-        for listener in list(self._manual_state_listeners):
-            self.hass.loop.call_soon_threadsafe(listener)
-
-    def notify_status_listeners(self) -> None:
-        self._notify_manual_state_listeners()
 
     async def async_refresh(
         self, entity_ids: list[str] | None = None, *, transition_override: int | None = None
@@ -391,7 +373,7 @@ class Controller:
                 light.mark_manual(brightness=True, color=True)
             else:
                 light.reset_manual()
-        self._notify_manual_state_listeners()
+            self.dispatcher.dispatch(ManualStateChanged(entity_id=entity_id))
 
     async def set_sleep_mode(self, entity_id: str, enabled: bool) -> None:
         """Set sleep mode for a specific light and apply immediately."""
@@ -777,7 +759,7 @@ class Controller:
                 event.context_id,
             )
             light.mark_manual(brightness=decision.brightness_manual, color=decision.color_manual)
-            self._notify_manual_state_listeners()
+            self.dispatcher.dispatch(ManualStateChanged(entity_id=event.entity_id))
         else:
             _LOGGER.debug(
                 "external turn-on: %s classified as non-manual — applying adaptive values (context=%s)",
@@ -956,7 +938,7 @@ class Controller:
         self._update_timer()
 
         if new_state_str != old_state_str:
-            self._notify_manual_state_listeners()
+            self.dispatcher.dispatch(ManualStateChanged(entity_id=entity_id))
 
         self.dispatcher.dispatch(LightStateChanged(entity_id=entity_id))
 
@@ -1008,10 +990,6 @@ class Controller:
             light.manual.color_manual,
         )
         return True
-
-    def notify_manual_state_listeners(self) -> None:
-        """Public entry point for the shared dispatcher to flush manual-state listeners."""
-        self._notify_manual_state_listeners()
 
     @property
     def controller_name(self) -> str:

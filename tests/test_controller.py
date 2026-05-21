@@ -39,6 +39,7 @@ from custom_components.adaptive_lighting_redux.dispatcher import (
     ControllerConfigUpdated,
     ControllerTick,
     ExternalTurnOnDetected,
+    ManualStateChanged,
 )
 from custom_components.adaptive_lighting_redux.horizon import HorizonRequestError
 from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
@@ -797,12 +798,13 @@ def test_on_external_turn_on_detected_skips_unknown_entity() -> None:
     hass = make_hass()
     controller = Controller(hass, make_entry())
     controller.async_refresh = AsyncMock()
-    controller._notify_manual_state_listeners = MagicMock()
+    manual_events: list[ManualStateChanged] = []
+    controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
 
     controller._on_external_turn_on_detected(_make_external_event("light.unknown", {"brightness": 100}))
 
     hass.async_create_task.assert_not_called()
-    controller._notify_manual_state_listeners.assert_not_called()
+    assert manual_events == []
 
 
 def test_on_external_turn_on_detected_no_manual_flags_refreshes_only() -> None:
@@ -811,7 +813,8 @@ def test_on_external_turn_on_detected_no_manual_flags_refreshes_only() -> None:
     light = make_managed_light("light.test", is_on=True)
     light.record_applied({"brightness": 200, "color_temp_kelvin": 4000})
     controller._lights["light.test"] = light
-    controller._notify_manual_state_listeners = MagicMock()
+    manual_events: list[ManualStateChanged] = []
+    controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
     light.mark_manual = MagicMock()
 
     controller._on_external_turn_on_detected(
@@ -819,7 +822,7 @@ def test_on_external_turn_on_detected_no_manual_flags_refreshes_only() -> None:
     )
 
     light.mark_manual.assert_not_called()
-    controller._notify_manual_state_listeners.assert_not_called()
+    assert manual_events == []
     hass.async_create_task.assert_called_once()
 
 
@@ -829,7 +832,8 @@ def test_on_external_turn_on_detected_marks_brightness_manual() -> None:
     light = make_managed_light("light.test", is_on=True)
     light.record_applied({"brightness": 200, "color_temp_kelvin": 4000})
     controller._lights["light.test"] = light
-    controller._notify_manual_state_listeners = MagicMock()
+    manual_events: list[ManualStateChanged] = []
+    controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
     light.mark_manual = MagicMock()
 
     controller._on_external_turn_on_detected(
@@ -837,7 +841,7 @@ def test_on_external_turn_on_detected_marks_brightness_manual() -> None:
     )
 
     light.mark_manual.assert_called_once_with(brightness=True, color=False)
-    controller._notify_manual_state_listeners.assert_called_once()
+    assert [e.entity_id for e in manual_events] == ["light.test"]
     hass.async_create_task.assert_called_once()
 
 
@@ -847,7 +851,8 @@ def test_on_external_turn_on_detected_marks_color_manual() -> None:
     light = make_managed_light("light.test", is_on=True)
     light.record_applied({"brightness": 200, "color_temp_kelvin": 4000})
     controller._lights["light.test"] = light
-    controller._notify_manual_state_listeners = MagicMock()
+    manual_events: list[ManualStateChanged] = []
+    controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
     light.mark_manual = MagicMock()
 
     controller._on_external_turn_on_detected(
@@ -855,7 +860,7 @@ def test_on_external_turn_on_detected_marks_color_manual() -> None:
     )
 
     light.mark_manual.assert_called_once_with(brightness=False, color=True)
-    controller._notify_manual_state_listeners.assert_called_once()
+    assert [e.entity_id for e in manual_events] == ["light.test"]
     hass.async_create_task.assert_called_once()
 
 
@@ -865,7 +870,8 @@ def test_on_external_turn_on_detected_marks_both_manual() -> None:
     light = make_managed_light("light.test", is_on=True)
     light.record_applied({"brightness": 200, "color_temp_kelvin": 4000})
     controller._lights["light.test"] = light
-    controller._notify_manual_state_listeners = MagicMock()
+    manual_events: list[ManualStateChanged] = []
+    controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
     light.mark_manual = MagicMock()
 
     controller._on_external_turn_on_detected(
@@ -873,7 +879,7 @@ def test_on_external_turn_on_detected_marks_both_manual() -> None:
     )
 
     light.mark_manual.assert_called_once_with(brightness=True, color=True)
-    controller._notify_manual_state_listeners.assert_called_once()
+    assert [e.entity_id for e in manual_events] == ["light.test"]
     hass.async_create_task.assert_called_once()
 
 

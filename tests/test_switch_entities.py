@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from custom_components.adaptive_lighting_redux.const import DOMAIN
+from custom_components.adaptive_lighting_redux.dispatcher import ControllerEnabledChanged
 from custom_components.adaptive_lighting_redux.switch import (
     _CONTROLLER_ENABLED_KEY,
     _LIGHT_ENABLED_KEY,
@@ -24,11 +25,11 @@ def _hass(domain_data: dict | None = None) -> MagicMock:
 def _controller(entity_ids: list[str] | None = None) -> MagicMock:
     controller = MagicMock()
     controller.managed_entity_ids = entity_ids or []
-    controller.notify_status_listeners = MagicMock()
     controller.set_sleep_mode = AsyncMock()
     controller.get_light = MagicMock(return_value=None)
     controller.dispatcher = MagicMock()
     controller.dispatcher.subscribe = MagicMock(return_value=MagicMock())
+    controller.dispatcher.dispatch = MagicMock()
     return controller
 
 
@@ -71,7 +72,7 @@ class TestALControllerSwitch:
         await switch.async_turn_on()
 
         assert hass.data[DOMAIN][_CONTROLLER_ENABLED_KEY]["entry-1"] is True
-        controller.notify_status_listeners.assert_called_once()
+        controller.dispatcher.dispatch.assert_called_once_with(ControllerEnabledChanged())
 
     @pytest.mark.asyncio
     async def test_turn_off_sets_disabled_and_notifies(self) -> None:
@@ -86,7 +87,7 @@ class TestALControllerSwitch:
         await switch.async_turn_off()
 
         assert hass.data[DOMAIN][_CONTROLLER_ENABLED_KEY]["entry-1"] is False
-        controller.notify_status_listeners.assert_called_once()
+        controller.dispatcher.dispatch.assert_called_once_with(ControllerEnabledChanged())
 
     @pytest.mark.asyncio
     async def test_async_added_restores_on_state(self) -> None:
@@ -166,7 +167,7 @@ class TestALLightSwitch:
         await switch.async_turn_on()
 
         assert hass.data[DOMAIN][_LIGHT_ENABLED_KEY]["sub-1"] is True
-        controller.notify_status_listeners.assert_called_once()
+        controller.dispatcher.dispatch.assert_called_once_with(ControllerEnabledChanged())
 
     @pytest.mark.asyncio
     async def test_turn_off_disables_and_notifies(self) -> None:
@@ -181,7 +182,7 @@ class TestALLightSwitch:
         await switch.async_turn_off()
 
         assert hass.data[DOMAIN][_LIGHT_ENABLED_KEY]["sub-1"] is False
-        controller.notify_status_listeners.assert_called_once()
+        controller.dispatcher.dispatch.assert_called_once_with(ControllerEnabledChanged())
 
 
 class TestALSleepModeSwitch:

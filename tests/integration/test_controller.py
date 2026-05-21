@@ -45,7 +45,7 @@ from custom_components.adaptive_lighting_redux.const import (
     ColorTemperatureMode,
 )
 from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
-from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick, SleepModeChanged
+from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick, ManualStateChanged, SleepModeChanged
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
 
@@ -383,8 +383,7 @@ async def test_handle_interval_dispatches_tick_payload_with_daylight_windows(has
     assert tick.daylight_window_user is window
 
 
-async def test_manual_state_listener_called_on_set_manual_control(hass: HomeAssistant) -> None:
-
+async def test_manual_state_event_dispatched_on_set_manual_control(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(
             hass,
@@ -394,13 +393,13 @@ async def test_manual_state_listener_called_on_set_manual_control(hass: HomeAssi
     controller = entry.runtime_data
     light_entity_id = entity_ids[0]
 
-    calls: list[None] = []
-    controller.async_add_manual_state_listener(lambda: calls.append(None))
+    events: list[ManualStateChanged] = []
+    controller.dispatcher.subscribe(ManualStateChanged, events.append)
 
     await controller.async_set_manual_control([light_entity_id], manual_control=True)
     await hass.async_block_till_done()
 
-    assert len(calls) >= 1
+    assert [e.entity_id for e in events] == [light_entity_id]
 
 
 async def test_color_mode_survives_options_flow(hass: HomeAssistant) -> None:
