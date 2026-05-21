@@ -966,10 +966,11 @@ class Controller:
 
         new_state_str = new_state.state if new_state is not None else None
         old_state_str = old_state.state if old_state is not None else None
-        attributes = new_state.attributes if new_state is not None else {}
+        attributes = dict(new_state.attributes) if new_state is not None else {}
 
-        light.handle_state_changed(new_state_str, old_state_str, attributes)
-        self._invalidate_room_clamp_cache()
+        result = light.handle_state_changed(new_state_str, old_state_str, attributes)
+        if result.capabilities_changed:
+            self._invalidate_room_clamp_cache()
 
         if light.is_on:
             self._active_lights.add(entity_id)
@@ -986,7 +987,7 @@ class Controller:
                 entity_id=entity_id,
                 new_state=new_state_str,
                 old_state=old_state_str,
-                attributes=dict(attributes),
+                attributes=attributes,
             )
         )
 
@@ -995,7 +996,7 @@ class Controller:
             self.dispatcher.dispatch(
                 ExternalTurnOnDetected(
                     entity_id=entity_id,
-                    attributes=dict(attributes),
+                    attributes=attributes,
                     context_id=context_id,
                 )
             )

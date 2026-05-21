@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -142,16 +142,16 @@ def test_detach_is_idempotent_when_no_unsub() -> None:
 def test_handle_state_changed_off_to_on_returns_true() -> None:
     light = _light()
     light.is_on = False
-    just_turned_on = light.handle_state_changed("on", None, {})
-    assert just_turned_on is True
+    result = light.handle_state_changed("on", None, {})
+    assert result.just_turned_on is True
     assert light.is_on is True
 
 
 def test_handle_state_changed_already_on_returns_false() -> None:
     light = _light()
     light.is_on = True
-    just_turned_on = light.handle_state_changed("on", None, {})
-    assert just_turned_on is False
+    result = light.handle_state_changed("on", None, {})
+    assert result.just_turned_on is False
 
 
 def test_handle_state_changed_turn_off_resets_manual() -> None:
@@ -166,9 +166,47 @@ def test_handle_state_changed_turn_off_resets_manual() -> None:
 def test_handle_state_changed_none_marks_unavailable() -> None:
     light = _light()
     light.is_available = True
-    just_turned_on = light.handle_state_changed(None, None, {})
-    assert just_turned_on is False
+    result = light.handle_state_changed(None, None, {})
+    assert result.just_turned_on is False
     assert light.is_available is False
+
+
+def test_handle_state_changed_reports_capability_change_first_time() -> None:
+    light = _light()
+    light._capabilities = None
+    result = light.handle_state_changed(
+        "on",
+        None,
+        {"supported_color_modes": ["color_temp"], "min_color_temp_kelvin": 2000, "max_color_temp_kelvin": 6500},
+    )
+    assert result.capabilities_changed is True
+
+
+def test_handle_state_changed_no_capability_change_when_attrs_stable() -> None:
+    light = _light()
+    attrs: dict[str, object] = {
+        "supported_color_modes": ["color_temp"],
+        "min_color_temp_kelvin": 2000,
+        "max_color_temp_kelvin": 6500,
+    }
+    light.handle_state_changed("on", None, attrs)
+    result = light.handle_state_changed("on", "on", attrs)
+    assert result.capabilities_changed is False
+
+
+def test_handle_state_changed_reports_capability_change_when_attrs_change() -> None:
+    light = _light()
+    light.handle_state_changed(
+        "on",
+        None,
+        {"supported_color_modes": ["color_temp"], "min_color_temp_kelvin": 2000, "max_color_temp_kelvin": 6500},
+    )
+    result = light.handle_state_changed(
+        "on",
+        "on",
+        {"supported_color_modes": ["color_temp"], "min_color_temp_kelvin": 2200, "max_color_temp_kelvin": 6500},
+    )
+    assert result.capabilities_changed is True
 
 
 def test_from_subentry_creates_managed_light() -> None:
@@ -181,40 +219,38 @@ def test_from_subentry_creates_managed_light() -> None:
 @pytest.mark.asyncio
 async def test_async_fetch_capabilities_updates_cache() -> None:
     light = _light()
-    caps = _caps_both()
-    checker_mock = MagicMock()
-    checker_mock.async_fetch = AsyncMock(return_value=caps)
+    state = MagicMock()
+    state.attributes = {
+        "supported_color_modes": ["color_temp"],
+        "min_color_temp_kelvin": 2000,
+        "max_color_temp_kelvin": 6500,
+    }
+    hass = MagicMock()
+    hass.states.get = MagicMock(return_value=state)
 
-    import custom_components.adaptive_lighting_redux.managed_light as ml_module
+    result = await light.async_fetch_capabilities(hass)
 
-    original = ml_module.CapabilityChecker
-    ml_module.CapabilityChecker = MagicMock(return_value=checker_mock)
-    try:
-        result = await light.async_fetch_capabilities(MagicMock())
-        assert result is caps
-        assert light._capabilities is caps
-    finally:
-        ml_module.CapabilityChecker = original
+    assert result is not None
+    assert result is light._capabilities
+    assert result.supports_brightness is True
+    assert result.supports_color_temp is True
+    assert result.min_color_temp_kelvin == 2000
+    assert result.max_color_temp_kelvin == 6500
 
 
 @pytest.mark.asyncio
-async def test_async_fetch_capabilities_returns_cached_when_fetch_returns_none() -> None:
+async def test_async_fetch_capabilities_returns_cached_when_state_missing() -> None:
     light = _light()
     existing_caps = _caps_brightness_only()
     light._capabilities = existing_caps
 
-    checker_mock = MagicMock()
-    checker_mock.async_fetch = AsyncMock(return_value=None)
+    hass = MagicMock()
+    hass.states.get = MagicMock(return_value=None)
 
-    import custom_components.adaptive_lighting_redux.managed_light as ml_module
+    result = await light.async_fetch_capabilities(hass)
 
-    original = ml_module.CapabilityChecker
-    ml_module.CapabilityChecker = MagicMock(return_value=checker_mock)
-    try:
-        result = await light.async_fetch_capabilities(MagicMock())
-        assert result is existing_caps
-    finally:
-        ml_module.CapabilityChecker = original
+    assert result is None
+    assert light._capabilities is existing_caps
 
 
 def test_record_applied_initial_call_creates_cache() -> None:

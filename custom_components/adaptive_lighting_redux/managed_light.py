@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from .adaptation_engine import KelvinToRgb, color_attrs_for_kelvin
-from .capability_checker import CapabilityChecker, LightCapabilities
+from .capability_checker import LightCapabilities
 from .const import (
     CONF_OVERRIDE_ADAPT_MODE,
     CONF_OVERRIDE_MAX_BRIGHTNESS,
@@ -79,6 +79,14 @@ class LightOverrides:
         )
 
 
+@dataclass(frozen=True)
+class StateChangeResult:
+    """Outcome of a state-change event for one managed light."""
+
+    just_turned_on: bool
+    capabilities_changed: bool
+
+
 class ManagedLight:
     """
     Runtime state for a single managed light entity.
@@ -123,15 +131,24 @@ class ManagedLight:
     def capabilities(self) -> LightCapabilities | None:
         return self._capabilities
 
-    def update_capabilities_from_attributes(self, attributes: dict[str, object]) -> None:
-        checker = CapabilityChecker()
-        self._capabilities = checker.update_from_attributes(self.entity_id, attributes)
+    def update_capabilities_from_attributes(self, attributes: dict[str, object]) -> bool:
+        """
+        Refresh capabilities from a state attributes dict.
+
+        Returns True if the new capabilities differ from the previous ones
+        (or none were cached yet). Callers use this to decide whether room-
+        scoped caches need to be invalidated.
+        """
+        new_caps = LightCapabilities.from_state_attributes(self.entity_id, attributes)
+        changed = self._capabilities != new_caps
+        self._capabilities = new_caps
+        return changed
 
     async def async_fetch_capabilities(self, hass: HomeAssistant) -> LightCapabilities | None:
-        checker = CapabilityChecker()
-        caps = await checker.async_fetch(hass, self.entity_id)
-        if caps is not None:
-            self._capabilities = caps
+        state = hass.states.get(self.entity_id)
+        if state is None:
+            return None
+        self.update_capabilities_from_attributes(dict(state.attributes))
         return self._capabilities
 
     # ── Manual state access ────────────────────────────────────────────────────
@@ -206,22 +223,23 @@ class ManagedLight:
         new_state_str: str | None,
         old_state_str: str | None,
         attributes: dict[str, object],
-    ) -> bool:
+    ) -> StateChangeResult:
         """
         Process a HA state-change event.
 
-        Returns True if the light just turned on (off→on transition),
-        which signals the controller that the active-light set may have changed.
+        The returned ``capabilities_changed`` flag must drive room-scoped
+        cache invalidation in the controller; it is only true when the new
+        attributes produce a different ``LightCapabilities`` than before.
         """
         if new_state_str is None:
             self.is_available = False
-            return False
+            return StateChangeResult(just_turned_on=False, capabilities_changed=False)
 
         self.is_available = True
         was_on = self.is_on
         self.is_on = new_state_str == "on"
 
-        self.update_capabilities_from_attributes(attributes)
+        capabilities_changed = self.update_capabilities_from_attributes(attributes)
 
         just_turned_on = self.is_on and not was_on
 
@@ -232,7 +250,7 @@ class ManagedLight:
             self._last_applied_attrs = None
             self._transition_until = None
 
-        return just_turned_on
+        return StateChangeResult(just_turned_on=just_turned_on, capabilities_changed=capabilities_changed)
 
     def handle_manual_service_call(
         self,
