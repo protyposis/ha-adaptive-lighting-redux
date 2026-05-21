@@ -79,8 +79,8 @@ from custom_components.adaptive_lighting_redux.horizon import (  # noqa: E402
     visible_sun_events_from_horizon,
 )
 from custom_components.adaptive_lighting_redux.sun_tracker import (  # noqa: E402
-    SolarEvents,
     CurveConfig,
+    SolarEvents,
     SunTracker,
 )
 
@@ -88,6 +88,8 @@ from custom_components.adaptive_lighting_redux.sun_tracker import (  # noqa: E40
 DEFAULT_LAT = 46.6167  # Klagenfurt, Austria
 DEFAULT_LON = 14.3000
 DEFAULT_LABEL = "Klagenfurt, Austria"
+
+
 DEFAULT_TIMEZONE = "UTC"
 
 _PVGIS_CACHE_DIR = Path.home() / ".cache" / "adaptive_lighting_redux"
@@ -135,9 +137,7 @@ def solar_events_for(observer: Observer, day: date) -> SolarEvents:
     nautical_dusk_dt = _try_datetime(lambda: dusk(observer, date=day, depression=Depression.NAUTICAL, tzinfo=UTC))
     morning_ramp_start: datetime | None = s.dawn if (s.dawn is not None and s.sunrise is not None) else None
     morning_ramp_end: datetime | None = s.sunrise if (s.dawn is not None and s.sunrise is not None) else None
-    evening_ramp_start: datetime | None = (
-        s.sunset if (s.sunset is not None and nautical_dusk_dt is not None) else None
-    )
+    evening_ramp_start: datetime | None = s.sunset if (s.sunset is not None and nautical_dusk_dt is not None) else None
     evening_ramp_end: datetime | None = (
         nautical_dusk_dt if (s.sunset is not None and nautical_dusk_dt is not None) else None
     )
@@ -302,6 +302,25 @@ def _compute_x_bounds(observer: Observer, day: date, plot_tz: ZoneInfo) -> tuple
     return float(math.floor(min(adj_hours))), float(math.ceil(max(adj_hours)))
 
 
+def _kelvin_to_rgb_unit(kelvin: float) -> tuple[float, float, float]:
+    # Tanner Helland approximation, returns 0..1 sRGB triples. Accurate enough
+    # for a visual color-temperature band; not colorimetrically calibrated.
+    t = max(1000.0, min(40000.0, kelvin)) / 100.0
+    r = 255.0 if t <= 66.0 else 329.698727446 * (t - 60.0) ** (-0.1332047592)
+    g = 99.4708025861 * math.log(t) - 161.1195681661 if t <= 66.0 else 288.1221695283 * (t - 60.0) ** (-0.0755148492)
+    if t >= 66.0:
+        b = 255.0
+    elif t <= 19.0:
+        b = 0.0
+    else:
+        b = 138.5177312231 * math.log(t - 10.0) - 305.0447927307
+    return (
+        max(0.0, min(255.0, r)) / 255.0,
+        max(0.0, min(255.0, g)) / 255.0,
+        max(0.0, min(255.0, b)) / 255.0,
+    )
+
+
 def plot(
     *,
     lat: float = DEFAULT_LAT,
@@ -346,7 +365,7 @@ def plot(
     hours = [x_start + m / 60 for m in range(n_minutes)]
 
     cfg_base = dict(
-        min_color_temp=2700,
+        min_color_temp=2000,
         max_color_temp=6500,
         min_brightness=1,
         max_brightness=100,
@@ -368,11 +387,11 @@ def plot(
         "circadian  (flat day, smoothstep twilight ramps)",
     ]
 
-    fig, (ax_top, ax_bottom, ax_horizon) = plt.subplots(
-        3,
+    fig, (ax_top, ax_ct, ax_bottom, ax_horizon) = plt.subplots(
+        4,
         1,
-        figsize=(14, 10),
-        gridspec_kw={"height_ratios": [1, 1, 1]},
+        figsize=(14, 12),
+        gridspec_kw={"height_ratios": [1, 0.18, 1, 1]},
     )
 
     # ── Twilight band shading ──────────────────────────────────────────────────
@@ -399,6 +418,51 @@ def plot(
             for pos, elev, t in zip(sun_positions, elevations, times, strict=True)
         ]
         ax_top.plot(hours, brightness, label=mode_label, color=color, linewidth=2, zorder=3)
+
+    # ── Color-temperature band ─────────────────────────────────────────────────
+    _ct_color_modes: tuple[tuple[Literal["circadian", "elevation"], str], ...] = (
+        ("circadian", "circadian"),
+        ("elevation", "elevation"),
+    )
+    n_ct = len(_ct_color_modes)
+    band_rows: list[list[tuple[float, float, float]]] = []
+    for ct_mode, _ in _ct_color_modes:
+        ct_cfg = CurveConfig(
+            min_color_temp=cfg_base["min_color_temp"],
+            max_color_temp=cfg_base["max_color_temp"],
+            min_brightness=cfg_base["min_brightness"],
+            max_brightness=cfg_base["max_brightness"],
+            sleep_color_temp=cfg_base["sleep_color_temp"],
+            sleep_brightness=cfg_base["sleep_brightness"],
+            color_mode=ct_mode,
+        )
+        ct_tracker = SunTracker(ct_cfg)
+        color_temps = [
+            ct_tracker.compute_from_position(pos, elev, now=t, events=events).color_temp_kelvin
+            for pos, elev, t in zip(sun_positions, elevations, times, strict=True)
+        ]
+        band_rows.append([_kelvin_to_rgb_unit(k) for k in color_temps])
+    ax_ct.imshow(
+        band_rows,
+        aspect="auto",
+        origin="upper",
+        extent=(x_start, x_end, n_ct - 0.5, -0.5),
+        interpolation="bilinear",
+        zorder=1,
+    )
+    for row_idx, (_, mode_label) in enumerate(_ct_color_modes):
+        ax_ct.text(
+            x_start + (x_end - x_start) * 0.01,
+            row_idx,
+            mode_label,
+            fontsize=8,
+            color="white",
+            va="center",
+            ha="left",
+            fontweight="bold",
+            zorder=2,
+        )
+    ax_ct.axhline(0.5, color="black", linewidth=1.0, zorder=3)
 
     # ── Bottom chart: true solar elevation angle ──────────────────────────────
     ax_bottom.plot(hours, elevations, color="#444", linewidth=1.8, zorder=3)
@@ -484,11 +548,18 @@ def plot(
 
     hour_label = f"Hour of day ({timezone_name})"
 
-    for ax in (ax_top, ax_bottom):
+    for ax in (ax_top, ax_ct, ax_bottom):
         ax.set_xlim(x_start, x_end)
         ax.xaxis.set_major_locator(ticker.MultipleLocator(2))
         ax.xaxis.set_minor_locator(ticker.MultipleLocator(1))
         ax.xaxis.set_major_formatter(ticker.FuncFormatter(lambda v, _: str(int(v) % 24 or int(v))))
+
+    ax_ct.set_ylim(n_ct - 0.5, -0.5)
+    ax_ct.set_yticks([])
+    ax_ct.set_title(
+        f"Color temperature ({cfg_base['min_color_temp']}-{cfg_base['max_color_temp']} K)",
+        fontsize=11,
+    )
 
     ax_top.set_ylim(0, 105)
     ax_top.yaxis.set_major_locator(ticker.MultipleLocator(10))
