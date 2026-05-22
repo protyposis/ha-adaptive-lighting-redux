@@ -51,6 +51,7 @@ class WorkaroundPlugin(Protocol):
 _WORKAROUND_REGISTRY: dict[WorkaroundType, type[WorkaroundPlugin]] = {
     WorkaroundType.NONE: NoWorkaround,
     WorkaroundType.TRADFRI: TradfriWorkaround,
+    WorkaroundType.TRADFRI_Z2M: TradfriZ2MWorkaround,
     WorkaroundType.KAJPLATS: KajplatsWorkaround,
 }
 
