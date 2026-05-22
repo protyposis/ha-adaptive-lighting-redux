@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-from .daylight_control import DaylightWindow
+from .daylight_control import BrightnessRampOverrides, DaylightWindow
 
 _CT_ELEVATION_MIN_DEG = -6.0
 _CT_ELEVATION_MAX_DEG = 30.0
@@ -143,10 +143,11 @@ class SunTracker:
         now: datetime,
         events: SolarEvents | None,
         daylight_window: DaylightWindow | None = None,
+        brightness_overrides: BrightnessRampOverrides | None = None,
     ) -> AdaptiveValues:
         """Compute adaptive values from sun position (anchor-based) and true sun elevation."""
         cfg = self._config
-        brightness = self._compute_brightness(sun_pos, cfg, now, events, sun_elevation_deg, daylight_window)
+        brightness = self._compute_brightness(sun_pos, cfg, now, events, sun_elevation_deg, daylight_window, brightness_overrides)
         if cfg.color_mode == "circadian" and (events is not None or daylight_window is not None):
             color_temp = _circadian_color_temp(now, events, cfg, daylight_window)
         else:
@@ -185,6 +186,7 @@ class SunTracker:
         events: SolarEvents | None,
         current_elevation_deg: float,
         daylight_window: DaylightWindow | None = None,
+        brightness_overrides: BrightnessRampOverrides | None = None,
     ) -> int:
         bmin = cfg.min_brightness
         bmax = cfg.max_brightness
@@ -205,7 +207,7 @@ class SunTracker:
             if events is None and daylight_window is None:
                 raw = float(bmax) if current_elevation_deg >= 0.0 else float(bmin)
             else:
-                raw = _circadian_brightness(now, events, bmin, bmax, daylight_window)
+                raw = _circadian_brightness(now, events, bmin, bmax, daylight_window, brightness_overrides)
 
         else:
             raw = bmax
@@ -281,22 +283,33 @@ def _smoothstep(t: float) -> float:
 def _ramp_times(
     events: SolarEvents | None,
     daylight_window: DaylightWindow | None,
+    brightness_overrides: BrightnessRampOverrides | None = None,
 ) -> tuple[datetime | None, datetime | None, datetime | None, datetime | None]:
     if daylight_window is not None:
-        return (
-            daylight_window.effective_dawn,
-            daylight_window.effective_sunrise,
-            daylight_window.effective_sunset,
-            daylight_window.effective_dusk,
-        )
-    if events is not None:
-        return (
-            events.morning_ramp_start,
-            events.morning_ramp_end,
-            events.evening_ramp_start,
-            events.evening_ramp_end,
-        )
-    return (None, None, None, None)
+        morning_start: datetime | None = daylight_window.effective_dawn
+        morning_end: datetime | None = daylight_window.effective_sunrise
+        evening_start: datetime | None = daylight_window.effective_sunset
+        evening_end: datetime | None = daylight_window.effective_dusk
+    elif events is not None:
+        morning_start = events.morning_ramp_start
+        morning_end = events.morning_ramp_end
+        evening_start = events.evening_ramp_start
+        evening_end = events.evening_ramp_end
+    else:
+        morning_start = None
+        morning_end = None
+        evening_start = None
+        evening_end = None
+
+    if brightness_overrides is not None:
+        if brightness_overrides.morning_start is not None:
+            morning_start = brightness_overrides.morning_start
+            morning_end = brightness_overrides.morning_end
+        if brightness_overrides.evening_start is not None:
+            evening_start = brightness_overrides.evening_start
+            evening_end = brightness_overrides.evening_end
+
+    return (morning_start, morning_end, evening_start, evening_end)
 
 
 def _circadian_brightness(
@@ -305,8 +318,9 @@ def _circadian_brightness(
     bmin: int,
     bmax: int,
     daylight_window: DaylightWindow | None = None,
+    brightness_overrides: BrightnessRampOverrides | None = None,
 ) -> float:
-    morning_start, morning_end, evening_start, evening_end = _ramp_times(events, daylight_window)
+    morning_start, morning_end, evening_start, evening_end = _ramp_times(events, daylight_window, brightness_overrides)
 
     if morning_start is None or morning_end is None or evening_start is None or evening_end is None:
         if events is not None and events.sunrise is not None and events.sunset is not None:
