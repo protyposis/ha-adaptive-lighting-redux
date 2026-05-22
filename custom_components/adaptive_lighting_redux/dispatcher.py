@@ -59,6 +59,13 @@ class ConfigUpdated:
     entity_id: str
 
 
+@dataclass(frozen=True, slots=True)
+class ScheduleOverrideChanged:
+    """Fired when a light's schedule override changes."""
+
+    entity_id: str
+
+
 @dataclass(frozen=True)
 class ControllerConfigUpdated:
     """Fired when controller-level options are reloaded."""
@@ -90,6 +97,7 @@ ALEvent = (
     | LightStateChanged
     | SleepModeChanged
     | ConfigUpdated
+    | ScheduleOverrideChanged
     | ControllerConfigUpdated
     | ExternalTurnOnDetected
     | ManualStateChanged
@@ -134,6 +142,14 @@ class ALDispatcher:
                 self._snapshots[event_type] = tuple(self._listeners[event_type])
 
         return _unsub
+
+    def subscribe_schedule_override_changed(
+        self, callback: Callable[[ScheduleOverrideChanged], None]
+    ) -> Callable[[], None]:
+        return self.subscribe(ScheduleOverrideChanged, callback)
+
+    def publish_schedule_override_changed(self, event: ScheduleOverrideChanged) -> None:
+        self.dispatch(event)
 
     def dispatch(self, event: ALEvent) -> None:
         """Fire an event synchronously to all registered listeners."""

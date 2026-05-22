@@ -26,48 +26,40 @@ DOMAIN = "adaptive_lighting_redux"
 VERSION = "0.1.0"
 
 # ── Config entry keys ────────────────────────────────────────────────────────
-# Controller-level (stored in ConfigEntry.data)
-CONF_CONTROLLER_NAME = "name"
-
-# Light cycle (controller-level options)
-CONF_MIN_COLOR_TEMP = "min_color_temp"  # int, Kelvin, warmest (e.g. 2700)
-CONF_MAX_COLOR_TEMP = "max_color_temp"  # int, Kelvin, coolest (e.g. 6500)
-CONF_MIN_BRIGHTNESS = "min_brightness"  # int, percent 1-100
-CONF_MAX_BRIGHTNESS = "max_brightness"  # int, percent 1-100
+CONF_ADAPT_MODE = "adapt_mode"  # AdaptMode enum, default ADAPT_PARTIAL
 CONF_BRIGHTNESS_MODE = "brightness_mode"  # BrightnessMode enum
 CONF_COLOR_MODE = "color_mode"  # ColorTemperatureMode enum
-CONF_SUNRISE_EVENT = "sunrise_event"  # SunEventId, anchor for morning
-CONF_SUNSET_EVENT = "sunset_event"  # SunEventId, anchor for evening
-CONF_SUNRISE_OFFSET_MINUTES = "sunrise_offset_minutes"  # int, ±180
-CONF_SUNSET_OFFSET_MINUTES = "sunset_offset_minutes"  # int, ±180
-CONF_SLEEP_COLOR_TEMP = "sleep_color_temp"  # int, Kelvin
-CONF_SLEEP_BRIGHTNESS = "sleep_brightness"  # int, percent 1-100
-CONF_TRANSITION = "transition"  # int, seconds
-CONF_SLEEP_TRANSITION = "sleep_transition"  # int, seconds; used when sleep mode is toggled on/off
-CONF_INTERVAL = "interval"  # int, seconds
-CONF_ROOM_COLOR_NORMALIZATION = "room_color_normalization"  # bool; clamp CT to room intersection
-
-# Manual control detection (controller-level)
-CONF_ADAPT_MODE = "adapt_mode"  # AdaptMode enum, default ADAPT_PARTIAL
-
-# Daylight Control
-CONF_DAYLIGHT_MIN = "daylight_min"
+CONF_CONTROLLER_NAME = "name"
 CONF_DAYLIGHT_MAX = "daylight_max"
-CONF_MORNING_RAMP_MIN = "morning_ramp_min"
-CONF_MORNING_RAMP_MAX = "morning_ramp_max"
-CONF_EVENING_RAMP_MIN = "evening_ramp_min"
+CONF_DAYLIGHT_MIN = "daylight_min"
 CONF_EVENING_RAMP_MAX = "evening_ramp_max"
-
-# Per-light subentry (stored in ConfigSubentry.data)
+CONF_EVENING_RAMP_MIN = "evening_ramp_min"
+CONF_INTERVAL = "interval"  # int, seconds
 CONF_LIGHT_ENTITY_ID = "light_entity_id"
-CONF_WORKAROUND = "workaround"  # WorkaroundType enum
-# Overrides (all optional, None = use controller value)
-CONF_OVERRIDE_MIN_COLOR_TEMP = "override_min_color_temp"
+CONF_LIGHTS = "lights"  # YAML-only; converted to ConfigSubentry objects at setup, never stored in options
+CONF_MAX_BRIGHTNESS = "max_brightness"  # int, percent 1-100
+CONF_MAX_COLOR_TEMP = "max_color_temp"  # int, Kelvin, coolest (e.g. 6500)
+CONF_MIN_BRIGHTNESS = "min_brightness"  # int, percent 1-100
+CONF_MIN_COLOR_TEMP = "min_color_temp"  # int, Kelvin, warmest (e.g. 2700)
+CONF_MORNING_RAMP_MAX = "morning_ramp_max"
+CONF_MORNING_RAMP_MIN = "morning_ramp_min"
+CONF_OVERRIDE_ADAPT_MODE = "override_adapt_mode"
+CONF_OVERRIDE_MAX_BRIGHTNESS = "override_max_brightness"
 CONF_OVERRIDE_MAX_COLOR_TEMP = "override_max_color_temp"
 CONF_OVERRIDE_MIN_BRIGHTNESS = "override_min_brightness"
-CONF_OVERRIDE_MAX_BRIGHTNESS = "override_max_brightness"
-CONF_OVERRIDE_ADAPT_MODE = "override_adapt_mode"
-CONF_LIGHTS = "lights"  # YAML-only; converted to ConfigSubentry objects at setup, never stored in options
+CONF_OVERRIDE_MIN_COLOR_TEMP = "override_min_color_temp"
+CONF_ROOM_COLOR_NORMALIZATION = "room_color_normalization"  # bool; clamp CT to room intersection
+CONF_SLEEP_BRIGHTNESS = "sleep_brightness"  # int, percent 1-100
+CONF_SLEEP_COLOR_TEMP = "sleep_color_temp"  # int, Kelvin
+CONF_SLEEP_TIME = "sleep_time"
+CONF_SLEEP_TRANSITION = "sleep_transition"  # int, seconds; used when sleep mode is toggled on/off
+CONF_SUNRISE_EVENT = "sunrise_event"  # SunEventId, anchor for morning
+CONF_SUNRISE_OFFSET_MINUTES = "sunrise_offset_minutes"  # int, ±180
+CONF_SUNSET_EVENT = "sunset_event"  # SunEventId, anchor for evening
+CONF_SUNSET_OFFSET_MINUTES = "sunset_offset_minutes"  # int, ±180
+CONF_TRANSITION = "transition"  # int, seconds
+CONF_WAKE_TIME = "wake_time"
+CONF_WORKAROUND = "workaround"  # WorkaroundType enum
 
 # ── Defaults ─────────────────────────────────────────────────────────────────
 DEFAULT_MIN_COLOR_TEMP = 2700
