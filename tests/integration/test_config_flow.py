@@ -51,7 +51,7 @@ CONTROLLER_INPUT = {
         CONF_CONTROLLER_NAME: "Living Room",
         CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
     },
-    "daylight": {
+    "daily_cycle": {
         CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
         CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
         CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
@@ -60,7 +60,7 @@ CONTROLLER_INPUT = {
         CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
         CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     },
-    "daylight_control": {
+    "daily_cycle": {
         CONF_DAYLIGHT_MIN: {"hours": 8, "minutes": 0, "seconds": 0},
         CONF_DAYLIGHT_MAX: {"hours": 16, "minutes": 0, "seconds": 0},
         CONF_MORNING_RAMP_MIN: {"hours": 0, "minutes": 20, "seconds": 0},
@@ -83,7 +83,7 @@ _OPTIONS_SECTIONED = {
         CONF_CONTROLLER_NAME: "Living Room",
         CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
     },
-    "daylight": {
+    "daily_cycle": {
         CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
         CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
         CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
@@ -92,7 +92,7 @@ _OPTIONS_SECTIONED = {
         CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
         CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     },
-    "daylight_control": {
+    "daily_cycle": {
         CONF_DAYLIGHT_MIN: {"hours": 8, "minutes": 0, "seconds": 0},
         CONF_DAYLIGHT_MAX: {"hours": 16, "minutes": 0, "seconds": 0},
         CONF_MORNING_RAMP_MIN: {"hours": 0, "minutes": 20, "seconds": 0},
@@ -770,7 +770,7 @@ async def test_reconfigure_flow_saves_changes(hass: HomeAssistant) -> None:
 
     updated = {
         **_OPTIONS_SECTIONED,
-        "daylight": {**_OPTIONS_SECTIONED["daylight"], CONF_MIN_BRIGHTNESS: 5, CONF_MAX_BRIGHTNESS: 80},
+        "daily_cycle": {**_OPTIONS_SECTIONED["daily_cycle"], CONF_MIN_BRIGHTNESS: 5, CONF_MAX_BRIGHTNESS: 80},
     }
     result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=updated)
     assert result.get("type") == FlowResultType.ABORT
@@ -827,8 +827,8 @@ async def test_config_flow_daylight_min_exceeds_max_returns_error(hass: HomeAssi
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     bad_input = {
         **CONTROLLER_INPUT,
-        "daylight_control": {
-            **CONTROLLER_INPUT["daylight_control"],
+        "daily_cycle": {
+            **CONTROLLER_INPUT["daily_cycle"],
             CONF_DAYLIGHT_MIN: {"hours": 15, "minutes": 0, "seconds": 0},
             CONF_DAYLIGHT_MAX: {"hours": 8, "minutes": 0, "seconds": 0},
         },
@@ -844,8 +844,8 @@ async def test_config_flow_daylight_duration_over_24h_returns_error(hass: HomeAs
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     bad_input = {
         **CONTROLLER_INPUT,
-        "daylight_control": {
-            **CONTROLLER_INPUT["daylight_control"],
+        "daily_cycle": {
+            **CONTROLLER_INPUT["daily_cycle"],
             CONF_DAYLIGHT_MAX: {"hours": 24, "minutes": 0, "seconds": 1},
         },
     }
@@ -859,8 +859,8 @@ async def test_config_flow_morning_ramp_min_exceeds_max_returns_error(hass: Home
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     bad_input = {
         **CONTROLLER_INPUT,
-        "daylight_control": {
-            **CONTROLLER_INPUT["daylight_control"],
+        "daily_cycle": {
+            **CONTROLLER_INPUT["daily_cycle"],
             CONF_MORNING_RAMP_MIN: {"hours": 2, "minutes": 0, "seconds": 0},
             CONF_MORNING_RAMP_MAX: {"hours": 1, "minutes": 0, "seconds": 0},
         },
@@ -876,8 +876,8 @@ async def test_config_flow_evening_ramp_min_exceeds_max_returns_error(hass: Home
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     bad_input = {
         **CONTROLLER_INPUT,
-        "daylight_control": {
-            **CONTROLLER_INPUT["daylight_control"],
+        "daily_cycle": {
+            **CONTROLLER_INPUT["daily_cycle"],
             CONF_EVENING_RAMP_MIN: {"hours": 5, "minutes": 0, "seconds": 0},
             CONF_EVENING_RAMP_MAX: {"hours": 2, "minutes": 0, "seconds": 0},
         },
@@ -893,8 +893,8 @@ async def test_config_flow_ramp_duration_over_12h_returns_error(hass: HomeAssist
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     bad_input = {
         **CONTROLLER_INPUT,
-        "daylight_control": {
-            **CONTROLLER_INPUT["daylight_control"],
+        "daily_cycle": {
+            **CONTROLLER_INPUT["daily_cycle"],
             CONF_MORNING_RAMP_MAX: {"hours": 12, "minutes": 0, "seconds": 1},
         },
     }
