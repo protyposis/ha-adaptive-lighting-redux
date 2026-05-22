@@ -469,9 +469,12 @@ class Controller:
 
         override = self._schedule_override
         overrides = self._current_brightness_overrides()
+        now_utc = dt_util.utcnow()
 
         if override.wake_time is not None and overrides is not None and overrides.morning_start is not None:
             morning_start = overrides.morning_start
+            if morning_start < now_utc:
+                morning_start += timedelta(days=1)
 
             @callback
             def _on_wake_clear(_now: datetime) -> None:
@@ -482,6 +485,8 @@ class Controller:
 
         if override.sleep_time is not None and overrides is not None and overrides.evening_start is not None:
             evening_start = overrides.evening_start
+            if evening_start < now_utc:
+                evening_start += timedelta(days=1)
 
             @callback
             def _on_sleep_clear(_now: datetime) -> None:
@@ -493,6 +498,8 @@ class Controller:
         if override.auto_sleep_mode:
             if overrides is not None and overrides.evening_start is not None:
                 evening_start_auto = overrides.evening_start
+                if evening_start_auto < now_utc:
+                    evening_start_auto += timedelta(days=1)
 
                 @callback
                 def _on_auto_sleep_on(_now: datetime) -> None:
@@ -505,6 +512,8 @@ class Controller:
 
             if overrides is not None and overrides.morning_start is not None:
                 morning_start_auto = overrides.morning_start
+                if morning_start_auto < now_utc:
+                    morning_start_auto += timedelta(days=1)
 
                 @callback
                 def _on_auto_sleep_off(_now: datetime) -> None:

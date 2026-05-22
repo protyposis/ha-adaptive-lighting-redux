@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Coroutine
-from datetime import UTC, datetime, timedelta
+from dataclasses import replace as dc_replace
+from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -33,7 +34,7 @@ from custom_components.adaptive_lighting_redux.const import (
     WorkaroundType,
 )
 from custom_components.adaptive_lighting_redux.controller import Controller
-from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
+from custom_components.adaptive_lighting_redux.daylight_control import BrightnessRampOverrides, DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
@@ -1113,3 +1114,44 @@ def test_horizon_cache_registers_with_loop_safe_async_listen() -> None:
 
     assert hass.bus.async_listen.call_count == 1
     hass.bus.listen.assert_not_called()
+
+
+def test_arm_schedule_timers_advances_past_morning_start() -> None:
+    now_utc = datetime(2024, 6, 21, 7, 30, tzinfo=UTC)
+    past_morning_start = datetime(2024, 6, 21, 7, 25, tzinfo=UTC)
+    expected_morning_start = past_morning_start + timedelta(days=1)
+
+    controller = Controller(make_hass(), make_entry())
+    controller._schedule_override = dc_replace(
+        controller._schedule_override,
+        wake_time=time(8, 0),
+    )
+
+    overrides = BrightnessRampOverrides(
+        morning_start=past_morning_start,
+        morning_end=datetime(2024, 6, 21, 8, 0, tzinfo=UTC),
+        evening_start=None,
+        evening_end=None,
+    )
+
+    scheduled_at: list[datetime] = []
+
+    def fake_track(hass: object, callback: object, at: datetime) -> MagicMock:
+        scheduled_at.append(at)
+        return MagicMock()
+
+    with (
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.dt_util.utcnow",
+            return_value=now_utc,
+        ),
+        patch.object(controller, "_current_brightness_overrides", return_value=overrides),
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.async_track_point_in_time",
+            side_effect=fake_track,
+        ),
+    ):
+        controller._arm_schedule_timers()
+
+    assert len(scheduled_at) == 1
+    assert scheduled_at[0] == expected_morning_start
