@@ -1,9 +1,13 @@
-"""Pure-Python daylight window synthesis. No HA imports, no logging."""
+"""Pure-Python daylight window synthesis. No HA imports."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,12 +28,186 @@ class DaylightWindow:
     effective_dusk: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class BrightnessRampOverrides:
+    morning_start: datetime | None
+    morning_end: datetime | None
+    evening_start: datetime | None
+    evening_end: datetime | None
+
+
 def _clamp(td: timedelta, lo: timedelta, hi: timedelta) -> timedelta:
     if td < lo:
         return lo
     if td > hi:
         return hi
     return td
+
+
+def _same_local_minute(left: datetime, right: datetime) -> bool:
+    return (
+        left.year,
+        left.month,
+        left.day,
+        left.hour,
+        left.minute,
+    ) == (
+        right.year,
+        right.month,
+        right.day,
+        right.hour,
+        right.minute,
+    )
+
+
+def _resolve_local_target(
+    target_date: date,
+    target_time: time,
+    tzinfo: ZoneInfo,
+    ramp_name: str,
+) -> datetime | None:
+    dt = datetime.combine(target_date, target_time, tzinfo=tzinfo)
+    dt_rt = dt.astimezone(UTC).astimezone(tzinfo)
+
+    if not _same_local_minute(dt_rt, dt):
+        _LOGGER.warning(
+            "Ignoring %s brightness ramp override for nonexistent local time %s in %s",
+            ramp_name,
+            dt.strftime("%Y-%m-%d %H:%M"),
+            tzinfo,
+        )
+        return None
+
+    dt_fold0 = dt.replace(fold=0)
+    dt_fold1 = dt.replace(fold=1)
+    if dt_fold0.utcoffset() != dt_fold1.utcoffset():
+        return dt_fold0
+
+    return dt
+
+
+def _translate_ramp(
+    anchor_start: datetime,
+    anchor_end: datetime,
+    target_end: datetime,
+) -> tuple[datetime, datetime]:
+    shift = target_end - anchor_end
+    return anchor_start + shift, anchor_end + shift
+
+
+def _invalid_shifted_ramp(
+    ramp_name: str,
+    shifted_start: datetime,
+    shifted_end: datetime,
+) -> bool:
+    if shifted_end > shifted_start:
+        return False
+
+    _LOGGER.warning(
+        "Ignoring %s brightness ramp override because shifted end %s is not after start %s",
+        ramp_name,
+        shifted_end.isoformat(),
+        shifted_start.isoformat(),
+    )
+    return True
+
+
+def _morning_underflows_midnight(
+    shifted_start: datetime,
+    today_local: date,
+    tzinfo: ZoneInfo,
+) -> bool:
+    midnight = datetime.combine(today_local, time.min, tzinfo=tzinfo)
+    if shifted_start >= midnight:
+        return False
+
+    _LOGGER.warning(
+        "Ignoring morning brightness ramp override because shifted start %s is before %s",
+        shifted_start.isoformat(),
+        midnight.isoformat(),
+    )
+    return True
+
+
+def _apply_ramp_override(
+    *,
+    ramp_name: str,
+    anchor_start: datetime,
+    anchor_end: datetime,
+    target_time: time | None,
+    today_local: date,
+    now_local: datetime,
+    tzinfo: ZoneInfo,
+    reject_morning_underflow: bool,
+) -> tuple[datetime | None, datetime | None]:
+    if target_time is None:
+        return None, None
+
+    target_end = _resolve_local_target(today_local, target_time, tzinfo, ramp_name)
+    if target_end is None:
+        return None, None
+
+    shifted_start, shifted_end = _translate_ramp(anchor_start, anchor_end, target_end)
+    if shifted_end <= now_local:
+        tomorrow_local = today_local + timedelta(days=1)
+        target_end = _resolve_local_target(
+            tomorrow_local,
+            target_time,
+            tzinfo,
+            ramp_name,
+        )
+        if target_end is None:
+            return None, None
+        shifted_start, shifted_end = _translate_ramp(anchor_start, anchor_end, target_end)
+
+    if _invalid_shifted_ramp(ramp_name, shifted_start, shifted_end):
+        return None, None
+
+    if reject_morning_underflow and _morning_underflows_midnight(
+        shifted_start,
+        today_local,
+        tzinfo,
+    ):
+        return None, None
+
+    return shifted_start, shifted_end
+
+
+def apply_brightness_ramp_overrides(
+    window: DaylightWindow,
+    wake_time: time | None,
+    sleep_time: time | None,
+    now_local: datetime,
+    tzinfo: ZoneInfo,
+) -> BrightnessRampOverrides:
+    today_local = now_local.date()
+    morning_start, morning_end = _apply_ramp_override(
+        ramp_name="morning",
+        anchor_start=window.effective_dawn,
+        anchor_end=window.effective_sunrise,
+        target_time=wake_time,
+        today_local=today_local,
+        now_local=now_local,
+        tzinfo=tzinfo,
+        reject_morning_underflow=True,
+    )
+    evening_start, evening_end = _apply_ramp_override(
+        ramp_name="evening",
+        anchor_start=window.effective_sunset,
+        anchor_end=window.effective_dusk,
+        target_time=sleep_time,
+        today_local=today_local,
+        now_local=now_local,
+        tzinfo=tzinfo,
+        reject_morning_underflow=False,
+    )
+
+    return BrightnessRampOverrides(
+        morning_start=morning_start,
+        morning_end=morning_end,
+        evening_start=evening_start,
+        evening_end=evening_end,
+    )
 
 
 def synthesize_daylight_window(
