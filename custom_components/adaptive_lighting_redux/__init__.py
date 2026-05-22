@@ -43,12 +43,14 @@ from .const import (
     CONF_ROOM_COLOR_NORMALIZATION,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
+    CONF_SLEEP_TIME,
     CONF_SLEEP_TRANSITION,
     CONF_SUNRISE_EVENT,
     CONF_SUNRISE_OFFSET_MINUTES,
     CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
+    CONF_WAKE_TIME,
     CONF_WORKAROUND,
     DEFAULT_ADAPT_MODE,
     DEFAULT_COLOR_MODE,
@@ -149,6 +151,8 @@ _CONTROLLER_YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_SLEEP_BRIGHTNESS, default=DEFAULT_SLEEP_BRIGHTNESS): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=100)
         ),
+        vol.Optional(CONF_WAKE_TIME): cv.time,
+        vol.Optional(CONF_SLEEP_TIME): cv.time,
         vol.Optional(CONF_TRANSITION, default=DEFAULT_TRANSITION): vol.All(vol.Coerce(int), vol.Range(min=0, max=300)),
         vol.Optional(CONF_SLEEP_TRANSITION, default=DEFAULT_SLEEP_TRANSITION): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=300)

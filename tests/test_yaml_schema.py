@@ -6,7 +6,7 @@ See docs/audits/schema-parity.md for the rationale.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import time, timedelta
 
 import pytest
 import voluptuous as vol
@@ -22,8 +22,10 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_MORNING_RAMP_MAX,
     CONF_MORNING_RAMP_MIN,
     CONF_ROOM_COLOR_NORMALIZATION,
+    CONF_SLEEP_TIME,
     CONF_SUNRISE_EVENT,
     CONF_SUNSET_EVENT,
+    CONF_WAKE_TIME,
     DEFAULT_DAYLIGHT_MAX,
     DEFAULT_DAYLIGHT_MIN,
     DEFAULT_EVENING_RAMP_MAX,
@@ -166,3 +168,21 @@ def test_color_mode_accepts_circadian() -> None:
 def test_color_mode_defaults_to_circadian() -> None:
     result = _CONTROLLER_YAML_SCHEMA(_base())
     assert result[CONF_COLOR_MODE] == ColorTemperatureMode.CIRCADIAN.value
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "expected"),
+    [
+        (CONF_WAKE_TIME, "06:15:30", time(6, 15, 30)),
+        (CONF_SLEEP_TIME, "22:45:15", time(22, 45, 15)),
+    ],
+)
+def test_sleep_times_accept_hh_mm_ss(key: str, value: str, expected: time) -> None:
+    result = _CONTROLLER_YAML_SCHEMA({**_base(), key: value})
+    assert result[key] == expected
+
+
+@pytest.mark.parametrize("key", [CONF_WAKE_TIME, CONF_SLEEP_TIME])
+def test_sleep_times_reject_non_string_type(key: str) -> None:
+    with pytest.raises(vol.Invalid):
+        _CONTROLLER_YAML_SCHEMA({**_base(), key: 123})
