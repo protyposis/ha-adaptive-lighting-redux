@@ -3,6 +3,9 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+
 from ..const import WorkaroundType
 from ._helpers import (
     _BRIGHTNESS_KEYS,
@@ -62,6 +65,30 @@ def get_workaround(workaround_type: WorkaroundType, **kwargs: object) -> Workaro
 
 
 def resolve_workaround_type(hass: HomeAssistant, entity_id: str) -> WorkaroundType:
+    entity_entry = er.async_get(hass).async_get(entity_id)
+    if entity_entry is None or entity_entry.device_id is None:
+        return WorkaroundType.NONE
+
+    device_reg = dr.async_get(hass)
+    device = device_reg.async_get(entity_entry.device_id)
+    if device is None:
+        return WorkaroundType.NONE
+
+    manufacturer = (device.manufacturer or "").lower()
+    model = (device.model or "").lower()
+    combined = f"{manufacturer} {model}"
+
+    if "ikea" not in combined:
+        return WorkaroundType.NONE
+
+    if "kajplats" in model:
+        return WorkaroundType.KAJPLATS
+
+    if "tradfri" in model:
+        if _is_connected_via_zigbee2mqtt(device_reg, device):
+            return WorkaroundType.TRADFRI_Z2M
+        return WorkaroundType.TRADFRI
+
     return WorkaroundType.NONE
 
 
