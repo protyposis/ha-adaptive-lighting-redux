@@ -1,16 +1,18 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from adaptive_lighting_redux.const import WorkaroundType
-from adaptive_lighting_redux.workarounds import (
+from adaptive_lighting_redux.light_workarounds import (
     NoWorkaround,
     TradfriWorkaround,
     TradfriZ2MWorkaround,
     get_workaround,
     resolve_workaround_type,
 )
+from adaptive_lighting_redux.light_workarounds.kajplats import KajplatsWorkaround
 
 
 def make_hass() -> MagicMock:
@@ -51,22 +53,24 @@ async def test_no_workaround_initial_single_call() -> None:
 @pytest.mark.asyncio
 async def test_tradfri_z2m_refresh_splits_brightness_and_color() -> None:
     hass = make_hass()
-    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
-    await plugin.async_apply_refresh(
-        hass,
-        "light.ikea",
-        {"brightness": 180, "color_temp_kelvin": 4000, "transition": 1},
-    )
+    plugin = TradfriZ2MWorkaround(split_delay_ms=50)
+    with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+        await plugin.async_apply_refresh(
+            hass,
+            "light.ikea",
+            {"brightness": 180, "color_temp_kelvin": 4000, "transition": 1},
+        )
     assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
     first_data = calls[0][0][2]
     assert "brightness" in first_data
     assert "color_temp_kelvin" not in first_data
-    assert first_data["transition"] == 1
+    assert first_data["transition"] == pytest.approx(0.5)
     second_data = calls[1][0][2]
     assert "color_temp_kelvin" in second_data
     assert "brightness" not in second_data
-    assert second_data["transition"] == 1
+    assert second_data["transition"] == pytest.approx(0.5)
+    mock_sleep.assert_called_once_with(pytest.approx(0.55))
 
 
 @pytest.mark.asyncio
@@ -86,17 +90,21 @@ async def test_tradfri_z2m_refresh_no_split_when_only_color() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tradfri_z2m_initial_no_optimization_when_transition_zero() -> None:
+async def test_tradfri_z2m_initial_collapses_when_transition_zero() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
-    await plugin.async_apply_initial(
-        hass,
-        "light.ikea",
-        {"brightness": 200, "color_temp_kelvin": 4000, "transition": 0},
-    )
-    assert hass.services.async_call.call_count == 2
-    first_data = hass.services.async_call.call_args_list[0][0][2]
-    assert first_data.get("brightness") == 200
+    with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+        await plugin.async_apply_initial(
+            hass,
+            "light.ikea",
+            {"brightness": 200, "color_temp_kelvin": 4000, "transition": 0},
+        )
+    hass.services.async_call.assert_called_once()
+    data = hass.services.async_call.call_args_list[0][0][2]
+    assert data.get("brightness") == 200
+    assert data.get("color_temp_kelvin") == 4000
+    assert "transition" not in data
+    mock_sleep.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -174,6 +182,23 @@ async def test_tradfri_z2m_initial_two_call_when_transition_and_only_brightness(
     assert first == {"entity_id": "light.ikea", "transition": 0, "brightness": 1}
     second = calls[1][0][2]
     assert second == {"entity_id": "light.ikea", "transition": 10, "brightness": 200}
+
+
+@pytest.mark.asyncio
+async def test_tradfri_z2m_refresh_preserves_total_wall_time() -> None:
+    for t in [0.5, 1, 2, 4.9, 10]:
+        hass = make_hass()
+        plugin = TradfriZ2MWorkaround(split_delay_ms=50)
+        with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+            await plugin.async_apply_refresh(
+                hass,
+                "light.ikea",
+                {"brightness": 180, "color_temp_kelvin": 4000, "transition": t},
+            )
+        calls = hass.services.async_call.call_args_list
+        assert calls[0][0][2]["transition"] == pytest.approx(t / 2), f"T={t}: first half wrong"
+        assert calls[1][0][2]["transition"] == pytest.approx(t / 2), f"T={t}: second half wrong"
+        mock_sleep.assert_called_once_with(pytest.approx(t / 2 + 0.05))
 
 
 def test_get_workaround_none() -> None:
@@ -442,27 +467,27 @@ async def test_tradfri_z2m_split_delay_is_applied() -> None:
     await plugin.async_apply_refresh(
         hass,
         "light.ikea",
-        {"brightness": 180, "color_temp_kelvin": 4000},
+        {"brightness": 180, "color_temp_kelvin": 4000, "transition": 1},
     )
     assert hass.services.async_call.call_count == 2
 
 
 def test_coerce_transition_bool_returns_zero() -> None:
-    from adaptive_lighting_redux.workarounds import _coerce_transition
+    from adaptive_lighting_redux.light_workarounds import _coerce_transition
 
     assert _coerce_transition(True) == 0
     assert _coerce_transition(False) == 0
 
 
-def test_coerce_transition_float_truncates() -> None:
-    from adaptive_lighting_redux.workarounds import _coerce_transition
+def test_coerce_transition_float_passthrough() -> None:
+    from adaptive_lighting_redux.light_workarounds import _coerce_transition
 
-    assert _coerce_transition(4.9) == 4
+    assert _coerce_transition(4.9) == pytest.approx(4.9)
     assert _coerce_transition(0.0) == 0
 
 
 def test_coerce_transition_none_returns_zero() -> None:
-    from adaptive_lighting_redux.workarounds import _coerce_transition
+    from adaptive_lighting_redux.light_workarounds import _coerce_transition
 
     assert _coerce_transition(None) == 0
 
@@ -471,3 +496,151 @@ def test_get_workaround_with_kwargs_passes_them() -> None:
     plugin = get_workaround(WorkaroundType.TRADFRI_Z2M, split_delay_ms=99)
     assert isinstance(plugin, TradfriZ2MWorkaround)
     assert plugin._split_delay_ms == 99
+
+
+# ---------------------------------------------------------------------------
+# Kajplats tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_kajplats_initial_three_call_sequence_with_T() -> None:
+    hass = make_hass()
+    wa = KajplatsWorkaround(split_delay_ms=0)
+    await wa.async_apply_initial(hass, "light.x", {"brightness": 200, "color_temp_kelvin": 3000, "transition": 1})
+    assert hass.services.async_call.call_count == 3
+    calls = hass.services.async_call.call_args_list
+    assert calls[0][0][2] == {"entity_id": "light.x", "transition": 0, "brightness": 1}
+    assert calls[1][0][2] == {"entity_id": "light.x", "transition": 0, "color_temp_kelvin": 3000}
+    assert calls[2][0][2] == {"entity_id": "light.x", "transition": 1, "brightness": 200}
+
+
+@pytest.mark.asyncio
+async def test_kajplats_initial_single_call_when_T_zero() -> None:
+    hass = make_hass()
+    wa = KajplatsWorkaround(split_delay_ms=0)
+    with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+        await wa.async_apply_initial(hass, "light.x", {"brightness": 200, "color_temp_kelvin": 3000, "transition": 0})
+    hass.services.async_call.assert_called_once()
+    data = hass.services.async_call.call_args_list[0][0][2]
+    assert data.get("brightness") == 200
+    assert data.get("color_temp_kelvin") == 3000
+    mock_sleep.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_kajplats_refresh_splits_T_half_with_delay() -> None:
+    hass = make_hass()
+    wa = KajplatsWorkaround(split_delay_ms=50)
+    with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+        await wa.async_apply_refresh(hass, "light.x", {"brightness": 200, "color_temp_kelvin": 3000, "transition": 1})
+    assert hass.services.async_call.call_count == 2
+    calls = hass.services.async_call.call_args_list
+    assert calls[0][0][2]["transition"] == pytest.approx(0.5)
+    assert calls[1][0][2]["transition"] == pytest.approx(0.5)
+    mock_sleep.assert_called_once_with(pytest.approx(0.55))
+
+
+@pytest.mark.asyncio
+async def test_kajplats_refresh_collapses_when_T_zero() -> None:
+    hass = make_hass()
+    wa = KajplatsWorkaround(split_delay_ms=0)
+    with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+        await wa.async_apply_refresh(hass, "light.x", {"brightness": 200, "color_temp_kelvin": 3000, "transition": 0})
+    hass.services.async_call.assert_called_once()
+    data = hass.services.async_call.call_args_list[0][0][2]
+    assert data.get("brightness") == 200
+    assert data.get("color_temp_kelvin") == 3000
+    assert "transition" not in data
+    mock_sleep.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Resolver tests using patch
+# ---------------------------------------------------------------------------
+
+
+def _make_mock_registries(
+    manufacturer: str,
+    model: str,
+) -> tuple[MagicMock, MagicMock]:
+    mock_entity_entry = SimpleNamespace(device_id="dev-1")
+    mock_er = MagicMock()
+    mock_er.async_get.return_value = mock_entity_entry
+    mock_device = SimpleNamespace(
+        id="dev-1",
+        manufacturer=manufacturer,
+        model=model,
+        identifiers=set(),
+        via_device_id=None,
+    )
+    mock_dr = MagicMock()
+    mock_dr.async_get.return_value = mock_device
+    return mock_er, mock_dr
+
+
+def test_resolve_kajplats_routes_to_kajplats_regardless_of_bridge() -> None:
+    mock_er, mock_dr = _make_mock_registries("IKEA of Sweden", "KAJPLATS E27 WS globe 1521lm")
+    hass = MagicMock()
+    with (
+        patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
+        patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
+        patch(
+            "adaptive_lighting_redux.light_workarounds._is_connected_via_zigbee2mqtt",
+            return_value=False,
+        ),
+    ):
+        result = resolve_workaround_type(hass, "light.kajplats")
+    assert result == WorkaroundType.KAJPLATS
+
+
+def test_resolve_tradfri_via_z2m_unchanged() -> None:
+    mock_er, mock_dr = _make_mock_registries("IKEA of Sweden", "TRADFRI bulb E27 WS opal 1000lm")
+    hass = MagicMock()
+    with (
+        patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
+        patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
+        patch(
+            "adaptive_lighting_redux.light_workarounds._is_connected_via_zigbee2mqtt",
+            return_value=True,
+        ),
+    ):
+        result = resolve_workaround_type(hass, "light.tradfri_z2m")
+    assert result == WorkaroundType.TRADFRI_Z2M
+
+
+def test_resolve_tradfri_direct_unchanged() -> None:
+    mock_er, mock_dr = _make_mock_registries("IKEA of Sweden", "TRADFRI bulb E27 WS opal 1000lm")
+    hass = MagicMock()
+    with (
+        patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
+        patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
+        patch(
+            "adaptive_lighting_redux.light_workarounds._is_connected_via_zigbee2mqtt",
+            return_value=False,
+        ),
+    ):
+        result = resolve_workaround_type(hass, "light.tradfri_direct")
+    assert result == WorkaroundType.TRADFRI
+
+
+def test_resolve_non_ikea_returns_none() -> None:
+    mock_er, mock_dr = _make_mock_registries("Signify Netherlands B.V.", "LCT001")
+    hass = MagicMock()
+    with (
+        patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
+        patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
+    ):
+        result = resolve_workaround_type(hass, "light.hue")
+    assert result == WorkaroundType.NONE
+
+
+def test_resolve_ikea_non_tradfri_non_kajplats_returns_none() -> None:
+    mock_er, mock_dr = _make_mock_registries("IKEA of Sweden", "TRETAKT smart plug")
+    hass = MagicMock()
+    with (
+        patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
+        patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
+    ):
+        result = resolve_workaround_type(hass, "light.tretakt")
+    assert result == WorkaroundType.NONE
