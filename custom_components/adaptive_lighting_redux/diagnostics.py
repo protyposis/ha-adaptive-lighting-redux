@@ -247,11 +247,15 @@ def _event_row(
 def _visible_event_fields(event: Any, tz: ZoneInfo) -> dict[str, Any]:
     if event is None or event.visible_time is None:
         return {"available": False, "reason": "horizon_data_unavailable_or_no_intersection"}
+    # event.ideal_time is built via astral with the local tz (see horizon.py),
+    # so it needs an explicit .astimezone(UTC) before being labelled as UTC.
+    ideal = event.ideal_time
     return _time_fields(event.visible_time, tz) | {
         "horizon_height_deg": event.horizon_height_deg,
         "visible_solar_elevation_deg": event.visible_solar_elevation_deg,
         "visible_azimuth_deg": event.visible_azimuth_deg,
-        "ideal_time_utc": event.ideal_time.isoformat() if event.ideal_time else None,
+        "ideal_time_utc": ideal.astimezone(UTC).isoformat() if ideal else None,
+        "ideal_time_local": ideal.astimezone(tz).isoformat() if ideal else None,
         "ideal_horizon_height_deg": event.ideal_horizon_height_deg,
         "precision_seconds": event.precision_seconds,
     }

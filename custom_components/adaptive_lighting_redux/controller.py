@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -16,6 +16,7 @@ from astral.sun import noon as astral_noon
 from astral.sun import sunrise as astral_sunrise
 from astral.sun import sunset as astral_sunset
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import sun as sun_helper
 from homeassistant.helpers.area_registry import EVENT_AREA_REGISTRY_UPDATED
@@ -187,6 +188,7 @@ class Controller:
         self._daylight_window_user: DaylightWindow | None = None
         self._midnight_unsub: _Unsub | None = None
         self._sun_elevation_cache: tuple[float, float] | None = None
+        self._tz_cache: ZoneInfo | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
 
         self._capability_lookup: dict[str, LightCapabilities] | None = None
@@ -244,6 +246,9 @@ class Controller:
         )
         self._dispatcher_unsubs.append(
             self.hass.bus.async_listen(str(EVENT_AREA_REGISTRY_UPDATED), self._on_registry_updated)
+        )
+        self._dispatcher_unsubs.append(
+            self.hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, self._on_core_config_update)
         )
 
         async_add_controller(self.hass, self)
@@ -544,9 +549,32 @@ class Controller:
     ) -> float | None:
         return SunTracker.sun_position(now, events, daylight_window)
 
+    def _get_tzinfo(self) -> ZoneInfo | None:
+        if self._tz_cache is not None:
+            return self._tz_cache
+        tz = self.hass.config.time_zone
+        if isinstance(tz, str):
+            self._tz_cache = ZoneInfo(tz)
+        elif isinstance(tz, ZoneInfo):
+            self._tz_cache = tz
+        else:
+            return None
+        return self._tz_cache
+
+    @callback
+    def _on_core_config_update(self, _event: Event[Mapping[str, Any]]) -> None:
+        self._tz_cache = None
+        self.hass.async_create_task(self._async_refresh_solar_events())
+
     def _is_enabled(self, entity_id: str) -> bool:
         subentry_id = self._subentry_ids.get(entity_id, "")
         return is_adaptation_enabled(self.hass, self.entry_id, subentry_id)
+
+    async def _astral_utc(self, fn: Callable[[], datetime]) -> datetime | None:
+        try:
+            return dt_util.as_utc(await self.hass.async_add_executor_job(fn))
+        except ValueError, AttributeError:
+            return None
 
     async def _async_refresh_solar_events(self) -> None:
         """Recompute solar events and daylight windows for today, then schedule next midnight refresh."""
@@ -559,8 +587,7 @@ class Controller:
             self._daylight_window_user = None
             self._schedule_next_midnight_refresh()
             return
-        tz = location.timezone
-        tzinfo = ZoneInfo(tz) if isinstance(tz, str) else tz
+        tzinfo = self._get_tzinfo() or UTC
         today = dt_util.now(tzinfo).date()
         observer = location.observer
         options = self.entry.options
@@ -570,44 +597,19 @@ class Controller:
         sunrise_offset = int(options.get(CONF_SUNRISE_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
         sunset_offset = int(options.get(CONF_SUNSET_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
 
-        try:
-            raw_dawn = dt_util.as_utc(
-                await self.hass.async_add_executor_job(
-                    lambda: astral_dawn(observer, today, depression=6, tzinfo=tzinfo)
-                )
-            )
-        except ValueError, AttributeError:
-            raw_dawn = None
-
-        try:
-            raw_sunrise = dt_util.as_utc(
-                await self.hass.async_add_executor_job(lambda: astral_sunrise(observer, today, tzinfo=tzinfo))
-            )
-        except ValueError, AttributeError:
-            raw_sunrise = None
+        raw_dawn = await self._astral_utc(lambda: astral_dawn(observer, today, depression=6, tzinfo=tzinfo))
+        raw_sunrise = await self._astral_utc(lambda: astral_sunrise(observer, today, tzinfo=tzinfo))
 
         raw_solar_noon = dt_util.as_utc(
             await self.hass.async_add_executor_job(lambda: astral_noon(observer, today, tzinfo=tzinfo))
         )
         noon_elevation_deg = float(
+            # astral_elevation takes an absolute instant; raw_solar_noon is UTC.
             await self.hass.async_add_executor_job(lambda: astral_elevation(observer, raw_solar_noon))
         )
 
-        try:
-            raw_sunset = dt_util.as_utc(
-                await self.hass.async_add_executor_job(lambda: astral_sunset(observer, today, tzinfo=tzinfo))
-            )
-        except ValueError, AttributeError:
-            raw_sunset = None
-
-        try:
-            raw_dusk = dt_util.as_utc(
-                await self.hass.async_add_executor_job(
-                    lambda: astral_dusk(observer, today, depression=6, tzinfo=tzinfo)
-                )
-            )
-        except ValueError, AttributeError:
-            raw_dusk = None
+        raw_sunset = await self._astral_utc(lambda: astral_sunset(observer, today, tzinfo=tzinfo))
+        raw_dusk = await self._astral_utc(lambda: astral_dusk(observer, today, depression=6, tzinfo=tzinfo))
 
         visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
 
@@ -729,6 +731,7 @@ class Controller:
             return cached[1]
         location, _elevation = sun_helper.get_astral_location(self.hass)
         observer = location.observer
+        # astral_elevation takes an absolute instant; `now` is UTC (dt_util.utcnow / HA scheduler).
         elevation = await self.hass.async_add_executor_job(lambda: float(astral_elevation(observer, now)))
         self._sun_elevation_cache = (now_ts, elevation)
         return elevation
@@ -919,12 +922,8 @@ class Controller:
         window = self._daylight_window_user
         if window is None:
             return None
-        tz = self.hass.config.time_zone
-        if isinstance(tz, str):
-            tzinfo: ZoneInfo = ZoneInfo(tz)
-        elif isinstance(tz, ZoneInfo):
-            tzinfo = tz
-        else:
+        tzinfo = self._get_tzinfo()
+        if tzinfo is None:
             return None
         now_local = dt_util.now().astimezone(tzinfo)
 

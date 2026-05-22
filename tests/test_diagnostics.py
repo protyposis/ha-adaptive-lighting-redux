@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -9,7 +10,10 @@ from custom_components.adaptive_lighting_redux.capability_checker import LightCa
 from custom_components.adaptive_lighting_redux.const import WorkaroundType
 from custom_components.adaptive_lighting_redux.controller import ScheduleOverride
 from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
-from custom_components.adaptive_lighting_redux.diagnostics import async_get_config_entry_diagnostics
+from custom_components.adaptive_lighting_redux.diagnostics import (
+    _visible_event_fields,
+    async_get_config_entry_diagnostics,
+)
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
 from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues, SolarEvents
@@ -342,3 +346,56 @@ async def test_diagnostics_schedule_time_service_override_takes_precedence() -> 
 
     assert result["next_wake_time"] == "08:00:00 (service/once)"
     assert result["next_sleep_time"] == "23:00:00 (settings)"
+
+
+def test_visible_event_fields_ideal_time_is_utc_regardless_of_input_tz() -> None:
+    # horizon.py builds event.ideal_time with a local tzinfo; the diagnostics
+    # field labelled `ideal_time_utc` must convert that to UTC. Regression test
+    # for the field previously emitting the raw local-aware value.
+    berlin = ZoneInfo("Europe/Berlin")
+    ideal_local = datetime(2026, 7, 1, 12, 0, 0, tzinfo=berlin)
+    visible_local = datetime(2026, 7, 1, 5, 30, 0, tzinfo=berlin)
+    event = SimpleNamespace(
+        visible_time=visible_local,
+        ideal_time=ideal_local,
+        horizon_height_deg=12.0,
+        visible_solar_elevation_deg=2.5,
+        visible_azimuth_deg=70.0,
+        ideal_horizon_height_deg=0.0,
+        precision_seconds=60,
+    )
+
+    fields = _visible_event_fields(event, berlin)
+
+    assert fields["ideal_time_utc"] == "2026-07-01T10:00:00+00:00"
+    assert fields["ideal_time_local"] == "2026-07-01T12:00:00+02:00"
+    assert fields["time_utc"] == "2026-07-01T03:30:00+00:00"
+    assert fields["time_local"] == "2026-07-01T05:30:00+02:00"
+
+
+def test_visible_event_fields_handles_missing_ideal_time() -> None:
+    berlin = ZoneInfo("Europe/Berlin")
+    visible_local = datetime(2026, 7, 1, 5, 30, 0, tzinfo=berlin)
+    event = SimpleNamespace(
+        visible_time=visible_local,
+        ideal_time=None,
+        horizon_height_deg=12.0,
+        visible_solar_elevation_deg=2.5,
+        visible_azimuth_deg=70.0,
+        ideal_horizon_height_deg=None,
+        precision_seconds=60,
+    )
+
+    fields = _visible_event_fields(event, berlin)
+
+    assert fields["ideal_time_utc"] is None
+    assert fields["ideal_time_local"] is None
+
+
+def test_visible_event_fields_unavailable_when_visible_time_none() -> None:
+    berlin = ZoneInfo("Europe/Berlin")
+    event = SimpleNamespace(visible_time=None)
+
+    fields = _visible_event_fields(event, berlin)
+
+    assert fields == {"available": False, "reason": "horizon_data_unavailable_or_no_intersection"}

@@ -1,4 +1,12 @@
-"""Pure-Python daylight window synthesis. No HA imports."""
+"""Pure-Python daylight window synthesis. No HA imports.
+
+Time-zone invariant: every ``datetime`` in this module's public API is
+timezone-aware. Inputs (anchors from astral, ``now``) arrive in UTC.
+Outputs (``DaylightWindow`` fields, ``BrightnessRampOverrides`` fields)
+are UTC. The only local-time exposure is the ``wake_time`` / ``sleep_time``
+``time`` objects in :func:`apply_brightness_ramp_overrides`, which are
+combined with the supplied ``tzinfo`` to resolve a wall-clock instant.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +14,8 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+from .dt import to_utc
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,46 +54,35 @@ def _clamp(td: timedelta, lo: timedelta, hi: timedelta) -> timedelta:
     return td
 
 
-def _same_local_minute(left: datetime, right: datetime) -> bool:
-    return (
-        left.year,
-        left.month,
-        left.day,
-        left.hour,
-        left.minute,
-    ) == (
-        right.year,
-        right.month,
-        right.day,
-        right.hour,
-        right.minute,
-    )
-
-
 def _resolve_local_target(
     target_date: date,
     target_time: time,
     tzinfo: ZoneInfo,
     ramp_name: str,
 ) -> datetime | None:
-    dt = datetime.combine(target_date, target_time, tzinfo=tzinfo)
-    dt_rt = dt.astimezone(UTC).astimezone(tzinfo)
+    """Resolve a local wall-clock ``(date, time)`` to a UTC instant.
 
-    if not _same_local_minute(dt_rt, dt):
+    Handles DST edge cases:
+
+    - Spring-forward gap (non-existent local time): returns ``None`` and
+      logs a warning. Detected via the stdlib idiom that an aware datetime
+      in a gap does not survive a UTC round-trip unchanged.
+    - Fall-back overlap (ambiguous local time): picks ``fold=0``, the
+      pre-transition instant (still daylight saving), matching the
+      convention used elsewhere in the integration.
+    """
+    dt_local = datetime.combine(target_date, target_time, tzinfo=tzinfo)
+
+    if dt_local != dt_local.astimezone(UTC).astimezone(tzinfo):
         _LOGGER.warning(
             "Ignoring %s brightness ramp override for nonexistent local time %s in %s",
             ramp_name,
-            dt.strftime("%Y-%m-%d %H:%M"),
+            dt_local.strftime("%Y-%m-%d %H:%M"),
             tzinfo,
         )
         return None
 
-    dt_fold0 = dt.replace(fold=0)
-    dt_fold1 = dt.replace(fold=1)
-    if dt_fold0.utcoffset() != dt_fold1.utcoffset():
-        return dt_fold0
-
-    return dt
+    return to_utc(dt_local.replace(fold=0))
 
 
 def _translate_ramp(
@@ -91,7 +90,26 @@ def _translate_ramp(
     anchor_end: datetime,
     target_end: datetime,
 ) -> tuple[datetime, datetime]:
-    shift = target_end - anchor_end
+    """Shift an anchor ramp so its end lands on *target_end*, preserving width.
+
+    Width is preserved in *wall-clock* terms in the anchor's local tz, not in
+    absolute UTC instants. This matches user expectations for sleep/wake
+    schedules: if wake_time=07:00 and the ramp is 2h long, the user wants the
+    ramp to start at 05:00 wall-clock regardless of DST transitions in
+    between. Across a DST boundary, the wall-clock width may differ from the
+    real-time width by one hour.
+
+    Implementation: ``target_end`` is converted into ``anchor_end``'s tzinfo
+    before subtraction, so ``ZoneInfo``'s wall-clock-style ``__sub__`` (which
+    operates on naive fields and ignores per-instant utcoffset differences)
+    yields the desired wall-clock shift.
+
+    Returns ``(shifted_start, shifted_end)`` in the same tz as the anchors.
+    """
+    anchor_tz = anchor_end.tzinfo
+    assert anchor_tz is not None, "anchor_end must be tz-aware"
+    target_end_anchor_tz = target_end.astimezone(anchor_tz)
+    shift = target_end_anchor_tz - anchor_end
     return anchor_start + shift, anchor_end + shift
 
 

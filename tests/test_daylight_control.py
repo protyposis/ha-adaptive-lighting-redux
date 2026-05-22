@@ -7,13 +7,15 @@ and the ordering invariant effective_dawn <= effective_sunrise <= effective_suns
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from custom_components.adaptive_lighting_redux.daylight_control import (
     DaylightLimitsConfig,
     DaylightWindow,
+    _resolve_local_target,
     synthesize_daylight_window,
 )
 
@@ -223,3 +225,33 @@ def test_ordering_invariant_holds() -> None:
     assert win.effective_dawn <= win.effective_sunrise
     assert win.effective_sunrise <= win.effective_sunset
     assert win.effective_sunset <= win.effective_dusk
+
+
+# ---------------------------------------------------------------------------
+# _resolve_local_target: DST gap / fold handling
+# ---------------------------------------------------------------------------
+
+_BERLIN = ZoneInfo("Europe/Berlin")
+
+
+def test_resolve_local_target_normal_day_returns_utc_instant() -> None:
+    result = _resolve_local_target(date(2026, 6, 1), time(8, 30), _BERLIN, "morning")
+    assert result is not None
+    assert result.tzinfo is UTC
+    # 08:30 Berlin in June is CEST (UTC+2) -> 06:30 UTC
+    assert result == datetime(2026, 6, 1, 6, 30, tzinfo=UTC)
+
+
+def test_resolve_local_target_spring_forward_gap_returns_none() -> None:
+    # 2026-03-29: Berlin jumps 02:00 -> 03:00 CEST. 02:30 does not exist.
+    result = _resolve_local_target(date(2026, 3, 29), time(2, 30), _BERLIN, "morning")
+    assert result is None
+
+
+def test_resolve_local_target_fall_back_fold_picks_pre_transition() -> None:
+    # 2026-10-25: Berlin falls 03:00 CEST -> 02:00 CET. 02:30 is ambiguous.
+    # fold=0 = pre-transition = still CEST (UTC+2) = 00:30 UTC.
+    result = _resolve_local_target(date(2026, 10, 25), time(2, 30), _BERLIN, "evening")
+    assert result is not None
+    assert result.tzinfo is UTC
+    assert result == datetime(2026, 10, 25, 0, 30, tzinfo=UTC)
