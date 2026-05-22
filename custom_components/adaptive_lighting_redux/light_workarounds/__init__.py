@@ -18,7 +18,10 @@ from ._helpers import (
     apply_split,
     apply_three_call_sequence,
 )
+from .kajplats import KajplatsWorkaround
 from .none import NoWorkaround
+from .tradfri import TradfriWorkaround
+from .tradfri_z2m import TradfriZ2MWorkaround
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -47,6 +50,8 @@ class WorkaroundPlugin(Protocol):
 
 _WORKAROUND_REGISTRY: dict[WorkaroundType, type[WorkaroundPlugin]] = {
     WorkaroundType.NONE: NoWorkaround,
+    WorkaroundType.TRADFRI: TradfriWorkaround,
+    WorkaroundType.KAJPLATS: KajplatsWorkaround,
 }
 
 
@@ -62,7 +67,10 @@ def resolve_workaround_type(hass: HomeAssistant, entity_id: str) -> WorkaroundTy
 __all__ = [
     "_BRIGHTNESS_KEYS",
     "_COLOR_KEYS",
+    "KajplatsWorkaround",
     "NoWorkaround",
+    "TradfriWorkaround",
+    "TradfriZ2MWorkaround",
     "WorkaroundPlugin",
     "_HassLike",
     "_ServicesLike",

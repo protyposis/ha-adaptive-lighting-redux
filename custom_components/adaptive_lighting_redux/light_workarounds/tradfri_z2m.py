@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+from ..const import WorkaroundType
+from ._helpers import (
+    _BRIGHTNESS_KEYS,
+    _coerce_transition_or_none,
+    _filter_keys,
+    _HassLike,
+    apply_split,
+    apply_three_call_sequence,
+)
+from .tradfri import TradfriWorkaround
+
+
+class TradfriZ2MWorkaround(TradfriWorkaround):
+    """
+    IKEA Tradfri via Zigbee2MQTT 2.4.0+: Z2M includes an unfreeze fix which
+    prevents ignored commands during color transitions, so the workaround can be
+    relaxed. It splits brightness and color into separate sequential commands though,
+    to prevent the firmware limitation of unsupported parallel transitions.
+
+    Sequential split-transition fix: when both brightness and color are present,
+    IKEA Tradfri firmware aborts the first transition the moment the second arrives.
+    Z2M PR #9273 unfroze parallel commands but exposed this firmware behavior.
+    We split each transition to T/2 and sequence the calls with a T/2+safety delay
+    so total wall time ≈ T.
+
+    Reference: https://github.com/Koenkk/zigbee-herdsman-converters/pull/9273
+    """
+
+    workaround_type = WorkaroundType.TRADFRI_Z2M
+
+    async def async_apply_initial(
+        self,
+        hass: _HassLike,
+        entity_id: str,
+        service_data: dict[str, object],
+    ) -> None:
+        transition_value = _coerce_transition_or_none(service_data.get("transition"))
+        brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
+        if brightness_data and (transition_value is None or transition_value > 0):
+            await apply_three_call_sequence(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
+            return
+        await apply_split(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
+
+    async def async_apply_refresh(
+        self,
+        hass: _HassLike,
+        entity_id: str,
+        service_data: dict[str, object],
+    ) -> None:
+        await apply_split(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
