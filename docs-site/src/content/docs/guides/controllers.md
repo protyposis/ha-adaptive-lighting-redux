@@ -84,7 +84,17 @@ The resulting daylight window (effective dawn, sunrise, sunset, dusk) then drive
 Keep `transition` ≤ `interval`. If transitions are longer than the interval, consecutive commands overlap and lights may appear to jitter.
 :::
 
+## Daily cycle
+
+Optional overrides for the morning and evening ramp targets. When set, the integration shifts the sun-based ramps to hit these times exactly, regardless of when the sun actually rises or sets.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| **Wake time** (`wake_time`) | time | *none* | Optional. When set, shifts the morning brightness ramp to target this time. Serves as the default for the `set_schedule` service. |
+| **Sleep time** (`sleep_time`) | time | *none* | Optional. When set, shifts the evening brightness ramp to target this time. Serves as the default for the `set_schedule` service. |
+
 ## Defaults at a glance
+
 
 ```yaml
 adapt_mode: adapt_partial

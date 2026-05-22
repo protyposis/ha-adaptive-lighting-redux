@@ -3,7 +3,47 @@ title: Services
 description: Service calls exposed by Adaptive Lighting Redux.
 ---
 
-Adaptive Lighting Redux exposes a single service. Most workflows do not need it — the per-light and per-controller switches and automatic manual-control detection cover normal use.
+Adaptive Lighting Redux exposes two services. Most workflows do not need them — the per-light and per-controller switches and automatic manual-control detection cover normal use.
+
+## `adaptive_lighting_redux.set_schedule`
+
+Override today's wake and/or sleep time for the brightness ramp. Each field clears automatically when its time is reached. Pass `null` to revert to the configured default.
+
+### Fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `entity_id` | list of controller config-entry ids | **yes** | The controllers to apply the schedule override to. |
+| `wake_time` | time (HH:MM:SS) | no | Shift the morning brightness ramp to target this time. Pass `null` to clear. |
+| `sleep_time` | time (HH:MM:SS) | no | Shift the evening brightness ramp to target this time. Pass `null` to clear. |
+| `auto_sleep_mode` | boolean | no | When `true`, automatically switches to sleep mode at `sleep_time` and back at the shifted morning ramp start. Clears with the wake override. |
+
+### Examples
+
+Override tonight's sleep time and enable automatic sleep mode:
+
+```yaml
+service: adaptive_lighting_redux.set_schedule
+data:
+  entity_id: 01HZK4N9V8JBQ1S5W7XYZ0EXAMPLE
+  sleep_time: "23:30:00"
+  auto_sleep_mode: true
+```
+
+Clear a wake override:
+
+```yaml
+service: adaptive_lighting_redux.set_schedule
+data:
+  entity_id: 01HZK4N9V8JBQ1S5W7XYZ0EXAMPLE
+  wake_time: null
+```
+
+### Behavior
+
+- **Auto-clearing:** `wake_time` clears once the overridden wake time is reached. `sleep_time` clears once the overridden sleep time is reached.
+- **Auto sleep mode:** If `auto_sleep_mode` is enabled, the integration will toggle the controller's sleep mode switch for you at the overridden times.
+- **Config priority:** These values override the `wake_time` and `sleep_time` set in the controller configuration for the current day only.
 
 ## `adaptive_lighting_redux.set_manual_control`
 

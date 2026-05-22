@@ -52,7 +52,7 @@ If you change controller options (curves, ranges, intervals…), the change take
 
 ## Next steps
 
-- Tune [controller options](../controllers/) for your latitude and routine.
+- Tune [controller options](../controllers/) for your latitude and routine (including optional [daily cycle](../controllers/#daily-cycle) overrides).
 - Pick the right [solar anchors](../solar-events/) (e.g. switch to *visible sunrise* if you live in a valley or behind a mountain).
 - Read about [brightness curves](../visualizations/) to choose between `natural`, `linear`, and `tanh`.
 - Set up [sleep mode](../sleep-mode/) for the night.
