@@ -303,29 +303,28 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
         [_make_demo_light("coord_tick", "Coord Tick")],
     )
     light_entity_id = entity_ids[0]
-
-    with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(_MOCK_LOCATION, 0),
-    ):
-        await hass.services.async_call(
-            "light",
-            SERVICE_TURN_ON,
-            {ATTR_ENTITY_ID: light_entity_id},
-            blocking=True,
-        )
-        await hass.async_block_till_done()
-
     controller = entry.runtime_data
+
+    await hass.services.async_call(
+        "light",
+        SERVICE_TURN_ON,
+        {ATTR_ENTITY_ID: light_entity_id},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    managed = controller.get_light(light_entity_id)
+    assert managed is not None
     apply_mock = AsyncMock()
 
     now = datetime.datetime.now(tz=datetime.UTC)
+    tick_now = now.replace(hour=4, minute=30, second=0, microsecond=0)
     solar = SolarEvents(
-        dawn=now.replace(hour=5),
-        sunrise=now.replace(hour=6),
-        noon=now.replace(hour=13),
-        sunset=now.replace(hour=20),
-        dusk=now.replace(hour=21),
+        dawn=tick_now.replace(hour=5),
+        sunrise=tick_now.replace(hour=6),
+        noon=tick_now.replace(hour=13),
+        sunset=tick_now.replace(hour=20),
+        dusk=tick_now.replace(hour=21),
     )
 
     with (
@@ -337,11 +336,11 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
     ):
         controller.dispatcher.dispatch(
             ControllerTick(
-                now=now,
+                now=tick_now,
                 solar_events=solar,
                 transition=30,
-                sun_position=0.5,
-                sun_elevation_deg=15.0,
+                sun_position=0.0,
+                sun_elevation_deg=-5.0,
                 daylight_window_user=None,
             )
         )
