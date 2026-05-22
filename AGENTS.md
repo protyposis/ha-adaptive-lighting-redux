@@ -63,6 +63,18 @@ python3 -m pytest tests/ --ignore=tests/integration -q
 scripts/test-integration -q
 ```
 
+When fixing or writing a test, run **only that test first** before running the full suite:
+
+```bash
+# Unit test (fast feedback):
+python3 -m pytest tests/path/to/test_file.py::test_name -q
+
+# Integration test (fast feedback):
+scripts/test-integration -k test_name -v
+```
+
+Only proceed to the full five-check suite once the targeted test passes. This saves significant time on each iteration.
+
 Run all five before declaring work finished. Fix every error; do not suppress with `# noqa`, `# type: ignore`, or `# pyright: ignore` unless the suppression is for a known HA metaclass pattern (see below).
 
 If the HA dev instance is running, you must restart it successfully (see Dev Instance Management below).
