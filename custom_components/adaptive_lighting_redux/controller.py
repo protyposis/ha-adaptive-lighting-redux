@@ -18,6 +18,7 @@ from astral.sun import sunset as astral_sunset
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import sun as sun_helper
 from homeassistant.helpers.area_registry import EVENT_AREA_REGISTRY_UPDATED
 from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
@@ -28,6 +29,7 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
 from homeassistant.util.color import color_temperature_to_rgb as _ha_kelvin_to_rgb
 
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
@@ -140,6 +142,23 @@ def _kelvin_to_rgb(kelvin: int) -> tuple[int, int, int]:
     return (round(r), round(g), round(b))
 
 
+# Suffixes for the controller-level adaptation-history diagnostic sensors. Kept here
+# (not in sensor.py) so the controller can address them in the entity registry
+# without importing the sensor module — sensor.py imports controller, not the
+# reverse.
+ADAPTATION_BRIGHTNESS_SENSOR_SUFFIX = "adaptation_brightness"
+ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX = "adaptation_color_temperature"
+
+
+def adaptation_sensor_entity_ids(entry_title: str) -> tuple[str, str]:
+    """Return (brightness_entity_id, color_temp_entity_id) for an entry's adaptation sensors."""
+    base = slugify(entry_title)
+    return (
+        f"sensor.alx_{base}_{ADAPTATION_BRIGHTNESS_SENSOR_SUFFIX}",
+        f"sensor.alx_{base}_{ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX}",
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class RuntimeOptions:
     """Per-tick snapshot of controller-level options.
@@ -197,6 +216,11 @@ class Controller:
         self._schedule_override: ScheduleOverride = ScheduleOverride(wake_time=None, sleep_time=None)
         self._schedule_timer_unsubs: list[_Unsub] = []
 
+        self._adaptation_sensors_enabled: bool = False
+        self._adaptation_sensor_entity_ids: tuple[str, str] = adaptation_sensor_entity_ids(
+            getattr(entry, "title", None) or entry.entry_id
+        )
+
         # Registered by sensor.py / switch.py; called when new subentries arrive at runtime.
         self._new_subentry_handlers: list[Callable[[ConfigSubentry], None]] = []
 
@@ -248,6 +272,9 @@ class Controller:
             self.hass.bus.async_listen(str(EVENT_AREA_REGISTRY_UPDATED), self._on_registry_updated)
         )
         self._dispatcher_unsubs.append(
+            self.hass.bus.async_listen(str(EVENT_ENTITY_REGISTRY_UPDATED), self._on_adaptation_sensor_registry_updated)
+        )
+        self._dispatcher_unsubs.append(
             self.hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, self._on_core_config_update)
         )
 
@@ -256,6 +283,10 @@ class Controller:
         await self._async_refresh_solar_events()
 
         self._last_options_snapshot = dict(self.entry.options)
+
+    async def async_setup_post_platforms(self) -> None:
+        if self._refresh_adaptation_sensors_enabled():
+            self._update_timer()
 
     async def async_unload(self) -> None:
         self._stop_timer()
@@ -871,10 +902,34 @@ class Controller:
         self._current_interval_seconds = None
 
     def _update_timer(self) -> None:
-        if self._active_lights:
+        if self._active_lights or self._adaptation_sensors_enabled:
             self._start_timer()
         else:
             self._stop_timer()
+
+    def _refresh_adaptation_sensors_enabled(self) -> bool:
+        registry = er.async_get(self.hass)
+        enabled = False
+        for entity_id in self._adaptation_sensor_entity_ids:
+            entry = registry.async_get(entity_id)
+            if entry is not None and not entry.disabled:
+                enabled = True
+                break
+        changed = enabled != self._adaptation_sensors_enabled
+        self._adaptation_sensors_enabled = enabled
+        return changed
+
+    @callback
+    def _on_adaptation_sensor_registry_updated(self, event: Event[Mapping[str, Any]]) -> None:
+        if event.data.get("action") != "update":
+            return
+        if event.data.get("entity_id") not in self._adaptation_sensor_entity_ids:
+            return
+        changes = event.data.get("changes") or {}
+        if "disabled_by" not in changes:
+            return
+        if self._refresh_adaptation_sensors_enabled():
+            self._update_timer()
 
     def _on_controller_config_updated(self, _event: ControllerConfigUpdated) -> None:
         new_options = dict(self.entry.options)

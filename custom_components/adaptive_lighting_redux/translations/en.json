@@ -349,6 +349,12 @@
           "disabled": "Disabled",
           "unsupported": "Not supported"
         }
+      },
+      "adaptation_brightness": {
+        "name": "Adaptation brightness"
+      },
+      "adaptation_color_temperature": {
+        "name": "Adaptation color temperature"
       }
     },
     "switch": {

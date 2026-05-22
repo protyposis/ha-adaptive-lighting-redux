@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
+from homeassistant.components.sensor import (
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.const import EntityCategory
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
@@ -17,17 +21,23 @@ from .const import (
     AdaptMode,
     WorkaroundType,
 )
-from .controller import Controller
+from .controller import (
+    ADAPTATION_BRIGHTNESS_SENSOR_SUFFIX,
+    ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX,
+    Controller,
+)
 from .device_helpers import bind_to_light_device
 from .dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
     ControllerEnabledChanged,
+    ControllerTick,
     LightStateChanged,
     ManualStateChanged,
     SleepModeChanged,
 )
 from .managed_light import LightOverrides
+from .sun_tracker import AdaptiveValues
 from .switch import is_adaptation_enabled
 
 type ALConfigEntry = ConfigEntry[Controller]
@@ -113,6 +123,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     controller: Controller = entry.runtime_data
+
+    async_add_entities(
+        [
+            ALAdaptationBrightnessSensor(controller=controller, entry=entry),
+            ALAdaptationColorTempSensor(controller=controller, entry=entry),
+        ]
+    )
 
     def _add_for_subentry(subentry: ConfigSubentry) -> None:
         entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
@@ -289,3 +306,73 @@ class ALStatusSensor(SensorEntity):
                 if value is not None:
                     attrs[f"current_{key}"] = value
         return attrs
+
+
+_ADAPTATION_BRIGHTNESS_DESCRIPTION = SensorEntityDescription(
+    key=ADAPTATION_BRIGHTNESS_SENSOR_SUFFIX,
+    translation_key=ADAPTATION_BRIGHTNESS_SENSOR_SUFFIX,
+    entity_category=EntityCategory.DIAGNOSTIC,
+    state_class=SensorStateClass.MEASUREMENT,
+    native_unit_of_measurement=PERCENTAGE,
+    entity_registry_enabled_default=False,
+)
+
+_ADAPTATION_COLOR_TEMP_DESCRIPTION = SensorEntityDescription(
+    key=ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX,
+    translation_key=ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX,
+    entity_category=EntityCategory.DIAGNOSTIC,
+    state_class=SensorStateClass.MEASUREMENT,
+    native_unit_of_measurement=UnitOfTemperature.KELVIN,
+    entity_registry_enabled_default=False,
+)
+
+
+class _ALAdaptationSensorBase(SensorEntity):
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+
+    def __init__(self, *, controller: Controller, entry: ALConfigEntry, suffix: str) -> None:
+        self._controller = controller
+        self._attr_unique_id = f"alx_{entry.entry_id}_{suffix}"
+        self.entity_id = f"sensor.alx_{slugify(entry.title or entry.entry_id)}_{suffix}"
+        self._value: int | None = None
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._controller.dispatcher.subscribe(ControllerTick, self._on_tick))
+
+    def _on_tick(self, event: ControllerTick) -> None:
+        adaptive = event.shared_adaptive_values
+        if adaptive is None:
+            return
+        new_value = self._read(adaptive)
+        if new_value == self._value:
+            return
+        self._value = new_value
+        self.async_write_ha_state()
+
+    def _read(self, adaptive: AdaptiveValues) -> int:
+        raise NotImplementedError
+
+    @property
+    def native_value(self) -> int | None:
+        return self._value
+
+
+class ALAdaptationBrightnessSensor(_ALAdaptationSensorBase):
+    entity_description = _ADAPTATION_BRIGHTNESS_DESCRIPTION
+
+    def __init__(self, *, controller: Controller, entry: ALConfigEntry) -> None:
+        super().__init__(controller=controller, entry=entry, suffix=ADAPTATION_BRIGHTNESS_SENSOR_SUFFIX)
+
+    def _read(self, adaptive: AdaptiveValues) -> int:
+        return adaptive.brightness_pct
+
+
+class ALAdaptationColorTempSensor(_ALAdaptationSensorBase):
+    entity_description = _ADAPTATION_COLOR_TEMP_DESCRIPTION
+
+    def __init__(self, *, controller: Controller, entry: ALConfigEntry) -> None:
+        super().__init__(controller=controller, entry=entry, suffix=ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX)
+
+    def _read(self, adaptive: AdaptiveValues) -> int:
+        return adaptive.color_temp_kelvin

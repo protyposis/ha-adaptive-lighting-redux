@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.const import (
@@ -98,3 +99,52 @@ async def test_sensor_state_idle(hass: HomeAssistant, entry_with_light: MockConf
     state = hass.states.get(entity_id)
     assert state is not None
     assert state.state == "idle"
+
+
+async def test_adaptation_sensors_registered_but_disabled_by_default(
+    hass: HomeAssistant, entry_with_light: MockConfigEntry
+) -> None:
+    with patch("homeassistant.helpers.sun.get_astral_location"):
+        await hass.config_entries.async_setup(entry_with_light.entry_id)
+        await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    entity_id = "sensor.alx_test_controller_adaptation_brightness"
+    entry = registry.async_get(entity_id)
+    assert entry is not None
+    assert entry.disabled
+    assert hass.states.get(entity_id) is None
+
+    color_entry = registry.async_get("sensor.alx_test_controller_adaptation_color_temperature")
+    assert color_entry is not None
+    assert color_entry.disabled
+
+
+async def test_adaptation_sensor_publishes_tick_value_when_enabled(
+    hass: HomeAssistant, entry_with_light: MockConfigEntry
+) -> None:
+    with patch("homeassistant.helpers.sun.get_astral_location"):
+        await hass.config_entries.async_setup(entry_with_light.entry_id)
+        await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    brightness_id = "sensor.alx_test_controller_adaptation_brightness"
+    color_id = "sensor.alx_test_controller_adaptation_color_temperature"
+
+    registry.async_update_entity(brightness_id, disabled_by=None)
+    registry.async_update_entity(color_id, disabled_by=None)
+    await hass.config_entries.async_reload(entry_with_light.entry_id)
+    await hass.async_block_till_done()
+
+    controller = entry_with_light.runtime_data
+    controller._async_handle_interval(dt_util.utcnow())
+    await hass.async_block_till_done()
+
+    assert hass.states.get(brightness_id) is not None
+    assert hass.states.get(color_id) is not None
+    brightness_state = hass.states.get(brightness_id)
+    color_state = hass.states.get(color_id)
+    assert brightness_state is not None
+    assert color_state is not None
+    assert int(brightness_state.state) > 0
+    assert int(color_state.state) >= DEFAULT_MIN_COLOR_TEMP

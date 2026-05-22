@@ -443,3 +443,25 @@ async def test_inverted_input_dedup_warning_logged_once_per_day(
         r for r in caplog.records if r.levelno == logging.WARNING and "inverted sunrise/sunset for test" in r.message
     ]
     assert len(warning_records) == 1
+
+
+async def test_adaptation_sensor_enable_starts_timer_without_lights_on(hass: HomeAssistant) -> None:
+    """Enabling an adaptation sensor must start the controller's tick timer even with no managed lights on."""
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+        entry, _ = await _setup_integration(
+            hass,
+            [_make_demo_light("adaptation_timer", "Adaptation Timer")],
+        )
+
+    controller = entry.runtime_data
+    assert controller._interval_unsubscriber is None
+    assert controller._adaptation_sensors_enabled is False
+
+    registry = er.async_get(hass)
+    registry.async_update_entity("sensor.alx_test_controller_adaptation_brightness", disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    controller = entry.runtime_data
+    assert controller._adaptation_sensors_enabled is True
+    assert controller._interval_unsubscriber is not None

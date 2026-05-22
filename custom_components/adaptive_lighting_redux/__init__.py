@@ -307,6 +307,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR, Platform.SWITCH])
 
+        await controller.async_setup_post_platforms()
+
         for subentry in entry.subentries.values():
             if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
                 entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
