@@ -84,14 +84,14 @@ def _is_connected_via_zigbee2mqtt(device_reg: dr.DeviceRegistry, device: dr.Devi
 class WorkaroundPlugin(Protocol):
     workaround_type: WorkaroundType
 
-    async def async_apply_refresh(
+    async def async_apply_initial(
         self,
         hass: _HassLike,
         entity_id: str,
         service_data: dict[str, object],
     ) -> None: ...
 
-    async def async_apply_initial(
+    async def async_apply_refresh(
         self,
         hass: _HassLike,
         entity_id: str,
