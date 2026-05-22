@@ -10,9 +10,9 @@ from custom_components.adaptive_lighting_redux.dispatcher import ControllerEnabl
 from custom_components.adaptive_lighting_redux.switch import (
     _CONTROLLER_ENABLED_KEY,
     _LIGHT_ENABLED_KEY,
-    ALControllerSwitch,
-    ALLightSwitch,
-    ALSleepModeSwitch,
+    ControllerSwitch,
+    LightSwitch,
+    SleepModeSwitch,
 )
 
 
@@ -41,12 +41,12 @@ def _entry(entry_id: str = "entry-1", title: str = "Test") -> MagicMock:
 
 
 class TestALControllerSwitch:
-    def _make(self, hass: MagicMock | None = None, entry_id: str = "entry-1") -> ALControllerSwitch:
+    def _make(self, hass: MagicMock | None = None, entry_id: str = "entry-1") -> ControllerSwitch:
         h = hass or _hass()
         entry = _entry(entry_id=entry_id)
         controller = _controller()
         entry.runtime_data = controller
-        switch = ALControllerSwitch(h, entry)
+        switch = ControllerSwitch(h, entry)
         switch._hass = h
         return switch
 
@@ -65,7 +65,7 @@ class TestALControllerSwitch:
         entry = _entry()
         controller = _controller()
         entry.runtime_data = controller
-        switch = ALControllerSwitch(hass, entry)
+        switch = ControllerSwitch(hass, entry)
         switch._hass = hass
         switch.async_write_ha_state = MagicMock()
 
@@ -80,7 +80,7 @@ class TestALControllerSwitch:
         entry = _entry()
         controller = _controller()
         entry.runtime_data = controller
-        switch = ALControllerSwitch(hass, entry)
+        switch = ControllerSwitch(hass, entry)
         switch._hass = hass
         switch.async_write_ha_state = MagicMock()
 
@@ -95,7 +95,7 @@ class TestALControllerSwitch:
         entry = _entry()
         controller = _controller()
         entry.runtime_data = controller
-        switch = ALControllerSwitch(hass, entry)
+        switch = ControllerSwitch(hass, entry)
         switch._hass = hass
         switch.async_write_ha_state = MagicMock()
         switch.async_get_last_state = AsyncMock(return_value=SimpleNamespace(state="on"))
@@ -110,7 +110,7 @@ class TestALControllerSwitch:
         entry = _entry()
         controller = _controller()
         entry.runtime_data = controller
-        switch = ALControllerSwitch(hass, entry)
+        switch = ControllerSwitch(hass, entry)
         switch._hass = hass
         switch.async_write_ha_state = MagicMock()
         switch.async_get_last_state = AsyncMock(return_value=SimpleNamespace(state="off"))
@@ -125,7 +125,7 @@ class TestALControllerSwitch:
         entry = _entry()
         controller = _controller()
         entry.runtime_data = controller
-        switch = ALControllerSwitch(hass, entry)
+        switch = ControllerSwitch(hass, entry)
         switch._hass = hass
         switch.async_write_ha_state = MagicMock()
         switch.async_get_last_state = AsyncMock(return_value=None)
@@ -136,12 +136,12 @@ class TestALControllerSwitch:
 
 
 class TestALLightSwitch:
-    def _make(self, hass: MagicMock | None = None, subentry_id: str = "sub-1") -> ALLightSwitch:
+    def _make(self, hass: MagicMock | None = None, subentry_id: str = "sub-1") -> LightSwitch:
         h = hass or _hass()
         entry = _entry()
         controller = _controller()
         entry.runtime_data = controller
-        switch = ALLightSwitch(hass=h, entry=entry, subentry_id=subentry_id, light_entity_id="light.test")
+        switch = LightSwitch(hass=h, entry=entry, subentry_id=subentry_id, light_entity_id="light.test")
         switch._hass = h
         return switch
 
@@ -160,7 +160,7 @@ class TestALLightSwitch:
         entry = _entry()
         controller = _controller()
         entry.runtime_data = controller
-        switch = ALLightSwitch(hass=hass, entry=entry, subentry_id="sub-1", light_entity_id="light.test")
+        switch = LightSwitch(hass=hass, entry=entry, subentry_id="sub-1", light_entity_id="light.test")
         switch._hass = hass
         switch.async_write_ha_state = MagicMock()
 
@@ -175,7 +175,7 @@ class TestALLightSwitch:
         entry = _entry()
         controller = _controller()
         entry.runtime_data = controller
-        switch = ALLightSwitch(hass=hass, entry=entry, subentry_id="sub-1", light_entity_id="light.test")
+        switch = LightSwitch(hass=hass, entry=entry, subentry_id="sub-1", light_entity_id="light.test")
         switch._hass = hass
         switch.async_write_ha_state = MagicMock()
 
@@ -186,7 +186,7 @@ class TestALLightSwitch:
 
 
 class TestALSleepModeSwitch:
-    def _make(self, entity_ids: list[str] | None = None, any_sleep: bool = False) -> ALSleepModeSwitch:
+    def _make(self, entity_ids: list[str] | None = None, any_sleep: bool = False) -> SleepModeSwitch:
         hass = _hass()
         entry = _entry()
         entity_ids = entity_ids or ["light.a", "light.b"]
@@ -200,7 +200,7 @@ class TestALSleepModeSwitch:
             controller.get_light = MagicMock(return_value=None)
 
         entry.runtime_data = controller
-        switch = ALSleepModeSwitch(hass, entry)
+        switch = SleepModeSwitch(hass, entry)
         switch._hass = hass
         return switch
 
@@ -218,7 +218,7 @@ class TestALSleepModeSwitch:
         entry = _entry()
         controller = _controller(["light.a", "light.b"])
         entry.runtime_data = controller
-        switch = ALSleepModeSwitch(hass, entry)
+        switch = SleepModeSwitch(hass, entry)
         switch._hass = hass
 
         await switch.async_turn_on()
@@ -233,7 +233,7 @@ class TestALSleepModeSwitch:
         entry = _entry()
         controller = _controller(["light.a", "light.b"])
         entry.runtime_data = controller
-        switch = ALSleepModeSwitch(hass, entry)
+        switch = SleepModeSwitch(hass, entry)
         switch._hass = hass
 
         await switch.async_turn_off()

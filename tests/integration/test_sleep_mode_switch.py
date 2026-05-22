@@ -54,7 +54,7 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> str:
     with patch("homeassistant.helpers.sun.get_astral_location"):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-    return f"switch.alx_{entry.title.lower().replace(' ', '_')}_sleep_mode"
+    return f"switch.{entry.title.lower().replace(' ', '_')}_sleep_mode"
 
 
 async def test_sleep_mode_switch_is_created_for_controller(

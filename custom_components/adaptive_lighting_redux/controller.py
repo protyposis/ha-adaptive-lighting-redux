@@ -29,7 +29,6 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 from homeassistant.util import dt as dt_util
-from homeassistant.util import slugify
 from homeassistant.util.color import color_temperature_to_rgb as _ha_kelvin_to_rgb
 
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
@@ -103,10 +102,10 @@ from .daylight_control import (
 )
 from .device_helpers import attach_subentry_to_light_device
 from .dispatcher import (
-    ALDispatcher,
     ConfigUpdated,
     ControllerConfigUpdated,
     ControllerTick,
+    Dispatcher,
     ExternalTurnOnDetected,
     LightStateChanged,
     ManualStateChanged,
@@ -148,15 +147,10 @@ def _kelvin_to_rgb(kelvin: int) -> tuple[int, int, int]:
 # reverse.
 ADAPTATION_BRIGHTNESS_SENSOR_SUFFIX = "adaptation_brightness"
 ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX = "adaptation_color_temperature"
-
-
-def adaptation_sensor_entity_ids(entry_title: str) -> tuple[str, str]:
-    """Return (brightness_entity_id, color_temp_entity_id) for an entry's adaptation sensors."""
-    base = slugify(entry_title)
-    return (
-        f"sensor.alx_{base}_{ADAPTATION_BRIGHTNESS_SENSOR_SUFFIX}",
-        f"sensor.alx_{base}_{ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX}",
-    )
+ADAPTATION_SENSOR_SUFFIXES: tuple[str, str] = (
+    ADAPTATION_BRIGHTNESS_SENSOR_SUFFIX,
+    ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,7 +186,7 @@ class Controller:
 
         self.adaptation_engine = AdaptationEngine()
         self.light_controller = LightAdapter(hass)
-        self.dispatcher = ALDispatcher()
+        self.dispatcher = Dispatcher()
         self._room_clamp = RoomClampCalculator()
 
         self._lights: dict[_EntityId, ManagedLight] = {}
@@ -217,8 +211,8 @@ class Controller:
         self._schedule_timer_unsubs: list[_Unsub] = []
 
         self._adaptation_sensors_enabled: bool = False
-        self._adaptation_sensor_entity_ids: tuple[str, str] = adaptation_sensor_entity_ids(
-            getattr(entry, "title", None) or entry.entry_id
+        self._adaptation_sensor_unique_ids: frozenset[str] = frozenset(
+            f"{entry.entry_id}_{suffix}" for suffix in ADAPTATION_SENSOR_SUFFIXES
         )
 
         # Registered by sensor.py / switch.py; called when new subentries arrive at runtime.
@@ -909,12 +903,12 @@ class Controller:
 
     def _refresh_adaptation_sensors_enabled(self) -> bool:
         registry = er.async_get(self.hass)
-        enabled = False
-        for entity_id in self._adaptation_sensor_entity_ids:
-            entry = registry.async_get(entity_id)
-            if entry is not None and not entry.disabled:
-                enabled = True
-                break
+        enabled = any(
+            (entry := registry.async_get_entity_id("sensor", DOMAIN, unique_id)) is not None
+            and (reg_entry := registry.async_get(entry)) is not None
+            and not reg_entry.disabled
+            for unique_id in self._adaptation_sensor_unique_ids
+        )
         changed = enabled != self._adaptation_sensors_enabled
         self._adaptation_sensors_enabled = enabled
         return changed
@@ -923,7 +917,12 @@ class Controller:
     def _on_adaptation_sensor_registry_updated(self, event: Event[Mapping[str, Any]]) -> None:
         if event.data.get("action") != "update":
             return
-        if event.data.get("entity_id") not in self._adaptation_sensor_entity_ids:
+        entity_id = event.data.get("entity_id")
+        if entity_id is None:
+            return
+        registry = er.async_get(self.hass)
+        reg_entry = registry.async_get(entity_id)
+        if reg_entry is None or reg_entry.unique_id not in self._adaptation_sensor_unique_ids:
             return
         changes = event.data.get("changes") or {}
         if "disabled_by" not in changes:

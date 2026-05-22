@@ -376,7 +376,7 @@ async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None
     device_reg = dr.async_get(hass)
     device = device_reg.async_get_device(identifiers={(entry.domain, entry.entry_id)})
     if device is not None:
-        device_reg.async_update_device(device.id, name=f"{entry.title} Light Adaptation Controller")
+        device_reg.async_update_device(device.id, name=entry.title)
     controller = entry.runtime_data
     await _async_sync_light_subentries(controller, entry)
     controller.dispatcher.dispatch(ControllerConfigUpdated())

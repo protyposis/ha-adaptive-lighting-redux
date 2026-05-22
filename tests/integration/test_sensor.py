@@ -109,15 +109,16 @@ async def test_adaptation_sensors_registered_but_disabled_by_default(
         await hass.async_block_till_done()
 
     registry = er.async_get(hass)
-    entity_id = "sensor.alx_test_controller_adaptation_brightness"
-    entry = registry.async_get(entity_id)
-    assert entry is not None
-    assert entry.disabled
-    assert hass.states.get(entity_id) is None
-
-    color_entry = registry.async_get("sensor.alx_test_controller_adaptation_color_temperature")
-    assert color_entry is not None
-    assert color_entry.disabled
+    entry_id = entry_with_light.entry_id
+    brightness_entity = registry.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_adaptation_brightness")
+    color_entity = registry.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_adaptation_color_temperature")
+    assert brightness_entity is not None
+    assert color_entity is not None
+    brightness_entry = registry.async_get(brightness_entity)
+    color_entry = registry.async_get(color_entity)
+    assert brightness_entry is not None and brightness_entry.disabled
+    assert color_entry is not None and color_entry.disabled
+    assert hass.states.get(brightness_entity) is None
 
 
 async def test_adaptation_sensor_publishes_tick_value_when_enabled(
@@ -128,8 +129,11 @@ async def test_adaptation_sensor_publishes_tick_value_when_enabled(
         await hass.async_block_till_done()
 
     registry = er.async_get(hass)
-    brightness_id = "sensor.alx_test_controller_adaptation_brightness"
-    color_id = "sensor.alx_test_controller_adaptation_color_temperature"
+    entry_id = entry_with_light.entry_id
+    brightness_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_adaptation_brightness")
+    color_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_adaptation_color_temperature")
+    assert brightness_id is not None
+    assert color_id is not None
 
     registry.async_update_entity(brightness_id, disabled_by=None)
     registry.async_update_entity(color_id, disabled_by=None)
@@ -140,8 +144,6 @@ async def test_adaptation_sensor_publishes_tick_value_when_enabled(
     controller._async_handle_interval(dt_util.utcnow())
     await hass.async_block_till_done()
 
-    assert hass.states.get(brightness_id) is not None
-    assert hass.states.get(color_id) is not None
     brightness_state = hass.states.get(brightness_id)
     color_state = hass.states.get(color_id)
     assert brightness_state is not None

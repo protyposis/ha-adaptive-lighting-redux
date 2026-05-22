@@ -458,7 +458,9 @@ async def test_adaptation_sensor_enable_starts_timer_without_lights_on(hass: Hom
     assert controller._adaptation_sensors_enabled is False
 
     registry = er.async_get(hass)
-    registry.async_update_entity("sensor.alx_test_controller_adaptation_brightness", disabled_by=None)
+    brightness_entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_adaptation_brightness")
+    assert brightness_entity_id is not None
+    registry.async_update_entity(brightness_entity_id, disabled_by=None)
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 

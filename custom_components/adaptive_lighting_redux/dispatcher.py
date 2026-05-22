@@ -92,7 +92,7 @@ class ControllerEnabledChanged:
     """Fired when a controller-level or per-light enable switch is toggled."""
 
 
-ALEvent = (
+DispatcherEvent = (
     ControllerTick
     | LightStateChanged
     | SleepModeChanged
@@ -104,13 +104,13 @@ ALEvent = (
     | ControllerEnabledChanged
 )
 
-_E = TypeVar("_E", bound=ALEvent)
+_E = TypeVar("_E", bound=DispatcherEvent)
 
 
 # ── Dispatcher ────────────────────────────────────────────────────────────────
 
 
-class ALDispatcher:
+class Dispatcher:
     """
     Tiny synchronous in-process event bus for AL internal events.
 
@@ -151,7 +151,7 @@ class ALDispatcher:
     def publish_schedule_override_changed(self, event: ScheduleOverrideChanged) -> None:
         self.dispatch(event)
 
-    def dispatch(self, event: ALEvent) -> None:
+    def dispatch(self, event: DispatcherEvent) -> None:
         """Fire an event synchronously to all registered listeners."""
         for listener in self._snapshots.get(type(event), ()):
             listener(event)

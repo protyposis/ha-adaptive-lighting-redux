@@ -19,7 +19,7 @@ def controller_device_info(entry_id: str, title: str) -> DeviceInfo:
         identifiers={(DOMAIN, entry_id)},
         manufacturer=_MANUFACTURER,
         model=_MODEL_CONTROLLER,
-        name=f"{title} Light Adaptation Controller",
+        name=title,
     )
 
 

@@ -9,7 +9,6 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.util import slugify
 
 from .const import CONF_LIGHT_ENTITY_ID, DOMAIN, SUBENTRY_TYPE_CONTROLLER, SUBENTRY_TYPE_LIGHT
 from .device_helpers import bind_to_light_device, controller_device_info
@@ -76,7 +75,7 @@ async def async_setup_entry(
         if light_entity_id:
             async_add_entities(
                 [
-                    ALLightSwitch(
+                    LightSwitch(
                         hass=hass, entry=entry, subentry_id=subentry.subentry_id, light_entity_id=light_entity_id
                     )
                 ],
@@ -90,7 +89,7 @@ async def async_setup_entry(
     )
     controller_subentry_id = controller_subentry.subentry_id if controller_subentry else None
     async_add_entities(
-        [ALControllerSwitch(hass, entry), ALSleepModeSwitch(hass, entry)],
+        [ControllerSwitch(hass, entry), SleepModeSwitch(hass, entry)],
         config_subentry_id=controller_subentry_id,
     )
 
@@ -101,7 +100,7 @@ async def async_setup_entry(
         if light_entity_id:
             async_add_entities(
                 [
-                    ALLightSwitch(
+                    LightSwitch(
                         hass=hass,
                         entry=entry,
                         subentry_id=subentry.subentry_id,
@@ -112,7 +111,7 @@ async def async_setup_entry(
             )
 
 
-class ALControllerSwitch(RestoreEntity, SwitchEntity):
+class ControllerSwitch(RestoreEntity, SwitchEntity):
     entity_description = _CONTROLLER_DESCRIPTION
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -122,7 +121,6 @@ class ALControllerSwitch(RestoreEntity, SwitchEntity):
         self._controller: Controller = entry.runtime_data
         self._entry_id = entry.entry_id
         self._attr_unique_id = f"alx_controller_{entry.title}"
-        self.entity_id = f"switch.alx_{slugify(entry.title)}"
         self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
 
     async def async_added_to_hass(self) -> None:
@@ -149,7 +147,7 @@ class ALControllerSwitch(RestoreEntity, SwitchEntity):
         self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
 
-class ALLightSwitch(RestoreEntity, SwitchEntity):
+class LightSwitch(RestoreEntity, SwitchEntity):
     entity_description = _LIGHT_DESCRIPTION
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -166,9 +164,7 @@ class ALLightSwitch(RestoreEntity, SwitchEntity):
         self._controller: Controller = entry.runtime_data
         self._subentry_id = subentry_id
         self._light_entity_id = light_entity_id
-        light_name = slugify(light_entity_id.removeprefix("light."))
         self._attr_unique_id = f"{subentry_id}_light"
-        self.entity_id = f"switch.alx_{light_name}"
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
@@ -195,7 +191,7 @@ class ALLightSwitch(RestoreEntity, SwitchEntity):
         self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
 
-class ALSleepModeSwitch(SwitchEntity):
+class SleepModeSwitch(SwitchEntity):
     entity_description = _SLEEP_MODE_DESCRIPTION
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -204,7 +200,6 @@ class ALSleepModeSwitch(SwitchEntity):
         self._hass = hass
         self._controller: Controller = entry.runtime_data
         self._attr_unique_id = f"alx_sleep_mode_{entry.title}"
-        self.entity_id = f"switch.alx_{slugify(entry.title)}_sleep_mode"
         self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
 
     async def async_added_to_hass(self) -> None:

@@ -12,7 +12,7 @@ from adaptive_lighting_redux.dispatcher import (
 )
 from adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from adaptive_lighting_redux.manual_control import ManualState
-from adaptive_lighting_redux.sensor import ALStatusSensor
+from adaptive_lighting_redux.sensor import StatusSensor
 from adaptive_lighting_redux.sun_tracker import AdaptiveValues
 
 
@@ -30,7 +30,7 @@ def _make_sensor(
     last_adaptive_values: AdaptiveValues | None = None,
     last_room_clamp: tuple[int, int] | None = None,
     last_applied_attrs: dict[str, object] | None = None,
-) -> ALStatusSensor:
+) -> StatusSensor:
     light = ManagedLight(
         entity_id=entity_id,
         overrides=overrides if overrides is not None else LightOverrides(),
@@ -65,7 +65,7 @@ def _make_sensor(
         }
     }
 
-    return ALStatusSensor(
+    return StatusSensor(
         hass=hass,
         controller=controller,
         light_entity_id=entity_id,
