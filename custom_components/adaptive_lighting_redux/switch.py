@@ -120,7 +120,7 @@ class ControllerSwitch(RestoreEntity, SwitchEntity):
         self._hass = hass
         self._controller: Controller = entry.runtime_data
         self._entry_id = entry.entry_id
-        self._attr_unique_id = f"alx_controller_{entry.title}"
+        self._attr_unique_id = f"{entry.entry_id}_controller"
         self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
 
     async def async_added_to_hass(self) -> None:
@@ -199,7 +199,7 @@ class SleepModeSwitch(SwitchEntity):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._hass = hass
         self._controller: Controller = entry.runtime_data
-        self._attr_unique_id = f"alx_sleep_mode_{entry.title}"
+        self._attr_unique_id = f"{entry.entry_id}_sleep_mode"
         self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
 
     async def async_added_to_hass(self) -> None:

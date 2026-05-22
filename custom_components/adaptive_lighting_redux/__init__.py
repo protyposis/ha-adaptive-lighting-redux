@@ -95,6 +95,7 @@ from .interceptor import (
     uninstall_global_interceptor,
     uninstall_global_service_call_dispatcher,
 )
+from .migrations import async_apply_migrations
 from .repairs import async_check_entry as async_check_repairs_entry
 from .repairs import async_register_entry_listener as async_register_repairs_listener
 from .services import async_register_services
@@ -285,6 +286,10 @@ def _async_update_subentry_title(
         hass.config_entries.async_update_subentry(entry, subentry, title=updated_title)
 
     cancel = async_track_state_change_event(hass, [entity_id], _on_state_change)
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    return await async_apply_migrations(hass, entry)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
