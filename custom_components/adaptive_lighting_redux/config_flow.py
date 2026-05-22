@@ -60,12 +60,14 @@ from .const import (
     CONF_ROOM_COLOR_NORMALIZATION,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
+    CONF_SLEEP_TIME,
     CONF_SLEEP_TRANSITION,
     CONF_SUNRISE_EVENT,
     CONF_SUNRISE_OFFSET_MINUTES,
     CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
+    CONF_WAKE_TIME,
     CONF_WORKAROUND,
     DEFAULT_COLOR_MODE,
     DEFAULT_DAYLIGHT_MAX,
@@ -227,6 +229,11 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         ),
     }
 
+    daily_cycle_fields: dict[object, object] = {
+        vol.Optional(CONF_WAKE_TIME): selector.TimeSelector(selector.TimeSelectorConfig()),
+        vol.Optional(CONF_SLEEP_TIME): selector.TimeSelector(selector.TimeSelectorConfig()),
+    }
+
     daylight_control_fields: dict[object, object] = {
         vol.Required(
             CONF_DAYLIGHT_MIN,
@@ -281,6 +288,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 **daylight_fields,
                 **daylight_control_fields,
                 **sleep_fields,
+                **daily_cycle_fields,
                 **timing_fields,
             }
         )
@@ -293,6 +301,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 vol.Schema(daylight_control_fields), SectionConfig(collapsed=True)
             ),
             vol.Required("sleep"): section(vol.Schema(sleep_fields), SectionConfig(collapsed=True)),
+            vol.Required("daily_cycle"): section(vol.Schema(daily_cycle_fields), SectionConfig(collapsed=True)),
             vol.Required("timing"): section(vol.Schema(timing_fields), SectionConfig(collapsed=True)),
         }
     )
@@ -705,7 +714,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
         return self.async_abort(reason="split_aborted")
 
 
-_SECTION_KEYS = {"general", "daylight", "daylight_control", "sleep", "timing", "overrides"}
+_SECTION_KEYS = {"general", "daily_cycle", "sleep", "timing", "overrides"}
 
 
 def _flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
