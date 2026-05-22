@@ -159,6 +159,7 @@ class WorkaroundType(StrEnum):
     NONE = "none"
     TRADFRI = "tradfri"  # IKEA Tradfri canonical: split commands, no transitions
     TRADFRI_Z2M = "tradfri_z2m"  # IKEA Tradfri via Zigbee2MQTT 2.4.0+: split commands, with transitions
+    KAJPLATS = "kajplats"
 
 
 # ── Service names ─────────────────────────────────────────────────────────────
