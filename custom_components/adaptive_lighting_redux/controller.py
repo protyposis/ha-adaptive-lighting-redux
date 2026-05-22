@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
-from typing import Any, Literal
+from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
 
 from astral.sun import dawn as astral_dawn
@@ -126,6 +126,8 @@ from .workarounds import resolve_workaround_type
 
 _LOGGER = logging.getLogger(__name__)
 
+_UNSET: Final = object()
+
 
 type _EntityId = str
 type _Unsub = Callable[[], None]
@@ -190,6 +192,7 @@ class Controller:
         self._entity_ids_list: list[str] | None = None
 
         self._schedule_override: ScheduleOverride = ScheduleOverride(wake_time=None, sleep_time=None)
+        self._schedule_timer_unsubs: list[_Unsub] = []
 
         # Registered by sensor.py / switch.py; called when new subentries arrive at runtime.
         self._new_subentry_handlers: list[Callable[[ConfigSubentry], None]] = []
@@ -249,12 +252,15 @@ class Controller:
         self._last_options_snapshot = dict(self.entry.options)
 
     async def async_unload(self) -> None:
-        """Cancel timers, listeners, and services."""
         self._stop_timer()
 
         if self._midnight_unsub is not None:
             self._midnight_unsub()
             self._midnight_unsub = None
+
+        for unsub in self._schedule_timer_unsubs:
+            unsub()
+        self._schedule_timer_unsubs.clear()
 
         self._clear_owned_light_owners(list(self._lights))
 
@@ -433,6 +439,80 @@ class Controller:
             else:
                 light.reset_manual()
             self.dispatcher.dispatch(ManualStateChanged(entity_id=entity_id))
+
+    async def async_set_schedule(
+        self,
+        *,
+        wake_time: time | None | object = _UNSET,
+        sleep_time: time | None | object = _UNSET,
+        auto_sleep_mode: bool | None = None,
+    ) -> None:
+        new_wake = _resolve_clearable(wake_time, self._schedule_override.wake_time)
+        new_sleep = _resolve_clearable(sleep_time, self._schedule_override.sleep_time)
+
+        new_auto = self._schedule_override.auto_sleep_mode if auto_sleep_mode is None else auto_sleep_mode
+
+        self._schedule_override = replace(
+            self._schedule_override,
+            wake_time=new_wake,
+            sleep_time=new_sleep,
+            auto_sleep_mode=new_auto,
+        )
+        self.dispatcher.publish_schedule_override_changed(ScheduleOverrideChanged(entity_id=self.entry_id))
+        self._arm_schedule_timers()
+
+    def _arm_schedule_timers(self) -> None:
+        for unsub in self._schedule_timer_unsubs:
+            unsub()
+        self._schedule_timer_unsubs.clear()
+
+        override = self._schedule_override
+        overrides = self._current_brightness_overrides()
+
+        if override.wake_time is not None and overrides is not None and overrides.morning_start is not None:
+            morning_start = overrides.morning_start
+
+            @callback
+            def _on_wake_clear(_now: datetime) -> None:
+                self._schedule_override = replace(self._schedule_override, wake_time=None)
+                self.dispatcher.publish_schedule_override_changed(ScheduleOverrideChanged(entity_id=self.entry_id))
+
+            self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_wake_clear, morning_start))
+
+        if override.sleep_time is not None and overrides is not None and overrides.evening_start is not None:
+            evening_start = overrides.evening_start
+
+            @callback
+            def _on_sleep_clear(_now: datetime) -> None:
+                self._schedule_override = replace(self._schedule_override, sleep_time=None)
+                self.dispatcher.publish_schedule_override_changed(ScheduleOverrideChanged(entity_id=self.entry_id))
+
+            self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_sleep_clear, evening_start))
+
+        if override.auto_sleep_mode:
+            if overrides is not None and overrides.evening_start is not None:
+                evening_start_auto = overrides.evening_start
+
+                @callback
+                def _on_auto_sleep_on(_now: datetime) -> None:
+                    for eid in list(self._lights):
+                        self.hass.async_create_task(self.set_sleep_mode(eid, True))
+
+                self._schedule_timer_unsubs.append(
+                    async_track_point_in_time(self.hass, _on_auto_sleep_on, evening_start_auto)
+                )
+
+            if overrides is not None and overrides.morning_start is not None:
+                morning_start_auto = overrides.morning_start
+
+                @callback
+                def _on_auto_sleep_off(_now: datetime) -> None:
+                    for eid in list(self._lights):
+                        self.hass.async_create_task(self.set_sleep_mode(eid, False))
+
+                self._schedule_timer_unsubs.append(
+                    async_track_point_in_time(self.hass, _on_auto_sleep_off, morning_start_auto)
+                )
 
     async def set_sleep_mode(self, entity_id: str, enabled: bool) -> None:
         """Set sleep mode for a specific light and apply immediately."""
@@ -795,6 +875,7 @@ class Controller:
         on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
         if on_entity_ids:
             self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))
+        self._arm_schedule_timers()
 
     @callback
     def _on_registry_updated(self, _event: Event[Mapping[str, Any]]) -> None:
@@ -1083,6 +1164,12 @@ class Controller:
     @property
     def controller_name(self) -> str:
         return self.entry.title or self.entry_id
+
+
+def _resolve_clearable(value: object, current: time | None) -> time | None:
+    if value is _UNSET:
+        return current
+    return value if isinstance(value, time) else None
 
 
 def _coerce_brightness_mode(value: object) -> Literal["natural", "linear", "tanh", "circadian"]:
