@@ -296,12 +296,11 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
     return vol.Schema(
         {
             vol.Required("general"): section(vol.Schema(general_fields), SectionConfig(collapsed=False)),
-            vol.Required("daylight"): section(vol.Schema(daylight_fields), SectionConfig(collapsed=True)),
-            vol.Required("daylight_control"): section(
-                vol.Schema(daylight_control_fields), SectionConfig(collapsed=True)
+            vol.Required("daily_cycle"): section(
+                vol.Schema({**daylight_fields, **daylight_control_fields, **daily_cycle_fields}),
+                SectionConfig(collapsed=True),
             ),
             vol.Required("sleep"): section(vol.Schema(sleep_fields), SectionConfig(collapsed=True)),
-            vol.Required("daily_cycle"): section(vol.Schema(daily_cycle_fields), SectionConfig(collapsed=True)),
             vol.Required("timing"): section(vol.Schema(timing_fields), SectionConfig(collapsed=True)),
         }
     )
