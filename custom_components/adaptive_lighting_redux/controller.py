@@ -52,12 +52,14 @@ from .const import (
     CONF_ROOM_COLOR_NORMALIZATION,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
+    CONF_SLEEP_TIME,
     CONF_SLEEP_TRANSITION,
     CONF_SUNRISE_EVENT,
     CONF_SUNRISE_OFFSET_MINUTES,
     CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
+    CONF_WAKE_TIME,
     DEFAULT_ADAPT_MODE,
     DEFAULT_COLOR_MODE,
     DEFAULT_DAYLIGHT_MAX,
@@ -915,10 +917,19 @@ class Controller:
         else:
             return None
         now_local = dt_util.now().astimezone(tzinfo)
+
+        def _resolve_time(override: time | None, config_key: str) -> time | None:
+            if override is not None:
+                return override
+            raw = self.entry.options.get(config_key)
+            if raw is None:
+                return None
+            return time.fromisoformat(raw)
+
         return apply_brightness_ramp_overrides(
             window,
-            self._schedule_override.wake_time,
-            self._schedule_override.sleep_time,
+            _resolve_time(self._schedule_override.wake_time, CONF_WAKE_TIME),
+            _resolve_time(self._schedule_override.sleep_time, CONF_SLEEP_TIME),
             now_local,
             tzinfo,
         )

@@ -117,7 +117,6 @@ async def _setup_integration(
     return entry, entity_ids
 
 
-
 async def _call_set_schedule(hass: HomeAssistant, entity_id: str, **kwargs: object) -> None:
     data: dict[str, object] = {"entity_id": [entity_id], **kwargs}
     await hass.services.async_call(DOMAIN, SERVICE_SET_SCHEDULE, data, blocking=True)
@@ -126,9 +125,7 @@ async def _call_set_schedule(hass: HomeAssistant, entity_id: str, **kwargs: obje
 
 async def test_set_wake_time_only(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(
-            hass, [_make_demo_light("ss_wake_only", "SS Wake Only")]
-        )
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_wake_only", "SS Wake Only")])
 
     controller = entry.runtime_data
     assert controller._schedule_override.wake_time is None
@@ -141,9 +138,7 @@ async def test_set_wake_time_only(hass: HomeAssistant) -> None:
 
 async def test_set_sleep_time_only(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(
-            hass, [_make_demo_light("ss_sleep_only", "SS Sleep Only")]
-        )
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_sleep_only", "SS Sleep Only")])
 
     controller = entry.runtime_data
     assert controller._schedule_override.sleep_time is None
@@ -156,9 +151,7 @@ async def test_set_sleep_time_only(hass: HomeAssistant) -> None:
 
 async def test_set_both_wake_and_sleep_time(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(
-            hass, [_make_demo_light("ss_both", "SS Both")]
-        )
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_both", "SS Both")])
 
     controller = entry.runtime_data
 
@@ -175,9 +168,7 @@ async def test_set_both_wake_and_sleep_time(hass: HomeAssistant) -> None:
 
 async def test_clear_wake_time_with_null(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(
-            hass, [_make_demo_light("ss_clear_wake", "SS Clear Wake")]
-        )
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_clear_wake", "SS Clear Wake")])
 
     controller = entry.runtime_data
 
@@ -190,9 +181,7 @@ async def test_clear_wake_time_with_null(hass: HomeAssistant) -> None:
 
 async def test_clear_sleep_time_with_null(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(
-            hass, [_make_demo_light("ss_clear_sleep", "SS Clear Sleep")]
-        )
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_clear_sleep", "SS Clear Sleep")])
 
     controller = entry.runtime_data
 
@@ -205,9 +194,7 @@ async def test_clear_sleep_time_with_null(hass: HomeAssistant) -> None:
 
 async def test_auto_sleep_mode_true(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(
-            hass, [_make_demo_light("ss_asm_true", "SS ASM True")]
-        )
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_asm_true", "SS ASM True")])
 
     controller = entry.runtime_data
     assert controller._schedule_override.auto_sleep_mode is False
@@ -219,9 +206,7 @@ async def test_auto_sleep_mode_true(hass: HomeAssistant) -> None:
 
 async def test_auto_sleep_mode_false(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(
-            hass, [_make_demo_light("ss_asm_false", "SS ASM False")]
-        )
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_asm_false", "SS ASM False")])
 
     controller = entry.runtime_data
 
@@ -234,9 +219,7 @@ async def test_auto_sleep_mode_false(hass: HomeAssistant) -> None:
 
 async def test_auto_sleep_mode_omitted_leaves_unchanged(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(
-            hass, [_make_demo_light("ss_asm_omit", "SS ASM Omit")]
-        )
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_asm_omit", "SS ASM Omit")])
 
     controller = entry.runtime_data
 
