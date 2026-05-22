@@ -59,8 +59,6 @@ CONTROLLER_INPUT = {
         CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
         CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
         CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
-    },
-    "daily_cycle": {
         CONF_DAYLIGHT_MIN: {"hours": 8, "minutes": 0, "seconds": 0},
         CONF_DAYLIGHT_MAX: {"hours": 16, "minutes": 0, "seconds": 0},
         CONF_MORNING_RAMP_MIN: {"hours": 0, "minutes": 20, "seconds": 0},
@@ -91,8 +89,6 @@ _OPTIONS_SECTIONED = {
         CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
         CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
         CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
-    },
-    "daily_cycle": {
         CONF_DAYLIGHT_MIN: {"hours": 8, "minutes": 0, "seconds": 0},
         CONF_DAYLIGHT_MAX: {"hours": 16, "minutes": 0, "seconds": 0},
         CONF_MORNING_RAMP_MIN: {"hours": 0, "minutes": 20, "seconds": 0},
