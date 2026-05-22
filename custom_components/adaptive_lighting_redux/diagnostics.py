@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import sun as sun_helper
 from homeassistant.util import dt as dt_util
 
-from .const import ENTRY_TYPE_SIMULATED
+from .const import CONF_SLEEP_TIME, CONF_WAKE_TIME, ENTRY_TYPE_SIMULATED
 from .controller import Controller
 from .daylight_control import DaylightWindow
 from .event_resolver import _compute_primitive
@@ -100,7 +100,26 @@ async def async_get_config_entry_diagnostics(
             },
         }
     base["lights"] = lights
+    _add_schedule_time_diag(
+        base, "next_wake_time", controller._schedule_override.wake_time, entry.options.get(CONF_WAKE_TIME)
+    )
+    _add_schedule_time_diag(
+        base, "next_sleep_time", controller._schedule_override.sleep_time, entry.options.get(CONF_SLEEP_TIME)
+    )
     return base
+
+
+def _add_schedule_time_diag(
+    base: dict[str, Any],
+    key: str,
+    service_override: time | None,
+    settings_value: str | None,
+) -> None:
+    if service_override is not None:
+        base[key] = f"{service_override.isoformat()} (service/once)"
+    elif settings_value is not None:
+        t = time.fromisoformat(settings_value)
+        base[key] = f"{t.isoformat()} (settings)"
 
 
 def _serialize_datetime(moment: datetime | None) -> str | None:

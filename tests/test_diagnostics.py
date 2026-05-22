@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
 
 import pytest
 
 from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
 from custom_components.adaptive_lighting_redux.const import WorkaroundType
+from custom_components.adaptive_lighting_redux.controller import ScheduleOverride
 from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
 from custom_components.adaptive_lighting_redux.diagnostics import async_get_config_entry_diagnostics
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
@@ -41,6 +42,7 @@ def _make_entry(
     solar_events: SolarEvents | None = None,
     daylight_window_real: DaylightWindow | None = None,
     daylight_window_user: DaylightWindow | None = None,
+    schedule_override: ScheduleOverride | None = None,
 ) -> SimpleNamespace:
     class FakeLightController:
         def get_workaround_type(self, _entity_id: str) -> WorkaroundType:
@@ -53,6 +55,11 @@ def _make_entry(
             self.light_controller = FakeLightController()
             self._daylight_window_real = daylight_window_real
             self._daylight_window_user = daylight_window_user
+            self._schedule_override = (
+                schedule_override
+                if schedule_override is not None
+                else ScheduleOverride(wake_time=None, sleep_time=None)
+            )
 
         def get_light(self, entity_id: str) -> ManagedLight | None:
             return self._lights.get(entity_id)
@@ -201,6 +208,7 @@ async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
     class FakeController:
         managed_entity_ids = ["light.ghost"]
         light_controller = SimpleNamespace(get_workaround_type=lambda _eid: WorkaroundType.NONE)
+        _schedule_override = ScheduleOverride(wake_time=None, sleep_time=None)
 
         def get_light(self, _entity_id: str) -> None:
             return None
@@ -294,3 +302,43 @@ async def test_diagnostics_includes_entry_data_and_subentries() -> None:
         "title": "Kitchen",
         "data": {"light_entity_id": "light.kitchen", "workaround": "auto", "override_min_brightness": 5},
     }
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_schedule_time_service_override() -> None:
+    override = ScheduleOverride(wake_time=time(7, 30, 0), sleep_time=time(22, 15, 0))
+    entry = _make_entry("e1", "T", {}, {}, schedule_override=override)
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+
+    assert result["next_wake_time"] == "07:30:00 (service/once)"
+    assert result["next_sleep_time"] == "22:15:00 (service/once)"
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_schedule_time_settings_only() -> None:
+    options = {"wake_time": "06:00:00", "sleep_time": "23:00:00"}
+    entry = _make_entry("e1", "T", options, {})
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+
+    assert result["next_wake_time"] == "06:00:00 (settings)"
+    assert result["next_sleep_time"] == "23:00:00 (settings)"
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_schedule_time_absent_when_neither() -> None:
+    entry = _make_entry("e1", "T", {}, {})
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+
+    assert "next_wake_time" not in result
+    assert "next_sleep_time" not in result
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_schedule_time_service_override_takes_precedence() -> None:
+    override = ScheduleOverride(wake_time=time(8, 0, 0), sleep_time=None)
+    options = {"wake_time": "06:00:00", "sleep_time": "23:00:00"}
+    entry = _make_entry("e1", "T", options, {}, schedule_override=override)
+    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+
+    assert result["next_wake_time"] == "08:00:00 (service/once)"
+    assert result["next_sleep_time"] == "23:00:00 (settings)"
