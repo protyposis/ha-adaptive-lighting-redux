@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import time
 from typing import TYPE_CHECKING
 
 import voluptuous as vol
@@ -9,7 +10,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN, SERVICE_SET_MANUAL_CONTROL
+from .const import DOMAIN, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
 from .group_expansion import expand_light_groups
 
 if TYPE_CHECKING:
@@ -22,6 +23,15 @@ _SET_MANUAL_CONTROL_SCHEMA = vol.Schema(
         vol.Optional("entity_id"): vol.All(cv.ensure_list, [cv.entity_id]),
         vol.Optional("controller_id"): vol.All(cv.ensure_list, [cv.string]),
         vol.Required("manual_control"): cv.boolean,
+    }
+)
+
+_SET_SCHEDULE_SCHEMA = vol.Schema(
+    {
+        vol.Required("entity_id"): vol.All(cv.ensure_list, [cv.entity_id]),
+        vol.Optional("wake_time"): vol.Any(None, cv.time),
+        vol.Optional("sleep_time"): vol.Any(None, cv.time),
+        vol.Optional("auto_sleep_mode"): vol.Any(None, cv.boolean),
     }
 )
 
@@ -88,11 +98,44 @@ async def async_register_services(hass: HomeAssistant) -> None:
         schema=_SET_MANUAL_CONTROL_SCHEMA,
     )
 
+    async def async_set_schedule(call: ServiceCall) -> None:
+        raw_entity_ids: list[str] = list(call.data["entity_id"])
+        wake_time: time | None = call.data.get("wake_time")
+        sleep_time: time | None = call.data.get("sleep_time")
+        auto_sleep_mode: bool | None = call.data.get("auto_sleep_mode")
+        controllers = _get_controllers(store)
+        owners = store.get("light_owners", {})
+        owner_map = owners if isinstance(owners, dict) else {}
+
+        seen_entry_ids: set[str] = set()
+        for entity_id in raw_entity_ids:
+            entry_id = owner_map.get(entity_id)
+            if entry_id is None or entry_id in seen_entry_ids:
+                continue
+            controller = controllers.get(entry_id)
+            if controller is None:
+                continue
+            seen_entry_ids.add(entry_id)
+            await controller.async_set_schedule(
+                wake_time=wake_time,
+                sleep_time=sleep_time,
+                auto_sleep_mode=auto_sleep_mode,
+            )
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_SCHEDULE,
+        async_set_schedule,
+        schema=_SET_SCHEDULE_SCHEMA,
+    )
+
 
 async def async_unload_services(hass: HomeAssistant) -> None:
     """Remove registered Adaptive Lighting services."""
     if hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL):
         hass.services.async_remove(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
+    if hass.services.has_service(DOMAIN, SERVICE_SET_SCHEDULE):
+        hass.services.async_remove(DOMAIN, SERVICE_SET_SCHEDULE)
 
 
 def _async_remove_controller(hass: HomeAssistant, controller: Controller) -> bool:

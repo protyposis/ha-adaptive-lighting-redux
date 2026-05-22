@@ -1,3 +1,44 @@
+set_schedule:
+  name: Set schedule
+  description: >-
+    Override the wake and sleep times for one or more Adaptive Lighting
+    controllers. Pass null (omit the field) to clear an override and revert to
+    the configured default. auto_sleep_mode null means "leave unchanged".
+  fields:
+    entity_id:
+      name: Controllers
+      description: The Adaptive Lighting controller switch entities to update.
+      required: true
+      selector:
+        entity:
+          domain: switch
+          integration: adaptive_lighting_redux
+          multiple: true
+    wake_time:
+      name: Wake time
+      description: >-
+        Override the wake time. Omit or pass null to clear the override and
+        revert to the controller's configured default.
+      required: false
+      selector:
+        time:
+    sleep_time:
+      name: Sleep time
+      description: >-
+        Override the sleep time. Omit or pass null to clear the override and
+        revert to the controller's configured default.
+      required: false
+      selector:
+        time:
+    auto_sleep_mode:
+      name: Auto sleep mode
+      description: >-
+        Enable or disable automatic sleep mode based on the schedule. Omit to
+        leave the current setting unchanged.
+      required: false
+      selector:
+        boolean:
+
 set_manual_control:
   name: Set manual control
   description: >-
