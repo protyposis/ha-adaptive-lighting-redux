@@ -25,7 +25,7 @@ from .controller import (
     ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX,
     Controller,
 )
-from .device_helpers import bind_to_light_device
+from .device_helpers import bind_to_light_device, controller_device_info
 from .dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
@@ -331,6 +331,7 @@ class _AdaptationSensorBase(SensorEntity):
     def __init__(self, *, controller: Controller, entry: IntegrationConfigEntry, suffix: str) -> None:
         self._controller = controller
         self._attr_unique_id = f"{entry.entry_id}_{suffix}"
+        self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
         self._value: int | None = None
 
     async def async_added_to_hass(self) -> None:
