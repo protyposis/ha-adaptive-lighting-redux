@@ -14,7 +14,7 @@ from homeassistant.core import Context, HomeAssistant
 from .adaptation_engine import AdaptationDecision
 from .al_context import make_al_context
 from .const import WorkaroundType
-from .workarounds import NoWorkaround, WorkaroundPlugin, _HassLike, _ServicesLike, get_workaround
+from .light_workarounds import NoWorkaround, WorkaroundPlugin, _HassLike, _ServicesLike, get_workaround
 
 _LOGGER = logging.getLogger(__name__)
 

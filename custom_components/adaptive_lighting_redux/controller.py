@@ -121,13 +121,13 @@ from .horizon import (
 )
 from .horizon_cache import get_horizon_cache, teardown_horizon_cache
 from .light_adapter import LightAdapter
+from .light_workarounds import resolve_workaround_type
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
 from .services import _async_remove_controller, async_add_controller, async_unload_services
 from .sun_events import SunEventId
 from .sun_tracker import AdaptiveValues, CurveConfig, LightClamp, SolarEvents, SunTracker, clamp_adaptive_values
 from .switch import is_adaptation_enabled
-from .workarounds import resolve_workaround_type
 
 _LOGGER = logging.getLogger(__name__)
 
