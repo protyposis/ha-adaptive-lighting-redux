@@ -29,6 +29,12 @@ A field that is accepted in one path but not the other is a **drift** — it sil
 | `CONF_TRANSITION` | `NumberSelector(0..300)` | range | `vol.Range(0, 300)` | OK |
 | `CONF_SLEEP_TRANSITION` | `NumberSelector(0..300)` | range | `vol.Range(0, 300)` | OK |
 | `CONF_INTERVAL` | `NumberSelector(10..3600)` | range | `vol.Range(10, 3600)` | OK |
+| `CONF_WAKE_TIME` | `daily_cycle` / `TimeSelector` | `cv.time` | `cv.time` | OK |
+| `CONF_SLEEP_TIME` | `daily_cycle` / `TimeSelector` | `cv.time` | `cv.time` | OK |
+
+The controller form now groups these fields under `daily_cycle`, and `_SECTION_KEYS` was expanded to `{"general", "daily_cycle", "sleep", "timing", "overrides"}` to match the new section layout.
+
+`auto_sleep_mode` is intentionally service-only: it is not exposed in `config_flow.py` or `_CONTROLLER_YAML_SCHEMA`, and it stays out of YAML import on purpose.
 
 ## Per-light subentry fields (`_LIGHT_YAML_SCHEMA` vs add/reconfigure light flow)
 
