@@ -147,7 +147,9 @@ class SunTracker:
     ) -> AdaptiveValues:
         """Compute adaptive values from sun position (anchor-based) and true sun elevation."""
         cfg = self._config
-        brightness = self._compute_brightness(sun_pos, cfg, now, events, sun_elevation_deg, daylight_window, brightness_overrides)
+        brightness = self._compute_brightness(
+            sun_pos, cfg, now, events, sun_elevation_deg, daylight_window, brightness_overrides
+        )
         if cfg.color_mode == "circadian" and (events is not None or daylight_window is not None):
             color_temp = _circadian_color_temp(now, events, cfg, daylight_window)
         else:

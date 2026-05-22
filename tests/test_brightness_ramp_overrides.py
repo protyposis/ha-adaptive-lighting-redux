@@ -76,9 +76,7 @@ def test_dst_ambiguous_uses_fold0() -> None:
     morning_end = overrides.morning_end
 
     assert morning_start == datetime(2024, 10, 27, 0, 30, tzinfo=BERLIN)
-    assert morning_end == datetime(2024, 10, 27, 2, 30, tzinfo=BERLIN).replace(
-        fold=0
-    )
+    assert morning_end == datetime(2024, 10, 27, 2, 30, tzinfo=BERLIN).replace(fold=0)
     assert morning_end is not None
     assert morning_end.fold == 0
     assert morning_end.utcoffset() == timedelta(hours=2)

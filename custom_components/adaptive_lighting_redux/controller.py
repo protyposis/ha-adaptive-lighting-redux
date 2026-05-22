@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -88,7 +88,13 @@ from .const import (
     WorkaroundType,
     coerce_adapt_mode,
 )
-from .daylight_control import DaylightLimitsConfig, DaylightWindow, synthesize_daylight_window
+from .daylight_control import (
+    BrightnessRampOverrides,
+    DaylightLimitsConfig,
+    DaylightWindow,
+    apply_brightness_ramp_overrides,
+    synthesize_daylight_window,
+)
 from .device_helpers import attach_subentry_to_light_device
 from .dispatcher import (
     ALDispatcher,
@@ -98,6 +104,7 @@ from .dispatcher import (
     ExternalTurnOnDetected,
     LightStateChanged,
     ManualStateChanged,
+    ScheduleOverrideChanged,
     SleepModeChanged,
 )
 from .event_resolver import resolve_anchor
@@ -146,6 +153,13 @@ class RuntimeOptions:
     curve_config: CurveConfig
 
 
+@dataclass(frozen=True)
+class ScheduleOverride:
+    wake_time: time | None
+    sleep_time: time | None
+    auto_sleep_mode: bool = False
+
+
 class Controller:
     """Wire HA runtime to the pure-Python adaptive lighting modules."""
 
@@ -174,6 +188,8 @@ class Controller:
 
         self._capability_lookup: dict[str, LightCapabilities] | None = None
         self._entity_ids_list: list[str] | None = None
+
+        self._schedule_override: ScheduleOverride = ScheduleOverride(wake_time=None, sleep_time=None)
 
         # Registered by sensor.py / switch.py; called when new subentries arrive at runtime.
         self._new_subentry_handlers: list[Callable[[ConfigSubentry], None]] = []
@@ -207,6 +223,9 @@ class Controller:
         self._dispatcher_unsubs.append(self.dispatcher.subscribe(ConfigUpdated, self._on_config_updated))
         self._dispatcher_unsubs.append(
             self.dispatcher.subscribe(ExternalTurnOnDetected, self._on_external_turn_on_detected)
+        )
+        self._dispatcher_unsubs.append(
+            self.dispatcher.subscribe_schedule_override_changed(self._on_schedule_override_changed)
         )
 
         # Invalidate the per-room CT clamp cache only when an HA registry actually
@@ -263,7 +282,12 @@ class Controller:
         sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
         shared_values = SunTracker(runtime.curve_config).compute_from_position(
-            sun_pos, sun_elevation_deg, now=now, events=self._solar_events, daylight_window=self._daylight_window_user
+            sun_pos,
+            sun_elevation_deg,
+            now=now,
+            events=self._solar_events,
+            daylight_window=self._daylight_window_user,
+            brightness_overrides=self._current_brightness_overrides(),
         )
 
         targets = entity_ids or self.managed_entity_ids
@@ -626,7 +650,12 @@ class Controller:
         sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         light = self._lights.get(entity_id)
         shared = SunTracker(self._get_curve_config()).compute_from_position(
-            sun_pos, sun_elevation_deg, now=now, events=self._solar_events, daylight_window=self._daylight_window_user
+            sun_pos,
+            sun_elevation_deg,
+            now=now,
+            events=self._solar_events,
+            daylight_window=self._daylight_window_user,
+            brightness_overrides=self._current_brightness_overrides(),
         )
         if light is None:
             return shared
@@ -793,6 +822,32 @@ class Controller:
             return
         self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
 
+    def _current_brightness_overrides(self) -> BrightnessRampOverrides | None:
+        window = self._daylight_window_user
+        if window is None:
+            return None
+        tz = self.hass.config.time_zone
+        if isinstance(tz, str):
+            tzinfo: ZoneInfo = ZoneInfo(tz)
+        elif isinstance(tz, ZoneInfo):
+            tzinfo = tz
+        else:
+            return None
+        now_local = dt_util.now().astimezone(tzinfo)
+        return apply_brightness_ramp_overrides(
+            window,
+            self._schedule_override.wake_time,
+            self._schedule_override.sleep_time,
+            now_local,
+            tzinfo,
+        )
+
+    def _on_schedule_override_changed(self, _event: ScheduleOverrideChanged) -> None:
+        self.hass.async_create_task(self._async_refresh_solar_events())
+        on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
+        if on_entity_ids:
+            self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))
+
     def _on_external_turn_on_detected(self, event: ExternalTurnOnDetected) -> None:
         light = self._lights.get(event.entity_id)
         if light is None:
@@ -839,6 +894,7 @@ class Controller:
                 now=tick.now,
                 events=tick.solar_events,
                 daylight_window=tick.daylight_window_user,
+                brightness_overrides=self._current_brightness_overrides(),
             )
         await self._async_apply_light(
             entity_id, light, shared=shared, runtime=runtime, transition=tick.transition, now=tick.now
@@ -861,7 +917,12 @@ class Controller:
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
         sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         shared_values = SunTracker(runtime.curve_config).compute_from_position(
-            sun_pos, sun_elevation_deg, now=now, events=self._solar_events, daylight_window=self._daylight_window_user
+            sun_pos,
+            sun_elevation_deg,
+            now=now,
+            events=self._solar_events,
+            daylight_window=self._daylight_window_user,
+            brightness_overrides=self._current_brightness_overrides(),
         )
         adaptive_values = clamp_adaptive_values(
             shared_values,
@@ -923,6 +984,7 @@ class Controller:
                 now=now,
                 events=self._solar_events,
                 daylight_window=self._daylight_window_user,
+                brightness_overrides=self._current_brightness_overrides(),
             )
             self.dispatcher.dispatch(
                 ControllerTick(
