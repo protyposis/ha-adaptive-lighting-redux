@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
-from typing import Any, Final, Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from astral.sun import dawn as astral_dawn
@@ -34,6 +34,7 @@ from .al_context import is_al_context
 from .area_resolver import RoomClampCalculator
 from .capability_checker import LightCapabilities
 from .const import (
+    _UNSET,
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_COLOR_MODE,
@@ -127,8 +128,6 @@ from .switch import is_adaptation_enabled
 from .workarounds import resolve_workaround_type
 
 _LOGGER = logging.getLogger(__name__)
-
-_UNSET: Final = object()
 
 
 type _EntityId = str
@@ -511,6 +510,8 @@ class Controller:
                 def _on_auto_sleep_off(_now: datetime) -> None:
                     for eid in list(self._lights):
                         self.hass.async_create_task(self.set_sleep_mode(eid, False))
+                    self._schedule_override = replace(self._schedule_override, auto_sleep_mode=False)
+                    self.dispatcher.publish_schedule_override_changed(ScheduleOverrideChanged(entity_id=self.entry_id))
 
                 self._schedule_timer_unsubs.append(
                     async_track_point_in_time(self.hass, _on_auto_sleep_off, morning_start_auto)

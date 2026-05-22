@@ -6,6 +6,7 @@ import logging
 from datetime import time, timedelta
 from enum import StrEnum
 from functools import lru_cache
+from typing import Final
 
 from homeassistant.components.light import (
     ATTR_COLOR_NAME,
@@ -187,3 +188,5 @@ COLOR_ATTRS: frozenset[str] = (
     )
     | COLOR_ATTRS_LEGACY
 )
+
+_UNSET: Final = object()

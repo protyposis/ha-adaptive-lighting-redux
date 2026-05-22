@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
+from .const import _UNSET, DOMAIN, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
 from .group_expansion import expand_light_groups
 
 if TYPE_CHECKING:
@@ -100,8 +100,8 @@ async def async_register_services(hass: HomeAssistant) -> None:
 
     async def async_set_schedule(call: ServiceCall) -> None:
         raw_entity_ids: list[str] = list(call.data["entity_id"])
-        wake_time: time | None = call.data.get("wake_time")
-        sleep_time: time | None = call.data.get("sleep_time")
+        wake_time: time | None | object = call.data.get("wake_time", _UNSET)
+        sleep_time: time | None | object = call.data.get("sleep_time", _UNSET)
         auto_sleep_mode: bool | None = call.data.get("auto_sleep_mode")
         controllers = _get_controllers(store)
         owners = store.get("light_owners", {})
