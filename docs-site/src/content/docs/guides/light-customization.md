@@ -15,6 +15,7 @@ The control mode (internally `workaround`) selects how Adaptive Lighting talks t
 | **Default** | `none` | Standard `light.turn_on` with brightness, color, and transition in one call. Suitable for most lights. |
 | **IKEA Tradfri** | `tradfri` | IKEA Tradfri bulbs cannot transition brightness and color in parallel and ignore commands during color transitions. This mode sends commands without transitions and works with all Zigbee bridges. Pair with a short [update interval](../controllers/#updates) (≈30 s) so changes still look gradual. |
 | **IKEA Tradfri (Zigbee2MQTT 2.4.0+)** | `tradfri_z2m` | Same Tradfri firmware quirk, but splits updates into two sequential commands so both transition smoothly. Relies on a Z2M ≥ 2.4.0 workaround that prevents ignored commands. |
+| **IKEA Kajplats** | `kajplats` | IKEA bulbs with `KAJPLATS` in the model can get color stuck on the previous value after a combined brightness+color turn-on. Auto-detect uses IKEA manufacturer + model containing `KAJPLATS`. This mode sends a three-call sequence on the initial turn-on (snap brightness to 1, snap color, then ramp brightness) and uses sequential split updates (`T/2 + T/2`) on refresh. See [discussion](https://github.com/Koenkk/zigbee2mqtt/discussions/27325#discussioncomment-15506600). |
 
 ### How auto-detect works
 

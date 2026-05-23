@@ -735,6 +735,9 @@ class Controller:
 
         if self._solar_events is not None:
             target_time = self._solar_events.noon + timedelta(hours=12)
+            now = dt_util.utcnow()
+            if target_time <= now:
+                target_time = now + timedelta(days=1)
         else:
             target_time = dt_util.utcnow() + timedelta(hours=24)
 
