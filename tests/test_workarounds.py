@@ -3,12 +3,15 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import homeassistant.helpers.device_registry as dr_mod
+import homeassistant.helpers.entity_registry as er_mod
 import pytest
 from adaptive_lighting_redux.const import WorkaroundType
 from adaptive_lighting_redux.light_workarounds import (
     NoWorkaround,
     TradfriWorkaround,
     TradfriZ2MWorkaround,
+    _coerce_transition,
     get_workaround,
     resolve_workaround_type,
 )
@@ -309,7 +312,7 @@ async def test_tradfri_canonical_initial_without_transition_uses_three_call_sequ
     assert "transition" not in third
 
 
-def _make_hass_with_device(manufacturer: str, model: str) -> MagicMock:
+def _make_hass_with_device(manufacturer: str, model: str) -> tuple[MagicMock, MagicMock, MagicMock]:
     entity_entry = MagicMock()
     entity_entry.device_id = "device_1"
 
@@ -325,30 +328,36 @@ def _make_hass_with_device(manufacturer: str, model: str) -> MagicMock:
 
     hass = MagicMock()
 
-    import homeassistant.helpers.device_registry as dr_mod
-    import homeassistant.helpers.entity_registry as er_mod
-
-    er_mod.async_get = MagicMock(return_value=entity_registry)
-    dr_mod.async_get = MagicMock(return_value=device_registry)
-
-    return hass
+    return hass, entity_registry, device_registry
 
 
 def test_resolve_detects_tradfri() -> None:
-    hass = _make_hass_with_device("IKEA of Sweden", "TRADFRI bulb E27 WS opal 980lm")
-    result = resolve_workaround_type(hass, "light.ikea_bulb")
+    hass, entity_registry, device_registry = _make_hass_with_device("IKEA of Sweden", "TRADFRI bulb E27 WS opal 980lm")
+    with (
+        patch.object(er_mod, "async_get", return_value=entity_registry),
+        patch.object(dr_mod, "async_get", return_value=device_registry),
+    ):
+        result = resolve_workaround_type(hass, "light.ikea_bulb")
     assert result == WorkaroundType.TRADFRI
 
 
 def test_resolve_detects_tradfri_case_insensitive() -> None:
-    hass = _make_hass_with_device("ikea", "tradfri GU10")
-    result = resolve_workaround_type(hass, "light.ikea_gu10")
+    hass, entity_registry, device_registry = _make_hass_with_device("ikea", "tradfri GU10")
+    with (
+        patch.object(er_mod, "async_get", return_value=entity_registry),
+        patch.object(dr_mod, "async_get", return_value=device_registry),
+    ):
+        result = resolve_workaround_type(hass, "light.ikea_gu10")
     assert result == WorkaroundType.TRADFRI
 
 
 def test_resolve_returns_none_for_non_tradfri() -> None:
-    hass = _make_hass_with_device("Philips", "Hue White A19")
-    result = resolve_workaround_type(hass, "light.hue")
+    hass, entity_registry, device_registry = _make_hass_with_device("Philips", "Hue White A19")
+    with (
+        patch.object(er_mod, "async_get", return_value=entity_registry),
+        patch.object(dr_mod, "async_get", return_value=device_registry),
+    ):
+        result = resolve_workaround_type(hass, "light.hue")
     assert result == WorkaroundType.NONE
 
 
@@ -359,12 +368,9 @@ def test_resolve_returns_none_when_no_device() -> None:
     entity_registry = MagicMock()
     entity_registry.async_get = MagicMock(return_value=entity_entry)
 
-    import homeassistant.helpers.entity_registry as er_mod
-
-    er_mod.async_get = MagicMock(return_value=entity_registry)
-
     hass = MagicMock()
-    result = resolve_workaround_type(hass, "light.no_device")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        result = resolve_workaround_type(hass, "light.no_device")
     assert result == WorkaroundType.NONE
 
 
@@ -372,12 +378,9 @@ def test_resolve_returns_none_when_entity_unknown() -> None:
     entity_registry = MagicMock()
     entity_registry.async_get = MagicMock(return_value=None)
 
-    import homeassistant.helpers.entity_registry as er_mod
-
-    er_mod.async_get = MagicMock(return_value=entity_registry)
-
     hass = MagicMock()
-    result = resolve_workaround_type(hass, "light.unknown")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        result = resolve_workaround_type(hass, "light.unknown")
     assert result == WorkaroundType.NONE
 
 
@@ -385,7 +388,7 @@ def _make_hass_with_via_chain(
     manufacturer: str,
     model: str,
     chain: list[tuple[str, set[tuple[str, str]]]],
-) -> MagicMock:
+) -> tuple[MagicMock, MagicMock, MagicMock]:
     """chain = [(device_id, identifiers), ...] starting at the light, walking via_device."""
     entity_entry = MagicMock()
     entity_entry.device_id = chain[0][0]
@@ -407,17 +410,11 @@ def _make_hass_with_via_chain(
     device_registry = MagicMock()
     device_registry.async_get = MagicMock(side_effect=lambda did: devices.get(did))
 
-    import homeassistant.helpers.device_registry as dr_mod
-    import homeassistant.helpers.entity_registry as er_mod
-
-    er_mod.async_get = MagicMock(return_value=entity_registry)
-    dr_mod.async_get = MagicMock(return_value=device_registry)
-
-    return MagicMock()
+    return MagicMock(), entity_registry, device_registry
 
 
 def test_resolve_detects_tradfri_z2m_via_bridge_ancestor() -> None:
-    hass = _make_hass_with_via_chain(
+    hass, entity_registry, device_registry = _make_hass_with_via_chain(
         "IKEA of Sweden",
         "TRADFRI bulb E27",
         chain=[
@@ -425,11 +422,15 @@ def test_resolve_detects_tradfri_z2m_via_bridge_ancestor() -> None:
             ("bridge_dev", {("mqtt", "zigbee2mqtt_bridge_0x00124b001234abcd")}),
         ],
     )
-    assert resolve_workaround_type(hass, "light.ikea_via_z2m") == WorkaroundType.TRADFRI_Z2M
+    with (
+        patch.object(er_mod, "async_get", return_value=entity_registry),
+        patch.object(dr_mod, "async_get", return_value=device_registry),
+    ):
+        assert resolve_workaround_type(hass, "light.ikea_via_z2m") == WorkaroundType.TRADFRI_Z2M
 
 
 def test_resolve_returns_canonical_tradfri_when_no_z2m_bridge_in_chain() -> None:
-    hass = _make_hass_with_via_chain(
+    hass, entity_registry, device_registry = _make_hass_with_via_chain(
         "IKEA of Sweden",
         "TRADFRI bulb E27",
         chain=[
@@ -437,7 +438,11 @@ def test_resolve_returns_canonical_tradfri_when_no_z2m_bridge_in_chain() -> None
             ("zha_dev", {("zha", "00:11:22:33:44:55:66:77")}),
         ],
     )
-    assert resolve_workaround_type(hass, "light.ikea_via_zha") == WorkaroundType.TRADFRI
+    with (
+        patch.object(er_mod, "async_get", return_value=entity_registry),
+        patch.object(dr_mod, "async_get", return_value=device_registry),
+    ):
+        assert resolve_workaround_type(hass, "light.ikea_via_zha") == WorkaroundType.TRADFRI
 
 
 def test_resolve_returns_none_when_device_entry_is_none() -> None:
@@ -450,14 +455,12 @@ def test_resolve_returns_none_when_device_entry_is_none() -> None:
     entity_registry = MagicMock()
     entity_registry.async_get = MagicMock(return_value=entity_entry)
 
-    import homeassistant.helpers.device_registry as dr_mod
-    import homeassistant.helpers.entity_registry as er_mod
-
-    er_mod.async_get = MagicMock(return_value=entity_registry)
-    dr_mod.async_get = MagicMock(return_value=device_registry)
-
     hass = MagicMock()
-    assert resolve_workaround_type(hass, "light.ghost") == WorkaroundType.NONE
+    with (
+        patch.object(er_mod, "async_get", return_value=entity_registry),
+        patch.object(dr_mod, "async_get", return_value=device_registry),
+    ):
+        assert resolve_workaround_type(hass, "light.ghost") == WorkaroundType.NONE
 
 
 @pytest.mark.asyncio
@@ -473,22 +476,16 @@ async def test_tradfri_z2m_split_delay_is_applied() -> None:
 
 
 def test_coerce_transition_bool_returns_zero() -> None:
-    from adaptive_lighting_redux.light_workarounds import _coerce_transition
-
     assert _coerce_transition(True) == 0
     assert _coerce_transition(False) == 0
 
 
 def test_coerce_transition_float_passthrough() -> None:
-    from adaptive_lighting_redux.light_workarounds import _coerce_transition
-
     assert _coerce_transition(4.9) == pytest.approx(4.9)
     assert _coerce_transition(0.0) == 0
 
 
 def test_coerce_transition_none_returns_zero() -> None:
-    from adaptive_lighting_redux.light_workarounds import _coerce_transition
-
     assert _coerce_transition(None) == 0
 
 
