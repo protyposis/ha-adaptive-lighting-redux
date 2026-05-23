@@ -1018,11 +1018,18 @@ async def test_async_refresh_solar_events_clears_state_on_no_location() -> None:
 def test_schedule_next_midnight_refresh_registers_callback() -> None:
     controller = Controller(make_hass(), make_entry())
     controller._solar_events = make_solar_events()
+    now_utc = datetime(2024, 6, 21, 12, tzinfo=UTC)
 
-    with patch(
-        "custom_components.adaptive_lighting_redux.controller.async_track_point_in_time",
-        return_value=MagicMock(),
-    ) as mock_track:
+    with (
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.dt_util.utcnow",
+            return_value=now_utc,
+        ),
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.async_track_point_in_time",
+            return_value=MagicMock(),
+        ) as mock_track,
+    ):
         controller._schedule_next_midnight_refresh()
 
     mock_track.assert_called_once()
