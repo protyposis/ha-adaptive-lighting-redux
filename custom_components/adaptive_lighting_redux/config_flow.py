@@ -242,9 +242,15 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         ),
     }
 
+    _wake_time_val = d.get(CONF_WAKE_TIME)
+    _sleep_time_val = d.get(CONF_SLEEP_TIME)
     daily_cycle_fields: dict[object, object] = {
-        vol.Optional(CONF_WAKE_TIME): selector.TimeSelector(selector.TimeSelectorConfig()),
-        vol.Optional(CONF_SLEEP_TIME): selector.TimeSelector(selector.TimeSelectorConfig()),
+        vol.Optional(
+            CONF_WAKE_TIME, **({} if _wake_time_val is None else {"default": _wake_time_val})
+        ): selector.TimeSelector(selector.TimeSelectorConfig()),
+        vol.Optional(
+            CONF_SLEEP_TIME, **({} if _sleep_time_val is None else {"default": _sleep_time_val})
+        ): selector.TimeSelector(selector.TimeSelectorConfig()),
     }
 
     daylight_control_fields: dict[object, object] = {
