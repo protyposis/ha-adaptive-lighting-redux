@@ -5,7 +5,9 @@ description: Every option exposed by the controller config flow.
 
 A **controller** holds the global behavior shared by all lights attached to it. Open **Settings → Devices & Services → Adaptive Lighting Redux → \<controller\> → Configure** to edit any of the options below. Changes take effect immediately and any already-on light is refreshed straight away — no restart required.
 
-## General
+The configuration dialog is divided into six sections to help you find settings quickly.
+
+## General settings
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -21,90 +23,77 @@ A **controller** holds the global behavior shared by all lights attached to it. 
 | `adapt_partial` | **Default.** Only the attribute you changed is paused; the other keeps adapting. |
 | `adapt_none` | Pause all adaptation for that light until manual control is reset. |
 
-## Daylight transitions
+## Daily cycle
+
+These settings shape the synthesized daylight window that drives the adaptation. See the [Daily cycle](../daily-cycle/) concept page for a deep dive into how these interact.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| **Night color temperature** (`min_color_temp`) | int (K) | `2700` | Warmest color used at night. Typical 1800–2700 K. |
-| **Midday color temperature** (`max_color_temp`) | int (K) | `6500` | Coolest color used at solar noon. Typical 5000–6500 K. |
-| **Minimum brightness** (`min_brightness`) | int (1-100 %) | `1` | Lowest brightness AL will set. Used at night and in sleep mode. |
-| **Maximum brightness** (`max_brightness`) | int (1-100 %) | `100` | Highest brightness AL will set. Endpoint of the curve, **not** a proportional cap. |
-| **Brightness curve** (`brightness_mode`) | enum | `natural` | `natural`, `linear`, `tanh`, or `circadian`. See [Brightness curves](../visualizations/). |
-| **Color temperature curve** (`color_mode`) | enum | `circadian` | `elevation` or `circadian`. See below. |
+| **Wake time** (`wake_time`) | time | *none* | Optional. Shifts the morning brightness ramp to target this time. |
+| **Sleep time** (`sleep_time`) | time | *none* | Optional. Shifts the evening brightness ramp to target this time. |
 | **Sunrise anchor event** (`sunrise_event`) | enum | `sunrise` | Which solar event drives the morning end of the curve. See [Solar events](../solar-events/). |
-| **Sunset anchor event** (`sunset_event`) | enum | `sunset` | Which solar event drives the evening end of the curve. |
-| **Sunrise offset** (`sunrise_offset_minutes`) | int (-180..180) | `0` | Shift the resolved sunrise earlier (negative) or later (positive). |
-| **Sunset offset** (`sunset_offset_minutes`) | int (-180..180) | `0` | Shift the resolved sunset earlier (negative) or later (positive). |
+| **Sunset anchor event** (`sunset_event`) | enum | `sunset` | Which solar event drives the evening start of the curve. |
+| **Sunrise offset** (`sunrise_offset_minutes`) | int | `0` | Shift the sunrise anchor in minutes. |
+| **Sunset offset** (`sunset_offset_minutes`) | int | `0` | Shift the sunset anchor in minutes. |
+| **Minimum daylight length** (`daylight_min`) | duration | `8h` | Shortest synthesized sunrise→sunset daylight duration. |
+| **Maximum daylight length** (`daylight_max`) | duration | `16h` | Longest synthesized sunrise→sunset daylight duration. |
+| **Morning ramp minimum** (`morning_ramp_min`) | duration | `20m` | Shortest dawn→sunrise ramp. |
+| **Morning ramp maximum** (`morning_ramp_max`) | duration | `1h 30m` | Longest dawn→sunrise ramp. |
+| **Evening ramp minimum** (`evening_ramp_min`) | duration | `1h` | Shortest sunset→dusk ramp. |
+| **Evening ramp maximum** (`evening_ramp_max`) | duration | `4h` | Longest sunset→dusk ramp. |
 
-### Color temperature curve (`color_mode`)
+## Brightness adaptation
 
-| Value | Behavior |
-|---|---|
-| `circadian` | **Default.** Color temperature follows a linear ramp from warm at civil dawn to cool at sunrise, holds cool through the day, then ramps back to warm from sunset to civil dusk. |
-| `elevation` | Color temperature tracks the sun's true elevation angle (legacy behavior). |
-
-The default is `circadian` for both new and existing controllers. Existing controllers that do not have `color_mode` in their stored options will automatically use `circadian` on next load — no manual migration needed.
-
-## Daylight control
-
-These settings shape the synthesized daylight window that drives adaptation. The window is computed from the resolved sunrise/sunset anchors and then used as the authoritative source for brightness and color temperature curves.
+Controls how bright your lights get throughout the day. See [Brightness adaptation](../brightness-adaptation/) for more.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| **Minimum daylight duration** (`daylight_min`) | duration | `8h` | Shortest total sunrise→sunset daylight AL will synthesize, centered on solar noon. |
-| **Maximum daylight duration** (`daylight_max`) | duration | `16h` | Longest total daylight AL will synthesize. |
-| **Minimum morning ramp** (`morning_ramp_min`) | duration | `20m` | Shortest dawn→sunrise ramp. |
-| **Maximum morning ramp** (`morning_ramp_max`) | duration | `1h 30m` | Longest dawn→sunrise ramp. |
-| **Minimum evening ramp** (`evening_ramp_min`) | duration | `1h` | Shortest sunset→dusk ramp. |
-| **Maximum evening ramp** (`evening_ramp_max`) | duration | `4h` | Longest sunset→dusk ramp. |
+| **Minimum brightness** (`min_brightness`) | int | `1` | Lowest brightness set at night. |
+| **Maximum brightness** (`max_brightness`) | int | `100` | Highest brightness set at midday. |
+| **Brightness curve** (`brightness_mode`) | enum | `natural` | The shape of the transition. See [Brightness curves](../visualizations/). |
 
-How the two layers interact:
+## Color adaptation
 
-1. **daylight_min/max** — cap the total synthesized sunrise→sunset daylight duration centered on solar noon. On very short winter days the window is expanded to `daylight_min`; on very long summer days it is capped at `daylight_max`.
-2. **ramp min/max** — cap the synthesized dawn→sunrise (morning) and sunset→dusk (evening) ramp lengths within the daylight window.
+Controls the color temperature of your lights. See [Color adaptation](../color-adaptation/) for more.
 
-The resulting daylight window (effective dawn, sunrise, sunset, dusk) then drives all adaptation: sun position, circadian brightness ramps, and circadian color temperature ramps.
+| Option | Type | Default | Description |
+|---|---|---|---|
+| **Night color temperature** (`min_color_temp`) | int (K) | `2700` | Warmest color used at night. |
+| **Midday color temperature** (`max_color_temp`) | int (K) | `6500` | Coolest color used at midday. |
+| **Color temperature curve** (`color_mode`) | enum | `circadian` | `elevation` or `circadian`. |
 
 ## Sleep mode
 
+Dedicated values used when [Sleep mode](../sleep-mode/) is active.
+
 | Option | Type | Default | Description |
 |---|---|---|---|
-| **Sleep color temperature** (`sleep_color_temp`) | int (K) | `1000` | Color used while [Sleep mode](../sleep-mode/) is active. |
-| **Sleep brightness** (`sleep_brightness`) | int (1-100 %) | `1` | Brightness used while sleep mode is active. |
+| **Sleep color temperature** (`sleep_color_temp`) | int (K) | `1000` | Color used in sleep mode. |
+| **Sleep brightness** (`sleep_brightness`) | int | `1` | Brightness used in sleep mode. |
 
 ## Updates
 
+Performance and transition settings for the adaptation.
+
 | Option | Type | Default | Description |
 |---|---|---|---|
-| **Transition duration** (`transition`) | int (s) | `45` | How long lights take to blend to new values. Higher = smoother but slower. |
-| **Sleep-mode toggle transition** (`sleep_transition`) | int (s) | `10` | Transition applied **only when sleep mode is toggled on or off**. Kept short so the toggle feels responsive. |
-| **Update interval** (`interval`) | int (s) | `90` | How often AL recalculates and pushes values to lights that are on. Lower = more precise tracking, higher CPU. |
+| **Transition duration** (`transition`) | int (s) | `45` | How long lights take to blend to new values. |
+| **Sleep-mode toggle transition** (`sleep_transition`) | int (s) | `10` | Transition applied when sleep mode is toggled. |
+| **Update interval** (`interval`) | int (s) | `90` | How often the adaptation recalculates values. |
 
 :::tip
 Keep `transition` ≤ `interval`. If transitions are longer than the interval, consecutive commands overlap and lights may appear to jitter.
 :::
 
-## Daily cycle
-
-Optional overrides for the morning and evening ramp targets. When set, the integration shifts the sun-based ramps to hit these times exactly, regardless of when the sun actually rises or sets.
-
-| Option | Type | Default | Description |
-|---|---|---|---|
-| **Wake time** (`wake_time`) | time | *none* | Optional. When set, shifts the morning brightness ramp to target this time. Serves as the default for the `set_schedule` service. |
-| **Sleep time** (`sleep_time`) | time | *none* | Optional. When set, shifts the evening brightness ramp to target this time. Serves as the default for the `set_schedule` service. |
-
 ## Defaults at a glance
 
-
 ```yaml
+# General settings
+name: ALX
 adapt_mode: adapt_partial
 room_color_normalization: false
-min_color_temp: 2700        # warmest, used at night
-max_color_temp: 6500        # coolest, used at solar noon
-min_brightness: 1
-max_brightness: 100
-brightness_mode: natural
-color_mode: circadian
+
+# Daily cycle
 sunrise_event: sunrise
 sunset_event: sunset
 sunrise_offset_minutes: 0
@@ -115,8 +104,22 @@ morning_ramp_min: "0:20:00"
 morning_ramp_max: "1:30:00"
 evening_ramp_min: "1:00:00"
 evening_ramp_max: "4:00:00"
+
+# Brightness adaptation
+min_brightness: 1
+max_brightness: 100
+brightness_mode: natural
+
+# Color adaptation
+min_color_temp: 2700
+max_color_temp: 6500
+color_mode: circadian
+
+# Sleep mode
 sleep_color_temp: 1000
 sleep_brightness: 1
+
+# Updates
 transition: 45
 sleep_transition: 10
 interval: 90

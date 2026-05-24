@@ -35,8 +35,11 @@ export default defineConfig({
         {
           label: "Concepts",
           items: [
+            { label: "Daily cycle", slug: "guides/daily-cycle" },
             { label: "Solar events", slug: "guides/solar-events" },
             { label: "Brightness curves", slug: "guides/visualizations" },
+            { label: "Brightness adaptation", slug: "guides/brightness-adaptation" },
+            { label: "Color adaptation", slug: "guides/color-adaptation" },
             { label: "Manual control", slug: "guides/manual-control" },
             { label: "Sleep mode", slug: "guides/sleep-mode" },
           ],
@@ -46,6 +49,7 @@ export default defineConfig({
           items: [
             { label: "Controllers", slug: "guides/controllers" },
             { label: "Light customization", slug: "guides/light-customization" },
+            { label: "Control modes", slug: "guides/light-control-mode" },
             { label: "Light groups", slug: "guides/light-groups" },
           ],
         },
