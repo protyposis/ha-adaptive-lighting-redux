@@ -61,7 +61,7 @@ Sleep mode and manual control are independent layers:
 
 ### Wake-up routine
 
-Use a HA automation: turn the sleep-mode switch off at, say, 06:30. Lights will fade from sleep values to the curve values over the configured **sleep-mode toggle transition** (10 s by default).
+Use a Home Assistant automation: turn the sleep-mode switch off at, say, 06:30. Lights will fade from sleep values to the curve values over the configured **sleep-mode toggle transition** (10 s by default).
 
 ```yaml
 automation:

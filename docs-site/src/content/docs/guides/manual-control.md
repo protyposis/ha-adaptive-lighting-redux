@@ -24,7 +24,7 @@ The behavior after detection depends on the [adapt mode](../controllers/#general
 |---|---|
 | `adapt_all` | **Always adapt.** Manual changes are overwritten on the very next push (turn-on or interval tick). Useful when the user must never override a critical area. |
 | `adapt_partial` | **Default.** Pauses only the attribute(s) you actually set. If you only changed brightness, color temperature continues to adapt. If you changed both, both pause. |
-| `adapt_none` | **Pause everything** for that light. AL stops sending updates entirely until manual control is reset. |
+| `adapt_none` | **Pause everything** for that light. The adaptation stops sending updates entirely until manual control is reset. |
 
 ## How manual flags are reset
 

@@ -40,7 +40,7 @@ So a group containing *Living room* (controller A) and *Hallway* (controller B) 
 
 ## Why groups are not first-class
 
-A light group does not have a real `supported_color_modes` of its own; it advertises the union (or intersection, depending on HA version) of its members. Treating the group as one adaptive light would force AL to either pick the lowest-common-denominator capability or send commands that some members reject. Per-bulb subentries avoid that ambiguity completely.
+A light group does not have a real `supported_color_modes` of its own; it advertises the union (or intersection, depending on HA version) of its members. Treating the group as one adaptive light would force the adaptation engine to either pick the lowest-common-denominator capability or send commands that some members reject. Per-bulb subentries avoid that ambiguity completely.
 
 ## Removing a member
 
