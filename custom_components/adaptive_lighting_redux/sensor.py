@@ -16,6 +16,7 @@ from .const import (
     CONF_SLEEP_COLOR_TEMP,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
+    SUBENTRY_TYPE_CONTROLLER,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     WorkaroundType,
@@ -122,12 +123,17 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     controller: Controller = entry.runtime_data
+    controller_subentry = next(
+        (s for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_CONTROLLER), None
+    )
+    controller_subentry_id = controller_subentry.subentry_id if controller_subentry else None
 
     async_add_entities(
         [
             AdaptationBrightnessSensor(controller=controller, entry=entry),
             AdaptationColorTempSensor(controller=controller, entry=entry),
-        ]
+        ],
+        config_subentry_id=controller_subentry_id,
     )
 
     def _add_for_subentry(subentry: ConfigSubentry) -> None:
