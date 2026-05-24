@@ -10,6 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_BRIGHTNESS_MODE,
+    CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
@@ -25,19 +26,28 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_MORNING_RAMP_MIN,
     CONF_OVERRIDE_MAX_BRIGHTNESS,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
+    CONF_ROOM_COLOR_NORMALIZATION,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
+    CONF_SLEEP_TRANSITION,
+    CONF_SUNRISE_EVENT,
     CONF_SUNRISE_OFFSET_MINUTES,
+    CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
+    DEFAULT_COLOR_MODE,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
     DEFAULT_MAX_COLOR_TEMP,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MIN_COLOR_TEMP,
     DEFAULT_OFFSET_MINUTES,
+    DEFAULT_ROOM_COLOR_NORMALIZATION,
     DEFAULT_SLEEP_BRIGHTNESS,
     DEFAULT_SLEEP_COLOR_TEMP,
+    DEFAULT_SLEEP_TRANSITION,
+    DEFAULT_SUNRISE_EVENT,
+    DEFAULT_SUNSET_EVENT,
     DEFAULT_TRANSITION,
     DOMAIN,
     SUBENTRY_TYPE_CONTROLLER,
@@ -50,13 +60,11 @@ CONTROLLER_INPUT = {
     "general": {
         CONF_CONTROLLER_NAME: "Living Room",
         CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
+        CONF_ROOM_COLOR_NORMALIZATION: DEFAULT_ROOM_COLOR_NORMALIZATION,
     },
     "daily_cycle": {
-        CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
-        CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
-        CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
-        CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-        CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
+        CONF_SUNRISE_EVENT: str(DEFAULT_SUNRISE_EVENT),
+        CONF_SUNSET_EVENT: str(DEFAULT_SUNSET_EVENT),
         CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
         CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
         CONF_DAYLIGHT_MIN: {"hours": 8, "minutes": 0, "seconds": 0},
@@ -66,9 +74,20 @@ CONTROLLER_INPUT = {
         CONF_EVENING_RAMP_MIN: {"hours": 1, "minutes": 0, "seconds": 0},
         CONF_EVENING_RAMP_MAX: {"hours": 4, "minutes": 0, "seconds": 0},
     },
+    "brightness_adaptation": {
+        CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+        CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+        CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
+    },
+    "color_adaptation": {
+        CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+        CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+        CONF_COLOR_MODE: DEFAULT_COLOR_MODE,
+    },
     "sleep": {
         CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
         CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+        CONF_SLEEP_TRANSITION: DEFAULT_SLEEP_TRANSITION,
     },
     "timing": {
         CONF_TRANSITION: DEFAULT_TRANSITION,
@@ -80,13 +99,11 @@ _OPTIONS_SECTIONED = {
     "general": {
         CONF_CONTROLLER_NAME: "Living Room",
         CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
+        CONF_ROOM_COLOR_NORMALIZATION: DEFAULT_ROOM_COLOR_NORMALIZATION,
     },
     "daily_cycle": {
-        CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
-        CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
-        CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
-        CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-        CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
+        CONF_SUNRISE_EVENT: str(DEFAULT_SUNRISE_EVENT),
+        CONF_SUNSET_EVENT: str(DEFAULT_SUNSET_EVENT),
         CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
         CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
         CONF_DAYLIGHT_MIN: {"hours": 8, "minutes": 0, "seconds": 0},
@@ -96,9 +113,20 @@ _OPTIONS_SECTIONED = {
         CONF_EVENING_RAMP_MIN: {"hours": 1, "minutes": 0, "seconds": 0},
         CONF_EVENING_RAMP_MAX: {"hours": 4, "minutes": 0, "seconds": 0},
     },
+    "brightness_adaptation": {
+        CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
+        CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
+        CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
+    },
+    "color_adaptation": {
+        CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
+        CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
+        CONF_COLOR_MODE: DEFAULT_COLOR_MODE,
+    },
     "sleep": {
         CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
         CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
+        CONF_SLEEP_TRANSITION: DEFAULT_SLEEP_TRANSITION,
     },
     "timing": {
         CONF_TRANSITION: DEFAULT_TRANSITION,
@@ -119,13 +147,13 @@ def _light_subentry_input(
     else:
         assert isinstance(entity_id, str)
         light_value = entity_id
-    general: dict[str, str | int | list[str]] = {CONF_LIGHT_ENTITY_ID: light_value}
+    light: dict[str, str | int | list[str]] = {CONF_LIGHT_ENTITY_ID: light_value}
     overrides: dict[str, str | int | list[str]] = {}
     if override_min_brightness is not None:
         overrides[CONF_OVERRIDE_MIN_BRIGHTNESS] = override_min_brightness
     if override_max_brightness is not None:
         overrides[CONF_OVERRIDE_MAX_BRIGHTNESS] = override_max_brightness
-    return {"general": general, "overrides": overrides}
+    return {"light": light, "control_mode": {}, "manual_adjust": {}, "overrides": overrides}
 
 
 async def test_config_flow_shows_form(hass: HomeAssistant) -> None:
@@ -563,7 +591,7 @@ async def test_light_subentry_empty_pick_returns_error(hass: HomeAssistant) -> N
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={"general": {CONF_LIGHT_ENTITY_ID: []}, "overrides": {}},
+        user_input={"light": {CONF_LIGHT_ENTITY_ID: []}, "control_mode": {}, "manual_adjust": {}, "overrides": {}},
     )
 
     assert result.get("type") == FlowResultType.FORM
@@ -626,7 +654,9 @@ async def test_light_subentry_reconfigure_saves_flat_data(hass: HomeAssistant) -
     assert result.get("type") == FlowResultType.ABORT
     assert result.get("reason") == "reconfigure_successful"
     subentry = entry.subentries[subentry_id]
-    assert "general" not in subentry.data
+    assert "light" not in subentry.data
+    assert "control_mode" not in subentry.data
+    assert "manual_adjust" not in subentry.data
     assert "overrides" not in subentry.data
     assert subentry.data[CONF_LIGHT_ENTITY_ID] == "light.dining_room"
     assert subentry.data[CONF_OVERRIDE_MIN_BRIGHTNESS] == 5
@@ -766,7 +796,11 @@ async def test_reconfigure_flow_saves_changes(hass: HomeAssistant) -> None:
 
     updated = {
         **_OPTIONS_SECTIONED,
-        "daily_cycle": {**_OPTIONS_SECTIONED["daily_cycle"], CONF_MIN_BRIGHTNESS: 5, CONF_MAX_BRIGHTNESS: 80},
+        "brightness_adaptation": {
+            **_OPTIONS_SECTIONED["brightness_adaptation"],
+            CONF_MIN_BRIGHTNESS: 5,
+            CONF_MAX_BRIGHTNESS: 80,
+        },
     }
     result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=updated)
     assert result.get("type") == FlowResultType.ABORT

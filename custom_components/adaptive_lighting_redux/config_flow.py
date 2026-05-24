@@ -123,21 +123,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         ): selector.BooleanSelector(),
     }
 
-    daylight_fields: dict[object, object] = {
-        vol.Required(
-            CONF_MIN_COLOR_TEMP, default=d.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP)
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
-        vol.Required(
-            CONF_MAX_COLOR_TEMP, default=d.get(CONF_MAX_COLOR_TEMP, DEFAULT_MAX_COLOR_TEMP)
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
+    brightness_adaptation_fields: dict[object, object] = {
         vol.Required(
             CONF_MIN_BRIGHTNESS, default=d.get(CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS)
         ): selector.NumberSelector(
@@ -160,12 +146,32 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 translation_key="brightness_mode",
             )
         ),
+    }
+
+    color_adaptation_fields: dict[object, object] = {
+        vol.Required(
+            CONF_MIN_COLOR_TEMP, default=d.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(
+            CONF_MAX_COLOR_TEMP, default=d.get(CONF_MAX_COLOR_TEMP, DEFAULT_MAX_COLOR_TEMP)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
         vol.Required(CONF_COLOR_MODE, default=d.get(CONF_COLOR_MODE, DEFAULT_COLOR_MODE)): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=[e.value for e in ColorTemperatureMode],
                 translation_key="color_mode",
             )
         ),
+    }
+
+    daily_cycle_sun_fields: dict[object, object] = {
         vol.Optional(
             CONF_SUNRISE_EVENT,
             default=str(d.get(CONF_SUNRISE_EVENT, DEFAULT_SUNRISE_EVENT)),
@@ -227,6 +233,13 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
             )
         ),
+        vol.Required(
+            CONF_SLEEP_TRANSITION, default=d.get(CONF_SLEEP_TRANSITION, DEFAULT_SLEEP_TRANSITION)
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=300, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
     }
 
     daily_cycle_fields: dict[object, object] = {
@@ -267,13 +280,6 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 min=0, max=300, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
             )
         ),
-        vol.Required(
-            CONF_SLEEP_TRANSITION, default=d.get(CONF_SLEEP_TRANSITION, DEFAULT_SLEEP_TRANSITION)
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0, max=300, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
         vol.Required(CONF_INTERVAL, default=d.get(CONF_INTERVAL, DEFAULT_INTERVAL)): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 min=10, max=3600, step=10, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
@@ -285,10 +291,12 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         return vol.Schema(
             {
                 **general_fields,
-                **daylight_fields,
-                **daylight_control_fields,
-                **sleep_fields,
+                **daily_cycle_sun_fields,
                 **daily_cycle_fields,
+                **daylight_control_fields,
+                **brightness_adaptation_fields,
+                **color_adaptation_fields,
+                **sleep_fields,
                 **timing_fields,
             }
         )
@@ -297,8 +305,14 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         {
             vol.Required("general"): section(vol.Schema(general_fields), SectionConfig(collapsed=False)),
             vol.Required("daily_cycle"): section(
-                vol.Schema({**daylight_fields, **daylight_control_fields, **daily_cycle_fields}),
+                vol.Schema({**daily_cycle_fields, **daily_cycle_sun_fields, **daylight_control_fields}),
                 SectionConfig(collapsed=True),
+            ),
+            vol.Required("brightness_adaptation"): section(
+                vol.Schema(brightness_adaptation_fields), SectionConfig(collapsed=True)
+            ),
+            vol.Required("color_adaptation"): section(
+                vol.Schema(color_adaptation_fields), SectionConfig(collapsed=True)
             ),
             vol.Required("sleep"): section(vol.Schema(sleep_fields), SectionConfig(collapsed=True)),
             vol.Required("timing"): section(vol.Schema(timing_fields), SectionConfig(collapsed=True)),
@@ -316,16 +330,20 @@ def _light_subentry_schema(
     """Schema for per-light subentry configuration."""
     d = defaults or {}
     light_default = d.get(CONF_LIGHT_ENTITY_ID, [] if multiple else vol.UNDEFINED)
-    general_fields: dict[object, object] = {
+    light_fields: dict[object, object] = {
         vol.Required(CONF_LIGHT_ENTITY_ID, default=light_default): selector.EntitySelector(
             selector.EntitySelectorConfig(domain=LIGHT_DOMAIN, multiple=multiple)
         ),
+    }
+    control_mode_fields: dict[object, object] = {
         vol.Optional(CONF_WORKAROUND, default=d.get(CONF_WORKAROUND, WorkaroundType.AUTO)): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=[e.value for e in WorkaroundType],
                 translation_key="workaround",
             )
         ),
+    }
+    manual_adjust_fields: dict[object, object] = {
         vol.Optional(
             CONF_OVERRIDE_ADAPT_MODE,
             default=d.get(CONF_OVERRIDE_ADAPT_MODE, "controller"),
@@ -372,7 +390,9 @@ def _light_subentry_schema(
     }
     return vol.Schema(
         {
-            vol.Required("general"): section(vol.Schema(general_fields), SectionConfig(collapsed=False)),
+            vol.Required("light"): section(vol.Schema(light_fields), SectionConfig(collapsed=False)),
+            vol.Required("control_mode"): section(vol.Schema(control_mode_fields), SectionConfig(collapsed=True)),
+            vol.Required("manual_adjust"): section(vol.Schema(manual_adjust_fields), SectionConfig(collapsed=True)),
             vol.Required("overrides"): section(vol.Schema(override_fields), SectionConfig(collapsed=True)),
         }
     )
@@ -713,7 +733,18 @@ class LightSubentryFlow(ConfigSubentryFlow):
         return self.async_abort(reason="split_aborted")
 
 
-_SECTION_KEYS = {"general", "daily_cycle", "sleep", "timing", "overrides"}
+_SECTION_KEYS = {
+    "general",
+    "daily_cycle",
+    "brightness_adaptation",
+    "color_adaptation",
+    "sleep",
+    "timing",
+    "light",
+    "control_mode",
+    "manual_adjust",
+    "overrides",
+}
 
 
 def _flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:

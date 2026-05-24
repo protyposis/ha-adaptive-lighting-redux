@@ -18,36 +18,15 @@
               "room_color_normalization": "When on, lights sharing a Home Assistant area are limited to a color temperature all of them can reach, so they look the same. Lights must be assigned to areas for this to work."
             }
           },
-          "daylight": {
-            "name": "Daylight transitions",
+          "daily_cycle": {
+            "name": "Daily cycle",
             "data": {
-              "min_color_temp": "Night color temperature (K)",
-              "max_color_temp": "Midday color temperature (K)",
-              "min_brightness": "Minimum brightness",
-              "max_brightness": "Maximum brightness",
-              "brightness_mode": "Brightness curve",
-              "color_mode": "Color temperature curve",
+              "wake_time": "Wake time",
+              "sleep_time": "Sleep time",
               "sunrise_event": "Sunrise anchor event",
               "sunset_event": "Sunset anchor event",
               "sunrise_offset_minutes": "Sunrise offset",
-              "sunset_offset_minutes": "Sunset offset"
-            },
-            "data_description": {
-              "min_color_temp": "Warmest (most amber) color used at night. Typical values: 1800–2700 K.",
-              "max_color_temp": "Coolest (most white) color used at midday. Typical values: 5000–6500 K.",
-              "min_brightness": "Lowest brightness AL will ever set. Used at night or in sleep mode.",
-              "max_brightness": "Highest brightness AL will ever set. Usually 100%.",
-              "brightness_mode": "Controls how quickly brightness ramps up after sunrise and down after sunset.",
-              "color_mode": "Controls whether color temperature follows the sun's elevation angle or a time-based dawn-to-dusk schedule.",
-              "sunrise_event": "Solar event used as the morning anchor (drives brightness curve start).",
-              "sunset_event": "Solar event used as the evening anchor (drives brightness curve end).",
-              "sunrise_offset_minutes": "Shift the sunrise anchor earlier (negative) or later (positive). In minutes.",
-              "sunset_offset_minutes": "Shift the sunset anchor earlier (negative) or later (positive). In minutes."
-            }
-          },
-          "daylight_control": {
-            "name": "Daylight Control",
-            "data": {
+              "sunset_offset_minutes": "Sunset offset",
               "daylight_min": "Minimum daylight length",
               "daylight_max": "Maximum daylight length",
               "morning_ramp_min": "Morning ramp minimum",
@@ -56,47 +35,68 @@
               "evening_ramp_max": "Evening ramp maximum"
             },
             "data_description": {
-              "daylight_min": "Shortest daylight period this controller may use. Paired with the daylight maximum.",
-              "daylight_max": "Longest daylight period this controller may use. Paired with the daylight minimum.",
-              "morning_ramp_min": "Shortest sunrise-to-daytime ramp. Paired with the morning ramp maximum.",
-              "morning_ramp_max": "Longest sunrise-to-daytime ramp. Paired with the morning ramp minimum.",
-              "evening_ramp_min": "Shortest daytime-to-night ramp. Paired with the evening ramp maximum.",
-              "evening_ramp_max": "Longest daytime-to-night ramp. Paired with the evening ramp minimum."
+              "wake_time": "Optional time to shift the morning brightness ramp to. Leave empty to follow the solar sunrise anchor.",
+              "sleep_time": "Optional time to shift the evening brightness ramp to. Leave empty to follow the solar sunset anchor.",
+              "sunrise_event": "Solar event used as the morning anchor — drives the start of the brightness and color curves.",
+              "sunset_event": "Solar event used as the evening anchor — drives the end of the brightness and color curves.",
+              "sunrise_offset_minutes": "Shift the sunrise anchor earlier (negative) or later (positive). In minutes.",
+              "sunset_offset_minutes": "Shift the sunset anchor earlier (negative) or later (positive). In minutes.",
+              "daylight_min": "Shortest synthesized sunrise-to-sunset window. Used to lengthen very short winter days.",
+              "daylight_max": "Longest synthesized sunrise-to-sunset window. Used to cap very long summer days.",
+              "morning_ramp_min": "Shortest dawn-to-sunrise ramp. Used to lengthen very short morning twilight.",
+              "morning_ramp_max": "Longest dawn-to-sunrise ramp. Used to cap very long morning twilight.",
+              "evening_ramp_min": "Shortest sunset-to-dusk ramp. Used to lengthen very short evening twilight.",
+              "evening_ramp_max": "Longest sunset-to-dusk ramp. Used to cap very long evening twilight."
+            }
+          },
+          "brightness_adaptation": {
+            "name": "Brightness adaptation",
+            "data": {
+              "min_brightness": "Minimum brightness",
+              "max_brightness": "Maximum brightness",
+              "brightness_mode": "Brightness curve"
+            },
+            "data_description": {
+              "min_brightness": "Lowest brightness the adaptation will ever set. Used at night and in sleep mode.",
+              "max_brightness": "Highest brightness the adaptation will ever set. Usually 100%.",
+              "brightness_mode": "Controls how brightness ramps up after sunrise and down after sunset."
+            }
+          },
+          "color_adaptation": {
+            "name": "Color adaptation",
+            "data": {
+              "min_color_temp": "Night color temperature (K)",
+              "max_color_temp": "Midday color temperature (K)",
+              "color_mode": "Color temperature curve"
+            },
+            "data_description": {
+              "min_color_temp": "Warmest (most amber) color used at night. Typical values: 1800–2700 K.",
+              "max_color_temp": "Coolest (most white) color used at midday. Typical values: 5000–6500 K.",
+              "color_mode": "Controls whether color temperature follows the sun's elevation angle or a time-based dawn-to-dusk schedule."
             }
           },
           "sleep": {
             "name": "Sleep mode",
             "data": {
-              "sleep_color_temp": "Sleep color temperature (K)",
-              "sleep_brightness": "Sleep brightness"
+              "sleep_color_temp": "Color temperature (K)",
+              "sleep_brightness": "Brightness",
+              "sleep_transition": "Toggle transition"
             },
             "data_description": {
-              "sleep_color_temp": "Color temperature used while Sleep Mode is active. Should be very warm (amber). Typical: 1000 K.",
-              "sleep_brightness": "Brightness used while Sleep Mode is active. Should be very low."
-            }
-          },
-          "daily_cycle": {
-            "name": "Daily Cycle",
-            "data": {
-              "wake_time": "Wake Time",
-              "sleep_time": "Sleep Time"
-            },
-            "data_description": {
-              "wake_time": "Optional time to shift the morning brightness ramp to. Clears automatically when reached.",
-              "sleep_time": "Optional time to shift the evening brightness ramp to. Clears automatically when reached."
+              "sleep_color_temp": "Color temperature used while active. Should be very warm (amber). Typical: 1000 K.",
+              "sleep_brightness": "Brightness used while active. Should be very low.",
+              "sleep_transition": "How long lights take to fade in or out when toggled on or off, in seconds. Kept short by default so the toggle feels responsive."
             }
           },
           "timing": {
-            "name": "Updates",
+            "name": "Adaptation timing",
             "data": {
-              "transition": "Transition duration",
-              "sleep_transition": "Sleep-mode toggle transition",
-              "interval": "Update interval"
+              "interval": "Update interval",
+              "transition": "Transition duration"
             },
             "data_description": {
-              "transition": "How long lights take to blend from one value to the next, in seconds. Higher values = smoother but slower.",
-              "sleep_transition": "How long lights take to fade in or out when sleep mode is toggled on or off, in seconds. Kept short by default so the toggle feels responsive.",
-              "interval": "How often AL recalculates and pushes new values to lights, in seconds. Lower = more precise tracking."
+              "interval": "How often the adaptation recalculates and pushes new values to lights, in seconds.",
+              "transition": "How long lights take to blend from one value to the next, in seconds."
             }
           }
         }
@@ -133,36 +133,15 @@
               "room_color_normalization": "When on, lights sharing a Home Assistant area are limited to a color temperature all of them can reach, so they look the same. Lights must be assigned to areas for this to work."
             }
           },
-          "daylight": {
-            "name": "Daylight transitions",
+          "daily_cycle": {
+            "name": "Daily cycle",
             "data": {
-              "min_color_temp": "Night color temperature (K)",
-              "max_color_temp": "Midday color temperature (K)",
-              "min_brightness": "Minimum brightness",
-              "max_brightness": "Maximum brightness",
-              "brightness_mode": "Brightness curve",
-              "color_mode": "Color temperature curve",
+              "wake_time": "Wake time",
+              "sleep_time": "Sleep time",
               "sunrise_event": "Sunrise anchor event",
               "sunset_event": "Sunset anchor event",
               "sunrise_offset_minutes": "Sunrise offset",
-              "sunset_offset_minutes": "Sunset offset"
-            },
-            "data_description": {
-              "min_color_temp": "Warmest (most amber) color used at night. Typical values: 1800–2700 K.",
-              "max_color_temp": "Coolest (most white) color used at midday. Typical values: 5000–6500 K.",
-              "min_brightness": "Lowest brightness AL will ever set. Used at night or in sleep mode.",
-              "max_brightness": "Highest brightness AL will ever set. Usually 100%.",
-              "brightness_mode": "Controls how quickly brightness ramps up after sunrise and down after sunset.",
-              "color_mode": "Controls whether color temperature follows the sun's elevation angle or a time-based dawn-to-dusk schedule.",
-              "sunrise_event": "Solar event used as the morning anchor (drives brightness curve start).",
-              "sunset_event": "Solar event used as the evening anchor (drives brightness curve end).",
-              "sunrise_offset_minutes": "Shift the sunrise anchor earlier (negative) or later (positive). In minutes.",
-              "sunset_offset_minutes": "Shift the sunset anchor earlier (negative) or later (positive). In minutes."
-            }
-          },
-          "daylight_control": {
-            "name": "Daylight Control",
-            "data": {
+              "sunset_offset_minutes": "Sunset offset",
               "daylight_min": "Minimum daylight length",
               "daylight_max": "Maximum daylight length",
               "morning_ramp_min": "Morning ramp minimum",
@@ -171,47 +150,68 @@
               "evening_ramp_max": "Evening ramp maximum"
             },
             "data_description": {
-              "daylight_min": "Shortest daylight period this controller may use. Paired with the daylight maximum.",
-              "daylight_max": "Longest daylight period this controller may use. Paired with the daylight minimum.",
-              "morning_ramp_min": "Shortest sunrise-to-daytime ramp. Paired with the morning ramp maximum.",
-              "morning_ramp_max": "Longest sunrise-to-daytime ramp. Paired with the morning ramp minimum.",
-              "evening_ramp_min": "Shortest daytime-to-night ramp. Paired with the evening ramp maximum.",
-              "evening_ramp_max": "Longest daytime-to-night ramp. Paired with the evening ramp minimum."
+              "wake_time": "Optional time to shift the morning brightness ramp to. Leave empty to follow the solar sunrise anchor.",
+              "sleep_time": "Optional time to shift the evening brightness ramp to. Leave empty to follow the solar sunset anchor.",
+              "sunrise_event": "Solar event used as the morning anchor — drives the start of the brightness and color curves.",
+              "sunset_event": "Solar event used as the evening anchor — drives the end of the brightness and color curves.",
+              "sunrise_offset_minutes": "Shift the sunrise anchor earlier (negative) or later (positive). In minutes.",
+              "sunset_offset_minutes": "Shift the sunset anchor earlier (negative) or later (positive). In minutes.",
+              "daylight_min": "Shortest synthesized sunrise-to-sunset window. Used to lengthen very short winter days.",
+              "daylight_max": "Longest synthesized sunrise-to-sunset window. Used to cap very long summer days.",
+              "morning_ramp_min": "Shortest dawn-to-sunrise ramp. Used to lengthen very short morning twilight.",
+              "morning_ramp_max": "Longest dawn-to-sunrise ramp. Used to cap very long morning twilight.",
+              "evening_ramp_min": "Shortest sunset-to-dusk ramp. Used to lengthen very short evening twilight.",
+              "evening_ramp_max": "Longest sunset-to-dusk ramp. Used to cap very long evening twilight."
+            }
+          },
+          "brightness_adaptation": {
+            "name": "Brightness adaptation",
+            "data": {
+              "min_brightness": "Minimum brightness",
+              "max_brightness": "Maximum brightness",
+              "brightness_mode": "Brightness curve"
+            },
+            "data_description": {
+              "min_brightness": "Lowest brightness the adaptation will ever set. Used at night and in sleep mode.",
+              "max_brightness": "Highest brightness the adaptation will ever set. Usually 100%.",
+              "brightness_mode": "Controls how brightness ramps up after sunrise and down after sunset."
+            }
+          },
+          "color_adaptation": {
+            "name": "Color adaptation",
+            "data": {
+              "min_color_temp": "Night color temperature (K)",
+              "max_color_temp": "Midday color temperature (K)",
+              "color_mode": "Color temperature curve"
+            },
+            "data_description": {
+              "min_color_temp": "Warmest (most amber) color used at night. Typical values: 1800–2700 K.",
+              "max_color_temp": "Coolest (most white) color used at midday. Typical values: 5000–6500 K.",
+              "color_mode": "Controls whether color temperature follows the sun's elevation angle or a time-based dawn-to-dusk schedule."
             }
           },
           "sleep": {
             "name": "Sleep mode",
             "data": {
-              "sleep_color_temp": "Sleep color temperature (K)",
-              "sleep_brightness": "Sleep brightness"
+              "sleep_color_temp": "Color temperature (K)",
+              "sleep_brightness": "Brightness",
+              "sleep_transition": "Toggle transition"
             },
             "data_description": {
-              "sleep_color_temp": "Color temperature used while Sleep Mode is active. Should be very warm (amber). Typical: 1000 K.",
-              "sleep_brightness": "Brightness used while Sleep Mode is active. Should be very low."
-            }
-          },
-          "daily_cycle": {
-            "name": "Daily Cycle",
-            "data": {
-              "wake_time": "Wake Time",
-              "sleep_time": "Sleep Time"
-            },
-            "data_description": {
-              "wake_time": "Optional time to shift the morning brightness ramp to. Clears automatically when reached.",
-              "sleep_time": "Optional time to shift the evening brightness ramp to. Clears automatically when reached."
+              "sleep_color_temp": "Color temperature used while active. Should be very warm (amber). Typical: 1000 K.",
+              "sleep_brightness": "Brightness used while active. Should be very low.",
+              "sleep_transition": "How long lights take to fade in or out when toggled on or off, in seconds. Kept short by default so the toggle feels responsive."
             }
           },
           "timing": {
-            "name": "Updates",
+            "name": "Adaptation timing",
             "data": {
-              "transition": "Transition duration",
-              "sleep_transition": "Sleep-mode toggle transition",
-              "interval": "Update interval"
+              "interval": "Update interval",
+              "transition": "Transition duration"
             },
             "data_description": {
-              "transition": "How long lights take to blend from one value to the next, in seconds. Higher values = smoother but slower.",
-              "sleep_transition": "How long lights take to fade in or out when sleep mode is toggled on or off, in seconds. Kept short by default so the toggle feels responsive.",
-              "interval": "How often AL recalculates and pushes new values to lights, in seconds. Lower = more precise tracking."
+              "interval": "How often the adaptation recalculates and pushes new values to lights, in seconds.",
+              "transition": "How long lights take to blend from one value to the next, in seconds."
             }
           }
         }
@@ -252,15 +252,27 @@
           "title": "Add lights",
           "description": "Choose one or more lights to control with this controller. Each light can only belong to one controller at a time. Light groups are expanded to their member lights automatically. Any overrides you set below are applied to every selected light, and each light can be reconfigured individually afterwards from the integration page.",
           "sections": {
-            "general": {
-              "name": "General",
+            "light": {
+              "name": "Light",
               "data": {
-                "light_entity_id": "Lights",
-                "workaround": "Control mode",
+                "light_entity_id": "Lights"
+              }
+            },
+            "control_mode": {
+              "name": "Control mode",
+              "data": {
+                "workaround": "Control mode"
+              },
+              "data_description": {
+                "workaround": "Only change this if auto-detection picks the wrong control mode or the lights have known compatibility issues."
+              }
+            },
+            "manual_adjust": {
+              "name": "When you adjust this light manually",
+              "data": {
                 "override_adapt_mode": "When you adjust this light manually…"
               },
               "data_description": {
-                "workaround": "Only change this if auto-detection picks the wrong control mode or the lights have known compatibility issues.",
                 "override_adapt_mode": "Overrides the controller's manual-control behavior for the selected lights. Leave empty to use the controller value."
               }
             },
@@ -284,15 +296,27 @@
         "reconfigure": {
           "title": "Edit light",
           "sections": {
-            "general": {
-              "name": "General",
+            "light": {
+              "name": "Light",
               "data": {
-                "light_entity_id": "Light",
-                "workaround": "Control mode",
+                "light_entity_id": "Light"
+              }
+            },
+            "control_mode": {
+              "name": "Control mode",
+              "data": {
+                "workaround": "Control mode"
+              },
+              "data_description": {
+                "workaround": "Only change this if auto-detection picks the wrong control mode or the light has known compatibility issues."
+              }
+            },
+            "manual_adjust": {
+              "name": "When you adjust this light manually",
+              "data": {
                 "override_adapt_mode": "When you adjust this light manually…"
               },
               "data_description": {
-                "workaround": "Only change this if auto-detection picks the wrong control mode or the light has known compatibility issues.",
                 "override_adapt_mode": "Overrides the controller's manual-control behavior for this light only. Leave empty to use the controller value."
               }
             },
