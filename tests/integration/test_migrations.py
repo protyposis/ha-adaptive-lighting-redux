@@ -1,16 +1,18 @@
-"""Integration test for entry migration m001 (unique_id prefix unification)."""
+"""Integration tests for entry migrations m001 and m002."""
 
 from __future__ import annotations
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.const import (
     CONF_CONTROLLER_NAME,
     DOMAIN,
+    SUBENTRY_TYPE_CONTROLLER,
 )
 
 
@@ -18,7 +20,7 @@ from custom_components.adaptive_lighting_redux.const import (
 async def test_m001_rewrites_legacy_switch_unique_ids(hass: HomeAssistant) -> None:
     """Pre-migration unique_ids alx_controller_<title> / alx_sleep_mode_<title>
     are rewritten to <entry_id>_controller / <entry_id>_sleep_mode and the
-    entry's minor_version is bumped to 1."""
+    entry's minor_version is bumped to 2."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Living Room",
@@ -36,7 +38,7 @@ async def test_m001_rewrites_legacy_switch_unique_ids(hass: HomeAssistant) -> No
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.minor_version == 1
+    assert entry.minor_version == 2
     assert entry.state is ConfigEntryState.LOADED
 
     updated_controller = registry.async_get(legacy_controller.entity_id)
@@ -63,7 +65,7 @@ async def test_m001_is_idempotent_when_no_legacy_entities(hass: HomeAssistant) -
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.minor_version == 1
+    assert entry.minor_version == 2
     assert entry.state is ConfigEntryState.LOADED
 
 
@@ -83,5 +85,46 @@ async def test_m001_skipped_when_already_migrated(hass: HomeAssistant) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.minor_version == 1
+    assert entry.minor_version == 2
     assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.asyncio
+async def test_m002_removes_stale_none_controller_subentry(hass: HomeAssistant) -> None:
+    """Controller device loses the stale None membership but keeps controller subentry membership."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Office",
+        data={CONF_CONTROLLER_NAME: "Office"},
+        options={},
+        version=1,
+        minor_version=1,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_CONTROLLER,
+                "title": "Controller",
+                "data": {},
+                "unique_id": None,
+            }
+        ],
+    )
+    entry.add_to_hass(hass)
+
+    device_reg = dr.async_get(hass)
+    stale_device = device_reg.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        config_subentry_id=None,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name="Office controller device",
+    )
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    migrated = device_reg.async_get(stale_device.id)
+    assert migrated is not None
+    subentries = migrated.config_entries_subentries.get(entry.entry_id, set())
+    assert None not in subentries
+    controller_subentry = next(iter(entry.subentries.values()))
+    assert controller_subentry.subentry_id in subentries
+    assert entry.minor_version == 2

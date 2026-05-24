@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from ._types import Migration
 from .m001_unique_id_prefix import MIGRATION as M001
+from .m002_remove_null_device_subentry import MIGRATION as M002
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -30,7 +31,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 # Ordered list of migrations. Append new ones; delete obsolete ones.
-_MIGRATIONS: tuple[Migration, ...] = (M001,)
+_MIGRATIONS: tuple[Migration, ...] = (M001, M002)
 
 
 async def async_apply_migrations(hass: HomeAssistant, entry: ConfigEntry) -> bool:
