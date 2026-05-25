@@ -203,6 +203,8 @@ class Controller:
         self._interval_unsubscriber: _Unsub | None = None
         self._current_interval_seconds: int | None = None
         self._last_options_snapshot: dict[str, object] = {}
+        self._runtime_options: RuntimeOptions | None = None
+        self._configured_schedule_times: tuple[time | None, time | None] | None = None
         self._solar_events: SolarEvents | None = None
         self._daylight_window_real: DaylightWindow | None = None
         self._daylight_window_user: DaylightWindow | None = None
@@ -550,6 +552,8 @@ class Controller:
             await self._async_update_schedule_override(cleared_override, arm_timers=False)
 
         self.hass.config_entries.async_update_entry(self.entry, options=new_options)
+        self._invalidate_runtime_options_cache()
+        self._invalidate_configured_schedule_times_cache()
 
     async def _async_update_schedule_override(self, new_override: ScheduleOverride, *, arm_timers: bool = True) -> None:
         if new_override == self._schedule_override:
@@ -872,10 +876,11 @@ class Controller:
 
     async def async_get_current_adaptive_values(self, entity_id: str) -> AdaptiveValues | None:
         now = dt_util.utcnow()
+        runtime = self._snapshot_runtime_options()
         sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
         sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         light = self._lights.get(entity_id)
-        shared = SunTracker(self._get_curve_config()).compute_from_position(
+        shared = SunTracker(runtime.curve_config).compute_from_position(
             sun_pos,
             sun_elevation_deg,
             now=now,
@@ -920,9 +925,9 @@ class Controller:
             return None, None
 
     def get_curve_config(self) -> CurveConfig:
-        return self._get_curve_config()
+        return self._snapshot_runtime_options().curve_config
 
-    def _get_curve_config(self) -> CurveConfig:
+    def _build_curve_config(self) -> CurveConfig:
         options = self.entry.options
         return CurveConfig(
             min_color_temp=int(options.get(CONF_MIN_COLOR_TEMP, DEFAULT_MIN_COLOR_TEMP)),
@@ -936,14 +941,25 @@ class Controller:
         )
 
     def _snapshot_runtime_options(self) -> RuntimeOptions:
+        if self._runtime_options is None:
+            self._runtime_options = self._build_runtime_options()
+        return self._runtime_options
+
+    def _build_runtime_options(self) -> RuntimeOptions:
         options = self.entry.options
         return RuntimeOptions(
             transition=int(options.get(CONF_TRANSITION, DEFAULT_TRANSITION)),
             adapt_mode_default=coerce_adapt_mode(options.get(CONF_ADAPT_MODE, DEFAULT_ADAPT_MODE)),
             sleep_brightness_pct=int(options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
             sleep_color_temp=int(options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
-            curve_config=self._get_curve_config(),
+            curve_config=self._build_curve_config(),
         )
+
+    def _invalidate_runtime_options_cache(self) -> None:
+        self._runtime_options = None
+
+    def _invalidate_configured_schedule_times_cache(self) -> None:
+        self._configured_schedule_times = None
 
     def get_adapt_mode(self, entity_id: str) -> AdaptMode:
         """Return effective adapt mode for a light."""
@@ -1041,6 +1057,8 @@ class Controller:
         if new_options == self._last_options_snapshot:
             return
         self._last_options_snapshot = new_options
+        self._invalidate_runtime_options_cache()
+        self._invalidate_configured_schedule_times_cache()
         self._invalidate_room_clamp_cache()
         self.hass.async_create_task(self._async_refresh_solar_events())
         new_interval = int(new_options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
@@ -1086,22 +1104,39 @@ class Controller:
         if tzinfo is None:
             return None
         now_local = dt_util.now().astimezone(tzinfo)
+        config_wake, config_sleep = self._get_configured_schedule_times()
 
-        def _resolve_time(override: time | None, config_key: str) -> time | None:
-            if override is not None:
-                return override
-            raw = self.entry.options.get(config_key)
-            if raw is None:
-                return None
-            return time.fromisoformat(raw)
+        wake_time = self._schedule_override.wake_time or config_wake
+        sleep_time = self._schedule_override.sleep_time or config_sleep
 
         return apply_brightness_ramp_overrides(
             window,
-            _resolve_time(self._schedule_override.wake_time, CONF_WAKE_TIME),
-            _resolve_time(self._schedule_override.sleep_time, CONF_SLEEP_TIME),
+            wake_time,
+            sleep_time,
             now_local,
             tzinfo,
         )
+
+    def _get_configured_schedule_times(self) -> tuple[time | None, time | None]:
+        if self._configured_schedule_times is None:
+            self._configured_schedule_times = (
+                self._parse_config_time(CONF_WAKE_TIME),
+                self._parse_config_time(CONF_SLEEP_TIME),
+            )
+        return self._configured_schedule_times
+
+    def _parse_config_time(self, config_key: str) -> time | None:
+        raw = self.entry.options.get(config_key)
+        if raw is None:
+            return None
+        if isinstance(raw, time):
+            return raw
+        if isinstance(raw, str):
+            try:
+                return time.fromisoformat(raw)
+            except ValueError:
+                return None
+        return None
 
     def _on_schedule_override_changed(self, _event: ScheduleOverrideChanged) -> None:
         self.hass.async_create_task(self._async_refresh_solar_events())
@@ -1135,7 +1170,7 @@ class Controller:
     def _on_controller_tick(self, event: ControllerTick) -> None:
         runtime = self._snapshot_runtime_options()
         for entity_id, light in self._lights.items():
-            if not light.is_on:
+            if not light.is_on or not self._is_enabled(entity_id):
                 continue
             self.hass.async_create_task(self._async_apply_tick(entity_id, light, event, runtime))
 
@@ -1236,10 +1271,10 @@ class Controller:
         """Compute solar events and fire a ControllerTick."""
 
         async def _fire() -> None:
-            transition = int(self.entry.options.get(CONF_TRANSITION, DEFAULT_TRANSITION))
+            runtime = self._snapshot_runtime_options()
             sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
             sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-            shared_values = SunTracker(self._get_curve_config()).compute_from_position(
+            shared_values = SunTracker(runtime.curve_config).compute_from_position(
                 sun_pos,
                 sun_elevation_deg,
                 now=now,
@@ -1251,7 +1286,7 @@ class Controller:
                 ControllerTick(
                     now=now,
                     solar_events=self._solar_events,
-                    transition=transition,
+                    transition=runtime.transition,
                     sun_position=sun_pos,
                     sun_elevation_deg=sun_elevation_deg,
                     daylight_window_user=self._daylight_window_user,

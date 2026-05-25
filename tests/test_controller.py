@@ -32,6 +32,8 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_OVERRIDE_MAX_BRIGHTNESS,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_SLEEP_TIME,
+    CONF_TRANSITION,
+    CONF_WAKE_TIME,
     CONF_WORKAROUND,
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
@@ -1119,6 +1121,63 @@ async def test_async_apply_tick_uses_shared_adaptive_values() -> None:
         await controller._async_apply_tick("light.test", light, tick, controller._snapshot_runtime_options())
 
     mock_compute.assert_not_called()
+
+
+def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None:
+    controller = Controller(make_hass(), make_entry())
+    enabled = make_managed_light("light.enabled", is_on=True)
+    disabled = make_managed_light("light.disabled", is_on=True)
+    controller._lights["light.enabled"] = enabled
+    controller._lights["light.disabled"] = disabled
+    tick = ControllerTick(
+        now=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        solar_events=make_solar_events(),
+        transition=30,
+        sun_position=0.5,
+        sun_elevation_deg=45.0,
+        daylight_window_user=None,
+        shared_adaptive_values=AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.5),
+    )
+
+    with (
+        patch.object(controller, "_is_enabled", side_effect=lambda eid: eid == "light.enabled"),
+        patch.object(controller, "_async_apply_tick", AsyncMock()) as apply_tick,
+    ):
+        controller._on_controller_tick(tick)
+
+    apply_tick.assert_called_once()
+    assert apply_tick.call_args.args[0] == "light.enabled"
+
+
+def test_runtime_options_cache_invalidates_on_controller_config_update() -> None:
+    entry = make_entry(options={CONF_TRANSITION: 10})
+    controller = Controller(make_hass(), entry)
+
+    first = controller._snapshot_runtime_options()
+    assert first.transition == 10
+
+    object.__setattr__(entry, "options", {CONF_TRANSITION: 20})
+    controller._on_controller_config_updated(ControllerConfigUpdated())
+
+    second = controller._snapshot_runtime_options()
+    assert second.transition == 20
+    assert second is not first
+
+
+def test_configured_schedule_times_are_cached_until_config_update() -> None:
+    entry = make_entry(options={CONF_WAKE_TIME: "07:00:00", CONF_SLEEP_TIME: "23:00:00"})
+    controller = Controller(make_hass(), entry)
+
+    with patch.object(controller, "_parse_config_time", wraps=controller._parse_config_time) as parse_time:
+        assert controller._get_configured_schedule_times() == (time(7, 0), time(23, 0))
+        assert controller._get_configured_schedule_times() == (time(7, 0), time(23, 0))
+        assert parse_time.call_count == 2
+
+        object.__setattr__(entry, "options", {CONF_WAKE_TIME: "08:00:00", CONF_SLEEP_TIME: "22:00:00"})
+        controller._on_controller_config_updated(ControllerConfigUpdated())
+
+        assert controller._get_configured_schedule_times() == (time(8, 0), time(22, 0))
+        assert parse_time.call_count == 4
 
 
 @pytest.mark.asyncio
