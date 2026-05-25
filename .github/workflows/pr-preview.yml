@@ -83,10 +83,12 @@ jobs:
           check_job "HA 2026.5.1 (Python 3.14.2)" || VERIFIED=false
           check_job "hassfest" || VERIFIED=false
 
-          echo "verified=$VERIFIED" >> "$GITHUB_OUTPUT"
-          echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
-          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
-          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          {
+            echo "verified=$VERIFIED"
+            echo "pr_number=$PR_NUM"
+            echo "head_sha=$HEAD_SHA"
+            echo "short_sha=$SHORT_SHA"
+          } >> "$GITHUB_OUTPUT"
 
   create-preview:
     name: create-preview

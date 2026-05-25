@@ -52,24 +52,27 @@ jobs:
           fi
 
           # Find PRs with preview releases
-          TAG_PRS=$(gh release list --limit 500 --json tagName -q '.[].tagName' \
-            | grep -oE '^v0\.0\.0-pr\.[0-9]+\.' \
+          TAG_PRS=$(gh release list --limit 500 --json tagName \
+            -q '.[].tagName' | grep -oE '^v0\.0\.0-pr\.[0-9]+\.' \
             | grep -oE '[0-9]+' \
             | sort -u || true)
 
           # Find PRs with doc preview directories
           git fetch origin gh-pages --depth=1 2>/dev/null || true
-          DOC_PRS=$(git ls-tree --name-only origin/gh-pages dev-previews/ 2>/dev/null \
-            | grep -oE '^dev-previews/pr-[0-9]+$' \
+          DOC_PRS=$(git ls-tree --name-only origin/gh-pages dev-previews/ \
+            2>/dev/null | grep -oE '^dev-previews/pr-[0-9]+$' \
             | grep -oE '[0-9]+$' \
             | sort -u || true)
 
-          ALL_PRS=$(printf '%s\n%s\n' "$TAG_PRS" "$DOC_PRS" | sort -u | grep -v '^$' || true)
+          ALL_PRS=$(printf '%s\n%s\n' "$TAG_PRS" "$DOC_PRS" \
+            | sort -u | grep -v '^$' || true)
 
           ORPHANS=""
           for pr in $ALL_PRS; do
-            STATE=$(gh pr view "$pr" --json state -q .state 2>/dev/null || echo "DELETED")
-            if [[ "$STATE" == "CLOSED" || "$STATE" == "MERGED" || "$STATE" == "DELETED" ]]; then
+            STATE=$(gh pr view "$pr" --json state -q .state 2>/dev/null \
+              || echo "DELETED")
+            if [[ "$STATE" == "CLOSED" || "$STATE" == "MERGED" \
+              || "$STATE" == "DELETED" ]]; then
               ORPHANS="$ORPHANS $pr"
             fi
           done
@@ -96,8 +99,10 @@ jobs:
           COUNT=$(echo "$TARGET_PRS" | wc -w)
           echo "Target count: $COUNT"
 
-          if [[ "$COUNT" -gt 50 && "${{ inputs.confirm_large_sweep }}" != "yes" ]]; then
-            echo "ERROR: $COUNT PRs targeted but confirm_large_sweep is not 'yes'. Aborting for safety."
+          if [[ "$COUNT" -gt 50 && \
+            "${{ inputs.confirm_large_sweep }}" != "yes" ]]; then
+            echo "ERROR: too many PRs targeted."
+            echo "confirm_large_sweep=yes required."
             echo "Re-run with confirm_large_sweep=yes to proceed."
             exit 1
           fi
@@ -116,8 +121,8 @@ jobs:
           fi
 
           for pr in $TARGET_PRS; do
-            for tag in $(gh release list --limit 500 --json tagName -q '.[].tagName' \
-              | grep "^v0\.0\.0-pr\.${pr}\." || true); do
+            for tag in $(gh release list --limit 500 --json tagName \
+              -q '.[].tagName' | grep "^v0\.0\.0-pr\.${pr}\." || true); do
               if [[ "${{ inputs.dry_run }}" == "true" ]]; then
                 echo "[DRY-RUN] Would delete release/tag: $tag"
               else
@@ -140,13 +145,13 @@ jobs:
             exit 0
           fi
 
-          git clone --branch gh-pages --depth=1 \
-            "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" \
-            gh-pages-checkout
+          REPO_URL="https://x-access-token:${GITHUB_TOKEN}@github.com/"
+          REPO_URL+="${{ github.repository }}.git"
+          git clone --branch gh-pages --depth=1 "$REPO_URL" gh-pages-checkout
 
           cd gh-pages-checkout
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
 
           REMOVED=""
           for pr in $TARGET_PRS; do
@@ -180,7 +185,8 @@ jobs:
           fi
 
           for pr in $TARGET_PRS; do
-            STATE=$(gh pr view "$pr" --json state -q .state 2>/dev/null || echo "DELETED")
+            STATE=$(gh pr view "$pr" --json state -q .state 2>/dev/null \
+              || echo "DELETED")
             if [[ "$STATE" == "DELETED" ]]; then
               echo "PR #$pr is deleted — skipping comment"
               continue
@@ -188,7 +194,7 @@ jobs:
             BODY="Preview release deleted (PR closed)."
             gh pr comment "$pr" --edit-last --body "$BODY" 2>/dev/null \
               || gh pr comment "$pr" --body "$BODY" 2>/dev/null \
-              || echo "Warning: could not update comment for PR #$pr (non-fatal)"
+              || echo "Warning: could not update PR #$pr comment"
           done
 
       - name: Summary log

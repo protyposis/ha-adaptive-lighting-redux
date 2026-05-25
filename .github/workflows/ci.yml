@@ -151,7 +151,7 @@ jobs:
   hacs:
     name: HACS validation
     # Skip in Gitea due to incompatibility (HACS action uses Github API)
-    if: env.GITEA_ACTIONS != 'true'
+    if: vars.GITEA_ACTIONS != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
