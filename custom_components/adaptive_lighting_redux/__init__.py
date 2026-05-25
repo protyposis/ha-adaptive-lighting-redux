@@ -19,6 +19,7 @@ from homeassistant.helpers.typing import ConfigType
 from .config_flow import _friendly_title
 from .const import (
     CONF_ADAPT_MODE,
+    CONF_AUTO_SLEEP_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
@@ -53,6 +54,7 @@ from .const import (
     CONF_WAKE_TIME,
     CONF_WORKAROUND,
     DEFAULT_ADAPT_MODE,
+    DEFAULT_AUTO_SLEEP_MODE,
     DEFAULT_COLOR_MODE,
     DEFAULT_DAYLIGHT_MAX,
     DEFAULT_DAYLIGHT_MIN,
@@ -158,6 +160,7 @@ _CONTROLLER_YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_SLEEP_TRANSITION, default=DEFAULT_SLEEP_TRANSITION): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=300)
         ),
+        vol.Optional(CONF_AUTO_SLEEP_MODE, default=DEFAULT_AUTO_SLEEP_MODE): cv.boolean,
         vol.Optional(CONF_INTERVAL, default=DEFAULT_INTERVAL): vol.All(vol.Coerce(int), vol.Range(min=10, max=3600)),
         vol.Optional(CONF_ADAPT_MODE, default=DEFAULT_ADAPT_MODE): vol.In([e.value for e in AdaptMode]),
         vol.Optional(CONF_DAYLIGHT_MIN, default=DEFAULT_DAYLIGHT_MIN): vol.All(

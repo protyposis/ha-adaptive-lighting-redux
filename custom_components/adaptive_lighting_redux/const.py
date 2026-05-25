@@ -47,6 +47,7 @@ CONF_MORNING_RAMP_MIN = "morning_ramp_min"
 CONF_OVERRIDE_ADAPT_MODE = "override_adapt_mode"
 CONF_OVERRIDE_MAX_BRIGHTNESS = "override_max_brightness"
 CONF_OVERRIDE_MAX_COLOR_TEMP = "override_max_color_temp"
+CONF_AUTO_SLEEP_MODE = "auto_sleep_mode"  # bool; auto-enable sleep at evening_start, auto-disable at morning_start
 CONF_OVERRIDE_MIN_BRIGHTNESS = "override_min_brightness"
 CONF_OVERRIDE_MIN_COLOR_TEMP = "override_min_color_temp"
 CONF_ROOM_COLOR_NORMALIZATION = "room_color_normalization"  # bool; clamp CT to room intersection
@@ -71,6 +72,7 @@ DEFAULT_SLEEP_COLOR_TEMP = 1000
 DEFAULT_SLEEP_BRIGHTNESS = 1
 DEFAULT_TRANSITION = 45
 DEFAULT_SLEEP_TRANSITION = 10
+DEFAULT_AUTO_SLEEP_MODE = False
 DEFAULT_INTERVAL = 90
 # Extra seconds added to a light's running transition before the periodic tick
 # is allowed to send another adaptive turn_on. Prevents the tick from racing a

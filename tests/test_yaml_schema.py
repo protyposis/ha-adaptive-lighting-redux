@@ -13,6 +13,7 @@ import voluptuous as vol
 
 from custom_components.adaptive_lighting_redux import _CONTROLLER_YAML_SCHEMA
 from custom_components.adaptive_lighting_redux.const import (
+    CONF_AUTO_SLEEP_MODE,
     CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
@@ -186,3 +187,18 @@ def test_sleep_times_accept_hh_mm_ss(key: str, value: str, expected: time) -> No
 def test_sleep_times_reject_non_string_type(key: str) -> None:
     with pytest.raises(vol.Invalid):
         _CONTROLLER_YAML_SCHEMA({**_base(), key: 123})
+
+
+def test_auto_sleep_mode_accepts_true() -> None:
+    result = _CONTROLLER_YAML_SCHEMA({**_base(), CONF_AUTO_SLEEP_MODE: True})
+    assert result[CONF_AUTO_SLEEP_MODE] is True
+
+
+def test_auto_sleep_mode_accepts_false_default() -> None:
+    result = _CONTROLLER_YAML_SCHEMA(_base())
+    assert result[CONF_AUTO_SLEEP_MODE] is False
+
+
+def test_auto_sleep_mode_rejects_invalid_value() -> None:
+    with pytest.raises(vol.Invalid):
+        _CONTROLLER_YAML_SCHEMA({**_base(), CONF_AUTO_SLEEP_MODE: "not-a-bool"})

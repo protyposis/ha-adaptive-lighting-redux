@@ -36,6 +36,7 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_ADAPT_MODE,
+    CONF_AUTO_SLEEP_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
@@ -69,6 +70,7 @@ from .const import (
     CONF_TRANSITION,
     CONF_WAKE_TIME,
     CONF_WORKAROUND,
+    DEFAULT_AUTO_SLEEP_MODE,
     DEFAULT_COLOR_MODE,
     DEFAULT_DAYLIGHT_MAX,
     DEFAULT_DAYLIGHT_MIN,
@@ -240,6 +242,9 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 min=0, max=300, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
             )
         ),
+        vol.Required(
+            CONF_AUTO_SLEEP_MODE, default=d.get(CONF_AUTO_SLEEP_MODE, DEFAULT_AUTO_SLEEP_MODE)
+        ): selector.BooleanSelector(),
     }
 
     _wake_time_val = d.get(CONF_WAKE_TIME)
