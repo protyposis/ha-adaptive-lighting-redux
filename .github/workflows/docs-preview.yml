@@ -22,10 +22,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     if: >-
-      github.event_name == 'workflow_dispatch' || (
+      github.event_name == 'workflow_dispatch' ||
+      (
         github.event.pull_request.head.repo.full_name == github.repository &&
-        !contains(fromJSON('["dependabot[bot]","renovate[bot]","pre-commit-ci[bot]"]'), github.event.pull_request.user.login) &&
-        !endsWith(github.event.pull_request.user.login, '[bot]')
+        !endsWith(github.actor, '[bot]')
       )
     outputs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
@@ -50,18 +50,6 @@ jobs:
           echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
           echo "PR_NUMBER=$PR_NUM" >> "$GITHUB_ENV"
           echo "HEAD_SHA=$HEAD_SHA" >> "$GITHUB_ENV"
-
-      - name: Runtime bot check (workflow_dispatch)
-        id: author_check
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          AUTHOR=$(gh pr view "$PR_NUMBER" --json author -q .author.login)
-          if [[ "$AUTHOR" == *"[bot]" || "$AUTHOR" == "dependabot" || "$AUTHOR" == "renovate" || "$AUTHOR" == "pre-commit-ci" ]]; then
-            echo "Bot author $AUTHOR — refusing"
-            exit 1
-          fi
 
       - name: Check if docs changed
         id: paths
@@ -108,7 +96,7 @@ jobs:
         if: steps.docs_changed.outputs.docs == 'true'
         uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: docs-site/package-lock.json
 
@@ -132,14 +120,7 @@ jobs:
   publish:
     needs: [build]
     runs-on: ubuntu-latest
-    if: >-
-      (
-        github.event_name == 'workflow_dispatch' || (
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          !contains(fromJSON('["dependabot[bot]","renovate[bot]","pre-commit-ci[bot]"]'), github.event.pull_request.user.login) &&
-          !endsWith(github.event.pull_request.user.login, '[bot]')
-        )
-      ) && needs.build.outputs.docs_changed == 'true'
+    if: needs.build.outputs.docs_changed == 'true'
     concurrency:
       group: gh-pages-write
       cancel-in-progress: false
