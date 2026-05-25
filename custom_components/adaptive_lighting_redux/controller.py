@@ -18,6 +18,7 @@ from astral.sun import sunset as astral_sunset
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import sun as sun_helper
 from homeassistant.helpers.area_registry import EVENT_AREA_REGISTRY_UPDATED
@@ -28,6 +29,7 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
 )
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.color import color_temperature_to_rgb as _ha_kelvin_to_rgb
 
@@ -38,6 +40,7 @@ from .capability_checker import LightCapabilities
 from .const import (
     _UNSET,
     CONF_ADAPT_MODE,
+    CONF_AUTO_SLEEP_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_COLOR_MODE,
     CONF_DAYLIGHT_MAX,
@@ -64,6 +67,7 @@ from .const import (
     CONF_TRANSITION,
     CONF_WAKE_TIME,
     DEFAULT_ADAPT_MODE,
+    DEFAULT_AUTO_SLEEP_MODE,
     DEFAULT_COLOR_MODE,
     DEFAULT_DAYLIGHT_MAX,
     DEFAULT_DAYLIGHT_MIN,
@@ -130,6 +134,9 @@ from .sun_tracker import AdaptiveValues, CurveConfig, LightClamp, SolarEvents, S
 from .switch import is_adaptation_enabled
 
 _LOGGER = logging.getLogger(__name__)
+
+_SCHEDULE_OVERRIDE_STORAGE_VERSION = 1
+_SCHEDULE_OVERRIDE_STORAGE_KEY_FMT = f"{DOMAIN}.schedule_override.{{entry_id}}"
 
 
 type _EntityId = str
@@ -209,6 +216,11 @@ class Controller:
 
         self._schedule_override: ScheduleOverride = ScheduleOverride(wake_time=None, sleep_time=None)
         self._schedule_timer_unsubs: list[_Unsub] = []
+        self._override_store: Store[dict[str, Any]] = Store(
+            hass,
+            _SCHEDULE_OVERRIDE_STORAGE_VERSION,
+            _SCHEDULE_OVERRIDE_STORAGE_KEY_FMT.format(entry_id=entry.entry_id),
+        )
 
         self._adaptation_sensors_enabled: bool = False
         self._adaptation_sensor_unique_ids: frozenset[str] = frozenset(
@@ -275,6 +287,8 @@ class Controller:
         async_add_controller(self.hass, self)
 
         await self._async_refresh_solar_events()
+        await self._async_load_schedule_override()
+        self._arm_schedule_timers()
 
         self._last_options_snapshot = dict(self.entry.options)
 
@@ -477,20 +491,103 @@ class Controller:
         wake_time: time | None | object = _UNSET,
         sleep_time: time | None | object = _UNSET,
         auto_sleep_mode: bool | None = None,
+        permanent: bool = False,
     ) -> None:
+        if permanent:
+            await self._async_set_schedule_permanent(
+                wake_time=wake_time,
+                sleep_time=sleep_time,
+                auto_sleep_mode=auto_sleep_mode,
+            )
+            return
+
         new_wake = _resolve_clearable(wake_time, self._schedule_override.wake_time)
         new_sleep = _resolve_clearable(sleep_time, self._schedule_override.sleep_time)
-
         new_auto = self._schedule_override.auto_sleep_mode if auto_sleep_mode is None else auto_sleep_mode
 
-        self._schedule_override = replace(
-            self._schedule_override,
-            wake_time=new_wake,
-            sleep_time=new_sleep,
-            auto_sleep_mode=new_auto,
+        await self._async_update_schedule_override(
+            replace(
+                self._schedule_override,
+                wake_time=new_wake,
+                sleep_time=new_sleep,
+                auto_sleep_mode=new_auto,
+            )
         )
+
+    async def _async_set_schedule_permanent(
+        self,
+        *,
+        wake_time: time | None | object,
+        sleep_time: time | None | object,
+        auto_sleep_mode: bool | None,
+    ) -> None:
+        """Write schedule values into entry.options. Clear matching overrides so the new permanent values take effect immediately."""
+        new_options: dict[str, Any] = dict(self.entry.options)
+
+        if wake_time is not _UNSET:
+            if wake_time is None:
+                new_options.pop(CONF_WAKE_TIME, None)
+            else:
+                new_options[CONF_WAKE_TIME] = wake_time
+        if sleep_time is not _UNSET:
+            if sleep_time is None:
+                new_options.pop(CONF_SLEEP_TIME, None)
+            else:
+                new_options[CONF_SLEEP_TIME] = sleep_time
+        if auto_sleep_mode is not None:
+            new_options[CONF_AUTO_SLEEP_MODE] = auto_sleep_mode
+
+        # Clear matching overrides so the permanent value takes effect immediately
+        # (rather than being shadowed by the in-memory override).
+        cleared_override = self._schedule_override
+        if wake_time is not _UNSET and cleared_override.wake_time is not None:
+            cleared_override = replace(cleared_override, wake_time=None)
+        if sleep_time is not _UNSET and cleared_override.sleep_time is not None:
+            cleared_override = replace(cleared_override, sleep_time=None)
+        if auto_sleep_mode is not None and cleared_override.auto_sleep_mode:
+            cleared_override = replace(cleared_override, auto_sleep_mode=False)
+        if cleared_override is not self._schedule_override:
+            await self._async_update_schedule_override(cleared_override, arm_timers=False)
+
+        self.hass.config_entries.async_update_entry(self.entry, options=new_options)
+
+    async def _async_update_schedule_override(self, new_override: ScheduleOverride, *, arm_timers: bool = True) -> None:
+        if new_override == self._schedule_override:
+            return
+        self._schedule_override = new_override
+        await self._async_save_schedule_override()
         self.dispatcher.publish_schedule_override_changed(ScheduleOverrideChanged(entity_id=self.entry_id))
-        self._arm_schedule_timers()
+        if arm_timers:
+            self._arm_schedule_timers()
+
+    async def _async_load_schedule_override(self) -> None:
+        try:
+            data = await self._override_store.async_load()
+        except HomeAssistantError, ValueError, OSError:
+            _LOGGER.exception("Failed to load schedule override for %s; starting empty", self.entry_id)
+            return
+        if not data:
+            return
+        try:
+            wake_raw = data.get("wake_time")
+            sleep_raw = data.get("sleep_time")
+            auto = bool(data.get("auto_sleep_mode", False))
+            self._schedule_override = ScheduleOverride(
+                wake_time=time.fromisoformat(wake_raw) if isinstance(wake_raw, str) else None,
+                sleep_time=time.fromisoformat(sleep_raw) if isinstance(sleep_raw, str) else None,
+                auto_sleep_mode=auto,
+            )
+        except ValueError:
+            _LOGGER.exception("Invalid schedule override payload for %s; ignoring", self.entry_id)
+
+    async def _async_save_schedule_override(self) -> None:
+        override = self._schedule_override
+        payload: dict[str, Any] = {
+            "wake_time": override.wake_time.isoformat() if override.wake_time is not None else None,
+            "sleep_time": override.sleep_time.isoformat() if override.sleep_time is not None else None,
+            "auto_sleep_mode": override.auto_sleep_mode,
+        }
+        await self._override_store.async_save(payload)
 
     def _arm_schedule_timers(self) -> None:
         for unsub in self._schedule_timer_unsubs:
@@ -506,10 +603,10 @@ class Controller:
             if morning_start < now_utc:
                 morning_start += timedelta(days=1)
 
-            @callback
             def _on_wake_clear(_now: datetime) -> None:
-                self._schedule_override = replace(self._schedule_override, wake_time=None)
-                self.dispatcher.publish_schedule_override_changed(ScheduleOverrideChanged(entity_id=self.entry_id))
+                self.hass.async_create_task(
+                    self._async_update_schedule_override(replace(self._schedule_override, wake_time=None))
+                )
 
             self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_wake_clear, morning_start))
 
@@ -518,14 +615,17 @@ class Controller:
             if evening_start < now_utc:
                 evening_start += timedelta(days=1)
 
-            @callback
             def _on_sleep_clear(_now: datetime) -> None:
-                self._schedule_override = replace(self._schedule_override, sleep_time=None)
-                self.dispatcher.publish_schedule_override_changed(ScheduleOverrideChanged(entity_id=self.entry_id))
+                self.hass.async_create_task(
+                    self._async_update_schedule_override(replace(self._schedule_override, sleep_time=None))
+                )
 
             self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_sleep_clear, evening_start))
 
-        if override.auto_sleep_mode:
+        auto_sleep_active = override.auto_sleep_mode or bool(
+            self.entry.options.get(CONF_AUTO_SLEEP_MODE, DEFAULT_AUTO_SLEEP_MODE)
+        )
+        if auto_sleep_active:
             if overrides is not None and overrides.evening_start is not None:
                 evening_start_auto = overrides.evening_start
                 if evening_start_auto < now_utc:
@@ -545,12 +645,15 @@ class Controller:
                 if morning_start_auto < now_utc:
                     morning_start_auto += timedelta(days=1)
 
-                @callback
                 def _on_auto_sleep_off(_now: datetime) -> None:
                     for eid in list(self._lights):
                         self.hass.async_create_task(self.set_sleep_mode(eid, False))
-                    self._schedule_override = replace(self._schedule_override, auto_sleep_mode=False)
-                    self.dispatcher.publish_schedule_override_changed(ScheduleOverrideChanged(entity_id=self.entry_id))
+                    if self._schedule_override.auto_sleep_mode:
+                        self.hass.async_create_task(
+                            self._async_update_schedule_override(
+                                replace(self._schedule_override, auto_sleep_mode=False)
+                            )
+                        )
 
                 self._schedule_timer_unsubs.append(
                     async_track_point_in_time(self.hass, _on_auto_sleep_off, morning_start_auto)

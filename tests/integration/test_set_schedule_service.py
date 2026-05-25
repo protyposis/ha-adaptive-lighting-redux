@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, setup_
 
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
+    CONF_AUTO_SLEEP_MODE,
     CONF_BRIGHTNESS_MODE,
     CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
@@ -22,9 +23,11 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_MIN_COLOR_TEMP,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
+    CONF_SLEEP_TIME,
     CONF_SUNRISE_OFFSET_MINUTES,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
+    CONF_WAKE_TIME,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
     DEFAULT_MAX_COLOR_TEMP,
@@ -228,3 +231,83 @@ async def test_auto_sleep_mode_omitted_leaves_unchanged(hass: HomeAssistant) -> 
 
     await _call_set_schedule(hass, entity_ids[0], wake_time=time(8, 0))
     assert controller._schedule_override.auto_sleep_mode is True
+
+
+async def test_permanent_writes_options(hass: HomeAssistant) -> None:
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_perm_opts", "SS Perm Opts")])
+
+    controller = entry.runtime_data
+    assert CONF_WAKE_TIME not in entry.options
+
+    await _call_set_schedule(
+        hass,
+        entity_ids[0],
+        wake_time=time(6, 45),
+        sleep_time=time(22, 15),
+        auto_sleep_mode=True,
+        permanent=True,
+    )
+
+    assert entry.options[CONF_WAKE_TIME] == time(6, 45)
+    assert entry.options[CONF_SLEEP_TIME] == time(22, 15)
+    assert entry.options[CONF_AUTO_SLEEP_MODE] is True
+    assert controller._schedule_override.wake_time is None
+    assert controller._schedule_override.sleep_time is None
+    assert controller._schedule_override.auto_sleep_mode is False
+
+
+async def test_permanent_clears_matching_override(hass: HomeAssistant) -> None:
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_perm_clear", "SS Perm Clear")])
+
+    controller = entry.runtime_data
+
+    await _call_set_schedule(hass, entity_ids[0], wake_time=time(7, 0))
+    assert controller._schedule_override.wake_time == time(7, 0)
+
+    await _call_set_schedule(hass, entity_ids[0], wake_time=time(8, 30), permanent=True)
+
+    assert controller._schedule_override.wake_time is None
+    assert entry.options[CONF_WAKE_TIME] == time(8, 30)
+
+
+async def test_permanent_clears_existing_value_with_null(hass: HomeAssistant) -> None:
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_perm_null", "SS Perm Null")])
+
+    await _call_set_schedule(hass, entity_ids[0], wake_time=time(7, 0), permanent=True)
+    assert entry.options[CONF_WAKE_TIME] == time(7, 0)
+
+    await _call_set_schedule(hass, entity_ids[0], wake_time=None, permanent=True)
+    assert CONF_WAKE_TIME not in entry.options
+
+
+async def test_override_persists_across_reload(hass: HomeAssistant) -> None:
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_persist", "SS Persist")])
+
+    controller = entry.runtime_data
+    await _call_set_schedule(
+        hass,
+        entity_ids[0],
+        wake_time=time(7, 15),
+        sleep_time=time(23, 45),
+        auto_sleep_mode=True,
+    )
+    assert controller._schedule_override.wake_time == time(7, 15)
+
+    with (
+        patch.object(LightAdapter, "async_apply", AsyncMock()),
+        patch(
+            "homeassistant.helpers.sun.get_astral_location",
+            return_value=(_MOCK_LOCATION, 0),
+        ),
+    ):
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+    controller_after = entry.runtime_data
+    assert controller_after._schedule_override.wake_time == time(7, 15)
+    assert controller_after._schedule_override.sleep_time == time(23, 45)
+    assert controller_after._schedule_override.auto_sleep_mode is True

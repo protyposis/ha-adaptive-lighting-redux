@@ -32,6 +32,7 @@ _SET_SCHEDULE_SCHEMA = vol.Schema(
         vol.Optional("wake_time"): vol.Any(None, cv.time),
         vol.Optional("sleep_time"): vol.Any(None, cv.time),
         vol.Optional("auto_sleep_mode"): vol.Any(None, cv.boolean),
+        vol.Optional("permanent", default=False): cv.boolean,
     }
 )
 
@@ -103,6 +104,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
         wake_time: time | None | object = call.data.get("wake_time", _UNSET)
         sleep_time: time | None | object = call.data.get("sleep_time", _UNSET)
         auto_sleep_mode: bool | None = call.data.get("auto_sleep_mode")
+        permanent: bool = bool(call.data.get("permanent", False))
         controllers = _get_controllers(store)
         owners = store.get("light_owners", {})
         owner_map = owners if isinstance(owners, dict) else {}
@@ -120,6 +122,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
                 wake_time=wake_time,
                 sleep_time=sleep_time,
                 auto_sleep_mode=auto_sleep_mode,
+                permanent=permanent,
             )
 
     hass.services.async_register(

@@ -38,6 +38,18 @@ set_schedule:
       required: false
       selector:
         boolean:
+    permanent:
+      name: Permanent
+      description: >-
+        When true, the provided wake_time, sleep_time, and auto_sleep_mode
+        values are written to the controller's configuration permanently
+        (and any matching temporary override is cleared). When false (default),
+        values are applied as a temporary override that auto-clears at the next
+        scheduled morning/evening boundary.
+      required: false
+      default: false
+      selector:
+        boolean:
 
 set_manual_control:
   name: Set manual control
