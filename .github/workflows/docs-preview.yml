@@ -1,0 +1,175 @@
+name: Docs Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to build doc preview for (fork PRs)"
+        required: true
+        type: number
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: docs-pr-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        !contains(fromJSON('["dependabot[bot]","renovate[bot]","pre-commit-ci[bot]"]'), github.event.pull_request.user.login) &&
+        !endsWith(github.event.pull_request.user.login, '[bot]')
+      )
+    outputs:
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      docs_changed: ${{ steps.docs_changed.outputs.docs }}
+
+    steps:
+      - name: Resolve PR number and HEAD SHA
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            PR_NUM="${{ inputs.pr_number }}"
+            HEAD_SHA=$(gh pr view "$PR_NUM" --json headRefOid -q .headRefOid)
+          else
+            PR_NUM="${{ github.event.pull_request.number }}"
+            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          fi
+          echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "PR_NUMBER=$PR_NUM" >> "$GITHUB_ENV"
+          echo "HEAD_SHA=$HEAD_SHA" >> "$GITHUB_ENV"
+
+      - name: Runtime bot check (workflow_dispatch)
+        id: author_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          AUTHOR=$(gh pr view "$PR_NUMBER" --json author -q .author.login)
+          if [[ "$AUTHOR" == *"[bot]" || "$AUTHOR" == "dependabot" || "$AUTHOR" == "renovate" || "$AUTHOR" == "pre-commit-ci" ]]; then
+            echo "Bot author $AUTHOR — refusing"
+            exit 1
+          fi
+
+      - name: Check if docs changed
+        id: paths
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if gh pr diff "$PR_NUMBER" --name-only | grep -q '^docs-site/'; then
+              echo "docs=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "docs=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "docs=skip" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check paths via filter (pull_request only)
+        id: paths_filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36 # v3.0.2
+        with:
+          filters: |
+            docs:
+              - 'docs-site/**'
+
+      - name: Resolve docs_changed
+        id: docs_changed
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            echo "docs=${{ steps.paths_filter.outputs.docs }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs=${{ steps.paths.outputs.docs }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.docs_changed.outputs.docs == 'true'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ env.HEAD_SHA }}
+
+      - name: Set up Node
+        if: steps.docs_changed.outputs.docs == 'true'
+        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: docs-site/package-lock.json
+
+      - name: Install deps
+        if: steps.docs_changed.outputs.docs == 'true'
+        run: npm --prefix docs-site ci
+
+      - name: Build docs
+        if: steps.docs_changed.outputs.docs == 'true'
+        run: >-
+          ASTRO_BASE="/adaptive-lighting-redux/dev-previews/pr-${PR_NUMBER}/"
+          npm --prefix docs-site run build
+
+      - name: Upload docs artifact
+        if: steps.docs_changed.outputs.docs == 'true'
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: docs-preview-${{ env.PR_NUMBER }}
+          path: docs-site/dist
+
+  publish:
+    needs: [build]
+    runs-on: ubuntu-latest
+    if: >-
+      (
+        github.event_name == 'workflow_dispatch' || (
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          !contains(fromJSON('["dependabot[bot]","renovate[bot]","pre-commit-ci[bot]"]'), github.event.pull_request.user.login) &&
+          !endsWith(github.event.pull_request.user.login, '[bot]')
+        )
+      ) && needs.build.outputs.docs_changed == 'true'
+    concurrency:
+      group: gh-pages-write
+      cancel-in-progress: false
+
+    steps:
+      - name: Download docs artifact
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: docs-preview-${{ needs.build.outputs.pr_number }}
+          path: dist
+
+      - name: Deploy to gh-pages
+        uses: peaceiris/actions-gh-pages@4f9cc6602d3f66b9c108549d475ec49e8ef4d45e # v4.0.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          publish_branch: gh-pages
+          destination_dir: dev-previews/pr-${{ needs.build.outputs.pr_number }}
+          keep_files: false
+          commit_message: 'docs(preview): pr-${{ needs.build.outputs.pr_number }} @ ${{ needs.build.outputs.head_sha }}'
+
+      - name: Post preview comment
+        uses: marocchino/sticky-pull-request-comment@331f8f5b4215f0445d3c07b4967662a32a2d3e31 # v2.9.0
+        with:
+          number: ${{ needs.build.outputs.pr_number }}
+          header: docs-preview
+          message: |
+            📖 **Docs preview deployed** for commit `${{ needs.build.outputs.head_sha }}`.
+
+            Preview URL: https://protyposis.github.io/adaptive-lighting-redux/dev-previews/pr-${{ needs.build.outputs.pr_number }}/
+
+            > This preview will be removed by the daily sweep workflow once the PR is closed.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
