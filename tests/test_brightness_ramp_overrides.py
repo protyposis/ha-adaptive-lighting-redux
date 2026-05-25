@@ -166,3 +166,27 @@ def test_circadian_brightness_stays_min_after_sleep_time() -> None:
     )
 
     assert brightness == 1
+
+
+def test_sleep_time_delays_evening_brightness_ramp_start() -> None:
+    window = _window_for_day(UTC_TZ, 2024, 6, 21)
+    overrides = apply_brightness_ramp_overrides(
+        window=window,
+        wake_time=None,
+        sleep_time=time(23, 0),
+        now_local=datetime(2024, 6, 21, 20, 0, tzinfo=UTC_TZ),
+        tzinfo=UTC_TZ,
+    )
+
+    brightness = _circadian_brightness(
+        datetime(2024, 6, 21, 20, 30, tzinfo=UTC_TZ),
+        events=None,
+        bmin=1,
+        bmax=100,
+        daylight_window=window,
+        brightness_overrides=overrides,
+    )
+
+    assert overrides.evening_start == datetime(2024, 6, 21, 21, 0, tzinfo=UTC_TZ)
+    assert overrides.evening_end == datetime(2024, 6, 21, 23, 0, tzinfo=UTC_TZ)
+    assert brightness == 100
