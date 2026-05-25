@@ -47,3 +47,21 @@ ignore = ["E501", "B008", "RUF012"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["custom_components.adaptive_lighting_redux"]
+
+[tool.semantic_release]
+allow_zero_version = true
+version_toml = ["pyproject.toml:project.version"]
+version_variables = ["custom_components/adaptive_lighting_redux/manifest.json:version"]
+build_command = ""
+commit_message = "chore(release): {version} [skip ci]"
+tag_format = "v{version}"
+
+[tool.semantic_release.branches.main]
+match = "main"
+prerelease = false
+
+[tool.semantic_release.changelog]
+mode = "update"
+default_templates = {changelog_file = "CHANGELOG.md"}
+
+[tool.semantic_release.commit_parser_options]
