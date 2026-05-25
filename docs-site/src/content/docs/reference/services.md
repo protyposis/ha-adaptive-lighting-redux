@@ -17,6 +17,7 @@ Override today's wake and/or sleep time for the brightness ramp. Each field clea
 | `wake_time` | time (HH:MM:SS) | no | Shift the morning brightness ramp to target this time. Pass `null` to clear. |
 | `sleep_time` | time (HH:MM:SS) | no | Shift the evening brightness ramp to target this time. Pass `null` to clear. |
 | `auto_sleep_mode` | boolean | no | When `true`, automatically switches to sleep mode at `sleep_time` and back at the shifted morning ramp start. Clears with the wake override. |
+| `permanent` | boolean | no | When `true`, writes the provided values to the controller's persistent configuration instead of applying them as a temporary override. Changes will show up in the controller options UI. |
 
 ### Examples
 
@@ -39,8 +40,19 @@ data:
   wake_time: null
 ```
 
+Permanently update the controller's daily wake time:
+
+```yaml
+service: adaptive_lighting_redux.set_schedule
+data:
+  entity_id: 01HZK4N9V8JBQ1S5W7XYZ0EXAMPLE
+  wake_time: "07:30:00"
+  permanent: true
+```
+
 ### Behavior
 
+- **Persistence:** Schedule overrides (when `permanent` is `false`) persist across Home Assistant restarts. They are stored to disk and reloaded on startup, and still auto-clear at the next morning or evening boundary.
 - **Auto-clearing:** `wake_time` clears once the overridden wake time is reached. `sleep_time` clears once the overridden sleep time is reached.
 - **Auto sleep mode:** If `auto_sleep_mode` is enabled, the integration will toggle the controller's sleep mode switch for you at the overridden times.
 - **Config priority:** These values override the `wake_time` and `sleep_time` set in the controller configuration for the current day only.

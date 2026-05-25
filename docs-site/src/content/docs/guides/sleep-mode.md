@@ -11,6 +11,7 @@ Sleep mode forces lights to a dedicated **sleep brightness** and **sleep color t
 |---|---|---|
 | Sleep color temperature | `1000 K` (very warm amber) | Controller → **Sleep mode** section |
 | Sleep brightness | `1 %` | Controller → **Sleep mode** section |
+| Auto sleep mode | `false` | Controller → **Sleep mode** section |
 | Sleep-mode toggle transition | `10 s` | Controller → **Updates** section |
 
 ## Toggle entity
@@ -27,6 +28,13 @@ switch.alx_<controller>_sleep_mode
 The toggle uses the **sleep-mode toggle transition** (default 10 s) so the visual change feels responsive. Subsequent periodic refreshes use the regular [transition](../controllers/#updates).
 
 The switch's `is_on` reflects whether **any** managed light is in sleep mode (it's a logical OR).
+
+## Automatic sleep mode
+
+You can automate sleep mode transitions in two ways:
+
+1. **Auto sleep mode (persistent):** Enable this in the controller options under the **Sleep mode** section. The integration will then automatically engage sleep mode at the configured sleep time and disengage it at the configured wake time every day.
+2. **`set_schedule` service (temporary):** Call the [`set_schedule`](../../reference/services/) service with `auto_sleep_mode: true`. This acts as a one-shot override that persists across Home Assistant restarts and auto-clears at the next morning boundary.
 
 ## Per-light sleep flag
 
