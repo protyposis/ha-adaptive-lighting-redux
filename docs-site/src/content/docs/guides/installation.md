@@ -22,6 +22,16 @@ No extra Python packages are required — Adaptive Lighting Redux only depends o
 
 After restart, continue with [First setup](../setup/).
 
+## Release cadence
+
+Stable releases ship on the **1st and 3rd Monday** of each month at 06:00 UTC.
+
+A Monday is skipped if no user-visible commits (`feat:`, `fix:`, `perf:`) accumulated since the previous release. Maintainers may publish emergency releases between scheduled slots via manual trigger.
+
+:::note
+The initial baseline tag `v0.1.0` was created manually when the automated workflow was first set up. All subsequent versions are tagged automatically by the release workflow.
+:::
+
 ## Install manually
 
 1. Download the latest release from the [GitHub repository](https://github.com/protyposis/adaptive-lighting-redux).
@@ -40,6 +50,28 @@ When a new release is published:
 - **Manual:** replace the `custom_components/adaptive_lighting_redux/` folder with the new version and restart Home Assistant.
 
 Existing controllers and lights are preserved across updates — your configuration lives in HA's config-entry storage, not inside the integration directory.
+
+## Preview releases
+
+PRs may have preview releases attached as GitHub pre-releases (`v0.0.0-pr.<N>.<shortsha>`).
+
+To enable preview visibility in HACS:
+1. Open the integration in HACS.
+2. Click the menu (⋮) in the top right.
+3. Choose **Show beta versions** and toggle it on.
+
+Previews then appear in the version dropdown.
+
+:::caution
+Previews are for manual testing only. They are deleted automatically when the PR is closed — never pin a production install to a preview version.
+:::
+
+To install a specific preview:
+1. In the HACS version dropdown, select the `0.0.0-pr.N.*` entry.
+2. Click **Install**.
+3. **Restart Home Assistant**.
+
+To roll back from a preview, select the latest stable version in the dropdown, install it, and restart Home Assistant.
 
 ## Uninstall
 
