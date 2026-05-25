@@ -157,7 +157,6 @@ def _apply_ramp_override(
     now_local: datetime,
     tzinfo: ZoneInfo,
     reject_morning_underflow: bool,
-    roll_past_end_to_tomorrow: bool,
 ) -> tuple[datetime | None, datetime | None]:
     if target_time is None:
         return None, None
@@ -167,18 +166,6 @@ def _apply_ramp_override(
         return None, None
 
     shifted_start, shifted_end = _translate_ramp(anchor_start, anchor_end, target_end)
-    if roll_past_end_to_tomorrow and shifted_end <= now_local:
-        tomorrow_local = today_local + timedelta(days=1)
-        target_end = _resolve_local_target(
-            tomorrow_local,
-            target_time,
-            tzinfo,
-            ramp_name,
-        )
-        if target_end is None:
-            return None, None
-        shifted_start, shifted_end = _translate_ramp(anchor_start, anchor_end, target_end)
-
     if _invalid_shifted_ramp(ramp_name, shifted_start, shifted_end):
         return None, None
 
@@ -209,7 +196,6 @@ def apply_brightness_ramp_overrides(
         now_local=now_local,
         tzinfo=tzinfo,
         reject_morning_underflow=True,
-        roll_past_end_to_tomorrow=True,
     )
     evening_start, evening_end = _apply_ramp_override(
         ramp_name="evening",
@@ -220,7 +206,6 @@ def apply_brightness_ramp_overrides(
         now_local=now_local,
         tzinfo=tzinfo,
         reject_morning_underflow=False,
-        roll_past_end_to_tomorrow=False,
     )
 
     return BrightnessRampOverrides(

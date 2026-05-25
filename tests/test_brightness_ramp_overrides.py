@@ -96,7 +96,7 @@ def test_collapsed_ramp_returns_none() -> None:
     assert overrides.morning_end is None
 
 
-def test_past_time_rolls_tomorrow() -> None:
+def test_past_wake_time_keeps_today_morning_ramp() -> None:
     window = _window_for_day(UTC_TZ, 2024, 6, 21)
     overrides = apply_brightness_ramp_overrides(
         window=window,
@@ -106,8 +106,30 @@ def test_past_time_rolls_tomorrow() -> None:
         tzinfo=UTC_TZ,
     )
 
-    assert overrides.morning_start == datetime(2024, 6, 22, 5, 30, tzinfo=UTC_TZ)
-    assert overrides.morning_end == datetime(2024, 6, 22, 7, 30, tzinfo=UTC_TZ)
+    assert overrides.morning_start == datetime(2024, 6, 21, 5, 30, tzinfo=UTC_TZ)
+    assert overrides.morning_end == datetime(2024, 6, 21, 7, 30, tzinfo=UTC_TZ)
+
+
+def test_circadian_brightness_stays_max_after_wake_time() -> None:
+    window = _window_for_day(UTC_TZ, 2024, 6, 21)
+    overrides = apply_brightness_ramp_overrides(
+        window=window,
+        wake_time=time(7, 30),
+        sleep_time=None,
+        now_local=datetime(2024, 6, 21, 8, 0, tzinfo=UTC_TZ),
+        tzinfo=UTC_TZ,
+    )
+
+    brightness = _circadian_brightness(
+        datetime(2024, 6, 21, 8, 0, tzinfo=UTC_TZ),
+        events=None,
+        bmin=1,
+        bmax=100,
+        daylight_window=window,
+        brightness_overrides=overrides,
+    )
+
+    assert brightness == 100
 
 
 def test_past_sleep_time_keeps_today_evening_ramp() -> None:
