@@ -1,0 +1,204 @@
+name: Preview Sweep
+
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Single PR number to sweep (skips orphan scan)"
+        required: false
+        type: string
+      dry_run:
+        description: "Preview what would be deleted without deleting"
+        required: false
+        type: boolean
+        default: false
+      confirm_large_sweep:
+        description: "Set to 'yes' to allow sweeping >50 PRs in one run"
+        required: false
+        type: string
+        default: "no"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: gh-pages-write
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Checkout
+        id: checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Discover orphaned PR previews
+        id: discover
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -n "${{ inputs.pr_number }}" ]]; then
+            echo "Single-PR mode: ${{ inputs.pr_number }}"
+            echo "orphans=${{ inputs.pr_number }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Find PRs with preview releases
+          TAG_PRS=$(gh release list --limit 500 --json tagName -q '.[].tagName' \
+            | grep -oE '^v0\.0\.0-pr\.[0-9]+\.' \
+            | grep -oE '[0-9]+' \
+            | sort -u || true)
+
+          # Find PRs with doc preview directories
+          git fetch origin gh-pages --depth=1 2>/dev/null || true
+          DOC_PRS=$(git ls-tree --name-only origin/gh-pages dev-previews/ 2>/dev/null \
+            | grep -oE '^dev-previews/pr-[0-9]+$' \
+            | grep -oE '[0-9]+$' \
+            | sort -u || true)
+
+          ALL_PRS=$(printf '%s\n%s\n' "$TAG_PRS" "$DOC_PRS" | sort -u | grep -v '^$' || true)
+
+          ORPHANS=""
+          for pr in $ALL_PRS; do
+            STATE=$(gh pr view "$pr" --json state -q .state 2>/dev/null || echo "DELETED")
+            if [[ "$STATE" == "CLOSED" || "$STATE" == "MERGED" || "$STATE" == "DELETED" ]]; then
+              ORPHANS="$ORPHANS $pr"
+            fi
+          done
+
+          ORPHANS="${ORPHANS# }"  # trim leading space
+          echo "orphans=$ORPHANS" >> "$GITHUB_OUTPUT"
+          echo "Found orphaned PRs: $ORPHANS"
+
+      - name: Build target list and cap check
+        id: target_list
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TARGET_PRS="${{ steps.discover.outputs.orphans }}"
+          TARGET_PRS="${TARGET_PRS# }"
+
+          if [[ -z "$TARGET_PRS" ]]; then
+            echo "No targets to sweep."
+            echo "targets=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          COUNT=$(echo "$TARGET_PRS" | wc -w)
+          echo "Target count: $COUNT"
+
+          if [[ "$COUNT" -gt 50 && "${{ inputs.confirm_large_sweep }}" != "yes" ]]; then
+            echo "ERROR: $COUNT PRs targeted but confirm_large_sweep is not 'yes'. Aborting for safety."
+            echo "Re-run with confirm_large_sweep=yes to proceed."
+            exit 1
+          fi
+
+          echo "targets=$TARGET_PRS" >> "$GITHUB_OUTPUT"
+
+      - name: Delete release tags
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TARGET_PRS="${{ steps.target_list.outputs.targets }}"
+          if [[ -z "$TARGET_PRS" ]]; then
+            echo "No targets — skipping release cleanup"
+            exit 0
+          fi
+
+          for pr in $TARGET_PRS; do
+            for tag in $(gh release list --limit 500 --json tagName -q '.[].tagName' \
+              | grep "^v0\.0\.0-pr\.${pr}\." || true); do
+              if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+                echo "[DRY-RUN] Would delete release/tag: $tag"
+              else
+                echo "Deleting release/tag: $tag"
+                gh release delete "$tag" --cleanup-tag --yes
+              fi
+            done
+          done
+
+      - name: Delete docs preview directories
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          TARGET_PRS="${{ steps.target_list.outputs.targets }}"
+          if [[ -z "$TARGET_PRS" ]]; then
+            echo "No targets — skipping gh-pages cleanup"
+            exit 0
+          fi
+
+          git clone --branch gh-pages --depth=1 \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" \
+            gh-pages-checkout
+
+          cd gh-pages-checkout
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          REMOVED=""
+          for pr in $TARGET_PRS; do
+            DIR="dev-previews/pr-${pr}"
+            if [[ -d "$DIR" ]]; then
+              if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+                echo "[DRY-RUN] Would rm -rf $DIR"
+              else
+                git rm -rf "$DIR"
+                REMOVED="$REMOVED pr-${pr}"
+              fi
+            else
+              echo "No doc preview dir for pr-${pr} (already clean)"
+            fi
+          done
+
+          if [[ -n "$REMOVED" && "${{ inputs.dry_run }}" != "true" ]]; then
+            git commit -m "docs(preview): sweep cleanup for${REMOVED}"
+            git push origin gh-pages
+          fi
+
+      - name: Update sticky comments
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TARGET_PRS="${{ steps.target_list.outputs.targets }}"
+          if [[ -z "$TARGET_PRS" || "${{ inputs.dry_run }}" == "true" ]]; then
+            echo "Skipping comment updates (no targets or dry-run)"
+            exit 0
+          fi
+
+          for pr in $TARGET_PRS; do
+            STATE=$(gh pr view "$pr" --json state -q .state 2>/dev/null || echo "DELETED")
+            if [[ "$STATE" == "DELETED" ]]; then
+              echo "PR #$pr is deleted — skipping comment"
+              continue
+            fi
+            BODY="Preview release deleted (PR closed)."
+            gh pr comment "$pr" --edit-last --body "$BODY" 2>/dev/null \
+              || gh pr comment "$pr" --body "$BODY" 2>/dev/null \
+              || echo "Warning: could not update comment for PR #$pr (non-fatal)"
+          done
+
+      - name: Summary log
+        if: always()
+        shell: bash
+        run: |
+          TARGET_PRS="${{ steps.target_list.outputs.targets }}"
+          if [[ -z "$TARGET_PRS" ]]; then
+            echo "Sweep complete: no orphaned previews found."
+          else
+            COUNT=$(echo "$TARGET_PRS" | wc -w)
+            echo "Sweep complete: cleaned $COUNT PR(s): $TARGET_PRS"
+          fi
