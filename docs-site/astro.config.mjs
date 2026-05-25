@@ -5,7 +5,7 @@ import starlight from "@astrojs/starlight";
 // https://astro.build/config
 export default defineConfig({
   site: "https://protyposis.github.io",
-  base: "/adaptive-lighting-redux/",
+  base: process.env.ASTRO_BASE ?? "/adaptive-lighting-redux/",
   integrations: [
     starlight({
       title: "Adaptive Lighting Redux",
