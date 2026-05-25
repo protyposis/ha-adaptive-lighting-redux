@@ -46,8 +46,15 @@ jobs:
           set -euo pipefail
 
           if [[ -n "${{ inputs.pr_number }}" ]]; then
-            echo "Single-PR mode: ${{ inputs.pr_number }}"
-            echo "orphans=${{ inputs.pr_number }}" >> "$GITHUB_OUTPUT"
+            PR="${{ inputs.pr_number }}"
+            echo "Single-PR mode: $PR"
+            STATE=$(gh pr view "$PR" --json state -q .state 2>/dev/null || echo "DELETED")
+            if [[ "$STATE" == "OPEN" ]]; then
+              echo "ERROR: PR #$PR is still OPEN. Refusing to delete its preview."
+              exit 1
+            fi
+            echo "PR #$PR state: $STATE — proceeding"
+            echo "orphans=$PR" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -191,10 +198,19 @@ jobs:
               echo "PR #$pr is deleted — skipping comment"
               continue
             fi
-            BODY="Preview release deleted (PR closed)."
-            gh pr comment "$pr" --edit-last --body "$BODY" 2>/dev/null \
-              || gh pr comment "$pr" --body "$BODY" 2>/dev/null \
-              || echo "Warning: could not update PR #$pr comment"
+            BODY=$(printf '%s\n\n%s' \
+              '<!-- Sticky Pull Request Comment --><header>docs-preview</header>' \
+              '⚠️ **Docs preview deleted** — this PR has been closed and its preview has been removed.')
+            COMMENT_ID=$(gh api "repos/${{ github.repository }}/issues/${pr}/comments" \
+              --jq '.[] | select(.body | contains("<header>docs-preview</header>")) | .id' \
+              | head -1 || true)
+            if [[ -n "$COMMENT_ID" ]]; then
+              gh api --method PATCH "repos/${{ github.repository }}/issues/comments/${COMMENT_ID}" \
+                -f body="$BODY" 2>/dev/null \
+                || echo "Warning: could not update comment for PR #$pr"
+            else
+              echo "No docs-preview sticky comment found for PR #$pr — skipping"
+            fi
           done
 
       - name: Summary log
