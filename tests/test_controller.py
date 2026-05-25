@@ -22,15 +22,20 @@ from homeassistant.const import STATE_ON
 from custom_components.adaptive_lighting_redux.adaptation_engine import AdaptationDecision
 from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
 from custom_components.adaptive_lighting_redux.const import (
+    CONF_BRIGHTNESS_MODE,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
+    CONF_MAX_BRIGHTNESS,
+    CONF_MIN_BRIGHTNESS,
     CONF_OVERRIDE_MAX_BRIGHTNESS,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
+    CONF_SLEEP_TIME,
     CONF_WORKAROUND,
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
+    BrightnessMode,
     WorkaroundType,
 )
 from custom_components.adaptive_lighting_redux.controller import Controller
@@ -59,6 +64,7 @@ def make_hass() -> MagicMock:
     hass.states.get = MagicMock(return_value=None)
     hass.services = MagicMock()
     hass.async_create_task = MagicMock(side_effect=async_create_task)
+    hass.config.time_zone = "UTC"
     hass.async_add_executor_job = AsyncMock(side_effect=lambda fn, *args: fn(*args))
     hass.data = {}
     return hass
@@ -654,6 +660,51 @@ async def test_handle_interval_dispatches_tick_when_solar_events_none() -> None:
     assert ticks[0].sun_position is not None
     assert ticks[0].sun_elevation_deg == 10.0
     assert ticks[0].daylight_window_user is window
+
+
+@pytest.mark.asyncio
+async def test_handle_interval_applies_configured_sleep_time_before_natural_evening_ramp() -> None:
+    hass = make_hass()
+    tasks: list[asyncio.Task[None]] = []
+
+    def async_create_task(coro: Coroutine[object, object, None]) -> asyncio.Task[None]:
+        task = asyncio.create_task(coro)
+        tasks.append(task)
+        return task
+
+    hass.async_create_task = MagicMock(side_effect=async_create_task)
+    controller = Controller(
+        hass,
+        make_entry(
+            options={
+                CONF_BRIGHTNESS_MODE: BrightnessMode.CIRCADIAN,
+                CONF_MIN_BRIGHTNESS: 1,
+                CONF_MAX_BRIGHTNESS: 100,
+                CONF_SLEEP_TIME: "23:00:00",
+            }
+        ),
+    )
+    window = DaylightWindow(
+        effective_dawn=datetime(2024, 6, 21, 5, tzinfo=UTC),
+        effective_sunrise=datetime(2024, 6, 21, 7, tzinfo=UTC),
+        effective_sunset=datetime(2024, 6, 21, 19, tzinfo=UTC),
+        effective_dusk=datetime(2024, 6, 21, 21, tzinfo=UTC),
+    )
+    controller._solar_events = None
+    controller._daylight_window_user = window
+    ticks: list[ControllerTick] = []
+    controller.dispatcher.subscribe(ControllerTick, ticks.append)
+    now = datetime(2024, 6, 21, 20, 30, tzinfo=UTC)
+
+    with (
+        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=0.0)),
+        patch("custom_components.adaptive_lighting_redux.controller.dt_util.now", return_value=now),
+    ):
+        controller._async_handle_interval(now)
+        await tasks[0]
+
+    assert ticks[0].shared_adaptive_values is not None
+    assert ticks[0].shared_adaptive_values.brightness_pct == 100
 
 
 @pytest.mark.asyncio
