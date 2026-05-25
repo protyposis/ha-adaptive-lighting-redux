@@ -7,6 +7,7 @@ from custom_components.adaptive_lighting_redux.daylight_control import (
     DaylightWindow,
     apply_brightness_ramp_overrides,
 )
+from custom_components.adaptive_lighting_redux.sun_tracker import _circadian_brightness
 
 UTC_TZ = ZoneInfo("UTC")
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -107,3 +108,39 @@ def test_past_time_rolls_tomorrow() -> None:
 
     assert overrides.morning_start == datetime(2024, 6, 22, 5, 30, tzinfo=UTC_TZ)
     assert overrides.morning_end == datetime(2024, 6, 22, 7, 30, tzinfo=UTC_TZ)
+
+
+def test_past_sleep_time_keeps_today_evening_ramp() -> None:
+    window = _window_for_day(UTC_TZ, 2024, 6, 21)
+    overrides = apply_brightness_ramp_overrides(
+        window=window,
+        wake_time=None,
+        sleep_time=time(22, 15),
+        now_local=datetime(2024, 6, 21, 23, 0, tzinfo=UTC_TZ),
+        tzinfo=UTC_TZ,
+    )
+
+    assert overrides.evening_start == datetime(2024, 6, 21, 20, 15, tzinfo=UTC_TZ)
+    assert overrides.evening_end == datetime(2024, 6, 21, 22, 15, tzinfo=UTC_TZ)
+
+
+def test_circadian_brightness_stays_min_after_sleep_time() -> None:
+    window = _window_for_day(UTC_TZ, 2024, 6, 21)
+    overrides = apply_brightness_ramp_overrides(
+        window=window,
+        wake_time=None,
+        sleep_time=time(22, 15),
+        now_local=datetime(2024, 6, 21, 23, 0, tzinfo=UTC_TZ),
+        tzinfo=UTC_TZ,
+    )
+
+    brightness = _circadian_brightness(
+        datetime(2024, 6, 21, 23, 0, tzinfo=UTC_TZ),
+        events=None,
+        bmin=1,
+        bmax=100,
+        daylight_window=window,
+        brightness_overrides=overrides,
+    )
+
+    assert brightness == 1
