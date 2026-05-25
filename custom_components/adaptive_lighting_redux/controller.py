@@ -626,10 +626,10 @@ class Controller:
             self.entry.options.get(CONF_AUTO_SLEEP_MODE, DEFAULT_AUTO_SLEEP_MODE)
         )
         if auto_sleep_active:
-            if overrides is not None and overrides.evening_start is not None:
-                evening_start_auto = overrides.evening_start
-                if evening_start_auto < now_utc:
-                    evening_start_auto += timedelta(days=1)
+            if overrides is not None and overrides.evening_end is not None:
+                evening_end_auto = overrides.evening_end
+                if evening_end_auto < now_utc:
+                    evening_end_auto += timedelta(days=1)
 
                 @callback
                 def _on_auto_sleep_on(_now: datetime) -> None:
@@ -637,7 +637,7 @@ class Controller:
                         self.hass.async_create_task(self.set_sleep_mode(eid, True))
 
                 self._schedule_timer_unsubs.append(
-                    async_track_point_in_time(self.hass, _on_auto_sleep_on, evening_start_auto)
+                    async_track_point_in_time(self.hass, _on_auto_sleep_on, evening_end_auto)
                 )
 
             if overrides is not None and overrides.morning_start is not None:

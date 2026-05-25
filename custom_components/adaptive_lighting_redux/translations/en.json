@@ -87,7 +87,7 @@
               "sleep_color_temp": "Color temperature used while active. Should be very warm (amber). Typical: 1000 K.",
               "sleep_brightness": "Brightness used while active. Should be very low.",
               "sleep_transition": "How long lights take to fade in or out when toggled on or off, in seconds. Kept short by default so the toggle feels responsive.",
-              "auto_sleep_mode": "Automatically enable sleep mode at the evening start of the daily cycle, and disable it at the morning start."
+              "auto_sleep_mode": "Automatically enable sleep mode at the evening end of the daily cycle, and disable it at the morning start."
             }
           },
           "timing": {
@@ -204,7 +204,7 @@
               "sleep_color_temp": "Color temperature used while active. Should be very warm (amber). Typical: 1000 K.",
               "sleep_brightness": "Brightness used while active. Should be very low.",
               "sleep_transition": "How long lights take to fade in or out when toggled on or off, in seconds. Kept short by default so the toggle feels responsive.",
-              "auto_sleep_mode": "Automatically enable sleep mode at the evening start of the daily cycle, and disable it at the morning start."
+              "auto_sleep_mode": "Automatically enable sleep mode at the evening end of the daily cycle, and disable it at the morning start."
             }
           },
           "timing": {
