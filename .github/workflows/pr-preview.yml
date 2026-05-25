@@ -1,0 +1,191 @@
+name: PR Preview Release
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to create preview for (fork PRs)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: pr-release-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  verify-ci:
+    name: verify-ci
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        !startsWith(github.event.pull_request.head.ref, 'dependabot/') &&
+        !startsWith(github.event.pull_request.head.ref, 'renovate/') &&
+        !startsWith(github.event.pull_request.head.ref, 'pre-commit-ci/') &&
+        !endsWith(github.event.pull_request.user.login, '[bot]')
+      )
+    outputs:
+      verified: ${{ steps.check.outputs.verified }}
+      pr_number: ${{ steps.check.outputs.pr_number }}
+      head_sha: ${{ steps.check.outputs.head_sha }}
+      short_sha: ${{ steps.check.outputs.short_sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Verify CI
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            PR_NUM="${{ github.event.inputs.pr_number }}"
+            HEAD_SHA=$(gh pr view "$PR_NUM" --json headRefOid -q .headRefOid)
+          else
+            PR_NUM="${{ github.event.pull_request.number }}"
+            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          fi
+          SHORT_SHA="${HEAD_SHA:0:7}"
+
+          # Find latest completed ci.yml run for this SHA
+          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${HEAD_SHA}&status=completed&per_page=10" \
+            -q '.workflow_runs | sort_by(.created_at) | reverse | .[0].id // empty')
+
+          if [[ -z "$RUN_ID" ]]; then
+            echo "No completed ci.yml run found for SHA $HEAD_SHA"
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Check required jobs
+          JOBS=$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/jobs" -q '.jobs')
+
+          check_job() {
+            local name="$1"
+            local conclusion
+            conclusion=$(echo "$JOBS" | jq -r --arg n "$name" '.[] | select(.name == $n) | .conclusion')
+            if [[ "$conclusion" != "success" ]]; then
+              echo "Job '$name' conclusion: $conclusion (expected: success)"
+              return 1
+            fi
+            return 0
+          }
+
+          VERIFIED=true
+          check_job "HA 2026.3.1 (Python 3.14)" || VERIFIED=false
+          check_job "HA 2026.5.1 (Python 3.14.2)" || VERIFIED=false
+          check_job "hassfest" || VERIFIED=false
+
+          echo "verified=$VERIFIED" >> "$GITHUB_OUTPUT"
+          echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+
+  create-preview:
+    name: create-preview
+    needs: [verify-ci]
+    runs-on: ubuntu-latest
+    if: >-
+      (
+        github.event_name == 'workflow_dispatch' || (
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          !startsWith(github.event.pull_request.head.ref, 'dependabot/') &&
+          !startsWith(github.event.pull_request.head.ref, 'renovate/') &&
+          !startsWith(github.event.pull_request.head.ref, 'pre-commit-ci/') &&
+          !endsWith(github.event.pull_request.user.login, '[bot]')
+        )
+      ) && needs.verify-ci.outputs.verified == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.verify-ci.outputs.head_sha }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cleanup prior preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PR="${{ needs.verify-ci.outputs.pr_number }}"
+          for tag in $(gh release list --limit 500 --json tagName -q '.[].tagName' \
+            | grep "^v0\.0\.0-pr\.${PR}\." || true); do
+            gh release delete "$tag" --cleanup-tag --yes
+          done
+
+      - name: Patch manifest.json
+        run: |
+          set -euo pipefail
+          PR="${{ needs.verify-ci.outputs.pr_number }}"
+          SHORT_SHA="${{ needs.verify-ci.outputs.short_sha }}"
+          PREVIEW_VERSION="0.0.0-pr.${PR}.${SHORT_SHA}"
+          python3 -c "
+          import json, pathlib
+          p = pathlib.Path('custom_components/adaptive_lighting_redux/manifest.json')
+          m = json.loads(p.read_text())
+          m['version'] = '${PREVIEW_VERSION}'
+          p.write_text(json.dumps(m, indent=2) + '\n')
+          "
+
+      - name: Synthetic commit
+        id: synthetic_commit
+        run: |
+          set -euo pipefail
+          PR="${{ needs.verify-ci.outputs.pr_number }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add custom_components/adaptive_lighting_redux/manifest.json
+          git commit -m "chore(preview): patch manifest for PR #${PR}"
+          SYN_SHA=$(git rev-parse HEAD)
+          echo "syn_sha=$SYN_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Tag and push
+        id: push_tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PR="${{ needs.verify-ci.outputs.pr_number }}"
+          SHORT_SHA="${{ needs.verify-ci.outputs.short_sha }}"
+          TAG="v0.0.0-pr.${PR}.${SHORT_SHA}"
+          SYN_SHA="${{ steps.synthetic_commit.outputs.syn_sha }}"
+          git tag "$TAG" "$SYN_SHA"
+          git push origin "$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PR="${{ needs.verify-ci.outputs.pr_number }}"
+          SHORT_SHA="${{ needs.verify-ci.outputs.short_sha }}"
+          HEAD_SHA="${{ needs.verify-ci.outputs.head_sha }}"
+          TAG="${{ steps.push_tag.outputs.tag }}"
+          REPO="${{ github.repository }}"
+          gh release create "$TAG" \
+            --target "${{ steps.synthetic_commit.outputs.syn_sha }}" \
+            --title "Preview for PR #${PR} (${SHORT_SHA})" \
+            --notes "Preview build for [#${PR}](https://github.com/${REPO}/pull/${PR}) at commit \`${HEAD_SHA}\`. Install via HACS with 'Show beta versions' enabled. Auto-deleted when the PR closes." \
+            --prerelease
+
+      - name: Comment on PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PR="${{ needs.verify-ci.outputs.pr_number }}"
+          TAG="${{ steps.push_tag.outputs.tag }}"
+          REPO="${{ github.repository }}"
+          BODY="> **Preview release available:** [\`${TAG}\`](https://github.com/${REPO}/releases/tag/${TAG}). Enable \"Show beta versions\" in HACS to install. Auto-deleted when this PR closes."
+          gh pr comment "$PR" --edit-last --body "$BODY" 2>/dev/null \
+            || gh pr comment "$PR" --body "$BODY" 2>/dev/null \
+            || echo "Warning: could not post PR comment (non-fatal)"

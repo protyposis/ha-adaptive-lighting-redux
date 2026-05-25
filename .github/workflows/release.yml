@@ -1,0 +1,130 @@
+name: Release (stable)
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run in no-op mode (no release created)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-stable
+  cancel-in-progress: false
+
+jobs:
+  check-schedule:
+    name: Check schedule
+    runs-on: ubuntu-latest
+    outputs:
+      proceed: ${{ steps.decide.outputs.proceed }}
+    steps:
+      - name: Decide whether to proceed
+        id: decide
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            week_of_month=$(( (10#$(date -u +%-d) - 1) / 7 + 1 ))
+            if [ "$week_of_month" -eq 1 ] || [ "$week_of_month" -eq 3 ]; then
+              echo "proceed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "proceed=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  verify-ci:
+    name: Verify CI on main
+    needs: check-schedule
+    if: needs.check-schedule.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      verified: ${{ steps.check.outputs.verified }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Check required CI jobs on main HEAD
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MAIN_SHA=$(gh api "repos/${{ github.repository }}/git/ref/heads/main" -q .object.sha)
+          echo "main HEAD: $MAIN_SHA"
+
+          RUN=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=10" \
+            -q '.workflow_runs[] | select(.head_sha == "'"$MAIN_SHA"'") | .id' | head -1)
+
+          if [ -z "$RUN" ]; then
+            echo "No completed CI run found for main HEAD $MAIN_SHA"
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "CI run: $RUN"
+
+          JOBS=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN/jobs" --paginate)
+
+          check_job() {
+            local job_name="$1"
+            local conclusion
+            conclusion=$(echo "$JOBS" | jq -r --arg name "$job_name" \
+              '.jobs[] | select(.name == $name) | .conclusion' | head -1)
+            if [ "$conclusion" != "success" ]; then
+              echo "Job '$job_name' conclusion: '${conclusion:-not found}' — FAIL"
+              return 1
+            fi
+            echo "Job '$job_name': success"
+          }
+
+          all_ok=true
+          check_job "HA 2026.3.1 (Python 3.14)"    || all_ok=false
+          check_job "HA 2026.5.1 (Python 3.14.2)"  || all_ok=false
+          check_job "hassfest"                       || all_ok=false
+
+          if [ "$all_ok" = "true" ]; then
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    name: Release
+    needs: [check-schedule, verify-ci]
+    if: needs.verify-ci.outputs.verified == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run python-semantic-release
+        id: release
+        uses: python-semantic-release/python-semantic-release@350c48fcb3ffcdfd2e0a235206bc2ecea6b69df0 # v10.5.3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          no_operation_mode: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
+
+      - name: Publish release assets
+        if: steps.release.outputs.released == 'true'
+        uses: python-semantic-release/publish-action@310a9983a0ae878b29f3aac778d7c77c1db27378 # v10.5.3
+        with:
+          tag: ${{ steps.release.outputs.tag }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
