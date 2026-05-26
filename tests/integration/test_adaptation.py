@@ -157,8 +157,13 @@ async def test_sensor_updates_to_manual_after_brightness_change(
     entry_two_lights: MockConfigEntry,
 ) -> None:
 
+    mock_location = MagicMock()
+    mock_location.observer.latitude = 52.0
+    mock_location.observer.longitude = 4.0
+    mock_location.timezone = "UTC"
+
     with (
-        patch("homeassistant.helpers.sun.get_astral_location"),
+        patch("homeassistant.helpers.sun.get_astral_location", return_value=(mock_location, 0)),
         patch.object(LightAdapter, "async_apply", AsyncMock()),
     ):
         await hass.config_entries.async_setup(entry_two_lights.entry_id)
