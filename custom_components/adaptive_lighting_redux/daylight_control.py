@@ -153,7 +153,7 @@ def _apply_ramp_override(
     anchor_start: datetime,
     anchor_end: datetime,
     target_time: time | None,
-    today_local: date,
+    target_date: date,
     now_local: datetime,
     tzinfo: ZoneInfo,
     reject_morning_underflow: bool,
@@ -161,7 +161,7 @@ def _apply_ramp_override(
     if target_time is None:
         return None, None
 
-    target_end = _resolve_local_target(today_local, target_time, tzinfo, ramp_name)
+    target_end = _resolve_local_target(target_date, target_time, tzinfo, ramp_name)
     if target_end is None:
         return None, None
 
@@ -171,7 +171,7 @@ def _apply_ramp_override(
 
     if reject_morning_underflow and _morning_underflows_midnight(
         shifted_start,
-        today_local,
+        target_date,
         tzinfo,
     ):
         return None, None
@@ -186,13 +186,19 @@ def apply_brightness_ramp_overrides(
     now_local: datetime,
     tzinfo: ZoneInfo,
 ) -> BrightnessRampOverrides:
-    today_local = now_local.date()
+    fallback_date = now_local.date()
+    morning_date = (
+        window.effective_sunrise.astimezone(tzinfo).date() if window.effective_sunrise.tzinfo else fallback_date
+    )
+    evening_date = (
+        window.effective_sunset.astimezone(tzinfo).date() if window.effective_sunset.tzinfo else fallback_date
+    )
     morning_start, morning_end = _apply_ramp_override(
         ramp_name="morning",
         anchor_start=window.effective_dawn,
         anchor_end=window.effective_sunrise,
         target_time=wake_time,
-        today_local=today_local,
+        target_date=morning_date,
         now_local=now_local,
         tzinfo=tzinfo,
         reject_morning_underflow=True,
@@ -202,7 +208,7 @@ def apply_brightness_ramp_overrides(
         anchor_start=window.effective_sunset,
         anchor_end=window.effective_dusk,
         target_time=sleep_time,
-        today_local=today_local,
+        target_date=evening_date,
         now_local=now_local,
         tzinfo=tzinfo,
         reject_morning_underflow=False,
