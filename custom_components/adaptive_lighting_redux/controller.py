@@ -604,9 +604,10 @@ class Controller:
 
         if override.wake_time is not None and overrides is not None and overrides.morning_start is not None:
             morning_start = overrides.morning_start
-            if morning_start < now_utc:
+            while morning_start < now_utc:
                 morning_start += timedelta(days=1)
 
+            @callback
             def _on_wake_clear(_now: datetime) -> None:
                 self.hass.async_create_task(
                     self._async_update_schedule_override(replace(self._schedule_override, wake_time=None))
@@ -616,9 +617,10 @@ class Controller:
 
         if override.sleep_time is not None and overrides is not None and overrides.evening_start is not None:
             evening_start = overrides.evening_start
-            if evening_start < now_utc:
+            while evening_start < now_utc:
                 evening_start += timedelta(days=1)
 
+            @callback
             def _on_sleep_clear(_now: datetime) -> None:
                 self.hass.async_create_task(
                     self._async_update_schedule_override(replace(self._schedule_override, sleep_time=None))
@@ -632,7 +634,7 @@ class Controller:
         if auto_sleep_active:
             if overrides is not None and overrides.evening_end is not None:
                 evening_end_auto = overrides.evening_end
-                if evening_end_auto < now_utc:
+                while evening_end_auto < now_utc:
                     evening_end_auto += timedelta(days=1)
 
                 @callback
@@ -646,9 +648,10 @@ class Controller:
 
             if overrides is not None and overrides.morning_start is not None:
                 morning_start_auto = overrides.morning_start
-                if morning_start_auto < now_utc:
+                while morning_start_auto < now_utc:
                     morning_start_auto += timedelta(days=1)
 
+                @callback
                 def _on_auto_sleep_off(_now: datetime) -> None:
                     for eid in list(self._lights):
                         self.hass.async_create_task(self.set_sleep_mode(eid, False))
