@@ -317,14 +317,16 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
     assert managed is not None
     apply_mock = AsyncMock()
 
+    # tick_now must be after the real current time so is_transitioning() returns
+    # False (the turn-on above sets _transition_until to real_now + margin).
     now = datetime.datetime.now(tz=datetime.UTC)
-    tick_now = now.replace(hour=4, minute=30, second=0, microsecond=0)
+    tick_now = now + datetime.timedelta(minutes=5)
     solar = SolarEvents(
-        dawn=tick_now.replace(hour=5),
-        sunrise=tick_now.replace(hour=6),
-        noon=tick_now.replace(hour=13),
-        sunset=tick_now.replace(hour=20),
-        dusk=tick_now.replace(hour=21),
+        dawn=tick_now.replace(hour=5, minute=0, second=0, microsecond=0),
+        sunrise=tick_now.replace(hour=6, minute=0, second=0, microsecond=0),
+        noon=tick_now.replace(hour=13, minute=0, second=0, microsecond=0),
+        sunset=tick_now.replace(hour=20, minute=0, second=0, microsecond=0),
+        dusk=tick_now.replace(hour=21, minute=0, second=0, microsecond=0),
     )
 
     with (
