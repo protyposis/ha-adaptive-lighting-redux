@@ -47,7 +47,7 @@ from custom_components.adaptive_lighting_redux.const import (
 from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick, ManualStateChanged, SleepModeChanged
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
-from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
+from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues, SolarEvents
 
 _CONTROLLER_OPTIONS = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -328,9 +328,15 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
         sunset=tick_now.replace(hour=20, minute=0, second=0, microsecond=0),
         dusk=tick_now.replace(hour=21, minute=0, second=0, microsecond=0),
     )
+    controller._solar_events = solar
 
     with (
         patch.object(LightAdapter, "async_apply", apply_mock),
+        patch.object(
+            controller,
+            "_async_compute_shared_adaptive_values",
+            AsyncMock(return_value=AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.0)),
+        ),
         patch(
             "homeassistant.helpers.sun.get_astral_location",
             return_value=(_MOCK_LOCATION, 0),

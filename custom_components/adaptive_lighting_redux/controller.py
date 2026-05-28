@@ -16,7 +16,7 @@ from astral.sun import noon as astral_noon
 from astral.sun import sunrise as astral_sunrise
 from astral.sun import sunset as astral_sunset
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -108,6 +108,7 @@ from .device_helpers import attach_subentry_to_light_device
 from .dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
+    ControllerSuspensionChanged,
     ControllerTick,
     Dispatcher,
     ExternalTurnOnDetected,
@@ -210,6 +211,9 @@ class Controller:
         self._daylight_window_user: DaylightWindow | None = None
         self._midnight_unsub: _Unsub | None = None
         self._sun_elevation_cache: tuple[float, float] | None = None
+        self._sun_position_cache: (
+            tuple[tuple[datetime, SolarEvents | None, DaylightWindow | None], float | None] | None
+        ) = None
         self._tz_cache: ZoneInfo | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
 
@@ -225,6 +229,7 @@ class Controller:
         )
 
         self._adaptation_sensors_enabled: bool = False
+        self._suspended: bool = False
         self._adaptation_sensor_unique_ids: frozenset[str] = frozenset(
             f"{entry.entry_id}_{suffix}" for suffix in ADAPTATION_SENSOR_SUFFIXES
         )
@@ -235,6 +240,79 @@ class Controller:
     @property
     def entry_id(self) -> str:
         return self.entry.entry_id
+
+    @property
+    def is_suspended(self) -> bool:
+        return self._suspended
+
+    async def _enter_suspension(self) -> None:
+        """Idempotently enter the suspended state (solar geometry unavailable)."""
+        if self._suspended is True:
+            return
+        self._suspended = True
+        _LOGGER.info("Adaptive lighting suspended: solar geometry unavailable")
+        if self._interval_unsubscriber is not None:
+            self._interval_unsubscriber()
+            self._interval_unsubscriber = None
+        self.dispatcher.dispatch(ControllerSuspensionChanged(entity_id=self.entry.entry_id, suspended=True))
+
+    async def _exit_suspension(self) -> None:
+        """Idempotently exit the suspended state (solar geometry available)."""
+        if self._suspended is False:
+            return
+        self._suspended = False
+        _LOGGER.info("Adaptive lighting resumed: solar geometry available")
+        interval_seconds = int(self.entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
+        self._current_interval_seconds = interval_seconds
+        self._interval_unsubscriber = async_track_time_interval(
+            self.hass,
+            self._async_handle_interval,
+            timedelta(seconds=interval_seconds),
+        )
+        self.dispatcher.dispatch(ControllerSuspensionChanged(entity_id=self.entry.entry_id, suspended=False))
+        on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
+        if on_entity_ids:
+            await self.async_refresh(on_entity_ids, transition_override=0)
+
+    async def _async_try_resume(self) -> None:
+        if not self._suspended:
+            return
+        await self._async_refresh_solar_events()
+        if self._solar_events is not None or self._daylight_window_user is not None:
+            await self._exit_suspension()
+
+    async def _async_compute_shared_adaptive_values(
+        self, now: datetime, runtime: RuntimeOptions
+    ) -> AdaptiveValues | None:
+        """Single entry point for adaptive-value computation.
+
+        Returns None when solar geometry is unavailable; callers must skip
+        adaptation. Side effect: enters suspended state on first None outcome.
+        """
+        if self._suspended:
+            return None
+        if self._solar_events is None and self._daylight_window_user is None:
+            await self._enter_suspension()
+            return None
+        try:
+            sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
+        except (ValueError, RuntimeError) as exc:
+            _LOGGER.debug("Elevation lookup failed (%s); entering suspension", exc)
+            await self._enter_suspension()
+            return None
+        sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
+        shared_values = SunTracker(runtime.curve_config).compute_from_position(
+            sun_pos,
+            sun_elevation_deg,
+            now=now,
+            events=self._solar_events,
+            daylight_window=self._daylight_window_user,
+            brightness_overrides=self._current_brightness_overrides(),
+        )
+        if shared_values is None:
+            await self._enter_suspension()
+            return None
+        return shared_values
 
     @property
     def managed_entity_ids(self) -> list[str]:
@@ -285,6 +363,7 @@ class Controller:
         self._dispatcher_unsubs.append(
             self.hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, self._on_core_config_update)
         )
+        self._dispatcher_unsubs.append(self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STARTED, self._on_hass_started))
 
         async_add_controller(self.hass, self)
 
@@ -332,16 +411,7 @@ class Controller:
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
         transition = transition_override if transition_override is not None else runtime.transition
-        sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
-        sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-        shared_values = SunTracker(runtime.curve_config).compute_from_position(
-            sun_pos,
-            sun_elevation_deg,
-            now=now,
-            events=self._solar_events,
-            daylight_window=self._daylight_window_user,
-            brightness_overrides=self._current_brightness_overrides(),
-        )
+        shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
 
         targets = entity_ids or self.managed_entity_ids
         for entity_id in targets:
@@ -351,6 +421,8 @@ class Controller:
             if not self._is_enabled(entity_id):
                 continue
             if self.hass.states.get(entity_id) is None:
+                continue
+            if shared_values is None:
                 continue
             await self._async_apply_light(
                 entity_id, light, shared=shared_values, runtime=runtime, transition=transition, now=now
@@ -682,7 +754,13 @@ class Controller:
     def _safe_sun_position(
         self, now: datetime, events: SolarEvents | None, daylight_window: DaylightWindow | None = None
     ) -> float | None:
-        return SunTracker.sun_position(now, events, daylight_window)
+        cache_key = (now, events, daylight_window)
+        cached = self._sun_position_cache
+        if cached is not None and cached[0] == cache_key:
+            return cached[1]
+        sun_pos = SunTracker.sun_position(now, events, daylight_window)
+        self._sun_position_cache = (cache_key, sun_pos)
+        return sun_pos
 
     def _get_tzinfo(self) -> ZoneInfo | None:
         if self._tz_cache is not None:
@@ -700,6 +778,11 @@ class Controller:
     def _on_core_config_update(self, _event: Event[Mapping[str, Any]]) -> None:
         self._tz_cache = None
         self.hass.async_create_task(self._async_refresh_solar_events())
+        self.hass.async_create_task(self._async_try_resume())
+
+    @callback
+    def _on_hass_started(self, _event: Event[Mapping[str, Any]]) -> None:
+        self.hass.async_create_task(self._async_try_resume())
 
     def _is_enabled(self, entity_id: str) -> bool:
         subentry_id = self._subentry_ids.get(entity_id, "")
@@ -880,19 +963,12 @@ class Controller:
     async def async_get_current_adaptive_values(self, entity_id: str) -> AdaptiveValues | None:
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
-        sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-        sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         light = self._lights.get(entity_id)
-        shared = SunTracker(runtime.curve_config).compute_from_position(
-            sun_pos,
-            sun_elevation_deg,
-            now=now,
-            events=self._solar_events,
-            daylight_window=self._daylight_window_user,
-            brightness_overrides=self._current_brightness_overrides(),
-        )
+        shared = await self._async_compute_shared_adaptive_values(now, runtime)
         if light is None:
             return shared
+        if shared is None:
+            return None
         return clamp_adaptive_values(
             shared,
             LightClamp(
@@ -1072,6 +1148,7 @@ class Controller:
         if on_entity_ids:
             self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))
         self._arm_schedule_timers()
+        self.hass.async_create_task(self._async_try_resume())
 
     @callback
     def _on_registry_updated(self, _event: Event[Mapping[str, Any]]) -> None:
@@ -1185,18 +1262,11 @@ class Controller:
         if light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
             return
-        shared = tick.shared_adaptive_values
-        if shared is None:
-            shared = SunTracker(runtime.curve_config).compute_from_position(
-                tick.sun_position,
-                tick.sun_elevation_deg,
-                now=tick.now,
-                events=tick.solar_events,
-                daylight_window=tick.daylight_window_user,
-                brightness_overrides=self._current_brightness_overrides(),
-            )
+        shared_values = await self._async_compute_shared_adaptive_values(tick.now, runtime)
+        if shared_values is None:
+            return
         await self._async_apply_light(
-            entity_id, light, shared=shared, runtime=runtime, transition=tick.transition, now=tick.now
+            entity_id, light, shared=shared_values, runtime=runtime, transition=tick.transition, now=tick.now
         )
 
     async def async_compute_adaptive_patch(self, entity_id: str) -> dict[str, object] | None:
@@ -1213,16 +1283,9 @@ class Controller:
 
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
-        sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-        sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
-        shared_values = SunTracker(runtime.curve_config).compute_from_position(
-            sun_pos,
-            sun_elevation_deg,
-            now=now,
-            events=self._solar_events,
-            daylight_window=self._daylight_window_user,
-            brightness_overrides=self._current_brightness_overrides(),
-        )
+        shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
+        if shared_values is None:
+            return None
         adaptive_values = clamp_adaptive_values(
             shared_values,
             LightClamp(
@@ -1275,16 +1338,17 @@ class Controller:
 
         async def _fire() -> None:
             runtime = self._snapshot_runtime_options()
-            sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
-            sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-            shared_values = SunTracker(runtime.curve_config).compute_from_position(
-                sun_pos,
-                sun_elevation_deg,
-                now=now,
-                events=self._solar_events,
-                daylight_window=self._daylight_window_user,
-                brightness_overrides=self._current_brightness_overrides(),
+            shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
+            if shared_values is None:
+                return
+            cache_key = (now, self._solar_events, self._daylight_window_user)
+            cached = self._sun_position_cache
+            sun_pos = (
+                cached[1]
+                if cached is not None and cached[0] == cache_key
+                else self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
             )
+            sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
             self.dispatcher.dispatch(
                 ControllerTick(
                     now=now,

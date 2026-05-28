@@ -7,6 +7,7 @@ from adaptive_lighting_redux.const import DOMAIN, AdaptMode, WorkaroundType
 from adaptive_lighting_redux.dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
+    ControllerSuspensionChanged,
     LightStateChanged,
     SleepModeChanged,
 )
@@ -55,6 +56,7 @@ def _make_sensor(
     controller.get_light.return_value = light
     controller.light_controller.get_workaround_type.return_value = WorkaroundType.NONE
     controller.get_adapt_mode.return_value = AdaptMode.ADAPT_PARTIAL
+    controller.is_suspended = False
     controller.entry.options = {}
     hass = MagicMock()
     hass.states.get.return_value = None
@@ -76,6 +78,12 @@ def _make_sensor(
 
 def test_native_value_adapting() -> None:
     assert _make_sensor().native_value == "adapting_all"
+
+
+def test_native_value_suspended_before_disabled() -> None:
+    sensor = _make_sensor()
+    sensor._controller.is_suspended = True
+    assert sensor.native_value == "suspended"
 
 
 def test_native_value_sleep_does_not_change_status() -> None:
@@ -118,6 +126,12 @@ def test_native_value_disabled_when_controller_off() -> None:
 
 def test_native_value_disabled_when_light_off() -> None:
     assert _make_sensor(light_enabled=False).native_value == "disabled"
+
+
+def test_native_value_suspended_when_controller_suspended() -> None:
+    sensor = _make_sensor()
+    sensor._controller.is_suspended = True
+    assert sensor.native_value == "suspended"
 
 
 def test_extra_state_attributes_adapting() -> None:
@@ -273,6 +287,14 @@ def test_on_controller_config_updated_always_writes_state() -> None:
     sensor.async_write_ha_state = MagicMock()
 
     sensor._on_controller_config_updated(ControllerConfigUpdated())
+    sensor.async_write_ha_state.assert_called_once_with()
+
+
+def test_on_controller_suspension_changed_writes_state() -> None:
+    sensor = _make_sensor()
+    sensor.async_write_ha_state = MagicMock()
+
+    sensor._on_controller_suspension_changed(ControllerSuspensionChanged(entity_id="entry_1", suspended=True))
     sensor.async_write_ha_state.assert_called_once_with()
 
 

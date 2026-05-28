@@ -437,22 +437,25 @@ def test_sun_position_returns_none_when_events_is_none() -> None:
     assert SunTracker.sun_position(at_hour(12), None) is None
 
 
-def test_compute_brightness_binary_fallback_positive_elevation_returns_max() -> None:
-    cfg = make_config(min_brightness=10, max_brightness=100)
-    result = SunTracker._compute_brightness(None, cfg, at_hour(12), None, 5.0)
-    assert result == 100
-
-
-def test_compute_brightness_binary_fallback_negative_elevation_returns_min() -> None:
-    cfg = make_config(min_brightness=10, max_brightness=100)
-    result = SunTracker._compute_brightness(None, cfg, at_hour(0), None, -10.0)
-    assert result == 10
-
-
-def test_compute_brightness_binary_fallback_zero_elevation_returns_max() -> None:
-    cfg = make_config(min_brightness=10, max_brightness=100)
-    result = SunTracker._compute_brightness(None, cfg, at_hour(6), None, 0.0)
-    assert result == 100
+def test_compute_from_position_returns_none_when_no_geometry() -> None:
+    cfg = CurveConfig(
+        min_color_temp=2000,
+        max_color_temp=5500,
+        min_brightness=1,
+        max_brightness=100,
+        sleep_color_temp=1000,
+        sleep_brightness=1,
+        brightness_mode="circadian",
+        color_mode="circadian",
+    )
+    result = SunTracker(cfg).compute_from_position(
+        None,
+        0.0,
+        now=datetime.now(UTC),
+        events=None,
+        daylight_window=None,
+    )
+    assert result is None
 
 
 # ── DaylightWindow fallback ───────────────────────────────────────────────────

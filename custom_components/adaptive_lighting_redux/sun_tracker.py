@@ -144,8 +144,11 @@ class SunTracker:
         events: SolarEvents | None,
         daylight_window: DaylightWindow | None = None,
         brightness_overrides: BrightnessRampOverrides | None = None,
-    ) -> AdaptiveValues:
+    ) -> AdaptiveValues | None:
         """Compute adaptive values from sun position (anchor-based) and true sun elevation."""
+        if sun_pos is None and events is None and daylight_window is None:
+            return None
+
         cfg = self._config
         brightness = self._compute_brightness(
             sun_pos, cfg, now, events, sun_elevation_deg, daylight_window, brightness_overrides
@@ -193,23 +196,17 @@ class SunTracker:
         bmin = cfg.min_brightness
         bmax = cfg.max_brightness
 
-        if sun_pos is None:
-            return bmax if current_elevation_deg >= 0.0 else bmin
-
         if cfg.brightness_mode == "natural":
-            raw = bmax if sun_pos >= 0 else bmin + (bmax - bmin) * (1.0 + sun_pos)
+            raw = bmax if sun_pos is None or sun_pos >= 0 else bmin + (bmax - bmin) * (1.0 + sun_pos)
 
         elif cfg.brightness_mode == "linear":
-            raw = bmin + (bmax - bmin) * (sun_pos + 1.0) / 2.0
+            raw = bmin + (bmax - bmin) * (sun_pos + 1.0) / 2.0 if sun_pos is not None else float(bmax)
 
         elif cfg.brightness_mode == "tanh":
-            raw = bmin + (bmax - bmin) * (math.tanh(2.0 * sun_pos) + 1.0) / 2.0
+            raw = bmin + (bmax - bmin) * (math.tanh(2.0 * sun_pos) + 1.0) / 2.0 if sun_pos is not None else float(bmax)
 
         elif cfg.brightness_mode == "circadian":
-            if events is None and daylight_window is None:
-                raw = float(bmax) if current_elevation_deg >= 0.0 else float(bmin)
-            else:
-                raw = _circadian_brightness(now, events, bmin, bmax, daylight_window, brightness_overrides)
+            raw = _circadian_brightness(now, events, bmin, bmax, daylight_window, brightness_overrides)
 
         else:
             raw = bmax

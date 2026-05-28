@@ -92,6 +92,14 @@ class ControllerEnabledChanged:
     """Fired when a controller-level or per-light enable switch is toggled."""
 
 
+@dataclass(frozen=True)
+class ControllerSuspensionChanged:
+    """Fired when the controller enters or leaves the suspended state."""
+
+    entity_id: str  # controller config entry id (mirrors ControllerEnabledChanged convention)
+    suspended: bool
+
+
 DispatcherEvent = (
     ControllerTick
     | LightStateChanged
@@ -102,6 +110,7 @@ DispatcherEvent = (
     | ExternalTurnOnDetected
     | ManualStateChanged
     | ControllerEnabledChanged
+    | ControllerSuspensionChanged
 )
 
 _E = TypeVar("_E", bound=DispatcherEvent)

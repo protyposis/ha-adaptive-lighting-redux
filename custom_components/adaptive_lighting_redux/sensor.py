@@ -31,6 +31,7 @@ from .dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
     ControllerEnabledChanged,
+    ControllerSuspensionChanged,
     ControllerTick,
     LightStateChanged,
     ManualStateChanged,
@@ -205,6 +206,7 @@ class StatusSensor(SensorEntity):
         self.async_on_remove(dispatcher.subscribe(LightStateChanged, self._on_light_state_changed))
         self.async_on_remove(dispatcher.subscribe(ManualStateChanged, self._on_manual_state_changed))
         self.async_on_remove(dispatcher.subscribe(ControllerEnabledChanged, self._on_controller_enabled_changed))
+        self.async_on_remove(dispatcher.subscribe(ControllerSuspensionChanged, self._on_controller_suspension_changed))
 
     def _on_sleep_mode_changed(self, event: SleepModeChanged) -> None:
         if event.entity_id == self._light_entity_id:
@@ -228,6 +230,9 @@ class StatusSensor(SensorEntity):
     def _on_controller_enabled_changed(self, _event: ControllerEnabledChanged) -> None:
         self.async_write_ha_state()
 
+    def _on_controller_suspension_changed(self, _event: ControllerSuspensionChanged) -> None:
+        self.async_write_ha_state()
+
     @property
     def native_value(self) -> str:
         # State semantics: `adapting_*` means the adaptation engine is in control of the
@@ -237,6 +242,8 @@ class StatusSensor(SensorEntity):
         # `adapting_*` is `paused` (user has taken manual control), not "sleeping".
         # Sleep-mode status is exposed via the `sleep_mode` attribute and the `adjustments`
         # attribute for users who need to distinguish the two adaptation regimes.
+        if self._controller.is_suspended:
+            return "suspended"
         if not is_adaptation_enabled(self._hass, self._entry_id, self._subentry_id):
             return "disabled"
         light = self._controller.get_light(self._light_entity_id)

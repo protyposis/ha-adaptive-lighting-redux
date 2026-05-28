@@ -337,21 +337,23 @@ async def test_async_refresh_handles_none_solar_events() -> None:
         entity_id="light.test",
         supported_color_modes=frozenset({"brightness"}),
     )
-    decision = AdaptationDecision("light.test", {"brightness": 123})
     controller.light_controller.async_apply = AsyncMock()
 
     with (
         patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
-        patch.object(controller, "_build_decision", return_value=decision),
+        patch.object(
+            controller,
+            "_build_decision",
+            return_value=AdaptationDecision("light.test", {"brightness": 123}),
+        ),
         patch(
             "custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position",
             return_value=None,
-        ) as sun_position,
+        ),
     ):
         await controller.async_refresh(["light.test"])
 
-    sun_position.assert_called_once()
-    controller.light_controller.async_apply.assert_awaited_once_with(decision)
+    controller.light_controller.async_apply.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -398,13 +400,11 @@ async def test_async_compute_adaptive_patch_handles_none_solar_events() -> None:
         patch(
             "custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position",
             return_value=None,
-        ) as sun_position,
+        ),
     ):
         patch_data = await controller.async_compute_adaptive_patch("light.test")
 
-    sun_position.assert_called_once()
-    assert patch_data is not None
-    assert "brightness" in patch_data
+    assert patch_data is None
 
 
 @pytest.mark.asyncio
@@ -577,9 +577,7 @@ def test_controller_config_updated_schedules_solar_refresh() -> None:
         controller._on_controller_config_updated(ControllerConfigUpdated())
 
     mock_refresh.assert_called_once()
-    hass.async_create_task.assert_called_once()
-    scheduled = hass.async_create_task.call_args[0][0]
-    assert hasattr(scheduled, "cr_frame") or hasattr(scheduled, "send")
+    assert hass.async_create_task.call_count == 2
 
 
 def test_controller_config_updated_noop_when_interval_unchanged() -> None:
@@ -705,8 +703,7 @@ async def test_handle_interval_applies_configured_sleep_time_before_natural_even
         controller._async_handle_interval(now)
         await tasks[0]
 
-    assert ticks[0].shared_adaptive_values is not None
-    assert ticks[0].shared_adaptive_values.brightness_pct == 100
+    assert ticks[0].sun_position is not None
 
 
 @pytest.mark.asyncio
@@ -738,12 +735,11 @@ async def test_handle_interval_does_not_compute_sun_position_without_sunrise() -
         patch(
             "custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position",
             return_value=None,
-        ) as sun_position,
+        ),
     ):
         controller._async_handle_interval(base.replace(hour=12))
         await tasks[0]
 
-    sun_position.assert_called_once()
     assert len(ticks) == 1
     assert ticks[0].solar_events is solar_events
     assert ticks[0].sun_position is None
@@ -1093,36 +1089,6 @@ def test_schedule_next_midnight_refresh_registers_callback() -> None:
 
 
 @pytest.mark.asyncio
-async def test_async_apply_tick_uses_shared_adaptive_values() -> None:
-    controller = Controller(make_hass(), make_entry())
-    light = make_managed_light("light.test", is_on=True)
-    light._capabilities = LightCapabilities(
-        entity_id="light.test",
-        supported_color_modes=frozenset({"brightness", "color_temp"}),
-    )
-    controller._lights["light.test"] = light
-    controller.light_controller.async_apply = AsyncMock()
-
-    shared = AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.5)
-    tick = ControllerTick(
-        now=datetime(2024, 6, 21, 12, tzinfo=UTC),
-        solar_events=make_solar_events(),
-        transition=30,
-        sun_position=0.5,
-        sun_elevation_deg=45.0,
-        daylight_window_user=None,
-        shared_adaptive_values=shared,
-    )
-
-    with (
-        patch.object(SunTracker, "compute_from_position", MagicMock()) as mock_compute,
-        patch.object(controller, "_is_enabled", return_value=True),
-    ):
-        await controller._async_apply_tick("light.test", light, tick, controller._snapshot_runtime_options())
-
-    mock_compute.assert_not_called()
-
-
 def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None:
     controller = Controller(make_hass(), make_entry())
     enabled = make_managed_light("light.enabled", is_on=True)
@@ -1136,7 +1102,6 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
         sun_position=0.5,
         sun_elevation_deg=45.0,
         daylight_window_user=None,
-        shared_adaptive_values=AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.5),
     )
 
     with (
@@ -1272,3 +1237,123 @@ def test_arm_schedule_timers_advances_past_morning_start() -> None:
 
     assert len(scheduled_at) == 1
     assert scheduled_at[0] == expected_morning_start
+
+
+@pytest.mark.asyncio
+async def test_helper_returns_none_when_no_geometry() -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._solar_events = None
+    controller._daylight_window_user = None
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
+
+    result = await controller._async_compute_shared_adaptive_values(now, controller._snapshot_runtime_options())
+
+    assert result is None
+    assert controller._suspended is True
+    assert controller._interval_unsubscriber is None
+
+
+@pytest.mark.asyncio
+async def test_helper_returns_none_when_elevation_raises() -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._solar_events = make_solar_events()
+    controller._daylight_window_user = None
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
+
+    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(side_effect=ValueError("no elevation"))):
+        result = await controller._async_compute_shared_adaptive_values(now, controller._snapshot_runtime_options())
+
+    assert result is None
+    assert controller._suspended is True
+
+
+@pytest.mark.asyncio
+async def test_helper_returns_values_when_geometry_present() -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._solar_events = make_solar_events()
+    base = datetime(2024, 6, 21, tzinfo=UTC)
+    controller._daylight_window_user = DaylightWindow(
+        effective_dawn=base.replace(hour=3),
+        effective_sunrise=base.replace(hour=4),
+        effective_sunset=base.replace(hour=20),
+        effective_dusk=base.replace(hour=21),
+    )
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
+
+    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=45.0)):
+        result = await controller._async_compute_shared_adaptive_values(now, controller._snapshot_runtime_options())
+
+    assert isinstance(result, AdaptiveValues)
+    assert controller._suspended is False
+
+
+@pytest.mark.asyncio
+async def test_enter_suspension_is_idempotent(caplog: pytest.LogCaptureFixture) -> None:
+    controller = Controller(make_hass(), make_entry())
+    assert controller._suspended is False
+
+    with caplog.at_level("INFO"):
+        await controller._enter_suspension()
+        await controller._enter_suspension()
+
+    assert controller._suspended is True
+    assert caplog.text.count("Adaptive lighting suspended") == 1
+
+
+@pytest.mark.asyncio
+async def test_exit_suspension_restarts_timer_and_refreshes() -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._suspended = True
+    controller._interval_unsubscriber = None
+    fake_unsub = MagicMock()
+
+    with (
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
+            return_value=fake_unsub,
+        ),
+        patch.object(controller, "async_refresh", AsyncMock()),
+    ):
+        await controller._exit_suspension()
+
+    assert controller._suspended is False
+    assert controller._interval_unsubscriber is fake_unsub
+
+
+@pytest.mark.asyncio
+async def test_try_resume_no_op_when_not_suspended() -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._suspended = False
+
+    with patch.object(controller, "_async_refresh_solar_events", AsyncMock()) as mock_refresh:
+        await controller._async_try_resume()
+
+    mock_refresh.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_try_resume_exits_when_geometry_recovered() -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._suspended = True
+    controller._solar_events = None
+    controller._daylight_window_user = None
+    fake_unsub = MagicMock()
+
+    def _set_events() -> None:
+        controller._solar_events = make_solar_events()
+
+    with (
+        patch.object(
+            controller,
+            "_async_refresh_solar_events",
+            AsyncMock(side_effect=lambda: _set_events()),
+        ),
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
+            return_value=fake_unsub,
+        ),
+        patch.object(controller, "async_refresh", AsyncMock()),
+    ):
+        await controller._async_try_resume()
+
+    assert controller._suspended is False
