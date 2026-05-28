@@ -28,11 +28,11 @@ from .controller import (
 )
 from .device_helpers import bind_to_light_device, controller_device_info
 from .dispatcher import (
+    AdaptiveValuesUpdated,
     ConfigUpdated,
     ControllerConfigUpdated,
     ControllerEnabledChanged,
     ControllerSuspensionChanged,
-    ControllerTick,
     LightStateChanged,
     ManualStateChanged,
     SleepModeChanged,
@@ -348,13 +348,12 @@ class _AdaptationSensorBase(SensorEntity):
         self._value: int | None = None
 
     async def async_added_to_hass(self) -> None:
-        self.async_on_remove(self._controller.dispatcher.subscribe(ControllerTick, self._on_tick))
+        self.async_on_remove(
+            self._controller.dispatcher.subscribe(AdaptiveValuesUpdated, self._on_adaptive_values_updated)
+        )
 
-    def _on_tick(self, event: ControllerTick) -> None:
-        adaptive = event.shared_adaptive_values
-        if adaptive is None:
-            return
-        new_value = self._read(adaptive)
+    def _on_adaptive_values_updated(self, event: AdaptiveValuesUpdated) -> None:
+        new_value = self._read(event.adaptive_values)
         if new_value == self._value:
             return
         self._value = new_value

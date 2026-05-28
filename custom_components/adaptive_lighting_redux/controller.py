@@ -106,6 +106,7 @@ from .daylight_control import (
 )
 from .device_helpers import attach_subentry_to_light_device
 from .dispatcher import (
+    AdaptiveValuesUpdated,
     ConfigUpdated,
     ControllerConfigUpdated,
     ControllerSuspensionChanged,
@@ -1341,6 +1342,9 @@ class Controller:
             shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
             if shared_values is None:
                 return
+            self.dispatcher.dispatch(
+                AdaptiveValuesUpdated(entity_id=self.entry.entry_id, adaptive_values=shared_values)
+            )
             cache_key = (now, self._solar_events, self._daylight_window_user)
             cached = self._sun_position_cache
             sun_pos = (
@@ -1357,7 +1361,6 @@ class Controller:
                     sun_position=sun_pos,
                     sun_elevation_deg=sun_elevation_deg,
                     daylight_window_user=self._daylight_window_user,
-                    shared_adaptive_values=shared_values,
                 )
             )
 

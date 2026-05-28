@@ -13,6 +13,7 @@ The most common cases:
 
 - **`disabled`** — the controller switch or per-light switch is off.
 - **`paused`** — manual control was detected. Turn the light off and on again, or call `set_manual_control` with `false`.
+- **`suspended`** — solar geometry is unavailable, so the controller has paused adaptation until location or solar-event data is available again.
 - **`unsupported`** — the light is on/off only. The integration cannot adapt brightness or color temperature.
 - **`idle`** — the light is currently off; nothing to do.
 
@@ -58,7 +59,7 @@ Switch the [light's control mode](/adaptive-lighting-redux/guides/light-customiz
 
 Check, in order:
 
-1. The status sensor. Anything other than `adapting_all` / `adapting_brightness` / `adapting_color` means adaptation is intentionally not running.
+1. The status sensor. Anything other than `adapting_all` / `adapting_brightness` / `adapting_color` means adaptation is intentionally not running. If it reads `suspended`, check Home Assistant's location settings and the diagnostics solar-event section.
 2. The controller's [adapt mode](/adaptive-lighting-redux/guides/controllers/#adaptation-mode). `adapt_partial` is the default and respects manual flags; `adapt_off` disables adaptation entirely.
 3. The diagnostics dump. Compare `adaptive_brightness_pct` and `adaptive_color_temp_kelvin` for the affected light against what you expect at the current sun elevation.
 

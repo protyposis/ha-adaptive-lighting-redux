@@ -314,12 +314,14 @@ User-visible state changes MUST push via `ALDispatcher` (`dispatcher.py`). Polli
 
 | Event | Payload | Published by | Subscribed by |
 |---|---|---|---|
-| `ControllerTick` | `now`, `solar_events`, `transition`, `sun_position` | `coordinator` interval timer | `coordinator._on_controller_tick` (drives periodic refresh) |
+| `ControllerTick` | `now`, `solar_events`, `transition`, `sun_position`, `sun_elevation_deg`, `daylight_window_user` | `coordinator` interval timer | `coordinator._on_controller_tick` (drives periodic refresh) |
+| `AdaptiveValuesUpdated` | `entity_id`, `adaptive_values` | `coordinator._async_handle_interval` after shared adaptive values are computed | `sensor` (controller adaptation brightness/CT sensors) |
 | `LightStateChanged` | `entity_id`, `new_state`, `old_state`, `attributes` | `coordinator._async_handle_state_change` (HA state listener) | `coordinator` (manual reset on off→on, active-set update), `sensor` (redraw) |
 | `ManualServiceCall` | `entity_id`, `context_id`, `has_brightness`, `has_color`, `light_was_on` | `coordinator` interceptor adapter | `coordinator` (mark manual flags) |
 | `SleepModeChanged` | `entity_id`, `enabled` | `coordinator.set_sleep_mode` | `coordinator` (per-light sleep flag), `sensor` (redraw) |
 | `ConfigUpdated` | `entity_id` | `coordinator.async_update_light` (after `__init__._async_sync_light_subentries` for kept subentries) | `coordinator` (immediate per-light refresh if on), `sensor` (redraw) |
 | `ControllerConfigUpdated` | _(none)_ | `__init__.async_update_listener` (after subentry sync) | `coordinator` (bounce interval timer if changed), `sensor` (redraw) |
+| `ControllerSuspensionChanged` | `entity_id`, `suspended` | `coordinator._enter_suspension` / `coordinator._exit_suspension` | `sensor` (status redraw) |
 
 Subscriber lifetimes:
 - `coordinator` subscribes in `async_setup` and stores unsubs in `self._dispatcher_unsubs`, drained in `async_shutdown`.

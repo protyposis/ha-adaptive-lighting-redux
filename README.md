@@ -87,7 +87,7 @@ Per controller:
 
 Per attached light:
 - `switch.alx_<light>` — per-light enable/disable.
-- `sensor.alx_<light>` — adaptation state (`adapting_all`, `adapting_brightness`, `adapting_color`, `paused`, `idle`, `disabled`, `unsupported`).
+- `sensor.alx_<light>` — adaptation state (`adapting_all`, `adapting_brightness`, `adapting_color`, `paused`, `idle`, `disabled`, `suspended`, `unsupported`).
 
 ## Architecture (TL;DR)
 

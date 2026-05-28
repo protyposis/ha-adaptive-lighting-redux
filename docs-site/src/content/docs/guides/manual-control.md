@@ -43,7 +43,7 @@ The [`sensor.alx_<light>` adaptation sensor](../../reference/sensors-switches/) 
 - `adapting_color` — color adapts; brightness is paused (manual).
 - `paused` — every adaptable attribute is manual, or `adapt_mode = adapt_none`.
 
-Combined with `idle` (light off) and `disabled`/`unsupported`, the sensor gives a complete view of why a particular bulb is or isn't being adjusted.
+Combined with `idle` (light off), `disabled`/`unsupported`, and `suspended` (solar geometry unavailable), the sensor gives a complete view of why a particular bulb is or isn't being adjusted.
 
 ## Worked example
 

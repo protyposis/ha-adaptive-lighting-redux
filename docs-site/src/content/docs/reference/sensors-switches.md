@@ -39,6 +39,7 @@ Diagnostic sensor showing what the integration is currently doing for this light
 | `paused` | Both attributes are manually overridden; the integration is leaving the light alone until it is turned off and back on, or until you call `set_manual_control` with `false`. |
 | `idle` | The light is currently off. |
 | `disabled` | Either the controller switch or this light's switch is off. |
+| `suspended` | The controller paused adaptation because solar geometry is unavailable. Adaptation resumes automatically when location or solar-event data is available again. |
 | `unsupported` | The light is on/off only — nothing to adapt. |
 
 :::note[Sleep mode is part of `adapting_*`]
@@ -84,4 +85,4 @@ Reading the attributes for a single light tells you, at a glance, **why** it end
 - A divergence between `adaptive_*` and `applied_*` is fully explained by the entries in `adjustments`. If `adjustments` is `"none"` and the values still differ, that's a bug — file an issue.
 - A divergence between `applied_*` and `current_*` means the bulb itself rounded, debounced, or rejected the value.
 
-The sensor updates push-only — it subscribes to dispatcher events (`LightStateChanged`, `SleepModeChanged`, `ConfigUpdated`, `ControllerConfigUpdated`) and never polls.
+The sensor updates push-only — it subscribes to dispatcher events (`LightStateChanged`, `SleepModeChanged`, `ConfigUpdated`, `ControllerConfigUpdated`, `ControllerSuspensionChanged`) and never polls.

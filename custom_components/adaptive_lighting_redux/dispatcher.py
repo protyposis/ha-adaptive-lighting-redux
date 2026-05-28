@@ -34,7 +34,6 @@ class ControllerTick:
     sun_position: float | None
     sun_elevation_deg: float
     daylight_window_user: DaylightWindow | None
-    shared_adaptive_values: AdaptiveValues | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +99,14 @@ class ControllerSuspensionChanged:
     suspended: bool
 
 
+@dataclass(frozen=True)
+class AdaptiveValuesUpdated:
+    """Fired when controller-level adaptive values are recomputed."""
+
+    entity_id: str
+    adaptive_values: AdaptiveValues
+
+
 DispatcherEvent = (
     ControllerTick
     | LightStateChanged
@@ -111,6 +118,7 @@ DispatcherEvent = (
     | ManualStateChanged
     | ControllerEnabledChanged
     | ControllerSuspensionChanged
+    | AdaptiveValuesUpdated
 )
 
 _E = TypeVar("_E", bound=DispatcherEvent)

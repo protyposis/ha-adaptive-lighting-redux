@@ -39,7 +39,7 @@ Each attached light gets two helper entities:
 | Entity | Purpose |
 |---|---|
 | `switch.alx_<light>` | Per-light enable/disable for adaptation |
-| `sensor.alx_<light>` | Adaptation state (`adapting_all`, `adapting_brightness`, `paused`, `idle`, `disabled`, `unsupported`) |
+| `sensor.alx_<light>` | Adaptation state (`adapting_all`, `adapting_brightness`, `paused`, `idle`, `disabled`, `suspended`, `unsupported`) |
 
 ## How adaptation actually starts
 
