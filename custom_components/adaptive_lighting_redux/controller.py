@@ -922,18 +922,16 @@ class Controller:
         self._schedule_next_midnight_refresh()
 
     def _schedule_next_midnight_refresh(self) -> None:
-        """Schedule the next solar events refresh at the next solar midnight."""
+        """Schedule the next solar-events refresh when the configured local date changes."""
         if self._midnight_unsub is not None:
             self._midnight_unsub()
             self._midnight_unsub = None
 
-        if self._solar_events is not None:
-            target_time = self._solar_events.noon + timedelta(hours=12)
-            now = dt_util.utcnow()
-            if target_time <= now:
-                target_time = now + timedelta(days=1)
-        else:
-            target_time = dt_util.utcnow() + timedelta(hours=24)
+        tzinfo = self._get_tzinfo() or UTC
+        now_local = dt_util.now(tzinfo)
+        next_day = now_local.date() + timedelta(days=1)
+        target_local = datetime.combine(next_day, time.min, tzinfo=tzinfo)
+        target_time = dt_util.as_utc(target_local)
 
         self._midnight_unsub = async_track_point_in_time(self.hass, self._async_midnight_refresh, target_time)
 

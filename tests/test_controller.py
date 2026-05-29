@@ -15,6 +15,7 @@ from dataclasses import replace as dc_replace
 from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from homeassistant.const import STATE_ON
@@ -1071,7 +1072,7 @@ def test_schedule_next_midnight_refresh_registers_callback() -> None:
 
     with (
         patch(
-            "custom_components.adaptive_lighting_redux.controller.dt_util.utcnow",
+            "custom_components.adaptive_lighting_redux.controller.dt_util.now",
             return_value=now_utc,
         ),
         patch(
@@ -1084,8 +1085,30 @@ def test_schedule_next_midnight_refresh_registers_callback() -> None:
     mock_track.assert_called_once()
     call_args = mock_track.call_args
     assert call_args[0][1] == controller._async_midnight_refresh
-    expected_time = controller._solar_events.noon + timedelta(hours=12)
-    assert call_args[0][2] == expected_time
+    assert call_args[0][2] == datetime(2024, 6, 22, tzinfo=UTC)
+
+
+def test_schedule_next_midnight_refresh_waits_for_local_date_change() -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._solar_events = make_solar_events()
+    timezone = ZoneInfo("America/New_York")
+    now_utc = datetime(2024, 6, 21, 23, 30, tzinfo=UTC)
+
+    with (
+        patch.object(controller, "_get_tzinfo", return_value=timezone),
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.dt_util.now",
+            return_value=now_utc.astimezone(timezone),
+        ),
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.async_track_point_in_time",
+            return_value=MagicMock(),
+        ) as mock_track,
+    ):
+        controller._schedule_next_midnight_refresh()
+
+    mock_track.assert_called_once()
+    assert mock_track.call_args[0][2] == datetime(2024, 6, 22, 4, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
