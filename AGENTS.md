@@ -216,7 +216,7 @@ Four principles the codebase upholds today. Aspirational pieces are called out e
 
 ### Event-Based State Propagation
 
-Runtime state that affects entities must be pushed through `ALDispatcher` (`dispatcher.py`), not discovered by polling or ad-hoc listener lists. The dispatcher is the source of truth for controller ticks, light state changes, sleep mode, config changes, and external turn-on classification. Manual/status listener callbacks on `Controller` (`notify_manual_state_listeners`, `_manual_state_listeners`) are legacy and should be replaced rather than expanded.
+Runtime state that affects entities must be pushed through `Dispatcher` (`dispatcher.py`), not discovered by polling or ad-hoc listener lists. The dispatcher is the source of truth for controller ticks, light state changes, sleep mode, config changes, and external turn-on classification. Manual/status listener callbacks on `Controller` (`notify_manual_state_listeners`, `_manual_state_listeners`) are legacy and should be replaced rather than expanded.
 
 - Add a dispatcher event for every new user-visible runtime state change.
 - Do not mutate `hass.data` for enable/disable or manual/adaptation state without publishing a matching dispatcher event.
@@ -310,7 +310,7 @@ A `ConfigEntry` represents a controller (global adaptive settings). Each attache
 
 ### Event flow (internal dispatcher)
 
-User-visible state changes MUST push via `ALDispatcher` (`dispatcher.py`). Polling and interval reads are reserved for time-driven adaptation (`ControllerTick`) only. Adding new state without a dispatcher event is a regression — sensors and other subscribers will silently go stale.
+User-visible state changes MUST push via `Dispatcher` (`dispatcher.py`). Polling and interval reads are reserved for time-driven adaptation (`ControllerTick`) only. Adding new state without a dispatcher event is a regression — sensors and other subscribers will silently go stale.
 
 | Event | Payload | Published by | Subscribed by |
 |---|---|---|---|
