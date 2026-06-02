@@ -502,15 +502,38 @@ def test_get_workaround_with_kwargs_passes_them() -> None:
 
 
 @pytest.mark.asyncio
-async def test_kajplats_initial_three_call_sequence_with_T() -> None:
+async def test_kajplats_initial_ramps_non_color_data_then_snaps_color_with_T() -> None:
     hass = make_hass()
     wa = KajplatsWorkaround(split_delay_ms=0)
     await wa.async_apply_initial(hass, "light.x", {"brightness": 200, "color_temp_kelvin": 3000, "transition": 1})
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
-    assert calls[0][0][2] == {"entity_id": "light.x", "transition": 0, "brightness": 1}
+    assert calls[0][0][2] == {"entity_id": "light.x", "brightness": 200, "transition": 1}
     assert calls[1][0][2] == {"entity_id": "light.x", "transition": 0, "color_temp_kelvin": 3000}
-    assert calls[2][0][2] == {"entity_id": "light.x", "transition": 1, "brightness": 200}
+
+
+@pytest.mark.asyncio
+async def test_kajplats_initial_brightness_only_uses_single_ramp() -> None:
+    hass = make_hass()
+    wa = KajplatsWorkaround(split_delay_ms=0)
+    await wa.async_apply_initial(hass, "light.x", {"brightness": 200, "transition": 1})
+    hass.services.async_call.assert_called_once_with(
+        "light",
+        "turn_on",
+        {"entity_id": "light.x", "brightness": 200, "transition": 1},
+        blocking=False,
+    )
+
+
+@pytest.mark.asyncio
+async def test_kajplats_initial_color_only_turns_on_then_snaps_color() -> None:
+    hass = make_hass()
+    wa = KajplatsWorkaround(split_delay_ms=0)
+    await wa.async_apply_initial(hass, "light.x", {"color_temp_kelvin": 3000, "transition": 1})
+    assert hass.services.async_call.call_count == 2
+    calls = hass.services.async_call.call_args_list
+    assert calls[0][0][2] == {"entity_id": "light.x", "transition": 1}
+    assert calls[1][0][2] == {"entity_id": "light.x", "transition": 0, "color_temp_kelvin": 3000}
 
 
 @pytest.mark.asyncio
@@ -519,10 +542,12 @@ async def test_kajplats_initial_single_call_when_T_zero() -> None:
     wa = KajplatsWorkaround(split_delay_ms=0)
     with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
         await wa.async_apply_initial(hass, "light.x", {"brightness": 200, "color_temp_kelvin": 3000, "transition": 0})
-    hass.services.async_call.assert_called_once()
-    data = hass.services.async_call.call_args_list[0][0][2]
-    assert data.get("brightness") == 200
-    assert data.get("color_temp_kelvin") == 3000
+    hass.services.async_call.assert_called_once_with(
+        "light",
+        "turn_on",
+        {"entity_id": "light.x", "brightness": 200, "color_temp_kelvin": 3000, "transition": 0},
+        blocking=False,
+    )
     mock_sleep.assert_not_called()
 
 

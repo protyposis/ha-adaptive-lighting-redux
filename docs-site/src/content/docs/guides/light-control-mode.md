@@ -38,10 +38,9 @@ Zigbee2MQTT version 2.4.0 and later includes internal logic to manage Tradfri tr
 - This results in a smooth, synchronized fade on modern Z2M setups.
 
 ### IKEA Kajplats (`kajplats`)
-Certain IKEA bulbs (like the Kajplats series) have a bug where they may turn on at the correct brightness but with the *previous* color temperature. This mode uses a specialized "three-call" sequence for the initial turn-on:
-1.  Snap brightness to 1%.
-2.  Snap color temperature to the target.
-3.  Ramp brightness to the target over the configured transition.
+Certain IKEA bulbs (like the Kajplats series) have a bug where they may turn on at the correct brightness but with the *previous* color temperature. For non-instant initial turn-on with color changes, this mode:
+1.  Starts the brightness ramp to the target.
+2.  Immediately overlays the target color temperature with a zero-second transition while the brightness ramp continues.
 
 On periodic refreshes, it uses a split `T/2 + T/2` sequence to keep the light updated without glitching.
 
