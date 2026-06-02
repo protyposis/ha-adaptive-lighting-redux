@@ -37,10 +37,13 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
         service_data: dict[str, object],
     ) -> None:
         transition_value = _coerce_transition_or_none(service_data.get("transition"))
+        instant_change = transition_value == 0
         brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
-        if brightness_data and (transition_value is None or transition_value > 0):
+
+        if brightness_data and not instant_change:
             await apply_three_call_sequence(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
             return
+
         await apply_split(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
 
     async def async_apply_refresh(

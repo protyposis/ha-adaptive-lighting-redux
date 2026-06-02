@@ -35,9 +35,11 @@ class KajplatsWorkaround:
         service_data: dict[str, object],
     ) -> None:
         transition_value = _coerce_transition_or_none(service_data.get("transition"))
+
         if transition_value == 0:
             await apply_single(hass, entity_id, service_data)
             return
+
         await apply_three_call_sequence(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
 
     async def async_apply_refresh(
