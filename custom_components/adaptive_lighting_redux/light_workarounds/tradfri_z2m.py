@@ -3,9 +3,11 @@ from __future__ import annotations
 from ..const import WorkaroundType
 from ._helpers import (
     _BRIGHTNESS_KEYS,
+    _COLOR_KEYS,
     _coerce_transition_or_none,
     _filter_keys,
     _HassLike,
+    apply_single,
     apply_split,
     apply_three_call_sequence,
 )
@@ -38,9 +40,15 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
     ) -> None:
         transition_value = _coerce_transition_or_none(service_data.get("transition"))
         instant_change = transition_value == 0
-        brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
 
-        if brightness_data and not instant_change:
+        if instant_change:
+            await apply_single(hass, entity_id, service_data)
+            return
+
+        brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
+        color_data = _filter_keys(service_data, _COLOR_KEYS)
+
+        if brightness_data and color_data:
             await apply_three_call_sequence(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
             return
 

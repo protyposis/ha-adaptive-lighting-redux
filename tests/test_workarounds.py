@@ -102,11 +102,12 @@ async def test_tradfri_z2m_initial_collapses_when_transition_zero() -> None:
             "light.ikea",
             {"brightness": 200, "color_temp_kelvin": 4000, "transition": 0},
         )
-    hass.services.async_call.assert_called_once()
-    data = hass.services.async_call.call_args_list[0][0][2]
-    assert data.get("brightness") == 200
-    assert data.get("color_temp_kelvin") == 4000
-    assert "transition" not in data
+    hass.services.async_call.assert_called_once_with(
+        "light",
+        "turn_on",
+        {"entity_id": "light.ikea", "brightness": 200, "color_temp_kelvin": 4000, "transition": 0},
+        blocking=False,
+    )
     mock_sleep.assert_not_called()
 
 
@@ -171,7 +172,7 @@ async def test_tradfri_z2m_initial_three_call_sequence_when_transition_and_brigh
 
 
 @pytest.mark.asyncio
-async def test_tradfri_z2m_initial_two_call_when_transition_and_only_brightness() -> None:
+async def test_tradfri_z2m_initial_single_call_when_transition_and_only_brightness() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
@@ -179,12 +180,12 @@ async def test_tradfri_z2m_initial_two_call_when_transition_and_only_brightness(
         "light.ikea",
         {"brightness": 200, "transition": 10},
     )
-    assert hass.services.async_call.call_count == 2
-    calls = hass.services.async_call.call_args_list
-    first = calls[0][0][2]
-    assert first == {"entity_id": "light.ikea", "transition": 0, "brightness": 1}
-    second = calls[1][0][2]
-    assert second == {"entity_id": "light.ikea", "transition": 10, "brightness": 200}
+    hass.services.async_call.assert_called_once_with(
+        "light",
+        "turn_on",
+        {"entity_id": "light.ikea", "brightness": 200, "transition": 10},
+        blocking=False,
+    )
 
 
 @pytest.mark.asyncio
