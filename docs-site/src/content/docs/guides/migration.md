@@ -23,7 +23,7 @@ If the upstream integration works for you, there is no urgent reason to switch. 
 | `sensor.adaptive_lighting_<name>` (single sensor with attributes) | `sensor.alx_<light>` (one per attached light, with state values like `adapting_all` / `paused` / `unsupported`) |
 | `apply`, `change_switch_settings`, `set_manual_control` services | Only `set_manual_control`. Settings live on the controller config entry — change them in the UI. |
 | Sunrise/sunset offsets in seconds | Offsets in minutes; choice of 18 solar event anchors per side (dawn, civil/nautical/astronomical twilight, blue/golden hour, visible sunrise/sunset) |
-| Curve: linear, with separate min/max thresholds | Three curves: `natural` (default), `linear`, `tanh` |
+| Curve: linear, with separate min/max thresholds | Single circadian curve with smooth ramps anchored on the daily cycle |
 | Manual control reset by `manual_control: false` service call | Manual control resets automatically when a light turns off, **or** via `set_manual_control` |
 | Adapts on a fixed interval, plus on state change | **Push-based**: values injected at `light.turn_on` time via service-call interception; periodic refresh handles already-on lights |
 

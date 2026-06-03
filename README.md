@@ -12,7 +12,7 @@ Home Assistant custom integration that automatically adjusts the brightness and 
 - Push-based adaptation injected at `light.turn_on` time — no visible two-step.
 - Multiple controllers with independent settings and per-light overrides.
 - 18 selectable solar anchors (civil/nautical/astronomical dawn-dusk, blue/golden hour, visible sunrise/sunset).
-- Three brightness curves (`natural`, `linear`, `tanh`).
+- Smooth circadian brightness and color-temperature curves anchored on the daily cycle.
 - Per-attribute manual-control detection (brightness and color tracked separately).
 - Sleep mode with dedicated brightness/temperature, exposed as a switch entity.
 - Per-light control modes for IKEA Tradfri firmware quirks.
@@ -58,7 +58,7 @@ See the [Setup guide](https://protyposis.github.io/adaptive-lighting-redux/guide
 | [Light customization](https://protyposis.github.io/adaptive-lighting-redux/guides/light-customization/) | Per-light overrides and control modes |
 | [Light groups](https://protyposis.github.io/adaptive-lighting-redux/guides/light-groups/) | Auto-split behavior and cross-controller groups |
 | [Solar events](https://protyposis.github.io/adaptive-lighting-redux/guides/solar-events/) | All 18 anchors, fallback chains, horizon |
-| [Brightness curves](https://protyposis.github.io/adaptive-lighting-redux/guides/visualizations/) | Curve shapes and worked examples |
+| [Brightness curve](https://protyposis.github.io/adaptive-lighting-redux/guides/visualizations/) | Curve shape and worked examples |
 | [Manual control](https://protyposis.github.io/adaptive-lighting-redux/guides/manual-control/) | How overrides are detected and reset |
 | [Sleep mode](https://protyposis.github.io/adaptive-lighting-redux/guides/sleep-mode/) | Per-light sleep flag and the controller switch |
 | [Services](https://protyposis.github.io/adaptive-lighting-redux/reference/services/) | `set_manual_control` reference |

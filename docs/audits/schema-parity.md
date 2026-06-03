@@ -15,7 +15,6 @@ A field that is accepted in one path but not the other is a **drift** — it sil
 | `CONF_MAX_COLOR_TEMP` | `NumberSelector(1000..10000)` | range | `vol.Range(1000, 10000)` | OK |
 | `CONF_MIN_BRIGHTNESS` | `NumberSelector(1..100)` | range | `vol.Range(1, 100)` | OK |
 | `CONF_MAX_BRIGHTNESS` | `NumberSelector(1..100)` | range | `vol.Range(1, 100)` | OK |
-| `CONF_BRIGHTNESS_MODE` | `SelectSelector(BrightnessMode)` | enum | `vol.In(BrightnessMode)` | OK |
 | `CONF_SUNRISE_EVENT` | `SelectSelector(MORNING_EVENTS_CHRONOLOGICAL)` | enum | **MISSING** | DRIFT |
 | `CONF_SUNSET_EVENT` | `SelectSelector(EVENING_EVENTS_CHRONOLOGICAL)` | enum | **MISSING** | DRIFT |
 | `CONF_SUNRISE_OFFSET_MINUTES` | `NumberSelector(-180..180)` | range | `vol.Range(OFFSET_MIN_MINUTES, OFFSET_MAX_MINUTES)` | OK |

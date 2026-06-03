@@ -13,21 +13,10 @@ Open **Settings → Devices & Services → Adaptive Lighting Redux → \<control
 |---|---|---|
 | **Night color temperature** (`min_color_temp`) | `2700 K` | Warmest (most amber) color used at night. Typical: 1800–2700 K. |
 | **Midday color temperature** (`max_color_temp`) | `6500 K` | Coolest (most white) color used at midday. Typical: 5000–6500 K. |
-| **Color temperature curve** (`color_mode`) | `circadian` | Controls how the temperature shifts between night and day. |
 
-## Color modes
+## Curve shape
 
-The **Color temperature curve** determines the logic used to pick the current Kelvin value.
-
-### Circadian (`circadian`)
-**Default.** The color temperature follows the synthesized [Daily cycle](../daily-cycle/) schedule. It performs a linear ramp from your `min_color_temp` (at Effective Dawn) to your `max_color_temp` (at Effective Sunrise), holds that cool temperature throughout the day, and then ramps back down to warm (from Effective Sunset to Effective Dusk).
-
-This mode is recommended for most users as it provides consistent, predictable color shifts that match your household's active hours.
-
-### Elevation (`elevation`)
-The color temperature tracks the sun's actual elevation angle above the horizon. The temperature peaks at solar noon and follows the sun's position precisely. 
-
-Note that in extreme latitudes or seasons, the sun may never reach a high enough elevation to trigger your `max_color_temp`, or it may stay at peak elevation for a very short time.
+The color temperature follows the synthesized [Daily cycle](../daily-cycle/) schedule. It performs a linear ramp from `min_color_temp` (at Effective Dawn) to `max_color_temp` (at Effective Sunrise), holds that cool temperature throughout the day, and then ramps back down to warm (from Effective Sunset to Effective Dusk).
 
 ## Room color normalization
 

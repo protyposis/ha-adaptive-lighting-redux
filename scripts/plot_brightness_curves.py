@@ -1,7 +1,7 @@
 """
 Generate docs/brightness-curves.png.
 
-Plots brightness per BrightnessMode over a full day using real solar events
+Plots the circadian brightness curve over a full day using real solar events
 computed from a geographic location via astral.
 
 Usage:
@@ -373,19 +373,9 @@ def plot(
         sleep_brightness=1,
     )
 
-    modes: tuple[Literal["natural", "linear", "tanh", "circadian"], ...] = (
-        "natural",
-        "linear",
-        "tanh",
-        "circadian",
-    )
-    colors = ["#e6a817", "#4a90d9", "#5cb85c", "#c060c0"]
-    mode_labels = [
-        "natural  (flat day, linear night)",
-        "linear  (proportional to sun position)",
-        "tanh  (S-curve)",
-        "circadian  (flat day, smoothstep twilight ramps)",
-    ]
+    modes: tuple[Literal["circadian"], ...] = ("circadian",)
+    colors = ["#c060c0"]
+    mode_labels = ["circadian  (flat day, smoothstep twilight ramps)"]
 
     fig, (ax_top, ax_ct, ax_bottom, ax_horizon) = plt.subplots(
         4,
@@ -420,10 +410,7 @@ def plot(
         ax_top.plot(hours, brightness, label=mode_label, color=color, linewidth=2, zorder=3)
 
     # ── Color-temperature band ─────────────────────────────────────────────────
-    _ct_color_modes: tuple[tuple[Literal["circadian", "elevation"], str], ...] = (
-        ("circadian", "circadian"),
-        ("elevation", "elevation"),
-    )
+    _ct_color_modes: tuple[tuple[Literal["circadian"], str], ...] = (("circadian", "circadian"),)
     n_ct = len(_ct_color_modes)
     band_rows: list[list[tuple[float, float, float]]] = []
     for ct_mode, _ in _ct_color_modes:
@@ -565,7 +552,7 @@ def plot(
     ax_top.yaxis.set_major_locator(ticker.MultipleLocator(10))
     ax_top.set_ylabel("Brightness (%)", fontsize=11)
     ax_top.set_xlabel(hour_label, fontsize=11)
-    ax_top.set_title("Brightness by mode", fontsize=11)
+    ax_top.set_title("Brightness", fontsize=11)
 
     ax_bottom.set_ylim(min(-24, min(elevations) - 2), max(30, max(elevations) + 2))
     ax_bottom.yaxis.set_major_locator(ticker.MultipleLocator(6))

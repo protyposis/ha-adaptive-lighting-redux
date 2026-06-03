@@ -1,10 +1,9 @@
 ---
-title: Brightness curves
-description: How natural, linear, tanh, and circadian shape the day, with worked scenarios.
+title: Brightness curve
+description: How the circadian brightness curve shapes the day, with worked scenarios at different latitudes and seasons.
 ---
 
 import { Image } from 'astro:assets';
-import brightnessCurves from '../../../assets/curves/brightness-curves.png';
 import vienna from '../../../assets/curves/vienna-spring.png';
 import zurich from '../../../assets/curves/zurich-summer-solstice.png';
 import northCapeSummer from '../../../assets/curves/north-cape-summer.png';
@@ -13,42 +12,18 @@ import quito from '../../../assets/curves/quito.png';
 import southPole from '../../../assets/curves/south-pole-winter-solstice.png';
 import phantomRanch from '../../../assets/curves/phantom-ranch-summer-solstice.png';
 
-The **brightness curve** (`brightness_mode`) selects how the brightness varies between `min_brightness` and `max_brightness` as the sun moves between night and solar noon. `max_brightness` is the *endpoint* of the curve, not a proportional cap — different curves reach (or approach) it at different sun positions.
+The brightness curve interpolates between `min_brightness` and `max_brightness` over the day. `max_brightness` is the *endpoint* of the curve, not a proportional cap — the curve reaches it during the day and holds it across the entire daylight window.
 
-## Default location
+## Curve shape — circadian
 
-<Image src={brightnessCurves} alt="Brightness curves at the default location" />
-
-Each chart plots all four curves over a real day at a real location, using the **default sunrise/sunset anchors**. Color-temperature lines are not shown — they always interpolate linearly between the configured min/max temperatures.
-
-## Curve shapes
-
-### `natural` — flat plateau by day
-
-Holds `max_brightness` flat throughout the day; ramps down toward `min_brightness` at night. Pick this if you want lights at full configured brightness whenever the sun is up. This is the default.
-
-### `linear` — proportional to sun position
-
-Linearly interpolates between `min_brightness` and `max_brightness` across the full sun cycle. Output is `(min + max) / 2` at sunrise/sunset and reaches `max` only at solar noon. Useful when you want every minute of daylight to be reflected in the brightness reading.
-
-### `tanh` — smooth S-curve
-
-Smooth S-curve centered on the midpoint of `[min, max]`. Output is `(min + max) / 2` at sunrise/sunset and only *approaches* `max_brightness` near solar noon — it never holds at the endpoint for long. Useful in winter or at high latitudes where you want a clearly visible peak instead of a long flat plateau.
-
-### `circadian` — flat day, smoothstep twilight ramps
-
-Holds `max_brightness` flat throughout the day like `natural`, but replaces the sharp dawn/dusk transitions with two smoothstep (`s(t) = 3t² − 2t³`) ramps:
+Holds `max_brightness` flat throughout the day, replacing the dawn/dusk transitions with two smoothstep (`s(t) = 3t² − 2t³`) ramps:
 
 - **Morning ramp** ends at the configured morning anchor (e.g. standard sunrise) and lasts as long as the interval between civil dawn and standard sunrise (typically 15–40 min depending on latitude/season).
 - **Evening ramp** starts at the configured evening anchor (e.g. standard sunset) and lasts as long as the interval between standard sunset and nautical dusk (typically 30–80 min).
 
 Outside the ramps the brightness sits at `max_brightness` during the day and `min_brightness` at night. The ramps are clamped so they never extend past the earliest or latest configured times.
 
-If any of the four ramp endpoints is unavailable for the day (e.g. polar night, midnight sun), the curve falls back to a hard step at standard sunrise/sunset. Sensible alternative fallbacks (e.g. fixed clock-time ramps) are documented in the design notes but intentionally not implemented — pick `natural` or `tanh` plus clock clamps for those latitudes instead.
-
-:::tip
-If two controllers with different curves seem to disagree at the same moment, that is the curve shape, not a bug. Example: with `natural` (max 100) and `tanh` (max 80), midday you may see 100 % on one and ~70 % on the other; near dawn/dusk you may see ~98 % vs ~38 %.
-:::
+If any of the four ramp endpoints is unavailable for the day (e.g. polar night, midnight sun), the curve falls back to a hard step at standard sunrise/sunset. Sensible alternative fallbacks (e.g. fixed clock-time ramps) are documented in the design notes but intentionally not implemented — use the daily-cycle clock clamps (`daylight_min`, `daylight_max`) at those latitudes instead.
 
 ## Worked scenarios
 
@@ -56,45 +31,45 @@ Each scenario below uses real solar data for a real date and location.
 
 ### Vienna, spring equinox
 
-Mid-latitude city, day and night roughly equal. All three curves diverge most clearly here.
+Mid-latitude city, day and night roughly equal. The two smoothstep ramps are clearly visible flanking the daytime plateau.
 
-<Image src={vienna} alt="Brightness curves in Vienna at the spring equinox" />
+<Image src={vienna} alt="Circadian brightness curve in Vienna at the spring equinox" />
 
 ### Zurich, summer solstice
 
-Long day, short night. Notice how `natural` sits at the maximum for nearly 16 hours while `linear` and `tanh` form distinct peaks around noon.
+Long day, short night. The plateau holds at the maximum for nearly 16 hours; the morning and evening ramps remain short and symmetric around the daytime plateau.
 
-<Image src={zurich} alt="Brightness curves in Zurich at the summer solstice" />
+<Image src={zurich} alt="Circadian brightness curve in Zurich at the summer solstice" />
 
 ### North Cape (Norway, 71° N), summer solstice — midnight sun
 
-The sun never sets. The *visible* sunrise/sunset events do not occur, so the curve relies on the [fallback chain](../solar-events/#fallback-chain). `natural` is pinned at the maximum 24 hours a day; you almost certainly want `tanh` and clock clamps in this scenario.
+The sun never sets. The *visible* sunrise/sunset events do not occur, so the curve relies on the [fallback chain](../solar-events/#fallback-chain). The plateau holds at the maximum 24 hours a day; if you want a clearly visible peak and trough in these conditions, configure clock clamps via `daylight_min`/`daylight_max`.
 
-<Image src={northCapeSummer} alt="Brightness curves at the North Cape, summer solstice (midnight sun)" />
+<Image src={northCapeSummer} alt="Circadian brightness curve at the North Cape, summer solstice (midnight sun)" />
 
 ### North Cape, winter solstice — polar night
 
-The sun never rises. All curves remain at the night minimum; adaptation effectively pauses brightness changes through this period and only color temperature matters for any briefly-on light.
+The sun never rises. The curve remains at the night minimum; adaptation effectively pauses brightness changes through this period and only color temperature matters for any briefly-on light.
 
-<Image src={northCapeWinter} alt="Brightness curves at the North Cape, winter solstice (polar night)" />
+<Image src={northCapeWinter} alt="Circadian brightness curve at the North Cape, winter solstice (polar night)" />
 
 ### Quito, Ecuador (equator)
 
-Day and night are 12 hours each year-round. Curves are nearly symmetric and the differences between them are subtle.
+Day and night are 12 hours each year-round. The curve is nearly symmetric about solar noon.
 
-<Image src={quito} alt="Brightness curves in Quito at the spring equinox" />
+<Image src={quito} alt="Circadian brightness curve in Quito at the spring equinox" />
 
 ### South Pole Station, winter solstice
 
 Continuous polar night. Adaptation stays at minimum throughout the day.
 
-<Image src={southPole} alt="Brightness curves at the South Pole, winter solstice" />
+<Image src={southPole} alt="Circadian brightness curve at the South Pole, winter solstice" />
 
 ### Phantom Ranch (Grand Canyon), summer solstice
 
-A real-terrain showcase: the *visible* sunrise occurs hours after the geometric sunrise because the canyon wall blocks the sun, and visible sunset occurs hours before geometric sunset. If you switch the controller's anchor to **visible sunrise / visible sunset**, the curve compresses dramatically.
+A real-terrain showcase: the *visible* sunrise occurs hours after the geometric sunrise because the canyon wall blocks the sun, and visible sunset occurs hours before geometric sunset. If you switch the controller's anchor to **visible sunrise / visible sunset**, the daytime plateau compresses dramatically.
 
-<Image src={phantomRanch} alt="Brightness curves at Phantom Ranch in the Grand Canyon, summer solstice" />
+<Image src={phantomRanch} alt="Circadian brightness curve at Phantom Ranch in the Grand Canyon, summer solstice" />
 
 ## Regenerate locally
 
@@ -103,7 +78,6 @@ The plotter lives in `scripts/plot_brightness_curves.py`. To regenerate the asse
 ```bash
 source .venv/bin/activate
 python3 scripts/plot_brightness_curves.py --all-demos --output-dir docs-site/src/assets/curves/
-python3 scripts/plot_brightness_curves.py --out docs-site/src/assets/curves/brightness-curves.png
 ```
 
 You can also plot any single location:

@@ -53,26 +53,22 @@
             "name": "Brightness adaptation",
             "data": {
               "min_brightness": "Minimum brightness",
-              "max_brightness": "Maximum brightness",
-              "brightness_mode": "Brightness curve"
+              "max_brightness": "Maximum brightness"
             },
             "data_description": {
               "min_brightness": "Lowest brightness the adaptation will ever set. Used at night and in sleep mode.",
-              "max_brightness": "Highest brightness the adaptation will ever set. Usually 100%.",
-              "brightness_mode": "Controls how brightness ramps up after sunrise and down after sunset."
+              "max_brightness": "Highest brightness the adaptation will ever set. Usually 100%."
             }
           },
           "color_adaptation": {
             "name": "Color adaptation",
             "data": {
               "min_color_temp": "Night color temperature (K)",
-              "max_color_temp": "Midday color temperature (K)",
-              "color_mode": "Color temperature curve"
+              "max_color_temp": "Midday color temperature (K)"
             },
             "data_description": {
               "min_color_temp": "Warmest (most amber) color used at night. Typical values: 1800–2700 K.",
-              "max_color_temp": "Coolest (most white) color used at midday. Typical values: 5000–6500 K.",
-              "color_mode": "Controls whether color temperature follows the sun's elevation angle or a time-based dawn-to-dusk schedule."
+              "max_color_temp": "Coolest (most white) color used at midday. Typical values: 5000–6500 K."
             }
           },
           "sleep": {
@@ -170,26 +166,22 @@
             "name": "Brightness adaptation",
             "data": {
               "min_brightness": "Minimum brightness",
-              "max_brightness": "Maximum brightness",
-              "brightness_mode": "Brightness curve"
+              "max_brightness": "Maximum brightness"
             },
             "data_description": {
               "min_brightness": "Lowest brightness the adaptation will ever set. Used at night and in sleep mode.",
-              "max_brightness": "Highest brightness the adaptation will ever set. Usually 100%.",
-              "brightness_mode": "Controls how brightness ramps up after sunrise and down after sunset."
+              "max_brightness": "Highest brightness the adaptation will ever set. Usually 100%."
             }
           },
           "color_adaptation": {
             "name": "Color adaptation",
             "data": {
               "min_color_temp": "Night color temperature (K)",
-              "max_color_temp": "Midday color temperature (K)",
-              "color_mode": "Color temperature curve"
+              "max_color_temp": "Midday color temperature (K)"
             },
             "data_description": {
               "min_color_temp": "Warmest (most amber) color used at night. Typical values: 1800–2700 K.",
-              "max_color_temp": "Coolest (most white) color used at midday. Typical values: 5000–6500 K.",
-              "color_mode": "Controls whether color temperature follows the sun's elevation angle or a time-based dawn-to-dusk schedule."
+              "max_color_temp": "Coolest (most white) color used at midday. Typical values: 5000–6500 K."
             }
           },
           "sleep": {
@@ -429,15 +421,11 @@
     },
     "brightness_mode": {
       "options": {
-        "natural": "Natural (bright plateau at midday, gradual ramps)",
-        "linear": "Linear (proportional to sun position, peaks at noon)",
-        "tanh": "S-curve (slow at extremes, fast in middle)",
         "circadian": "Circadian (flat day with smooth twilight ramps)"
       }
     },
     "color_mode": {
       "options": {
-        "elevation": "Elevation (follow sun angle)",
         "circadian": "Circadian (follow dawn-dusk schedule)"
       }
     },

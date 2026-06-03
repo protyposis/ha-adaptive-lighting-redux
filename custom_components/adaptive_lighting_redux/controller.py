@@ -69,6 +69,7 @@ from .const import (
     CONF_WAKE_TIME,
     DEFAULT_ADAPT_MODE,
     DEFAULT_AUTO_SLEEP_MODE,
+    DEFAULT_BRIGHTNESS_MODE,
     DEFAULT_COLOR_MODE,
     DEFAULT_DAYLIGHT_MAX,
     DEFAULT_DAYLIGHT_MIN,
@@ -93,8 +94,6 @@ from .const import (
     SUBENTRY_TYPE_LIGHT,
     TRANSITION_SAFETY_MARGIN_S,
     AdaptMode,
-    BrightnessMode,
-    ColorTemperatureMode,
     WorkaroundType,
     coerce_adapt_mode,
 )
@@ -1038,7 +1037,7 @@ class Controller:
             max_brightness=int(options.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS)),
             sleep_color_temp=int(options.get(CONF_SLEEP_COLOR_TEMP, DEFAULT_SLEEP_COLOR_TEMP)),
             sleep_brightness=int(options.get(CONF_SLEEP_BRIGHTNESS, DEFAULT_SLEEP_BRIGHTNESS)),
-            brightness_mode=_coerce_brightness_mode(options.get(CONF_BRIGHTNESS_MODE, BrightnessMode.NATURAL)),
+            brightness_mode=_coerce_brightness_mode(options.get(CONF_BRIGHTNESS_MODE, DEFAULT_BRIGHTNESS_MODE)),
             color_mode=_coerce_color_mode(options.get(CONF_COLOR_MODE, DEFAULT_COLOR_MODE)),
         )
 
@@ -1493,21 +1492,13 @@ def _resolve_clearable(value: object, current: time | None) -> time | None:
     return value if isinstance(value, time) else None
 
 
-def _coerce_brightness_mode(value: object) -> Literal["natural", "linear", "tanh", "circadian"]:
-    raw = value.value if isinstance(value, BrightnessMode) else str(value)
-    if raw == BrightnessMode.LINEAR:
-        return "linear"
-    if raw == BrightnessMode.TANH:
-        return "tanh"
-    if raw == BrightnessMode.CIRCADIAN:
-        return "circadian"
-    return "natural"
+def _coerce_brightness_mode(value: object) -> Literal["circadian"]:
+    _ = value  # currently only one mode; kept for future expansion
+    return "circadian"
 
 
-def _coerce_color_mode(value: object) -> Literal["elevation", "circadian"]:
-    raw = value.value if isinstance(value, ColorTemperatureMode) else str(value)
-    if raw == ColorTemperatureMode.ELEVATION:
-        return "elevation"
+def _coerce_color_mode(value: object) -> Literal["circadian"]:
+    _ = value  # currently only one mode; kept for future expansion
     return "circadian"
 
 

@@ -50,7 +50,6 @@ Controls how bright your lights get throughout the day. See [Brightness adaptati
 |---|---|---|---|
 | **Minimum brightness** (`min_brightness`) | int | `1` | Lowest brightness set at night. |
 | **Maximum brightness** (`max_brightness`) | int | `100` | Highest brightness set at midday. |
-| **Brightness curve** (`brightness_mode`) | enum | `natural` | The shape of the transition. See [Brightness curves](../visualizations/). |
 
 ## Color adaptation
 
@@ -60,7 +59,6 @@ Controls the color temperature of your lights. See [Color adaptation](../color-a
 |---|---|---|---|
 | **Night color temperature** (`min_color_temp`) | int (K) | `2700` | Warmest color used at night. |
 | **Midday color temperature** (`max_color_temp`) | int (K) | `6500` | Coolest color used at midday. |
-| **Color temperature curve** (`color_mode`) | enum | `circadian` | `elevation` or `circadian`. |
 
 ## Sleep mode
 
@@ -108,12 +106,10 @@ evening_ramp_max: "4:00:00"
 # Brightness adaptation
 min_brightness: 1
 max_brightness: 100
-brightness_mode: natural
 
 # Color adaptation
 min_color_temp: 2700
 max_color_temp: 6500
-color_mode: circadian
 
 # Sleep mode
 sleep_color_temp: 1000

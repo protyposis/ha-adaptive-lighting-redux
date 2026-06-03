@@ -37,8 +37,6 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_ADAPT_MODE,
     CONF_AUTO_SLEEP_MODE,
-    CONF_BRIGHTNESS_MODE,
-    CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
@@ -71,7 +69,6 @@ from .const import (
     CONF_WAKE_TIME,
     CONF_WORKAROUND,
     DEFAULT_AUTO_SLEEP_MODE,
-    DEFAULT_COLOR_MODE,
     DEFAULT_DAYLIGHT_MAX,
     DEFAULT_DAYLIGHT_MIN,
     DEFAULT_EVENING_RAMP_MAX,
@@ -98,8 +95,6 @@ from .const import (
     SUBENTRY_TYPE_CONTROLLER,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
-    BrightnessMode,
-    ColorTemperatureMode,
     WorkaroundType,
 )
 from .group_expansion import expand_light_groups, is_light_group
@@ -140,14 +135,6 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
             )
         ),
-        vol.Required(
-            CONF_BRIGHTNESS_MODE, default=d.get(CONF_BRIGHTNESS_MODE, BrightnessMode.NATURAL)
-        ): selector.SelectSelector(
-            selector.SelectSelectorConfig(
-                options=[e.value for e in BrightnessMode],
-                translation_key="brightness_mode",
-            )
-        ),
     }
 
     color_adaptation_fields: dict[object, object] = {
@@ -163,12 +150,6 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         ): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
-        vol.Required(CONF_COLOR_MODE, default=d.get(CONF_COLOR_MODE, DEFAULT_COLOR_MODE)): selector.SelectSelector(
-            selector.SelectSelectorConfig(
-                options=[e.value for e in ColorTemperatureMode],
-                translation_key="color_mode",
             )
         ),
     }

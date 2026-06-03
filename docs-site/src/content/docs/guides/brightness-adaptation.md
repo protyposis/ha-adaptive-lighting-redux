@@ -1,6 +1,6 @@
 ---
 title: Brightness adaptation
-description: Curves and modes for brightness transitions.
+description: How brightness is interpolated through the day.
 ---
 
 Adaptive Lighting Redux adjusts the brightness of your lights throughout the day to match your natural rhythm. It uses a synthesized [Daily cycle](../daily-cycle/) to determine when to ramp up, stay bright, and ramp down.
@@ -13,27 +13,12 @@ Open **Settings → Devices & Services → Adaptive Lighting Redux → \<control
 |---|---|---|
 | **Minimum brightness** (`min_brightness`) | `1 %` | The lowest brightness the adaptation will set (at night). |
 | **Maximum brightness** (`max_brightness`) | `100 %` | The highest brightness the adaptation will set (at midday). |
-| **Brightness curve** (`brightness_mode`) | `natural` | The mathematical shape of the brightness transition. |
 
-## Brightness modes
+## Curve shape
 
-The **Brightness curve** determines how the adaptation interpolates between your minimum and maximum brightness values as the sun moves.
+Brightness uses a circadian curve: it sits at `min_brightness` through the night, ramps smoothly up between morning dawn and sunrise, holds at `max_brightness` through the day, and ramps smoothly back down between sunset and dusk. The ramp uses a `smoothstep` function so transitions start and end gently rather than as a hard step.
 
-### Natural (`natural`)
-**Default.** This mode provides a linear ramp during the twilight hours (between dawn/sunrise and sunset/dusk) and maintains the `max_brightness` as a flat plateau throughout the entire day. It is designed to feel intuitive: lights are dim at night, brighten as you wake up, and stay at full power until the sun starts to set.
-
-### Linear (`linear`)
-Brightness is directly proportional to the sun's position throughout the entire daylight window. It peaks exactly at solar noon and immediately begins a gradual decline. Unlike `natural`, there is no midday plateau.
-
-### S-curve (`tanh`)
-Uses a hyperbolic tangent function to create a smooth S-shaped transition. The brightness changes very slowly near the night and day extremes and moves most rapidly in the middle of the ramp. This creates a very "soft" feel to the transitions.
-
-### Circadian (`circadian`)
-Similar to `natural`, this mode maintains a flat plateau during the day but uses a `smoothstep` function for the twilight ramps. This results in a curve that starts and ends its transitions very gently, minimizing the "step" effect when lights first begin to brighten or dim.
-
-## Visualization
-
-For a side-by-side comparison of how these curves look over a 24-hour period, see the [Visualizations](../visualizations/) page.
+See the [Brightness curve](../visualizations/) page for worked scenarios at different latitudes and seasons.
 
 ## Adaptation Logic
 

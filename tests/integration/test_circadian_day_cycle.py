@@ -26,8 +26,6 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
-    CONF_BRIGHTNESS_MODE,
-    CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
@@ -42,8 +40,6 @@ from custom_components.adaptive_lighting_redux.const import (
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
-    BrightnessMode,
-    ColorTemperatureMode,
 )
 
 _START_DT = datetime(2024, 3, 20, 0, 0, 0, tzinfo=UTC)
@@ -148,8 +144,6 @@ async def test_circadian_brightness_and_color_temp_follow_30h_day_cycle(
                 CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
                 CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
                 CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-                CONF_BRIGHTNESS_MODE: BrightnessMode.CIRCADIAN,
-                CONF_COLOR_MODE: ColorTemperatureMode.CIRCADIAN,
                 CONF_ADAPT_MODE: AdaptMode.ADAPT_ALL,
                 CONF_INTERVAL: _TICK_INTERVAL_SECONDS,
             },

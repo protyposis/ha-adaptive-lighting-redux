@@ -24,7 +24,6 @@ from homeassistant.const import STATE_ON
 from custom_components.adaptive_lighting_redux.adaptation_engine import AdaptationDecision
 from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
 from custom_components.adaptive_lighting_redux.const import (
-    CONF_BRIGHTNESS_MODE,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
     CONF_INTERVAL,
@@ -39,7 +38,6 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_WORKAROUND,
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
-    BrightnessMode,
     WorkaroundType,
 )
 from custom_components.adaptive_lighting_redux.controller import Controller
@@ -791,7 +789,6 @@ async def test_handle_interval_applies_configured_sleep_time_before_natural_even
         hass,
         make_entry(
             options={
-                CONF_BRIGHTNESS_MODE: BrightnessMode.CIRCADIAN,
                 CONF_MIN_BRIGHTNESS: 1,
                 CONF_MAX_BRIGHTNESS: 100,
                 CONF_SLEEP_TIME: "23:00:00",

@@ -28,8 +28,8 @@ VERSION = "0.1.0"
 
 # ── Config entry keys ────────────────────────────────────────────────────────
 CONF_ADAPT_MODE = "adapt_mode"  # AdaptMode enum, default ADAPT_PARTIAL
-CONF_BRIGHTNESS_MODE = "brightness_mode"  # BrightnessMode enum
-CONF_COLOR_MODE = "color_mode"  # ColorTemperatureMode enum
+CONF_BRIGHTNESS_MODE = "brightness_mode"  # BrightnessMode enum (internal; not exposed in UI/YAML yet)
+CONF_COLOR_MODE = "color_mode"  # ColorTemperatureMode enum (internal; not exposed in UI/YAML yet)
 CONF_CONTROLLER_NAME = "name"
 CONF_DAYLIGHT_MAX = "daylight_max"
 CONF_DAYLIGHT_MIN = "daylight_min"
@@ -138,19 +138,16 @@ def coerce_override_adapt_mode(raw: object) -> AdaptMode | None:
 class BrightnessMode(StrEnum):
     """Shape of the brightness curve."""
 
-    NATURAL = "natural"  # Flat max during day, linear at night
-    LINEAR = "linear"  # Linear interpolation throughout
-    TANH = "tanh"  # Smooth S-curve
     CIRCADIAN = "circadian"  # Flat day with smoothstep twilight ramps
 
 
 class ColorTemperatureMode(StrEnum):
     """Shape of the color temperature curve."""
 
-    ELEVATION = "elevation"
     CIRCADIAN = "circadian"
 
 
+DEFAULT_BRIGHTNESS_MODE = BrightnessMode.CIRCADIAN
 DEFAULT_COLOR_MODE = ColorTemperatureMode.CIRCADIAN
 
 

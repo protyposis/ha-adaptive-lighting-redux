@@ -15,8 +15,6 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, setup_
 
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
-    CONF_BRIGHTNESS_MODE,
-    CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
@@ -41,8 +39,6 @@ from custom_components.adaptive_lighting_redux.const import (
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
-    BrightnessMode,
-    ColorTemperatureMode,
 )
 from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick, ManualStateChanged, SleepModeChanged
@@ -54,7 +50,6 @@ _CONTROLLER_OPTIONS = {
     CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
     CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-    CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
     CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -407,17 +402,3 @@ async def test_manual_state_event_dispatched_on_set_manual_control(hass: HomeAss
     await hass.async_block_till_done()
 
     assert [e.entity_id for e in events] == [light_entity_id]
-
-
-async def test_color_mode_survives_options_flow(hass: HomeAssistant) -> None:
-    with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, _ = await _setup_integration(
-            hass,
-            [_make_demo_light("coord_cm", "Coord CM")],
-            options={**_CONTROLLER_OPTIONS, CONF_COLOR_MODE: ColorTemperatureMode.ELEVATION.value},
-        )
-
-    assert entry.options[CONF_COLOR_MODE] == ColorTemperatureMode.ELEVATION.value
-    controller = entry.runtime_data
-    sun_cfg = controller.get_curve_config()
-    assert sun_cfg.color_mode == "elevation"

@@ -14,6 +14,7 @@ import voluptuous as vol
 from custom_components.adaptive_lighting_redux import _CONTROLLER_YAML_SCHEMA
 from custom_components.adaptive_lighting_redux.const import (
     CONF_AUTO_SLEEP_MODE,
+    CONF_BRIGHTNESS_MODE,
     CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
@@ -36,7 +37,6 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_ROOM_COLOR_NORMALIZATION,
     DEFAULT_SUNRISE_EVENT,
     DEFAULT_SUNSET_EVENT,
-    ColorTemperatureMode,
     SunEventId,
 )
 
@@ -151,24 +151,16 @@ def test_ramp_max_exactly_12h_accepts() -> None:
     assert result[CONF_MORNING_RAMP_MAX] == 720.0
 
 
-def test_color_mode_rejects_invalid_value() -> None:
+def test_color_mode_is_not_accepted_in_yaml() -> None:
+    """CONF_COLOR_MODE is intentionally not exposed in YAML (single mode for now)."""
     with pytest.raises(vol.Invalid):
-        _CONTROLLER_YAML_SCHEMA({**_base(), CONF_COLOR_MODE: "not-a-mode"})
+        _CONTROLLER_YAML_SCHEMA({**_base(), CONF_COLOR_MODE: "circadian"})
 
 
-def test_color_mode_accepts_elevation() -> None:
-    result = _CONTROLLER_YAML_SCHEMA({**_base(), CONF_COLOR_MODE: ColorTemperatureMode.ELEVATION.value})
-    assert result[CONF_COLOR_MODE] == ColorTemperatureMode.ELEVATION.value
-
-
-def test_color_mode_accepts_circadian() -> None:
-    result = _CONTROLLER_YAML_SCHEMA({**_base(), CONF_COLOR_MODE: ColorTemperatureMode.CIRCADIAN.value})
-    assert result[CONF_COLOR_MODE] == ColorTemperatureMode.CIRCADIAN.value
-
-
-def test_color_mode_defaults_to_circadian() -> None:
-    result = _CONTROLLER_YAML_SCHEMA(_base())
-    assert result[CONF_COLOR_MODE] == ColorTemperatureMode.CIRCADIAN.value
+def test_brightness_mode_is_not_accepted_in_yaml() -> None:
+    """CONF_BRIGHTNESS_MODE is intentionally not exposed in YAML (single mode for now)."""
+    with pytest.raises(vol.Invalid):
+        _CONTROLLER_YAML_SCHEMA({**_base(), CONF_BRIGHTNESS_MODE: "circadian"})
 
 
 @pytest.mark.parametrize(

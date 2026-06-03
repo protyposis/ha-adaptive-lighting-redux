@@ -25,5 +25,4 @@ def default_sun_config() -> CurveConfig:
         max_brightness=100,
         sleep_color_temp=1000,
         sleep_brightness=1,
-        brightness_mode="natural",
     )

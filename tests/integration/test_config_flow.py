@@ -9,8 +9,6 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
-    CONF_BRIGHTNESS_MODE,
-    CONF_COLOR_MODE,
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
@@ -35,7 +33,6 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
-    DEFAULT_COLOR_MODE,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
     DEFAULT_MAX_COLOR_TEMP,
@@ -53,7 +50,6 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_CONTROLLER,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
-    BrightnessMode,
 )
 
 CONTROLLER_INPUT = {
@@ -77,12 +73,10 @@ CONTROLLER_INPUT = {
     "brightness_adaptation": {
         CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
         CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-        CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
     },
     "color_adaptation": {
         CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
         CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
-        CONF_COLOR_MODE: DEFAULT_COLOR_MODE,
     },
     "sleep": {
         CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -116,12 +110,10 @@ _OPTIONS_SECTIONED = {
     "brightness_adaptation": {
         CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
         CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-        CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
     },
     "color_adaptation": {
         CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
         CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
-        CONF_COLOR_MODE: DEFAULT_COLOR_MODE,
     },
     "sleep": {
         CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -208,7 +200,6 @@ async def _create_entry(hass: HomeAssistant) -> MockConfigEntry:
             CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
             CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
             CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-            CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
             CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -232,7 +223,6 @@ async def _create_entry_with_light_subentry(hass: HomeAssistant) -> MockConfigEn
             CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
             CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
             CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-            CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
             CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -710,7 +700,6 @@ async def test_light_subentry_auto_split_reports_owning_controller_when_all_atta
             CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
             CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
             CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-            CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
             CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -756,7 +745,6 @@ async def test_light_subentry_auto_split_skipped_section_shows_other_controller_
             CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
             CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
             CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-            CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
             CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
@@ -944,7 +932,6 @@ async def test_reconfigure_flow_old_minute_float_options_normalized_to_dict(hass
             CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
             CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
             CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-            CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
             CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
             CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,

@@ -30,7 +30,6 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.adaptive_lighting_redux.al_context import is_al_context
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
-    CONF_BRIGHTNESS_MODE,
     CONF_CONTROLLER_NAME,
     CONF_DAYLIGHT_MAX,
     CONF_DAYLIGHT_MIN,
@@ -73,7 +72,6 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_CONTROLLER,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
-    BrightnessMode,
     WorkaroundType,
 )
 from custom_components.adaptive_lighting_redux.dispatcher import (
@@ -88,7 +86,6 @@ _FULL_CONTROLLER_OPTIONS: dict[str, object] = {
     CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
     CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-    CONF_BRIGHTNESS_MODE: BrightnessMode.NATURAL,
     CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
     CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,

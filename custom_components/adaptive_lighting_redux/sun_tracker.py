@@ -7,15 +7,11 @@ The controller fetches SolarEvents from HA and passes them in.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
 from .daylight_control import BrightnessRampOverrides, DaylightWindow
-
-_CT_ELEVATION_MIN_DEG = -6.0
-_CT_ELEVATION_MAX_DEG = 30.0
 
 # ── Data classes ──────────────────────────────────────────────────────────────
 
@@ -66,8 +62,8 @@ class CurveConfig:
     max_brightness: int  # percent 1-100
     sleep_color_temp: int  # Kelvin (e.g. 1000)
     sleep_brightness: int  # percent 1-100
-    brightness_mode: Literal["natural", "linear", "tanh", "circadian"] = "natural"
-    color_mode: Literal["elevation", "circadian"] = "circadian"
+    brightness_mode: Literal["circadian"] = "circadian"
+    color_mode: Literal["circadian"] = "circadian"
 
     def __post_init__(self) -> None:
         if self.min_color_temp >= self.max_color_temp:
@@ -153,10 +149,7 @@ class SunTracker:
         brightness = self._compute_brightness(
             sun_pos, cfg, now, events, sun_elevation_deg, daylight_window, brightness_overrides
         )
-        if cfg.color_mode == "circadian" and (events is not None or daylight_window is not None):
-            color_temp = _circadian_color_temp(now, events, cfg, daylight_window)
-        else:
-            color_temp = self._compute_color_temp_from_elevation(sun_elevation_deg, cfg)
+        color_temp = _circadian_color_temp(now, events, cfg, daylight_window)
         stored_sun_pos = 0.0 if sun_pos is None else round(sun_pos, 4)
         return AdaptiveValues(
             brightness_pct=brightness,
@@ -196,36 +189,12 @@ class SunTracker:
         bmin = cfg.min_brightness
         bmax = cfg.max_brightness
 
-        if cfg.brightness_mode == "natural":
-            raw = bmax if sun_pos is None or sun_pos >= 0 else bmin + (bmax - bmin) * (1.0 + sun_pos)
-
-        elif cfg.brightness_mode == "linear":
-            raw = bmin + (bmax - bmin) * (sun_pos + 1.0) / 2.0 if sun_pos is not None else float(bmax)
-
-        elif cfg.brightness_mode == "tanh":
-            raw = bmin + (bmax - bmin) * (math.tanh(2.0 * sun_pos) + 1.0) / 2.0 if sun_pos is not None else float(bmax)
-
-        elif cfg.brightness_mode == "circadian":
+        if cfg.brightness_mode == "circadian":
             raw = _circadian_brightness(now, events, bmin, bmax, daylight_window, brightness_overrides)
-
         else:
             raw = bmax
 
         return max(bmin, min(bmax, round(raw)))
-
-    @staticmethod
-    def _compute_color_temp_from_elevation(sun_elevation_deg: float, cfg: CurveConfig) -> int:
-        """Map true sun elevation -> color_temp_kelvin via linear ramp -6 deg .. +30 deg, snapped to 50 K."""
-        tmin = cfg.min_color_temp
-        tmax = cfg.max_color_temp
-        if sun_elevation_deg <= _CT_ELEVATION_MIN_DEG:
-            return tmin
-        if sun_elevation_deg >= _CT_ELEVATION_MAX_DEG:
-            return tmax
-        t = (sun_elevation_deg - _CT_ELEVATION_MIN_DEG) / (_CT_ELEVATION_MAX_DEG - _CT_ELEVATION_MIN_DEG)
-        raw = tmin + (tmax - tmin) * t
-        rounded = round(raw / 50) * 50
-        return max(tmin, min(tmax, rounded))
 
 
 # ── Utilities ─────────────────────────────────────────────────────────────────

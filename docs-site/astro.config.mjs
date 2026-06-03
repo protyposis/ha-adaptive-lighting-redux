@@ -37,7 +37,7 @@ export default defineConfig({
           items: [
             { label: "Daily cycle", slug: "guides/daily-cycle" },
             { label: "Solar events", slug: "guides/solar-events" },
-            { label: "Brightness curves", slug: "guides/visualizations" },
+            { label: "Brightness curve", slug: "guides/visualizations" },
             { label: "Brightness adaptation", slug: "guides/brightness-adaptation" },
             { label: "Color adaptation", slug: "guides/color-adaptation" },
             { label: "Manual control", slug: "guides/manual-control" },
