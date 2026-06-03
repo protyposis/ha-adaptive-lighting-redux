@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -115,6 +116,7 @@ from .dispatcher import (
     ExternalTurnOnDetected,
     LightStateChanged,
     ManualStateChanged,
+    ManualTransition,
     ScheduleOverrideChanged,
     SleepModeChanged,
 )
@@ -342,6 +344,9 @@ class Controller:
             self.dispatcher.subscribe(ExternalTurnOnDetected, self._on_external_turn_on_detected)
         )
         self._dispatcher_unsubs.append(
+            self.dispatcher.subscribe(ManualStateChanged, self._on_manual_state_changed_for_cancel)
+        )
+        self._dispatcher_unsubs.append(
             self.dispatcher.subscribe_schedule_override_changed(self._on_schedule_override_changed)
         )
 
@@ -379,6 +384,12 @@ class Controller:
             self._update_timer()
 
     async def async_unload(self) -> None:
+        await asyncio.gather(
+            *[light.async_cancel_inflight() for light in self._lights.values()],
+            return_exceptions=True,
+        )
+        _LOGGER.debug("Drained inflight tasks on %d managed lights during unload", len(self._lights))
+
         self._stop_timer()
 
         if self._midnight_unsub is not None:
@@ -463,7 +474,16 @@ class Controller:
             runtime=runtime,
         )
         if decision.has_changes and not light.matches_last_applied(decision.service_data):
-            await self.light_controller.async_apply(decision)
+            light.cancel_inflight()  # sync cancel — no await before create_task
+            task = self.hass.async_create_task(
+                self.light_controller.async_apply(decision),
+                name=f"al_apply_{decision.entity_id}",
+            )
+            light.set_inflight_task(task)
+            try:
+                await task
+            except asyncio.CancelledError:
+                return  # superseded — skip record_applied and mark_transition
             light.record_applied(decision.service_data)
             light.mark_transition(now, transition, TRANSITION_SAFETY_MARGIN_S)
         else:
@@ -514,6 +534,7 @@ class Controller:
         """Remove a managed light at runtime."""
         light = self._lights.pop(entity_id, None)
         if light is not None:
+            light.cancel_inflight()
             light.detach()
 
         self._active_lights.discard(entity_id)
@@ -555,10 +576,12 @@ class Controller:
             if light is None:
                 continue
             if manual_control:
-                light.mark_manual(brightness=True, color=True)
+                changed = light.mark_manual(brightness=True, color=True)
+                transition = ManualTransition.ACTIVATED if changed else ManualTransition.REFRESH
             else:
-                light.reset_manual()
-            self.dispatcher.dispatch(ManualStateChanged(entity_id=entity_id))
+                changed = light.reset_manual()
+                transition = ManualTransition.RESET if changed else ManualTransition.REFRESH
+            self.dispatcher.dispatch(ManualStateChanged(entity_id=entity_id, transition=transition))
 
     async def async_set_schedule(
         self,
@@ -744,6 +767,7 @@ class Controller:
         light = self._lights.get(entity_id)
         if light is None:
             return
+        await light.async_cancel_inflight()
         light.handle_sleep_mode_changed(enabled)
         self.dispatcher.dispatch(SleepModeChanged(entity_id=entity_id, enabled=enabled))
         sleep_transition = int(self.entry.options.get(CONF_SLEEP_TRANSITION, DEFAULT_SLEEP_TRANSITION))
@@ -1236,8 +1260,9 @@ class Controller:
                 decision.color_manual,
                 event.context_id,
             )
-            light.mark_manual(brightness=decision.brightness_manual, color=decision.color_manual)
-            self.dispatcher.dispatch(ManualStateChanged(entity_id=event.entity_id))
+            changed = light.mark_manual(brightness=decision.brightness_manual, color=decision.color_manual)
+            transition = ManualTransition.ACTIVATED if changed else ManualTransition.REFRESH
+            self.dispatcher.dispatch(ManualStateChanged(entity_id=event.entity_id, transition=transition))
         else:
             _LOGGER.debug(
                 "external turn-on: %s classified as non-manual — applying adaptive values (context=%s)",
@@ -1245,6 +1270,15 @@ class Controller:
                 event.context_id,
             )
         self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
+
+    @callback
+    def _on_manual_state_changed_for_cancel(self, event: ManualStateChanged) -> None:
+        if event.transition is not ManualTransition.ACTIVATED:
+            return
+        light = self._lights.get(event.entity_id)
+        if light is None:
+            return
+        light.cancel_inflight()
 
     def _on_controller_tick(self, event: ControllerTick) -> None:
         runtime = self._snapshot_runtime_options()
@@ -1388,10 +1422,13 @@ class Controller:
         else:
             self._active_lights.discard(entity_id)
 
+        if new_state_str == "off":
+            light.cancel_inflight()
+
         self._update_timer()
 
         if new_state_str != old_state_str:
-            self.dispatcher.dispatch(ManualStateChanged(entity_id=entity_id))
+            self.dispatcher.dispatch(ManualStateChanged(entity_id=entity_id, transition=ManualTransition.REFRESH))
 
         self.dispatcher.dispatch(LightStateChanged(entity_id=entity_id))
 
@@ -1412,17 +1449,18 @@ class Controller:
         context_id: str,
         has_brightness: bool,
         has_color: bool,
-    ) -> bool:
+    ) -> ManualTransition | None:
         """
         Apply a (pre-parsed, pre-expanded) manual light.turn_on call to one owned light.
 
         Called by the shared service-call dispatcher (interceptor.py) for each leaf
-        entity_id this controller owns. Returns True if the call touched a managed
-        light (so the dispatcher knows to flush manual-state listeners afterwards).
+        entity_id this controller owns. Returns None if the entity is not managed,
+        ManualTransition.ACTIVATED if flags changed, or ManualTransition.REFRESH if
+        already flagged (idempotent).
         """
         light = self._lights.get(entity_id)
         if light is None:
-            return False
+            return None
         light_was_on = light.is_on
         info = ServiceCallInfo(
             context_id=context_id,
@@ -1431,7 +1469,7 @@ class Controller:
             has_color=has_color,
             light_was_on=light_was_on,
         )
-        light.handle_manual_service_call(info, self.get_adapt_mode(entity_id))
+        activated = light.handle_manual_service_call(info, self.get_adapt_mode(entity_id))
         _LOGGER.debug(
             "manual: %s turn-on detected (was_on=%s brightness=%s color=%s context=%s) — manual state now brightness=%s color=%s",
             entity_id,
@@ -1442,7 +1480,7 @@ class Controller:
             light.manual.brightness_manual,
             light.manual.color_manual,
         )
-        return True
+        return ManualTransition.ACTIVATED if activated else ManualTransition.REFRESH
 
     @property
     def controller_name(self) -> str:

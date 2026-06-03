@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Coroutine
 from dataclasses import replace as dc_replace
 from datetime import UTC, datetime, time, timedelta
@@ -49,6 +50,7 @@ from custom_components.adaptive_lighting_redux.dispatcher import (
     ControllerTick,
     ExternalTurnOnDetected,
     ManualStateChanged,
+    ManualTransition,
 )
 from custom_components.adaptive_lighting_redux.horizon import HorizonRequestError
 from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
@@ -58,9 +60,11 @@ from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues
 
 
 def make_hass() -> MagicMock:
-    def async_create_task(coro: Coroutine[object, object, object]) -> MagicMock:
+    def async_create_task(coro: Coroutine[object, object, object], **_kwargs: object) -> asyncio.Future[None]:
+        fut: asyncio.Future[None] = asyncio.get_event_loop().create_future()
+        fut.set_result(None)
         coro.close()
-        return MagicMock()
+        return fut
 
     hass = MagicMock()
     hass.states = MagicMock()
@@ -119,6 +123,16 @@ def make_managed_light(entity_id: str, *, is_on: bool = False) -> ManagedLight:
     )
     light.is_on = is_on
     return light
+
+
+class _NoopAwaitable:
+    def __await__(self):
+        if False:
+            yield None
+        return None
+
+    def close(self) -> None:
+        return None
 
 
 @pytest.mark.asyncio
@@ -313,12 +327,16 @@ async def test_async_refresh_applies_to_on_lights() -> None:
         supported_color_modes=frozenset({"brightness", "color_temp"}),
     )
     light._capabilities = capabilities
-    controller.light_controller.async_apply = AsyncMock()
+
+    async def _noop_apply() -> None:
+        pass
+
+    controller.light_controller.async_apply = MagicMock(return_value=_noop_apply())
 
     with patch.object(controller, "_build_decision", return_value=decision):
         await controller.async_refresh()
 
-    controller.light_controller.async_apply.assert_awaited_once_with(decision)
+    controller.light_controller.async_apply.assert_called_once_with(decision)
 
 
 @pytest.mark.asyncio
@@ -490,6 +508,22 @@ async def test_async_remove_light_cleans_up() -> None:
 
 
 @pytest.mark.asyncio
+async def test_async_remove_light_cancels_inflight() -> None:
+    hass = make_hass()
+    controller = Controller(hass, make_entry())
+    light = make_managed_light("light.test")
+    light.state_unsub = MagicMock()
+    inflight = asyncio.create_task(asyncio.Event().wait())
+    light.set_inflight_task(inflight)
+    controller._lights["light.test"] = light
+
+    await controller.async_remove_light("light.test")
+
+    with pytest.raises(asyncio.CancelledError):
+        await inflight
+
+
+@pytest.mark.asyncio
 async def test_async_remove_light_clears_owner() -> None:
     hass = make_hass()
     hass.data = {DOMAIN: {"light_owners": {"light.test": "entry-1"}}}
@@ -524,6 +558,34 @@ async def test_async_unload_clears_all_owned_entities_from_global_index() -> Non
 
 
 @pytest.mark.asyncio
+async def test_async_unload_drains_inflight_tasks(caplog: pytest.LogCaptureFixture) -> None:
+    hass = make_hass()
+    hass.data = {DOMAIN: {"light_owners": {"light.a": "entry-1", "light.b": "entry-1"}}}
+    controller = Controller(hass, make_entry())
+    light_a = make_managed_light("light.a")
+    light_b = make_managed_light("light.b")
+    controller._lights["light.a"] = light_a
+    controller._lights["light.b"] = light_b
+
+    task_a = asyncio.create_task(asyncio.sleep(3600))
+    task_b = asyncio.create_task(asyncio.sleep(3600))
+    light_a.set_inflight_task(task_a)
+    light_b.set_inflight_task(task_b)
+
+    with (
+        patch("custom_components.adaptive_lighting_redux.controller._async_remove_controller", return_value=False),
+        caplog.at_level(logging.WARNING),
+    ):
+        await controller.async_unload()
+
+    assert task_a.done() is True
+    assert task_a.cancelled() is True
+    assert task_b.done() is True
+    assert task_b.cancelled() is True
+    assert "Task was destroyed" not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_sleep_mode_set_and_applied() -> None:
     controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.test")
@@ -534,6 +596,57 @@ async def test_sleep_mode_set_and_applied() -> None:
 
     assert light.sleep_mode is True
     controller.async_refresh.assert_awaited_once_with(["light.test"], transition_override=10)
+
+
+@pytest.mark.asyncio
+async def test_set_sleep_mode_cancels_per_light_inflight() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light_a = make_managed_light("light.a")
+    light_b = make_managed_light("light.b")
+    controller._lights["light.a"] = light_a
+    controller._lights["light.b"] = light_b
+    controller.async_refresh = AsyncMock()
+
+    task_a = asyncio.create_task(asyncio.sleep(3600))
+    task_b = asyncio.create_task(asyncio.sleep(3600))
+    light_a.set_inflight_task(task_a)
+    light_b.set_inflight_task(task_b)
+
+    await controller.set_sleep_mode("light.a", True)
+
+    assert task_a.done() is True
+    assert task_a.cancelled() is True
+    assert task_b.done() is False
+    assert task_b.cancelled() is False
+
+    task_b.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task_b
+
+
+@pytest.mark.asyncio
+async def test_off_state_cancels_inflight() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    controller._lights["light.test"] = light
+
+    task = asyncio.create_task(asyncio.sleep(10))
+    light.set_inflight_task(task)
+
+    controller._async_handle_state_change(
+        SimpleNamespace(
+            data={
+                "entity_id": "light.test",
+                "old_state": make_state("light.test", "on"),
+                "new_state": make_state("light.test", "off"),
+            },
+            context=None,
+        )
+    )
+    await asyncio.sleep(0)
+
+    assert task.done() is True
+    assert task.cancelled() is True
 
 
 def test_controller_config_updated_bounces_timer_on_interval_change() -> None:
@@ -1380,3 +1493,238 @@ async def test_try_resume_exits_when_geometry_recovered() -> None:
         await controller._async_try_resume()
 
     assert controller._suspended is False
+
+
+def test_manual_activated_event_cancels_inflight() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    controller._lights["light.test"] = light
+    task = MagicMock(spec=asyncio.Task)
+    task.done.return_value = False
+    light.set_inflight_task(task)
+
+    controller._on_manual_state_changed_for_cancel(
+        ManualStateChanged(entity_id="light.test", transition=ManualTransition.ACTIVATED)
+    )
+
+    task.cancel.assert_called_once()
+
+
+def test_manual_refresh_event_does_not_cancel() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    controller._lights["light.test"] = light
+    task = MagicMock(spec=asyncio.Task)
+    task.done.return_value = False
+    light.set_inflight_task(task)
+
+    controller._on_manual_state_changed_for_cancel(
+        ManualStateChanged(entity_id="light.test", transition=ManualTransition.REFRESH)
+    )
+
+    task.cancel.assert_not_called()
+
+
+def test_manual_reset_event_does_not_cancel() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    controller._lights["light.test"] = light
+    task = MagicMock(spec=asyncio.Task)
+    task.done.return_value = False
+    light.set_inflight_task(task)
+
+    controller._on_manual_state_changed_for_cancel(
+        ManualStateChanged(entity_id="light.test", transition=ManualTransition.RESET)
+    )
+
+    task.cancel.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_async_apply_light_supersede_cancels_old_task() -> None:
+    hass = make_hass()
+    controller = Controller(hass, make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    light._capabilities = LightCapabilities(
+        entity_id="light.test",
+        supported_color_modes=frozenset({"brightness"}),
+    )
+    controller._lights["light.test"] = light
+
+    old_task: MagicMock = MagicMock(spec=asyncio.Task)
+    old_task.done.return_value = False
+    light.set_inflight_task(old_task)
+
+    decision = AdaptationDecision("light.test", {"brightness": 100})
+
+    loop = asyncio.get_event_loop()
+    new_task: asyncio.Future[None] = loop.create_future()
+    new_task.set_result(None)
+    hass.async_create_task = MagicMock(return_value=new_task)
+    controller.light_controller.async_apply = MagicMock(return_value=_NoopAwaitable())
+
+    shared = AdaptiveValues(brightness_pct=60, color_temp_kelvin=4500, sun_position=0.6)
+    with patch.object(controller, "_build_decision", return_value=decision):
+        await controller._async_apply_light(
+            "light.test",
+            light,
+            shared=shared,
+            runtime=controller._snapshot_runtime_options(),
+            transition=0,
+            now=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        )
+
+    old_task.cancel.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_async_apply_light_cancelled_error_skips_record_applied() -> None:
+    hass = make_hass()
+    controller = Controller(hass, make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    light._capabilities = LightCapabilities(
+        entity_id="light.test",
+        supported_color_modes=frozenset({"brightness"}),
+    )
+    controller._lights["light.test"] = light
+
+    decision = AdaptationDecision("light.test", {"brightness": 100})
+
+    loop = asyncio.get_event_loop()
+    cancelled_fut: asyncio.Future[None] = loop.create_future()
+    cancelled_fut.cancel()
+
+    hass.async_create_task = MagicMock(return_value=cancelled_fut)
+    controller.light_controller.async_apply = MagicMock(return_value=_NoopAwaitable())
+
+    shared = AdaptiveValues(brightness_pct=60, color_temp_kelvin=4500, sun_position=0.6)
+    with patch.object(controller, "_build_decision", return_value=decision):
+        await controller._async_apply_light(
+            "light.test",
+            light,
+            shared=shared,
+            runtime=controller._snapshot_runtime_options(),
+            transition=0,
+            now=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        )
+
+    assert light._last_applied_attrs is None
+
+
+@pytest.mark.asyncio
+async def test_set_manual_control_publishes_activated_on_actual_change() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test")
+    controller._lights["light.test"] = light
+    manual_events: list[ManualStateChanged] = []
+    controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
+
+    with patch(
+        "custom_components.adaptive_lighting_redux.controller.expand_light_groups",
+        return_value=["light.test"],
+    ):
+        await controller.async_set_manual_control(["light.test"], True)
+
+    assert len(manual_events) == 1
+    assert manual_events[0].transition == ManualTransition.ACTIVATED
+
+
+@pytest.mark.asyncio
+async def test_set_manual_control_publishes_refresh_when_idempotent() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test")
+    light.mark_manual(brightness=True, color=True)
+    controller._lights["light.test"] = light
+    manual_events: list[ManualStateChanged] = []
+    controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
+
+    with patch(
+        "custom_components.adaptive_lighting_redux.controller.expand_light_groups",
+        return_value=["light.test"],
+    ):
+        await controller.async_set_manual_control(["light.test"], True)
+
+    assert len(manual_events) == 1
+    assert manual_events[0].transition == ManualTransition.REFRESH
+
+
+def test_state_change_publishes_refresh() -> None:
+    hass = make_hass()
+    controller = Controller(hass, make_entry())
+    light = make_managed_light("light.test", is_on=False)
+    controller._lights["light.test"] = light
+    manual_events: list[ManualStateChanged] = []
+    controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
+
+    event = SimpleNamespace(
+        data={
+            "entity_id": "light.test",
+            "old_state": make_state("light.test", "off"),
+            "new_state": make_state("light.test", "on"),
+        },
+        context=None,
+    )
+    controller._async_handle_state_change(event)
+
+    assert any(e.transition == ManualTransition.REFRESH for e in manual_events)
+
+
+def test_external_turn_on_classified_manual_publishes_activated() -> None:
+    hass = make_hass()
+    controller = Controller(hass, make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    light.record_applied({"brightness": 200, "color_temp_kelvin": 4000})
+    controller._lights["light.test"] = light
+    manual_events: list[ManualStateChanged] = []
+    controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
+
+    controller._on_external_turn_on_detected(
+        _make_external_event("light.test", {"brightness": 50, "color_temp_kelvin": 4010})
+    )
+
+    assert len(manual_events) == 1
+    assert manual_events[0].transition == ManualTransition.ACTIVATED
+
+
+def test_handle_manual_service_call_returns_activated_on_first_call() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    controller._lights["light.test"] = light
+
+    result = controller.handle_manual_service_call_for_entity(
+        "light.test",
+        context_id="ctx1",
+        has_brightness=True,
+        has_color=False,
+    )
+
+    assert result == ManualTransition.ACTIVATED
+
+
+def test_handle_manual_service_call_returns_refresh_on_idempotent_call() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    light.mark_manual(brightness=True, color=False)
+    controller._lights["light.test"] = light
+
+    result = controller.handle_manual_service_call_for_entity(
+        "light.test",
+        context_id="ctx1",
+        has_brightness=True,
+        has_color=False,
+    )
+
+    assert result == ManualTransition.REFRESH
+
+
+def test_handle_manual_service_call_returns_none_for_unknown_entity() -> None:
+    controller = Controller(make_hass(), make_entry())
+
+    result = controller.handle_manual_service_call_for_entity(
+        "light.unknown",
+        context_id="ctx1",
+        has_brightness=True,
+        has_color=False,
+    )
+
+    assert result is None
