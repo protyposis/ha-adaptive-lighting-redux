@@ -23,21 +23,30 @@ from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
 
 def make_hass() -> SimpleNamespace:
+    import asyncio
+    from collections.abc import Coroutine
+
+    def async_create_task(coro: Coroutine[object, object, object], **_kw: object) -> asyncio.Task[object]:
+        return asyncio.get_event_loop().create_task(coro)
+
     return SimpleNamespace(
         data={DOMAIN: {"controllers": {}}},
         services=SimpleNamespace(async_call=AsyncMock()),
         states=SimpleNamespace(get=MagicMock(return_value=None)),
+        async_create_task=MagicMock(side_effect=async_create_task),
     )
 
 
 def make_light() -> SimpleNamespace:
     return SimpleNamespace(
         capabilities=object(),
-        mark_manual=MagicMock(),
+        mark_manual=MagicMock(return_value=False),
         reset_manual=MagicMock(),
         async_fetch_capabilities=AsyncMock(),
         record_applied=MagicMock(),
         mark_transition=MagicMock(),
+        cancel_inflight=MagicMock(),
+        set_inflight_task=MagicMock(),
     )
 
 
@@ -53,6 +62,7 @@ def make_controller(
         get_light=lambda entity_id: lights.get(entity_id),
         light_controller=LightAdapter(hass),
         async_compute_adaptive_patch=AsyncMock(side_effect=lambda entity_id: dict(patch_by_entity[entity_id])),
+        dispatcher=SimpleNamespace(dispatch=MagicMock()),
     )
 
 

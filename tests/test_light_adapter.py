@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from adaptive_lighting_redux.adaptation_engine import AdaptationDecision
 from adaptive_lighting_redux.const import WorkaroundType
 from adaptive_lighting_redux.light_adapter import LightAdapter
 
@@ -79,6 +80,25 @@ async def test_apply_turn_on_with_patch_omits_missing_transition() -> None:
     assert service_data == {"brightness": 200, "color_temp_kelvin": 4000}
 
 
+@pytest.mark.asyncio
+async def test_apply_turn_on_with_patch_is_callable_directly() -> None:
+    hass = _make_hass()
+    controller = LightAdapter(hass)
+    plugin = _install_plugin(controller, "light.ikea")
+
+    await controller.async_apply_turn_on_with_patch(
+        "light.ikea",
+        {"brightness": 150, "color_temp_kelvin": 3000},
+        transition=5,
+        was_off=True,
+    )
+
+    plugin.async_apply_initial.assert_awaited_once()
+    plugin.async_apply_refresh.assert_not_awaited()
+    service_data = plugin.async_apply_initial.await_args.args[2]
+    assert service_data == {"brightness": 150, "color_temp_kelvin": 3000, "transition": 5}
+
+
 def test_get_workaround_type_returns_none_for_unregistered() -> None:
     hass = _make_hass()
     controller = LightAdapter(hass)
@@ -90,3 +110,28 @@ def test_get_workaround_type_returns_registered_type() -> None:
     controller = LightAdapter(hass)
     controller.set_workaround("light.ikea", WorkaroundType.TRADFRI)
     assert controller.get_workaround_type("light.ikea") == WorkaroundType.TRADFRI
+
+
+@pytest.mark.asyncio
+async def test_apply_is_callable_directly() -> None:
+    hass = _make_hass()
+    adapter = LightAdapter(hass)
+    plugin = _install_plugin(adapter, "light.test")
+
+    decision = AdaptationDecision(entity_id="light.test", service_data={"brightness": 128})
+    await adapter.async_apply(decision)
+
+    plugin.async_apply_refresh.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_async_apply_without_changes_returns_early() -> None:
+    hass = _make_hass()
+    adapter = LightAdapter(hass)
+
+    decision = AdaptationDecision(entity_id="light.test", service_data={})
+
+    with patch.object(adapter, "_apply_refresh_with_context", new_callable=AsyncMock) as spy:
+        await adapter.async_apply(decision)
+
+    spy.assert_not_awaited()

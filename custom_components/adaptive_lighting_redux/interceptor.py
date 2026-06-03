@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
@@ -24,7 +25,7 @@ from homeassistant.util import dt as dt_util
 
 from .al_context import is_al_context, make_al_context
 from .const import COLOR_ATTRS, DOMAIN, TRANSITION_SAFETY_MARGIN_S, WorkaroundType
-from .dispatcher import ManualStateChanged
+from .dispatcher import ManualStateChanged, ManualTransition
 from .group_expansion import expand_light_groups, extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
 
@@ -168,7 +169,7 @@ def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
     if not isinstance(controllers_obj, dict):
         return
 
-    affected: list[tuple[Controller, str]] = []
+    affected: list[tuple[Controller, str, ManualTransition]] = []
     for leaf_entity_id in expand_light_groups(hass, entity_ids):
         owner_entry_id = owners.get(leaf_entity_id)
         if owner_entry_id is None:
@@ -176,16 +177,17 @@ def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
         controller = controllers_obj.get(owner_entry_id)
         if controller is None:
             continue
-        if controller.handle_manual_service_call_for_entity(
+        transition = controller.handle_manual_service_call_for_entity(
             leaf_entity_id,
             context_id=context_id,
             has_brightness=has_brightness,
             has_color=has_color,
-        ):
-            affected.append((controller, leaf_entity_id))
+        )
+        if transition is not None:
+            affected.append((controller, leaf_entity_id, transition))
 
-    for controller, leaf_entity_id in affected:
-        manual_event = ManualStateChanged(entity_id=leaf_entity_id)
+    for controller, leaf_entity_id, transition in affected:
+        manual_event = ManualStateChanged(entity_id=leaf_entity_id, transition=transition)
         controller.hass.loop.call_soon_threadsafe(controller.dispatcher.dispatch, manual_event)
 
 
@@ -244,7 +246,9 @@ async def _async_intercept_light_service(
                 has_brightness,
                 has_color,
             )
-            light.mark_manual(brightness=has_brightness, color=has_color)
+            activated = light.mark_manual(brightness=has_brightness, color=has_color)
+            transition = ManualTransition.ACTIVATED if activated else ManualTransition.REFRESH
+            controller.dispatcher.dispatch(ManualStateChanged(entity_id=entity_id, transition=transition))
 
         if light.capabilities is None:
             await light.async_fetch_capabilities(hass)
@@ -275,12 +279,22 @@ async def _async_intercept_light_service(
             plugin_type,
             patch,
         )
-        await controller.light_controller.async_apply_turn_on_with_patch(
-            entity_id,
-            patch,
-            transition=user_transition,
-            was_off=True,
+        light.cancel_inflight()  # sync; supersede previous in-flight workaround
+        task = hass.async_create_task(
+            controller.light_controller.async_apply_turn_on_with_patch(
+                entity_id,
+                patch,
+                transition=user_transition,
+                was_off=True,
+                parent_context=call.context,
+            )
         )
+        light.set_inflight_task(task)
+        try:
+            await task
+        except asyncio.CancelledError:
+            # Superseded — still suppress HA's original handler
+            return INTERCEPT_SUPPRESS
         light.record_applied(_combined_user_data(data))
         light.record_applied(patch)
         light.mark_transition(dt_util.utcnow(), user_transition or 0, TRANSITION_SAFETY_MARGIN_S)
@@ -343,13 +357,21 @@ async def _async_intercept_light_service(
             not light_is_on,
             patch,
         )
-        await controller.light_controller.async_apply_turn_on_with_patch(
-            entity_id,
-            merged_patch,
-            transition=user_transition,
-            was_off=not light_is_on,
-            parent_context=call.context,
+        light.cancel_inflight()
+        task = hass.async_create_task(
+            controller.light_controller.async_apply_turn_on_with_patch(
+                entity_id,
+                merged_patch,
+                transition=user_transition,
+                was_off=not light_is_on,
+                parent_context=call.context,
+            )
         )
+        light.set_inflight_task(task)
+        try:
+            await task
+        except asyncio.CancelledError:
+            continue
         light.record_applied(merged_patch)
         light.mark_transition(dt_util.utcnow(), user_transition or 0, TRANSITION_SAFETY_MARGIN_S)
 
