@@ -16,6 +16,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Any, TypeVar
 
 from .daylight_control import DaylightWindow
@@ -79,11 +80,18 @@ class ExternalTurnOnDetected:
     context_id: str
 
 
+class ManualTransition(StrEnum):
+    ACTIVATED = "activated"
+    RESET = "reset"
+    REFRESH = "refresh"
+
+
 @dataclass(frozen=True)
 class ManualStateChanged:
     """Fired when a managed light's manual-control flags change."""
 
     entity_id: str
+    transition: ManualTransition
 
 
 @dataclass(frozen=True)
