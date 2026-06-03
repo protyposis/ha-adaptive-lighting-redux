@@ -15,7 +15,7 @@ class TradfriWorkaround:
     transition brightness and color in parallel — when a single command
     transitions both, the light switches brightness instantly and only
     transitions the color (which is already an optimization built into
-    Zigbee bridges to work around firmware limitations). They also ignore 
+    Zigbee bridges to work around firmware limitations). They also ignore
     commands during color transitions.
     This mode avoids color transitions and works with every Zigbee
     bridge.
@@ -27,7 +27,7 @@ class TradfriWorkaround:
     appears to turn on directly at the desired color and fade in. A transition is
     only used for brightness, which is safe to use.
 
-    The two-step sequence is skipped when the user explicitly requests 
+    The two-step sequence is skipped when the user explicitly requests
     transition=0 (no ramp desired), in which case brightness and color are
     directly set with one call.
 

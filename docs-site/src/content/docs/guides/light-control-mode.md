@@ -26,23 +26,28 @@ This is the recommended setting for almost all users. The adaptation inspects th
 - Otherwise, it falls back to `none`.
 
 ### IKEA Tradfri (`tradfri`)
-IKEA Tradfri firmware has two quirks: it cannot transition brightness and color in a single command (when both attributes transition together, brightness switches instantly and only the color transitions), and it ignores commands while a color transition is in progress. In this mode:
-- Transitions on periodic refreshes are disabled (sent as 0 seconds), so the firmware never enters the unresponsive color-transition state.
-- The off-to-on path with both brightness and color uses a two-step sequence: turn the light on at minimum brightness with the target color (transition=0), then transition brightness up to the target. The light appears to turn on directly at the desired color and fade in.
-- If the off-to-on patch contains only brightness or only color, a single command with the requested transition is enough — the brightness/color-transition bug needs both attributes present to fire.
+IKEA Tradfri firmware has two quirks: it cannot transition brightness and color in parallel (Zigbee bridges work around this by switching brightness instantly and only transitioning the color when a single command targets both), and it ignores commands while a color transition is in progress. In this mode:
+- The off-to-on path with both brightness and color uses a two-step sequence: turn the light on at minimum brightness with the target color (transition=0), then transition brightness up to the target. The light appears to turn on directly at the desired color and fade in. Only brightness is transitioned, which is safe.
+- If the off-to-on patch contains only brightness or only color, a single command with the requested transition is enough — the parallel-transition bug needs both attributes present to fire.
+- When the user explicitly requests `transition=0` on turn-on, the two-step is skipped and brightness + color are set with one call.
+- Periodic refreshes (already-on adaptation) are applied instantly with `transition=0` so the firmware never enters the unresponsive color-transition state. This requires a short refresh rate to avoid visible stepping as the sun moves.
+
+Reference: [Adaptive Lighting PR #614](https://github.com/basnijholt/adaptive-lighting/pull/614).
 
 ### IKEA Tradfri (Zigbee2MQTT) (`tradfri_z2m`)
-Zigbee2MQTT version 2.4.0 and later includes internal logic to manage Tradfri transitions. This mode:
-- On periodic refresh, splits the update into two sequential commands (brightness then color), each with half the requested transition, so total wall time matches the request.
+Zigbee2MQTT version 2.4.0 and later includes an unfreeze fix that prevents Tradfri from ignoring commands during color transitions, so the workaround can be relaxed — color transitions are allowed, but brightness and color still must not transition together. This mode:
 - On the off-to-on path with both brightness and color, uses the same two-step sequence as canonical Tradfri (turn on at minimum brightness with the target color, then ramp brightness).
-- This results in a smooth, synchronized fade on modern Z2M setups.
+- On periodic refresh, splits the update into two sequential commands (brightness then color), each with half the requested transition plus a small safety delay between them, so total wall time still matches the requested transition.
+
+References: [zigbee-herdsman-converters PR #9273](https://github.com/Koenkk/zigbee-herdsman-converters/pull/9273) · [zigbee2mqtt discussion #27325](https://github.com/Koenkk/zigbee2mqtt/discussions/27325).
 
 ### IKEA Kajplats (`kajplats`)
-Certain IKEA bulbs (like the Kajplats series) have a bug where they may turn on at the correct brightness but with the *previous* color temperature. For non-instant initial turn-on with color changes, this mode:
-1.  Starts the brightness ramp to the target.
-2.  Immediately overlays the target color temperature with a zero-second transition while the brightness ramp continues.
+IKEA Kajplats LED bulbs (e.g. LED2408G10) have a firmware bug where a turn-on transition that changes both color and brightness leaves the color stuck on the previous value while reporting the new color as applied. In this mode:
+- On non-instant off-to-on, the brightness ramp to the target starts first, then the target color is overlaid with `transition=0` while the brightness ramp continues — this forces the color to actually settle.
+- When the user explicitly requests `transition=0` on turn-on, brightness and color are set with one call.
+- On periodic refresh, uses the same split `T/2 + T/2` sequence as `tradfri_z2m` to avoid the stuck-color bug.
 
-On periodic refreshes, it uses a split `T/2 + T/2` sequence to keep the light updated without glitching.
+Reference: [zigbee2mqtt discussion #27325 (Kajplats comment)](https://github.com/Koenkk/zigbee2mqtt/discussions/27325#discussioncomment-15506600).
 
 ## Verifying the mode
 

@@ -41,14 +41,24 @@ class WorkaroundPlugin(Protocol):
         hass: _HassLike,
         entity_id: str,
         service_data: dict[str, object],
-    ) -> None: ...
+    ) -> None:
+        """Apply adaptive values at the off-to-on transition (intercepted
+        `light.turn_on`). The patch includes adaptive brightness/color plus any
+        user-supplied transition; implementations may split it into multiple
+        Zigbee commands to work around firmware quirks."""
+        ...
 
     async def async_apply_refresh(
         self,
         hass: _HassLike,
         entity_id: str,
         service_data: dict[str, object],
-    ) -> None: ...
+    ) -> None:
+        """Apply adaptive values to an already-on light (periodic on-to-on
+        adaptation). Called from the controller tick; the patch reflects the
+        latest sun position. Implementations may strip or split the transition
+        to avoid firmware-specific glitches."""
+        ...
 
 
 _WORKAROUND_REGISTRY: dict[WorkaroundType, type[WorkaroundPlugin]] = {
