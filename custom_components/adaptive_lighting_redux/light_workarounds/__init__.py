@@ -19,7 +19,7 @@ from ._helpers import (
     _ServicesLike,
     apply_single,
     apply_split,
-    apply_three_call_sequence,
+    apply_two_step_turn_on,
 )
 from .kajplats import KajplatsWorkaround
 from .none import NoWorkaround
@@ -109,7 +109,7 @@ __all__ = [
     "_passthrough",
     "apply_single",
     "apply_split",
-    "apply_three_call_sequence",
+    "apply_two_step_turn_on",
     "get_workaround",
     "resolve_workaround_type",
 ]

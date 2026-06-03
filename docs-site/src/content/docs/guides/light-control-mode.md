@@ -26,15 +26,15 @@ This is the recommended setting for almost all users. The adaptation inspects th
 - Otherwise, it falls back to `none`.
 
 ### IKEA Tradfri (`tradfri`)
-IKEA Tradfri firmware often ignores commands if they arrive while a color transition is already in progress. In this mode:
-- Transitions are disabled (sent as 0 seconds).
-- Brightness and color commands are sent as separate, sequential calls.
-- This ensures the bulb actually reaches the target state, though the change will appear as a "jump" rather than a smooth fade.
+IKEA Tradfri firmware has two quirks: it cannot transition brightness and color in a single command (when both attributes transition together, brightness switches instantly and only the color transitions), and it ignores commands while a color transition is in progress. In this mode:
+- Transitions on periodic refreshes are disabled (sent as 0 seconds), so the firmware never enters the unresponsive color-transition state.
+- The off-to-on path with both brightness and color uses a two-step sequence: turn the light on at minimum brightness with the target color (transition=0), then transition brightness up to the target. The light appears to turn on directly at the desired color and fade in.
+- If the off-to-on patch contains only brightness or only color, a single command with the requested transition is enough — the brightness/color-transition bug needs both attributes present to fire.
 
 ### IKEA Tradfri (Zigbee2MQTT) (`tradfri_z2m`)
 Zigbee2MQTT version 2.4.0 and later includes internal logic to manage Tradfri transitions. This mode:
-- Splits the update into two sequential commands (color first, then brightness).
-- Preserves the transition duration.
+- On periodic refresh, splits the update into two sequential commands (brightness then color), each with half the requested transition, so total wall time matches the request.
+- On the off-to-on path with both brightness and color, uses the same two-step sequence as canonical Tradfri (turn on at minimum brightness with the target color, then ramp brightness).
 - This results in a smooth, synchronized fade on modern Z2M setups.
 
 ### IKEA Kajplats (`kajplats`)

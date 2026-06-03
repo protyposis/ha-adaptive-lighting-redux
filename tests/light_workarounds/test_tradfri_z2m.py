@@ -82,7 +82,7 @@ async def test_tradfri_z2m_initial_no_optimization_when_no_brightness() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tradfri_z2m_initial_without_transition_uses_three_call_sequence() -> None:
+async def test_tradfri_z2m_initial_without_transition_uses_two_step() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
@@ -90,22 +90,24 @@ async def test_tradfri_z2m_initial_without_transition_uses_three_call_sequence()
         "light.ikea",
         {"brightness": 200, "color_temp_kelvin": 4000},
     )
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
 
     first = calls[0][0][2]
-    assert first == {"entity_id": "light.ikea", "transition": 0, "brightness": 1}
+    assert first == {
+        "entity_id": "light.ikea",
+        "transition": 0,
+        "brightness": 1,
+        "color_temp_kelvin": 4000,
+    }
 
     second = calls[1][0][2]
-    assert second == {"entity_id": "light.ikea", "transition": 0, "color_temp_kelvin": 4000}
-
-    third = calls[2][0][2]
-    assert third == {"entity_id": "light.ikea", "brightness": 200}
-    assert "transition" not in third
+    assert second == {"entity_id": "light.ikea", "brightness": 200}
+    assert "transition" not in second
 
 
 @pytest.mark.asyncio
-async def test_tradfri_z2m_initial_three_call_sequence_when_transition_and_brightness() -> None:
+async def test_tradfri_z2m_initial_two_step_when_transition_and_brightness() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     await plugin.async_apply_initial(
@@ -113,17 +115,19 @@ async def test_tradfri_z2m_initial_three_call_sequence_when_transition_and_brigh
         "light.ikea",
         {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
     )
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
 
     first = calls[0][0][2]
-    assert first == {"entity_id": "light.ikea", "transition": 0, "brightness": 1}
+    assert first == {
+        "entity_id": "light.ikea",
+        "transition": 0,
+        "brightness": 1,
+        "color_temp_kelvin": 4000,
+    }
 
     second = calls[1][0][2]
-    assert second == {"entity_id": "light.ikea", "transition": 0, "color_temp_kelvin": 4000}
-
-    third = calls[2][0][2]
-    assert third == {"entity_id": "light.ikea", "transition": 10, "brightness": 200}
+    assert second == {"entity_id": "light.ikea", "transition": 10, "brightness": 200}
 
 
 @pytest.mark.asyncio

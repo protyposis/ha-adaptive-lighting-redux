@@ -9,7 +9,7 @@ from ._helpers import (
     _HassLike,
     apply_single,
     apply_split,
-    apply_three_call_sequence,
+    apply_two_step_turn_on,
 )
 from .tradfri import TradfriWorkaround
 
@@ -26,6 +26,12 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
     Z2M PR #9273 unfroze parallel commands but exposed this firmware behavior.
     We split each transition to T/2 and sequence the calls with a T/2+safety delay
     so total wall time ≈ T.
+
+    Off-to-on path with brightness and color in the patch uses the same two-step
+    sequence as canonical Tradfri (turn on at minimum brightness with the target
+    color, then ramp brightness) — the firmware still applies brightness
+    instantly when both attributes transition together, so the same workaround
+    applies on Z2M.
 
     Reference: https://github.com/Koenkk/zigbee-herdsman-converters/pull/9273
     """
@@ -49,7 +55,7 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
         color_data = _filter_keys(service_data, _COLOR_KEYS)
 
         if brightness_data and color_data:
-            await apply_three_call_sequence(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
+            await apply_two_step_turn_on(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
             return
 
         await apply_split(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)

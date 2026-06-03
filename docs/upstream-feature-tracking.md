@@ -182,7 +182,7 @@ Visible flash when AL updates an already-on light or when a periodic refresh fir
 **Implementation notes:**
 - The interceptor in this rewrite injects brightness + CT in a single `light.turn_on` at turn-on time — eliminates flash at turn-on.
 - The periodic refresh path (`LightController.async_apply`) must always include a `transition` value so the change is gradual. Verify this is currently the case.
-- The Tradfri split-command workaround necessarily causes a brief brightness flash — this is inherent to the firmware limitation. Document it clearly.
+- The Tradfri off-to-on workaround uses a two-step sequence (turn on at minimum brightness with the target color and `transition=0`, then ramp brightness up). The brief precursor at brightness=1 is inherent to the firmware bug that switches brightness instantly when a single command transitions both brightness and color. Document it clearly.
 
 **Status:** ⬜ Verify periodic refresh `transition` is always set; Tradfri flash is by design
 

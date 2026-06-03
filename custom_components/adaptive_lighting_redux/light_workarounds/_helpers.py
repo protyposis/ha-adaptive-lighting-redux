@@ -107,41 +107,80 @@ async def apply_split(
     await hass.services.async_call("light", "turn_on", base, blocking=False)
 
 
-async def apply_three_call_sequence(
+async def apply_two_step_turn_on(
     hass: _HassLike,
     entity_id: str,
     service_data: dict[str, object],
     *,
     split_delay_ms: int = 50,
 ) -> None:
+    """Two-step off-to-on sequence for lights that do not support simultaneous
+    transition of brightness and color (e.g. IKEA Tradfri).
+
+    The firmware bug: when receiving a single command that transitions both
+    brightness and color, the bulb switches brightness instantly and transitions
+    only the color. The workaround turns the light on at minimum brightness with
+    the target color applied (transition=0), then transitions brightness up to
+    the target. The light appears to turn on directly at the desired color and
+    then fade in.
+
+    Alternative: split the transition into two half-duration commands (one for
+    brightness, one for color) — same approach as upstream Adaptive Lighting's
+    `separate_turn_on_commands`. Turning on directly at the right color feels
+    more natural, so this helper uses the two-step approach instead.
+
+    Step 1 — minimum-brightness snap (`transition=0`, `brightness=1`) combined
+        with the target color. Issued only when both brightness and color are in
+        the patch.
+    Step 2 — brightness ramp to the target using the user-supplied transition
+        (or the firmware default if transition was omitted).
+
+    Partial-data fast paths (no two-step needed):
+      - No color in the patch → single command with the target brightness and
+        optional transition. The parallel-transition bug needs both attributes
+        present to fire.
+      - No brightness in the patch → single command with the target color and
+        optional transition. This path still triggers the Tradfri
+        "unresponsiveness during color transitions" bug, but the broader
+        workaround (the canonical Tradfri mode strips transitions on refresh)
+        handles that elsewhere.
+
+    `split_delay_ms` inserts a small gap between the two calls in the two-step
+    case to give the Zigbee stack and firmware a moment to settle.
+    """
     transition_value = _coerce_transition_or_none(service_data.get("transition"))
     passthrough_no_transition = {k: v for k, v in _passthrough(service_data).items() if k != "transition"}
-    base_snap = {"entity_id": entity_id, "transition": 0, **passthrough_no_transition}
+    color_data = _filter_keys(service_data, _COLOR_KEYS)
+    brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
 
-    await hass.services.async_call(
-        "light",
-        "turn_on",
-        {**base_snap, "brightness": 1},
-        blocking=False,
-    )
+    if not (brightness_data and color_data):
+        single: dict[str, object] = {
+            "entity_id": entity_id,
+            **passthrough_no_transition,
+            **brightness_data,
+            **color_data,
+        }
+        if transition_value is not None:
+            single["transition"] = transition_value
+        await hass.services.async_call("light", "turn_on", single, blocking=False)
+        return
+
+    step1 = {
+        "entity_id": entity_id,
+        "transition": 0,
+        "brightness": 1,
+        **passthrough_no_transition,
+        **color_data,
+    }
+    await hass.services.async_call("light", "turn_on", step1, blocking=False)
+
     if split_delay_ms > 0:
         await asyncio.sleep(split_delay_ms / 1000)
 
-    color_data = _filter_keys(service_data, _COLOR_KEYS)
-    if color_data:
-        await hass.services.async_call(
-            "light",
-            "turn_on",
-            {**base_snap, **color_data},
-            blocking=False,
-        )
-        if split_delay_ms > 0:
-            await asyncio.sleep(split_delay_ms / 1000)
-
-    final_data = {"entity_id": entity_id, **passthrough_no_transition, **_filter_keys(service_data, _BRIGHTNESS_KEYS)}
+    step2: dict[str, object] = {"entity_id": entity_id, **passthrough_no_transition, **brightness_data}
     if transition_value is not None:
-        final_data["transition"] = transition_value
-    await hass.services.async_call("light", "turn_on", final_data, blocking=False)
+        step2["transition"] = transition_value
+    await hass.services.async_call("light", "turn_on", step2, blocking=False)
 
 
 def _is_connected_via_zigbee2mqtt(device_reg: dr.DeviceRegistry, device: dr.DeviceEntry) -> bool:
