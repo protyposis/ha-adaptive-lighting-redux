@@ -255,6 +255,42 @@ Pure logic gets unit tests; HA boundary behavior gets integration tests. Refacto
 - Performance refactors must include a regression test for the invalidation contract they change (see `tests/test_horizon_cache_threading.py` for the pattern).
 - Run the full Definition of Done before declaring completion.
 
+### In-flight workaround cancellation
+
+Certain light control workarounds (like IKEA Tradfri) require async sequences. When a new command arrives while a sequence is running, the old one must be cancelled immediately. This prevents race conditions and inconsistent bulb states.
+
+The system uses a strict contract for cancellation to ensure reliability.
+
+#### Cancellation trigger table
+
+| Trigger | Site | Mechanism |
+|---|---|---|
+| Light state → OFF | `controller._async_handle_state_change` | sync `light.cancel_inflight()` |
+| External manual turn_on | dispatcher subscriber on `ManualStateChanged(transition=ACTIVATED)` | sync `light.cancel_inflight()` |
+| Programmatic `set_manual_control(True)` | same as above (via publish at controller.py:561) | same |
+| AL supersede (new adaptation while old in-flight) | `controller.py` and `interceptor.py` workaround path | sync `cancel_inflight()` immediately followed by `hass.async_create_task` then `set_inflight_task`. No `await` between. |
+| Sleep-mode toggle (per-light) | `controller.set_sleep_mode` | `await light.async_cancel_inflight()` |
+| Subentry removal | `controller.async_remove_light` | sync `light.cancel_inflight()` before detach |
+| Integration unload | `controller.async_unload` | `await asyncio.gather(...)` |
+
+#### ManualTransition filter
+
+The cancellation subscriber on `ManualStateChanged` uses a filter for `ACTIVATED` transitions. This prevents a self-denial of service loop. Without this filter, the `REFRESH` transitions sent during normal adaptation would trigger the subscriber, cancelling the very task that just started.
+
+#### Atomicity rule
+
+When replacing an in-flight task with a new one, you must not `await` anything between the call to `cancel_inflight()` and `set_inflight_task()`. The `async_create_task` call must happen in the same event loop tick. This guarantees that the light state holder always points to the most recent active task.
+
+#### Identity-guarded callbacks
+
+Any `done_callback` attached to a workaround task must verify it is still the current task for that light. Since tasks are created and replaced rapidly, a callback from an old task might fire after a new task has already taken over. Checking the task identity prevents stale callbacks from corrupting the current state.
+
+### Future cleanup (NOT in scope of this plan)
+
+The codebase contains a temporary wart at `controller.py:1394`. This line dispatches `ManualStateChanged` on every state change, including those from our own adaptation engine. It currently serves to trigger sensor redraws, but the name is misleading.
+
+The planned cleanup involves moving `sensor.py:226` to subscribe to `LightStateChanged` instead. Once the sensor redraw logic depends on the state change event, the misleading dispatch at line 1394 can be removed safely.
+
 ## Architecture Decisions
 
 ### Layered internal architecture
