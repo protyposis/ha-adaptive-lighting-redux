@@ -18,6 +18,8 @@ thin orchestrator.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -121,6 +123,7 @@ class ManagedLight:
         self._last_adaptive_values: AdaptiveValues | None = None
         self._last_room_clamp: tuple[int, int] | None = None
         self._transition_until: datetime | None = None
+        self._inflight_task: asyncio.Task[None] | None = None
 
         # Unsubscribe handle for the HA state-change listener (set by controller)
         self.state_unsub: Callable[[], None] | None = None
@@ -157,14 +160,20 @@ class ManagedLight:
     def manual(self) -> ManualState:
         return self._manual
 
-    def reset_manual(self) -> None:
+    def reset_manual(self) -> bool:
+        before_b = self._manual.brightness_manual
+        before_c = self._manual.color_manual
         self._manual.reset()
+        return before_b or before_c
 
-    def mark_manual(self, *, brightness: bool, color: bool) -> None:
+    def mark_manual(self, *, brightness: bool, color: bool) -> bool:
         caps = self._capabilities
         effective_brightness = brightness and (caps is None or caps.supports_brightness)
         effective_color = color and (caps is None or caps.supports_color or caps.supports_color_temp)
+        before_b = self._manual.brightness_manual
+        before_c = self._manual.color_manual
         self._manual.mark(brightness=effective_brightness, color=effective_color)
+        return (effective_brightness and not before_b) or (effective_color and not before_c)
 
     def record_applied(self, patch: Mapping[str, object]) -> None:
         recordable = {k: v for k, v in patch.items() if k in _RECORDABLE_ATTRS and v is not None}
@@ -256,11 +265,20 @@ class ManagedLight:
         self,
         info: ServiceCallInfo,
         adapt_mode: AdaptMode,
-    ) -> None:
-        """Process a non-AL light.turn_on detected as a manual change."""
+    ) -> bool:
+        """Process a non-AL light.turn_on detected as a manual change.
+
+        Returns True iff the call caused an actual ACTIVATED transition
+        (i.e. at least one flag went from False → True).
+        """
+        before_b = self._manual.brightness_manual
+        before_c = self._manual.color_manual
         tracker = ManualControlTracker()
         tracker._states[self.entity_id] = self._manual
         tracker.process_service_call(info, adapt_mode)
+        after_b = self._manual.brightness_manual
+        after_c = self._manual.color_manual
+        return (after_b and not before_b) or (after_c and not before_c)
 
     def handle_sleep_mode_changed(self, enabled: bool) -> None:
         """Update sleep mode flag."""
@@ -327,6 +345,27 @@ class ManagedLight:
         if self.state_unsub is not None:
             self.state_unsub()
             self.state_unsub = None
+
+    def set_inflight_task(self, task: asyncio.Task[None]) -> None:
+        self._inflight_task = task
+        task.add_done_callback(self._on_inflight_done)
+
+    def cancel_inflight(self) -> None:
+        task = self._inflight_task
+        if task is not None and not task.done():
+            task.cancel()
+
+    async def async_cancel_inflight(self) -> None:
+        task = self._inflight_task
+        if task is None or task.done():
+            return
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    def _on_inflight_done(self, task: asyncio.Task[None]) -> None:
+        if self._inflight_task is task:
+            self._inflight_task = None
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────

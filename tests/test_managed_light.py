@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
@@ -93,6 +94,30 @@ def test_build_turn_on_patch_adapt_partial_skips_manual_attrs() -> None:
     assert patch is not None
     assert "brightness" not in patch
     assert "color_temp_kelvin" in patch
+
+
+def test_mark_manual_returns_true_on_false_to_true() -> None:
+    light = _light()
+
+    assert light.mark_manual(brightness=True, color=False) is True
+    assert light.mark_manual(brightness=True, color=False) is False
+
+
+def test_mark_manual_returns_false_on_idempotent() -> None:
+    light = _light()
+
+    light.mark_manual(brightness=True, color=False)
+
+    assert light.mark_manual(brightness=True, color=False) is False
+
+
+def test_reset_manual_returns_true_when_was_set() -> None:
+    light = _light()
+
+    light.mark_manual(brightness=True, color=True)
+
+    assert light.reset_manual() is True
+    assert light.reset_manual() is False
 
 
 def test_seed_from_ha_state_sets_is_on_and_available() -> None:
@@ -251,6 +276,133 @@ async def test_async_fetch_capabilities_returns_cached_when_state_missing() -> N
 
     assert result is None
     assert light._capabilities is existing_caps
+
+
+@pytest.mark.asyncio
+async def test_set_inflight_task_clears_on_done() -> None:
+    light = _light()
+
+    task = asyncio.create_task(asyncio.sleep(0))
+    light.set_inflight_task(task)
+
+    await task
+    await asyncio.sleep(0)
+
+    assert light._inflight_task is None
+
+
+@pytest.mark.asyncio
+async def test_set_inflight_task_identity_guard() -> None:
+    light = _light()
+    gate_a = asyncio.Event()
+    gate_b = asyncio.Event()
+
+    async def _wait(gate: asyncio.Event) -> None:
+        await gate.wait()
+
+    task_a = asyncio.create_task(_wait(gate_a))
+    light.set_inflight_task(task_a)
+
+    task_b = asyncio.create_task(_wait(gate_b))
+    light.set_inflight_task(task_b)
+
+    gate_a.set()
+    await task_a
+    await asyncio.sleep(0)
+    assert light._inflight_task is task_b
+
+    gate_b.set()
+    await task_b
+    await asyncio.sleep(0)
+    assert light._inflight_task is None
+
+
+@pytest.mark.asyncio
+async def test_cancel_inflight_marks_task_cancelled() -> None:
+    light = _light()
+
+    task = asyncio.create_task(asyncio.sleep(3600))
+    light.set_inflight_task(task)
+
+    light.cancel_inflight()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.sleep(0)
+
+    assert task.cancelled() is True
+    assert light._inflight_task is None
+
+
+def test_cancel_inflight_noop_when_no_task() -> None:
+    light = _light()
+
+    light.cancel_inflight()
+
+    assert light._inflight_task is None
+
+
+@pytest.mark.asyncio
+async def test_cancel_inflight_noop_when_already_done() -> None:
+    light = _light()
+
+    task = asyncio.create_task(asyncio.sleep(0))
+    await task
+    light.set_inflight_task(task)
+
+    light.cancel_inflight()
+    await asyncio.sleep(0)
+
+    assert task.cancelled() is False
+    assert light._inflight_task is None
+
+
+@pytest.mark.asyncio
+async def test_async_cancel_inflight_awaits_drain() -> None:
+    light = _light()
+    cleanup_started = asyncio.Event()
+    cleanup_release = asyncio.Event()
+
+    async def _run() -> None:
+        try:
+            await asyncio.sleep(3600)
+        finally:
+            cleanup_started.set()
+            await cleanup_release.wait()
+
+    task = asyncio.create_task(_run())
+    light.set_inflight_task(task)
+
+    drain_task = asyncio.create_task(light.async_cancel_inflight())
+    await cleanup_started.wait()
+    assert drain_task.done() is False
+
+    cleanup_release.set()
+    await drain_task
+    assert task.done() is True
+    assert light._inflight_task is None
+
+
+@pytest.mark.asyncio
+async def test_async_cancel_inflight_swallows_cancelled_error() -> None:
+    light = _light()
+
+    task = asyncio.create_task(asyncio.sleep(3600))
+    light.set_inflight_task(task)
+
+    await light.async_cancel_inflight()
+
+    assert task.done() is True
+    assert light._inflight_task is None
+
+
+@pytest.mark.asyncio
+async def test_async_cancel_inflight_noop_when_no_task() -> None:
+    light = _light()
+
+    await light.async_cancel_inflight()
+
+    assert light._inflight_task is None
 
 
 def test_record_applied_initial_call_creates_cache() -> None:
