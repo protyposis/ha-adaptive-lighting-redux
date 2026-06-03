@@ -7,27 +7,24 @@ from ._helpers import (
     _filter_keys,
     _HassLike,
     apply_single,
-    apply_split,
 )
+from .tradfri_z2m import TradfriZ2MWorkaround
 
 
-class KajplatsWorkaround:
+class KajplatsWorkaround(TradfriZ2MWorkaround):
     """
     IKEA Kajplats LED bulbs (e.g. LED2408G10) exhibit a reproducible firmware bug
     where a turn-on transition that changes both color and brightness leaves the color
     stuck on the previous value while reporting the new color as applied. Initial turn-on
     starts the brightness ramp first, then overlays the target color with transition=0
-    while that ramp is ongoing. Refresh uses the same sequential split as Tradfri-Z2M
-    to avoid the stuck-color bug.
+    while that ramp is ongoing. Refresh inherits the sequential T/2+T/2 split from
+    Tradfri-Z2M to avoid the stuck-color bug.
 
     References:
     https://github.com/Koenkk/zigbee2mqtt/discussions/27325#discussioncomment-15506600
     """
 
     workaround_type = WorkaroundType.KAJPLATS
-
-    def __init__(self, *, split_delay_ms: int = 50) -> None:
-        self._split_delay_ms = split_delay_ms
 
     async def async_apply_initial(
         self,
@@ -53,11 +50,3 @@ class KajplatsWorkaround:
                 {"entity_id": entity_id, "transition": 0, **color_data},
                 blocking=False,
             )
-
-    async def async_apply_refresh(
-        self,
-        hass: _HassLike,
-        entity_id: str,
-        service_data: dict[str, object],
-    ) -> None:
-        await apply_split(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
