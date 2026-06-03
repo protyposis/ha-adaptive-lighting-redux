@@ -286,14 +286,14 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
     }
 
     timing_fields: dict[object, object] = {
-        vol.Required(CONF_TRANSITION, default=d.get(CONF_TRANSITION, DEFAULT_TRANSITION)): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0, max=300, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
         vol.Required(CONF_INTERVAL, default=d.get(CONF_INTERVAL, DEFAULT_INTERVAL)): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 min=10, max=3600, step=10, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Required(CONF_TRANSITION, default=d.get(CONF_TRANSITION, DEFAULT_TRANSITION)): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=300, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
             )
         ),
     }

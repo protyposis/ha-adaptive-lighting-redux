@@ -97,7 +97,7 @@
               "transition": "Transition duration"
             },
             "data_description": {
-              "interval": "How often the adaptation recalculates and pushes new values to lights, in seconds.",
+              "interval": "How often the adaptation recalculates new values for the lights, in seconds. New values are only pushed to a light when they have changed.",
               "transition": "How long lights take to blend from one value to the next, in seconds."
             }
           }
@@ -214,7 +214,7 @@
               "transition": "Transition duration"
             },
             "data_description": {
-              "interval": "How often the adaptation recalculates and pushes new values to lights, in seconds.",
+              "interval": "How often the adaptation recalculates new values for the lights, in seconds. New values are only pushed to a light when they have changed.",
               "transition": "How long lights take to blend from one value to the next, in seconds."
             }
           }
