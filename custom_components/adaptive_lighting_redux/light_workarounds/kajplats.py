@@ -18,9 +18,10 @@ class KajplatsWorkaround:
     stuck on the previous value while reporting the new color as applied. Initial turn-on
     starts the brightness ramp first, then overlays the target color with transition=0
     while that ramp is ongoing. Refresh uses the same sequential split as Tradfri-Z2M
-    to avoid parallel-transition aborts.
+    to avoid the stuck-color bug.
 
-    Reference: https://github.com/Koenkk/zigbee2mqtt/discussions/27325#discussioncomment-15506600
+    References:
+    https://github.com/Koenkk/zigbee2mqtt/discussions/27325#discussioncomment-15506600
     """
 
     workaround_type = WorkaroundType.KAJPLATS

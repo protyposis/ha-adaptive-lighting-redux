@@ -21,19 +21,23 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
     relaxed. It splits brightness and color into separate sequential commands though,
     to prevent the firmware limitation of unsupported parallel transitions.
 
-    Sequential split-transition fix: when both brightness and color are present,
-    IKEA Tradfri firmware aborts the first transition the moment the second arrives.
-    Z2M PR #9273 unfroze parallel commands but exposed this firmware behavior.
-    We split each transition to T/2 and sequence the calls with a T/2+safety delay
-    so total wall time ≈ T.
-
+    Off-to-on handling:
     Off-to-on path with brightness and color in the patch uses the same two-step
     sequence as canonical Tradfri (turn on at minimum brightness with the target
     color, then ramp brightness) — the firmware still applies brightness
     instantly when both attributes transition together, so the same workaround
     applies on Z2M.
 
-    Reference: https://github.com/Koenkk/zigbee-herdsman-converters/pull/9273
+    Refresh (on-to-on adaptation) handling:
+    Sequential split-transition fix: when both brightness and color are present,
+    IKEA Tradfri firmware aborts the first transition the moment the second arrives.
+    Z2M PR #9273 unfroze parallel commands but exposed this behavior.
+    We split each transition to T/2 and sequence the calls with a T/2+safety delay
+    so total wall time ≈ T.
+
+    References:
+    https://github.com/Koenkk/zigbee-herdsman-converters/pull/9273
+    https://github.com/Koenkk/zigbee2mqtt/discussions/27325
     """
 
     workaround_type = WorkaroundType.TRADFRI_Z2M
