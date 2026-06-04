@@ -48,6 +48,10 @@ See the [Setup guide](https://protyposis.github.io/adaptive-lighting-redux/guide
 - Python ≥ 3.14 (HA Core)
 - No additional Python dependencies (uses `astral` and `voluptuous` already shipped with HA)
 
+## Releases
+
+A new stable release is published twice a month, on the **1st and 3rd Monday**, whenever there are new features or fixes to ship. Urgent fixes may be released sooner.
+
 ## Documentation map
 
 | Page | What it covers |
