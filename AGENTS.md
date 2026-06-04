@@ -44,38 +44,33 @@ Use `python3` (not `python`). The interpreter is Python 3.14.2 (managed by uv, n
 
 ## Definition of Done
 
-A task is **not complete** until ALL five checks pass with zero errors:
+A task is **not complete** until ALL six checks pass with zero errors:
 
 ```bash
-# 1. Lint
-python3 -m ruff check custom_components/ tests/
-
-# 2. Type check
-python3 -m pyright custom_components/ tests/ --pythonversion 3.14
-
-# 3. Format (check only — do not suppress failures)
-python3 -m ruff format --check custom_components/ tests/
-
-# 4. Unit tests
-python3 -m pytest tests/ --ignore=tests/integration -q
-
-# 5. Integration tests
-scripts/test-integration -q
+scripts/check
 ```
+
+This runs, in order:
+1. Lint (`ruff check`)
+2. Type check (`pyright`)
+3. Format check (`ruff format --check`)
+4. JSON format check (`scripts/format-json --check`)
+5. Unit tests (`scripts/test-unit`)
+6. Integration tests (`scripts/test-integration`)
 
 When fixing or writing a test, run **only that test first** before running the full suite:
 
 ```bash
 # Unit test (fast feedback):
-python3 -m pytest tests/path/to/test_file.py::test_name -q
+scripts/test-unit -k test_name -q
 
 # Integration test (fast feedback):
 scripts/test-integration -k test_name -v
 ```
 
-Only proceed to the full five-check suite once the targeted test passes. This saves significant time on each iteration.
+Only proceed to the full suite once the targeted test passes. This saves significant time on each iteration.
 
-Run all five before declaring work finished. Fix every error; do not suppress with `# noqa`, `# type: ignore`, or `# pyright: ignore` unless the suppression is for a known HA metaclass pattern (see below).
+Run `scripts/check` before declaring work finished. Fix every error; do not suppress with `# noqa`, `# type: ignore`, or `# pyright: ignore` unless the suppression is for a known HA metaclass pattern (see below).
 
 If the HA dev instance is running, you must restart it successfully (see Dev Instance Management below).
 
@@ -225,13 +220,7 @@ Runtime state that affects entities must be pushed through `Dispatcher` (`dispat
 
 ### Modular HA Boundaries
 
-Pure computation modules must stay importable without Home Assistant. HA-facing adapters wrap them. The boundary is the line that lets us unit-test logic without `pytest-homeassistant-custom-component`.
-
-| Layer | Modules | HA import allowed |
-|---|---|---|
-| Pure | `adaptation_engine.py`, `sun_tracker.py`, `event_resolver.py`, `daylight_control.py`, `manual_control.py` | No |
-| Mixed (pure logic + thin HA registry helper) | `area_resolver.py` | Yes, registry-only |
-| HA adapter | `controller.py`, `light_adapter.py`, `interceptor.py`, `sensor.py`, `switch.py`, `hass_utils.py` | Yes |
+Pure computation modules must stay importable without Home Assistant. HA-facing adapters wrap them. The boundary is the line that lets us unit-test logic without `pytest-homeassistant-custom-component`. See the module breakdown under **Architecture Decisions > Layered internal architecture** below.
 
 - Do not add HA imports to pure computation modules.
 - Put registry/service/state access behind controller or adapter helpers.
@@ -330,7 +319,7 @@ Periodic refresh (`LightController.async_apply`) handles on→on adaptation at t
 
 ### Manual control detection
 
-Manual control is detected by comparing the context ID of incoming `EVENT_CALL_SERVICE` events. Any `light.turn_on` whose context does **not** start with `AL_CONTEXT_ID_PREFIX` is treated as a manual change. The `ManualTracker` records which attributes (brightness, color) were manually set. The adaptation engine respects these flags per `AdaptMode`.
+AL-originated service calls are tracked via `make_al_context()` (`al_context.py`), which generates real ULIDs and registers them in a process-global, time-bounded tracker. Manual control is detected by calling `is_al_context(hass, context_id)` on incoming `EVENT_CALL_SERVICE` events — any `light.turn_on` whose context is **not** in the tracker is treated as a manual change. The `ManualControlTracker` records which attributes (brightness, color) were manually set. The adaptation engine respects these flags per `AdaptMode`.
 
 Manual state is reset when a light turns off (detected in `_async_handle_state_change`), and also at the start of the interceptor for lights that are currently off.
 
