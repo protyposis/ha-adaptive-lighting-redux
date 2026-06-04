@@ -51,10 +51,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
-      - name: Check required CI jobs on main HEAD
+      - name: Check latest CI run on main
         id: check
         shell: bash
         run: |
@@ -63,37 +60,14 @@ jobs:
           MAIN_SHA=$(gh api "repos/${{ github.repository }}/git/ref/heads/main" -q .object.sha)
           echo "main HEAD: $MAIN_SHA"
 
-          RUN=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=10" \
-            -q '.workflow_runs[] | select(.head_sha == "'"$MAIN_SHA"'") | .id' | head -1)
+          RUN=$(gh run list --branch main --workflow ci.yml --status completed \
+            --limit 1 --json headSha,conclusion -q '.[0]')
+          RUN_SHA=$(echo "$RUN" | jq -r '.headSha')
+          CONCLUSION=$(echo "$RUN" | jq -r '.conclusion')
 
-          if [ -z "$RUN" ]; then
-            echo "No completed CI run found for main HEAD $MAIN_SHA"
-            echo "verified=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          echo "Latest CI run SHA: $RUN_SHA, conclusion: $CONCLUSION"
 
-          echo "CI run: $RUN"
-
-          JOBS=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN/jobs" --paginate)
-
-          check_job() {
-            local job_name="$1"
-            local conclusion
-            conclusion=$(echo "$JOBS" | jq -r --arg name "$job_name" \
-              '.jobs[] | select(.name == $name) | .conclusion' | head -1)
-            if [ "$conclusion" != "success" ]; then
-              echo "Job '$job_name' conclusion: '${conclusion:-not found}' — FAIL"
-              return 1
-            fi
-            echo "Job '$job_name': success"
-          }
-
-          all_ok=true
-          check_job "HA 2026.3.1 (Python 3.14)"    || all_ok=false
-          check_job "HA 2026.5.1 (Python 3.14.2)"  || all_ok=false
-          check_job "hassfest"                       || all_ok=false
-
-          if [ "$all_ok" = "true" ]; then
+          if [ "$RUN_SHA" = "$MAIN_SHA" ] && [ "$CONCLUSION" = "success" ]; then
             echo "verified=true" >> "$GITHUB_OUTPUT"
           else
             echo "verified=false" >> "$GITHUB_OUTPUT"
