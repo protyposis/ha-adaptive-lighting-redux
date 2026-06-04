@@ -367,7 +367,8 @@
           "paused": "Paused",
           "idle": "Idle",
           "disabled": "Disabled",
-          "unsupported": "Not supported"
+          "unsupported": "Not supported",
+          "suspended": "Suspended"
         }
       },
       "adaptation_brightness": {
