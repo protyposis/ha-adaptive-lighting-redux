@@ -1,5 +1,0 @@
-Command: .venv/bin/python -m pyright custom_components/adaptive_lighting_redux/daylight_control.py --pythonversion 3.14
-Result: 0 errors, 0 warnings, 0 informations
-
-Command: .venv/bin/python -c "from datetime import datetime, timedelta, UTC; from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow, DaylightLimitsConfig; w = DaylightWindow(effective_dawn=datetime(2025,6,1,5,tzinfo=UTC), effective_sunrise=datetime(2025,6,1,6,tzinfo=UTC), effective_sunset=datetime(2025,6,1,20,tzinfo=UTC), effective_dusk=datetime(2025,6,1,21,tzinfo=UTC)); assert w.effective_sunrise.hour == 6; c = DaylightLimitsConfig(daylight_min=timedelta(hours=8), daylight_max=timedelta(hours=16), morning_ramp_min=timedelta(minutes=20), morning_ramp_max=timedelta(hours=1, minutes=30), evening_ramp_min=timedelta(hours=1), evening_ramp_max=timedelta(hours=4)); print('OK')"
-Result: OK

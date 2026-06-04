@@ -1,5 +1,0 @@
-Command: grep -E "^(from|import) homeassistant" custom_components/adaptive_lighting_redux/daylight_control.py
-Result: No matches found
-
-Command: lsp_diagnostics custom_components/adaptive_lighting_redux/daylight_control.py
-Result: No diagnostics found
