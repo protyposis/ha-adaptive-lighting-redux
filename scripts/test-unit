@@ -2,12 +2,10 @@
 # Run unit tests against the shared dev venv.
 # Run `scripts/setup` first if the venv does not exist yet.
 #
-# Disables pytest plugin autoload to skip pytest-homeassistant-custom-component's
-# entry-point-registered plugin (only needed by integration tests). Cuts wall time
-# roughly in half by avoiding the HA test-fixture import chain on collection.
-# `pytest_asyncio.plugin` is loaded explicitly because asyncio_mode=auto requires it.
-#
-# See docs/test-performance.md for measurements and rationale.
+# Disables expensive third-party pytest plugin autoload (especially
+# pytest-homeassistant-custom-component) for faster, deterministic unit-test
+# startup. Explicitly loads pytest_asyncio.plugin because autoload is off and
+# our async unit tests still need it.
 #
 # Usage:
 #   scripts/test-unit          # run all unit tests

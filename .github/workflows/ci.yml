@@ -99,12 +99,10 @@ jobs:
         run: uv run python scripts/format-json --check
 
       - name: 5. Unit tests
-        env:
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
-        run: uv run pytest -p pytest_asyncio.plugin tests/ --ignore=tests/integration -q
+        run: scripts/test-unit -q
 
       - name: 6. Integration tests
-        run: uv run pytest tests/integration/ -q
+        run: scripts/test-integration -q
 
   hassfest:
     name: hassfest

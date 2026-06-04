@@ -3,16 +3,19 @@
 ## Summary
 
 Unit tests on this machine were dominated by pytest plugin auto-discovery, not
-by the test code. Disabling pytest's plugin autoload and only loading
-`pytest_asyncio.plugin` explicitly cuts the unit-test wall time roughly in
-half. Integration tests still need the full
-`pytest-homeassistant-custom-component` plugin and pay a one-time HA import
-cost regardless.
+by the test code. The default `scripts/test-unit` path disables pytest plugin
+autoload and explicitly loads `pytest_asyncio.plugin`, which keeps the command
+fast and deterministic. The normal autoload path still passes, but it is much
+slower because it pulls in expensive third-party plugins — especially
+`pytest-homeassistant-custom-component` — that unit tests do not need.
+Integration tests still need the full `pytest-homeassistant-custom-component`
+plugin and pay a one-time HA import cost regardless.
 
-| Scenario | Before | After |
-|---|---|---|
-| `scripts/test-unit -q` (481 tests) | 37.6 s wall / 18.4 s pytest | **11.2 s wall / 7.8 s pytest** |
-| `scripts/test-integration -q` (79 tests) | ~35 s | ~9 s (warm fs cache) |
+| Scenario | Result |
+|---|---|
+| Normal autoload unit tests | 686 passed, 80.03 s pytest / 2m10.271s wall |
+| Optimized unit tests (`scripts/test-unit -q`) | 686 passed, 13.60 s pytest / 55.691 s wall |
+| Integration tests (`scripts/test-integration -q`) | 122 passed, ~16 s wall (warm cache) |
 
 Measurements taken on Python 3.14.2, uv venv, repo root.
 
@@ -57,30 +60,40 @@ legitimately depends on `homeassistant.components.light`, `helpers.entity`,
 etc.). The win comes from not *also* importing the full HA fixture stack via
 the autoloaded test plugin.
 
-## Solution
-
-Two equivalent invocations:
+## Default path
 
 ```bash
-# scripts/test-unit (preferred)
-PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run pytest \
-    -p pytest_asyncio.plugin \
-    tests/ --ignore=tests/integration
-
-# CI workflow step
-env: { PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1" }
-run: uv run pytest -p pytest_asyncio.plugin tests/ --ignore=tests/integration -q
+scripts/test-unit
 ```
 
-`pytest_asyncio.plugin` must be loaded explicitly because
-`asyncio_mode = "auto"` (in `pyproject.toml`) requires it to translate
-`async def test_*` into runnable coroutines.
+This is the standard local and CI path. It uses:
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run pytest -p pytest_asyncio.plugin \
+    tests/ --ignore=tests/integration
+```
+
+That is the default because it retains the measured speedup while preserving
+the async-test plugin we still need.
+
+## Why this is justified
+
+Measured on this repo and machine:
+
+- Normal autoload: 686 passed, pytest 80.03s, real 2m10.271s
+- Optimized command: 686 passed, pytest 13.60s, real 55.691s
+
+The optimized form is the default because it cuts startup time by more than
+half, avoids nondeterministic plugin autoload differences between environments,
+and only loads the one extra plugin our async unit tests require.
+
+`pytest_asyncio.plugin` is loaded explicitly only because autoload is disabled;
+without it, `async def test_*` would not run under `asyncio_mode = "auto"`.
 
 This is wired into:
 
-- `scripts/test-unit` — local convenience.
+- `scripts/test-unit` — local and CI default.
 - `scripts/check` — step 4 delegates to `scripts/test-unit`.
-- `.github/workflows/ci.yml` — same env var on the unit-test step.
 
 `scripts/test-integration` and CI step 5 deliberately keep autoload on; the
 integration suite uses fixtures (`hass`, `enable_custom_integrations`) provided

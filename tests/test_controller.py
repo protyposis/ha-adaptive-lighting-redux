@@ -58,8 +58,13 @@ from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues
 
 
 def make_hass() -> MagicMock:
-    def async_create_task(coro: Coroutine[object, object, object], **_kwargs: object) -> asyncio.Future[None]:
-        fut: asyncio.Future[None] = asyncio.get_event_loop().create_future()
+    loop = asyncio.new_event_loop()
+
+    def async_create_task(
+        coro: Coroutine[object, object, object],
+        **_kwargs: object,
+    ) -> asyncio.Future[None]:
+        fut: asyncio.Future[None] = loop.create_future()
         fut.set_result(None)
         coro.close()
         return fut
@@ -69,6 +74,7 @@ def make_hass() -> MagicMock:
     hass.states.get = MagicMock(return_value=None)
     hass.services = MagicMock()
     hass.async_create_task = MagicMock(side_effect=async_create_task)
+    hass.loop = loop
     hass.config.time_zone = "UTC"
     hass.async_add_executor_job = AsyncMock(side_effect=lambda fn, *args: fn(*args))
     hass.data = {}
