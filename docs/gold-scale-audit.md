@@ -22,11 +22,11 @@ References:
 
 | Requirement | Status | Evidence |
 |---|---|---|
-| `config_flow: true` in manifest | ✅ | `manifest.json:4` |
+| `config_flow: true` in manifest | ✅ | `manifest.json:7` |
 | User-friendly config flow with selectors | ✅ | `config_flow.py` uses `EntitySelector`, `NumberSelector`, `SelectSelector` throughout |
 | Supports unloading/reloading without restart | ✅ | `async_unload_entry` and `async_setup_entry` clean up dispatcher subs and timers |
-| Entities use translation keys | ✅ | `sensor.py:24`, `switch.py:31,37,43` set `translation_key`; matching strings in `translations/en.json` |
-| Test coverage exists | ✅ | 481 unit + 78 integration tests; runnable via `scripts/test-integration` |
+| Entities use translation keys | ✅ | `sensor.py:50,323,332` set `translation_key`; matching strings in `translations/en.json` |
+| Test coverage exists | ✅ | 686 unit + 122 integration tests; runnable via `scripts/test-integration` |
 | `iot_class` set | ✅ | `local_push` |
 | Documentation: installation steps | ✅ | `guides/installation.md` |
 | Documentation: configuration steps | ✅ | `guides/setup.md`, `guides/controllers.md`, `guides/light-customization.md` |
@@ -42,9 +42,9 @@ References:
 | `entity-unavailable` | ✅ | Status sensor reflects `unsupported` / `disabled` states; switches mirror entry state |
 | `integration-owner` | ✅ | `manifest.json:13` `"codeowners": ["@protyposis"]` |
 | `log-when-unavailable` | ✅ | `controller.py`, `interceptor.py` log at appropriate levels |
-| `parallel-updates` | ✅ | `sensor.py:20`, `switch.py:23`, `light.py` all declare `PARALLEL_UPDATES = 0` |
+| `parallel-updates` | ✅ | `sensor.py:46`, `switch.py:22`, `light.py:9` all declare `PARALLEL_UPDATES = 0` |
 | `reauthentication-flow` | N/A | No credentials |
-| `test-coverage` | ✅ | 481 unit + 79 integration tests (>95% on core modules) |
+| `test-coverage` | ✅ | 686 unit + 122 integration tests (>95% on core modules) |
 | Brand assets | ✅ | `custom_components/.../brand/` provides icon-light/dark; favicon and Starlight logo wired |
 | Documentation: troubleshooting | ✅ | `guides/debugging.md` |
 | Documentation: removal | ✅ | `guides/removal.md` |
@@ -55,24 +55,24 @@ References:
 
 | Rule | Status | Evidence |
 |---|---|---|
-| `devices` | ✅ | `device_helpers.py:17-23` defines `DeviceInfo`; `switch.py:120-126,203-208` and `sensor.py:102-104` bind entities to devices; `controller.py:297-301` attaches new subentries |
+| `devices` | ✅ | `device_helpers.py:17-23` defines `DeviceInfo`; `switch.py:124,203` and `sensor.py:200,347` bind entities to devices; `controller.py:505` attaches new subentries |
 | `diagnostics` | ✅ | `diagnostics.py` returns full controller + per-light state, sun events, horizon profile |
-| `dynamic-devices` | ✅ | `config_flow.py:539-582` auto-splits group picks; `__init__.py:359-377` syncs subentries at runtime without restart |
+| `dynamic-devices` | ✅ | `config_flow.py` auto-splits group picks; `__init__.py:427` syncs subentries at runtime without restart |
 | `stale-devices` | ✅ | `async_remove_subentry` (HA core) invokes `device_registry.async_clear_config_subentry`, detaching the orphaned subentry from the underlying light's device. Verified by `tests/integration/test_repairs.py::test_fix_flow_clears_subentry_from_device_registry` |
 | `discovery` | N/A | Manifest declares no zeroconf/ssdp/dhcp/usb/bluetooth — manual setup only |
 | `discovery-update-info` | N/A | Discovery not used |
-| `reconfiguration-flow` | ✅ | `config_flow.py:467-490` (controller); `:590-615` (light subentry) |
+| `reconfiguration-flow` | ✅ | `config_flow.py:520` (controller); `:643` (light subentry) |
 | `repair-issues` | ✅ | `repairs.py` uses `ir.async_create_issue` + `RepairsFlow` for orphaned light subentries |
-| `entity-category` | ✅ | `sensor.py:25` `DIAGNOSTIC`; `switch.py:28-44,115-118,152-155,198-201` `CONFIG` on every switch |
+| `entity-category` | ✅ | `sensor.py:51` `DIAGNOSTIC`; `switch.py:30,36,42` `CONFIG` on every switch |
 | `entity-device-class` | N/A | Status sensor and config switches have no natural device class (logical state, not physical measurement) |
 | `entity-disabled-by-default` | ✅ | Status sensor is `EntityCategory.DIAGNOSTIC`, intentionally enabled because it is the primary user-visible feedback channel; no other diagnostic / noisy entities exist |
-| `entity-translations` | ✅ | All sensor and switch entities use `translation_key` + `has_entity_name`; `translations/en.json:270-295` has matching names |
+| `entity-translations` | ✅ | All sensor and switch entities use `translation_key` + `has_entity_name`; `translations/en.json:361-420` has matching names |
 | `exception-translations` | ✅ | `repairs.py:136-154` raises `HomeAssistantError(translation_domain=DOMAIN, translation_key=...)` with keys `repair_unknown` / `repair_missing_data` / `repair_invalid_data` defined in `translations/en.json` |
 | `icon-translations` | N/A | No custom icons defined; default icons via translated states are sufficient |
 | `parallel-updates` (light platform) | ✅ | `light.py:30` declares `PARALLEL_UPDATES = 0` |
-| Strict typing | ✅ | All wide pyright suppression headers removed; only one targeted line-level suppression remains in `config_flow.py:393` for an HA metaclass pattern, plus a single-rule `reportArgumentType=false` header in 6 mock-heavy test files (does not affect runtime code) |
-| CI runs the 5 DoD checks | ✅ | `.github/workflows/ci.yml` runs ruff lint, pyright, ruff format, unit tests, integration tests on every push and PR |
-| Sensor states translated | ✅ | All 7 `al_status` states covered in `translations/en.json` |
+| Strict typing | ✅ | All wide pyright suppression headers removed; only one targeted line-level suppression remains in `config_flow.py:446` for an HA metaclass pattern, plus a single-rule `reportArgumentType=false` header in 4 mock-heavy test files (does not affect runtime code) |
+| CI runs the 6 DoD checks | ✅ | `.github/workflows/ci.yml` runs ruff lint, pyright, ruff format, JSON format, unit tests, integration tests on every push and PR |
+| Sensor states translated | ✅ | All 8 `al_status` states (`adapting_all`, `adapting_brightness`, `adapting_color`, `paused`, `idle`, `disabled`, `unsupported`, `suspended`) covered in `translations/en.json` |
 
 ### Documentation rules
 
@@ -96,4 +96,4 @@ References:
 
 ## Recommended next steps
 
-All Gold blockers resolved. To pursue Platinum, a project-wide HA stub layer (or HA's own future stubs) would be required to drop the remaining narrow `reportArgumentType=false` headers in 6 mock-heavy test files. No code change is currently possible without that upstream work.
+All Gold blockers resolved. To pursue Platinum, a project-wide HA stub layer (or HA's own future stubs) would be required to drop the remaining narrow `reportArgumentType=false` headers in 4 mock-heavy test files. No code change is currently possible without that upstream work.
