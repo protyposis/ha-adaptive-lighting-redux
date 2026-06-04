@@ -285,7 +285,7 @@ When replacing an in-flight task with a new one, you must not `await` anything b
 
 Any `done_callback` attached to a workaround task must verify it is still the current task for that light. Since tasks are created and replaced rapidly, a callback from an old task might fire after a new task has already taken over. Checking the task identity prevents stale callbacks from corrupting the current state.
 
-### Future cleanup (NOT in scope of this plan)
+### Future cleanup
 
 The codebase contains a temporary wart at `controller.py:1394`. This line dispatches `ManualStateChanged` on every state change, including those from our own adaptation engine. It currently serves to trigger sensor redraws, but the name is misleading.
 
@@ -417,8 +417,8 @@ Rules:
 - Keep subject ≤ 72 characters.
 - Multiple unrelated changes → multiple commits, one per logical unit.
 
-## Reference: Original AL Repository
+## Reference: Original Adaptive Lighting Repository
 
-The original Adaptive Lighting integration (`hacs-community/adaptive-lighting`) is a useful reference for **implementation approaches** — e.g. how to intercept service calls, how to read HA internals, how HA entities behave in edge cases.
+The original Adaptive Lighting integration ([`basnijholt/adaptive-lighting`](https://github.com/basnijholt/adaptive-lighting)) is a useful reference for **implementation approaches** — e.g. how to intercept service calls, how to read HA internals, how HA entities behave in edge cases.
 
 **Do not use it as an architecture reference.** This rewrite exists precisely because the original AL's architecture (monolithic coordinator, heavy global state, no separation of concerns) was the problem. When researching how something works in HA, consult the original AL source. When deciding how to structure this integration, follow the layered architecture above.
