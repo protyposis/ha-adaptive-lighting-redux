@@ -1,4 +1,6 @@
 name: CI
+# Runs lint, type check, format validation, and full test suite against multiple
+# Home Assistant versions on every push to main and every pull request.
 
 on:
   push:

@@ -1,4 +1,6 @@
 name: Preview Sweep
+# Daily cleanup of orphaned PR preview releases and doc preview directories
+# on gh-pages for PRs that have been closed, merged, or deleted.
 
 on:
   schedule:

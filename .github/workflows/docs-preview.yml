@@ -1,4 +1,6 @@
 name: Docs Preview
+# Builds and deploys documentation site previews to gh-pages when PRs
+# modify files under docs-site/. Posts a sticky comment with the preview URL.
 
 on:
   pull_request:

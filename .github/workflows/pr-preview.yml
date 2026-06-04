@@ -1,4 +1,6 @@
 name: PR Preview Release
+# Builds and publishes preview releases for open PRs after CI passes,
+# enabling HACS installation of in-progress work via "Show beta versions".
 
 on:
   pull_request:
