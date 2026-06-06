@@ -205,6 +205,30 @@ The file is in `/tmp/` so it is automatically cleared on reboot / new login sess
 **Log:** `logs/ha-dev.log`  
 **UI:** `http://localhost:8123`
 
+### API access
+
+The dev instance has a pre-configured user `dev / dev`. To call the HA REST API you need a bearer token.
+
+**Option 1 — Use the UI (simplest):**
+1. Open `http://localhost:8123` and log in as `dev / dev`.
+2. Go to your user profile → **Long-Lived Access Tokens**.
+3. Create a token named `opencode-agent`, copy the value.
+4. Save it to `/tmp/ha_agent_token` (tmpfs, auto-cleared on reboot):
+   ```bash
+   echo "YOUR_TOKEN_HERE" > /tmp/ha_agent_token
+   ```
+
+**Option 2 — Script it:**
+If you need to create a token from the command line, use the websocket API. Install `websockets` first (`.venv/bin/pip install websockets`), then authenticate via HA's login flow and exchange the short-lived token for a long-lived one. Store the result in `/tmp/ha_agent_token`.
+
+**Using the token:**
+```bash
+TOKEN=$(cat /tmp/ha_agent_token 2>/dev/null || echo "")
+curl -s http://localhost:8123/api/ -H "Authorization: Bearer $TOKEN"
+```
+
+**Credentials:** `dev / dev` — baked into the dev auth store, do not commit them.
+
 ## Core Architecture Principles
 
 Four principles the codebase upholds today. Aspirational pieces are called out explicitly — do not pretend they are enforced when they are not.
