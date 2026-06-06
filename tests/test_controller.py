@@ -1227,7 +1227,6 @@ def test_schedule_next_midnight_refresh_waits_for_local_date_change() -> None:
     assert mock_track.call_args[0][2] == datetime(2024, 6, 22, 4, tzinfo=UTC)
 
 
-@pytest.mark.asyncio
 def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None:
     controller = Controller(make_hass(), make_entry())
     enabled = make_managed_light("light.enabled", is_on=True)

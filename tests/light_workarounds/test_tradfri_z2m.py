@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import homeassistant.helpers.entity_registry as er_mod
 import pytest
-from adaptive_lighting_redux.light_workarounds import TradfriZ2MWorkaround
+from adaptive_lighting_redux.light_workarounds import TradfriWorkaround, TradfriZ2MWorkaround
 from adaptive_lighting_redux.light_workarounds._mqtt_json_light_capture import (
     MqttPublishCommand,
 )
 from adaptive_lighting_redux.light_workarounds.tradfri_z2m import (
-    _is_execute_if_off_confirmed,
+    _is_color_execute_if_off_confirmed,
 )
 
 from .helpers import make_hass
@@ -236,7 +236,7 @@ async def test_execute_if_off_already_true() -> None:
     hass.states.get.return_value = state
     entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is True
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is True
 
 
 @pytest.mark.asyncio
@@ -247,7 +247,7 @@ async def test_execute_if_off_yaml_style_true() -> None:
     hass.states.get.return_value = state
     entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is True
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is True
 
 
 @pytest.mark.asyncio
@@ -258,7 +258,7 @@ async def test_execute_if_off_flat_dict() -> None:
     hass.states.get.return_value = state
     entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is True
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is True
 
 
 @pytest.mark.asyncio
@@ -269,7 +269,7 @@ async def test_execute_if_off_yaml_style_false() -> None:
     hass.states.get.return_value = state
     entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -280,7 +280,7 @@ async def test_execute_if_off_explicit_false() -> None:
     hass.states.get.return_value = state
     entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -289,7 +289,7 @@ async def test_execute_if_off_missing_sensor() -> None:
     hass.states.get.return_value = None
     entity_registry = _make_registry_without_sensor("light.living_room")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -300,7 +300,7 @@ async def test_execute_if_off_unknown_state() -> None:
     hass.states.get.return_value = state
     entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -311,7 +311,7 @@ async def test_execute_if_off_unavailable_state() -> None:
     hass.states.get.return_value = state
     entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -322,7 +322,7 @@ async def test_execute_if_off_malformed_json() -> None:
     hass.states.get.return_value = state
     entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -334,14 +334,14 @@ async def test_execute_if_off_missing_key() -> None:
     hass.states.get.return_value = state1
     entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is False
 
     state2 = MagicMock()
     state2.state = '{"color_options": {}}'
     hass.states.get.return_value = state2
     entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -355,7 +355,7 @@ async def test_execute_if_off_no_device_id() -> None:
     entity_registry.entities = MagicMock()
     entity_registry.entities.values = MagicMock(return_value=[light_entry])
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+        assert _is_color_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -379,7 +379,7 @@ async def test_find_color_options_sensor_after_rename() -> None:
     entity_registry.entities.values = MagicMock(return_value=[light_entry, sensor_entry])
 
     with patch.object(er_mod, "async_get", return_value=entity_registry):
-        assert _is_execute_if_off_confirmed(hass, "light.new_name") is True
+        assert _is_color_execute_if_off_confirmed(hass, "light.new_name") is True
 
 
 @pytest.mark.asyncio
@@ -400,7 +400,7 @@ async def test_optimized_path_when_execute_if_off_confirmed() -> None:
             return_value=mqtt_cmd,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
     ):
@@ -431,6 +431,53 @@ async def test_optimized_path_when_execute_if_off_confirmed() -> None:
 
 
 @pytest.mark.asyncio
+async def test_optimized_path_does_not_call_super() -> None:
+    """The optimized path replaces (not extends) the base class two-step behavior.
+
+    Calling super().async_apply_initial in the optimized path would cause
+    double commands: the optimized MQTT+brightness AND the base class
+    minimum-brightness snap + brightness ramp. This test guards against
+    that regression.
+    """
+    hass = make_hass()
+    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
+    mqtt_cmd = MqttPublishCommand(
+        topic="zigbee2mqtt/light_ikea/set",
+        payload='{"color_temp": 4000}',
+        qos=0,
+        retain=False,
+    )
+
+    with (
+        patch(
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            new_callable=AsyncMock,
+            return_value=mqtt_cmd,
+        ),
+        patch(
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            return_value=True,
+        ),
+        patch.object(
+            TradfriWorkaround,
+            "async_apply_initial",
+            new_callable=AsyncMock,
+        ) as mock_super,
+    ):
+        await plugin.async_apply_initial(
+            hass,
+            "light.ikea",
+            {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
+        )
+
+    mock_super.assert_not_called()
+    assert hass.services.async_call.call_count == 2
+    calls = hass.services.async_call.call_args_list
+    assert calls[0][0][0] == "mqtt"
+    assert calls[1][0][0] == "light"
+
+
+@pytest.mark.asyncio
 async def test_fallback_when_not_confirmed_immediately() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
@@ -448,7 +495,7 @@ async def test_fallback_when_not_confirmed_immediately() -> None:
             return_value=mqtt_cmd,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=False,
         ),
     ):
@@ -488,7 +535,7 @@ async def test_fallback_when_helper_returns_none() -> None:
             return_value=None,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
     ):
@@ -522,7 +569,7 @@ async def test_fallback_when_not_confirmed() -> None:
             return_value=mqtt_cmd,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=False,
         ),
     ):
@@ -572,7 +619,7 @@ async def test_fallback_when_publish_raises() -> None:
             return_value=mqtt_cmd,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
     ):
@@ -650,7 +697,7 @@ async def test_cancelled_error_propagates() -> None:
             side_effect=asyncio.CancelledError,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
         pytest.raises(asyncio.CancelledError),
