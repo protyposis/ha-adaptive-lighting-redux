@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import cast
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -24,6 +25,8 @@ from ._mqtt_json_light_capture import (
 )
 from .tradfri import TradfriWorkaround
 
+_LOGGER = logging.getLogger(__name__)
+
 
 def _find_color_options_sensor(hass: _HassLike, entity_id: str) -> str | None:
     """Find the color_options sensor for a light by looking at its device.
@@ -34,13 +37,20 @@ def _find_color_options_sensor(hass: _HassLike, entity_id: str) -> str | None:
     """
     entity_reg = er.async_get(cast(HomeAssistant, hass))
     light_entry = entity_reg.async_get(entity_id)
+    device_id = light_entry.device_id if light_entry is not None else None
+    _LOGGER.debug("Looking for color_options sensor for %s (device_id=%s)", entity_id, device_id)
+
     if light_entry is None or light_entry.device_id is None:
+        _LOGGER.debug("No color_options sensor found for %s", entity_id)
         return None
 
     light_device_id = light_entry.device_id
     for entry in entity_reg.entities.values():
         if entry.device_id == light_device_id and entry.entity_id.endswith("_color_options"):
+            _LOGGER.debug("Found color_options sensor for %s: %s", entity_id, entry.entity_id)
             return entry.entity_id
+
+    _LOGGER.debug("No color_options sensor found for %s", entity_id)
     return None
 
 
@@ -102,11 +112,23 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
         passthrough = _passthrough(service_data)
         transition_value = _coerce_transition_or_none(service_data.get("transition"))
 
+        _LOGGER.debug(
+            "async_apply_initial for %s: brightness=%s color=%s transition=%s",
+            entity_id,
+            bool(brightness_data),
+            bool(color_data),
+            transition_value,
+        )
+
         if transition_value == 0 or not (brightness_data and color_data):
+            _LOGGER.debug("Falling back to inherited two-step for %s", entity_id)
             await super().async_apply_initial(hass, entity_id, service_data)
             return
 
-        if not _is_execute_if_off_confirmed(hass, entity_id):
+        confirmed = _is_execute_if_off_confirmed(hass, entity_id)
+        _LOGGER.debug("execute_if_off for %s: confirmed=%s", entity_id, confirmed)
+        if not confirmed:
+            _LOGGER.debug("Falling back to inherited two-step for %s", entity_id)
             await super().async_apply_initial(hass, entity_id, service_data)
             return
 
@@ -115,20 +137,26 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
         except asyncio.CancelledError:
             raise
         except Exception:
+            _LOGGER.debug("MQTT command for %s: failed", entity_id)
+            _LOGGER.debug("Falling back to inherited two-step for %s", entity_id)
             await super().async_apply_initial(hass, entity_id, service_data)
             return
 
+        _LOGGER.debug("MQTT command for %s: %s", entity_id, "built" if mqtt_cmd else "failed")
         if mqtt_cmd is None:
+            _LOGGER.debug("Falling back to inherited two-step for %s", entity_id)
             await super().async_apply_initial(hass, entity_id, service_data)
             return
 
         try:
+            _LOGGER.debug("Taking optimized path for %s", entity_id)
             await self._publish_color_and_brightness(
                 hass, entity_id, mqtt_cmd, passthrough, brightness_data, transition_value
             )
         except asyncio.CancelledError:
             raise
         except Exception:
+            _LOGGER.debug("Falling back to inherited two-step for %s", entity_id)
             await super().async_apply_initial(hass, entity_id, service_data)
 
     async def _publish_color_and_brightness(
