@@ -40,6 +40,14 @@ def _find_color_options_sensor(hass: _HassLike, entity_id: str) -> str | None:
     device_id = light_entry.device_id if light_entry is not None else None
     _LOGGER.debug("Looking for color_options sensor for %s (device_id=%s)", entity_id, device_id)
 
+    # Fast path: direct mapping (O(1) state lookup)
+    object_id = entity_id.split(".", 1)[1]
+    direct_sensor_id = f"sensor.{object_id}_color_options"
+    if hass.states.get(direct_sensor_id) is not None:
+        _LOGGER.debug("Found color_options sensor for %s: %s", entity_id, direct_sensor_id)
+        return direct_sensor_id
+
+    # Fallback: registry walk (only when direct mapping fails, e.g., after rename)
     if light_entry is None or light_entry.device_id is None:
         _LOGGER.debug("No color_options sensor found for %s", entity_id)
         return None
