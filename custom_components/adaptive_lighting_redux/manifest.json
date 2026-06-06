@@ -1,6 +1,9 @@
 {
   "domain": "adaptive_lighting_redux",
   "name": "Adaptive Lighting Redux",
+  "after_dependencies": [
+    "mqtt"
+  ],
   "codeowners": [
     "@protyposis"
   ],
