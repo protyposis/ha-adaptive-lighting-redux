@@ -8,6 +8,7 @@ for light control. Everything else is pure computation.
 from __future__ import annotations
 
 import logging
+from typing import cast
 
 from homeassistant.core import Context, HomeAssistant
 
@@ -108,7 +109,7 @@ class LightAdapter:
         service_data: dict[str, object],
         context: Context,
     ) -> None:
-        hass_proxy: _HassLike = _HassContextProxy(self._hass, context)
+        hass_proxy = cast(_HassLike, _HassContextProxy(self._hass, context))
         await workaround.async_apply_refresh(hass_proxy, entity_id, service_data)
 
     async def _apply_initial_with_context(
@@ -118,7 +119,7 @@ class LightAdapter:
         service_data: dict[str, object],
         context: Context,
     ) -> None:
-        hass_proxy: _HassLike = _HassContextProxy(self._hass, context)
+        hass_proxy = cast(_HassLike, _HassContextProxy(self._hass, context))
         await workaround.async_apply_initial(hass_proxy, entity_id, service_data)
 
 
