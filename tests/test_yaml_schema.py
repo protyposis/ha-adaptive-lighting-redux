@@ -27,6 +27,7 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_SLEEP_TIME,
     CONF_SUNRISE_EVENT,
     CONF_SUNSET_EVENT,
+    CONF_TURN_ON_TRANSITION,
     CONF_WAKE_TIME,
     DEFAULT_DAYLIGHT_MAX,
     DEFAULT_DAYLIGHT_MIN,
@@ -194,3 +195,36 @@ def test_auto_sleep_mode_accepts_false_default() -> None:
 def test_auto_sleep_mode_rejects_invalid_value() -> None:
     with pytest.raises(vol.Invalid):
         _CONTROLLER_YAML_SCHEMA({**_base(), CONF_AUTO_SLEEP_MODE: "not-a-bool"})
+
+
+# ── Turn-on transition ───────────────────────────────────────────────────────
+
+
+def test_turn_on_transition_not_present_by_default() -> None:
+    result = _CONTROLLER_YAML_SCHEMA(_base())
+    assert CONF_TURN_ON_TRANSITION not in result
+
+
+def test_turn_on_transition_accepts_zero() -> None:
+    result = _CONTROLLER_YAML_SCHEMA({**_base(), CONF_TURN_ON_TRANSITION: 0})
+    assert result[CONF_TURN_ON_TRANSITION] == 0
+
+
+def test_turn_on_transition_accepts_fifty() -> None:
+    result = _CONTROLLER_YAML_SCHEMA({**_base(), CONF_TURN_ON_TRANSITION: 50})
+    assert result[CONF_TURN_ON_TRANSITION] == 50
+
+
+def test_turn_on_transition_accepts_max() -> None:
+    result = _CONTROLLER_YAML_SCHEMA({**_base(), CONF_TURN_ON_TRANSITION: 100})
+    assert result[CONF_TURN_ON_TRANSITION] == 100
+
+
+def test_turn_on_transition_rejects_negative() -> None:
+    with pytest.raises(vol.Invalid):
+        _CONTROLLER_YAML_SCHEMA({**_base(), CONF_TURN_ON_TRANSITION: -1})
+
+
+def test_turn_on_transition_rejects_above_max() -> None:
+    with pytest.raises(vol.Invalid):
+        _CONTROLLER_YAML_SCHEMA({**_base(), CONF_TURN_ON_TRANSITION: 101})

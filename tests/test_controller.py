@@ -1731,3 +1731,55 @@ def test_handle_manual_service_call_returns_none_for_unknown_entity() -> None:
     )
 
     assert result is None
+
+
+def test_get_turn_on_transition_returns_none_when_not_configured() -> None:
+    controller = Controller(make_hass(), make_entry())
+    assert controller.get_turn_on_transition("light.test") is None
+
+
+def test_get_turn_on_transition_returns_controller_value() -> None:
+    controller = Controller(make_hass(), make_entry(options={"turn_on_transition": 5}))
+    assert controller.get_turn_on_transition("light.test") == 5
+
+
+def test_get_turn_on_transition_light_override_wins() -> None:
+    controller = Controller(make_hass(), make_entry(options={"turn_on_transition": 5}))
+    light = make_managed_light("light.test")
+    light.overrides = LightOverrides(turn_on_transition=10, turn_on_transition_override=True)
+    controller._lights["light.test"] = light
+    assert controller.get_turn_on_transition("light.test") == 10
+
+
+def test_get_turn_on_transition_preserves_zero() -> None:
+    controller = Controller(make_hass(), make_entry(options={"turn_on_transition": 0}))
+    assert controller.get_turn_on_transition("light.test") == 0
+
+
+def test_get_turn_on_transition_falls_back_for_unknown_light() -> None:
+    controller = Controller(make_hass(), make_entry(options={"turn_on_transition": 7}))
+    assert controller.get_turn_on_transition("light.unknown") == 7
+
+
+def test_get_turn_on_transition_disable_ignores_controller() -> None:
+    controller = Controller(make_hass(), make_entry(options={"turn_on_transition": 5}))
+    light = make_managed_light("light.test")
+    light.overrides = LightOverrides(turn_on_transition_override=True)
+    controller._lights["light.test"] = light
+    assert controller.get_turn_on_transition("light.test") is None
+
+
+def test_get_turn_on_transition_override_uses_custom_value() -> None:
+    controller = Controller(make_hass(), make_entry(options={"turn_on_transition": 5}))
+    light = make_managed_light("light.test")
+    light.overrides = LightOverrides(turn_on_transition=10, turn_on_transition_override=True)
+    controller._lights["light.test"] = light
+    assert controller.get_turn_on_transition("light.test") == 10
+
+
+def test_get_turn_on_transition_no_override_uses_controller() -> None:
+    controller = Controller(make_hass(), make_entry(options={"turn_on_transition": 5}))
+    light = make_managed_light("light.test")
+    light.overrides = LightOverrides(turn_on_transition=10, turn_on_transition_override=False)
+    controller._lights["light.test"] = light
+    assert controller.get_turn_on_transition("light.test") == 5

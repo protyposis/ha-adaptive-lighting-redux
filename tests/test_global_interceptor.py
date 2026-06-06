@@ -60,6 +60,7 @@ def make_controller(
         entry_id=entry_id,
         _lights=lights,
         get_light=lambda entity_id: lights.get(entity_id),
+        get_turn_on_transition=lambda entity_id: None,
         light_controller=LightAdapter(hass),
         async_compute_adaptive_patch=AsyncMock(side_effect=lambda entity_id: dict(patch_by_entity[entity_id])),
         dispatcher=SimpleNamespace(dispatch=MagicMock()),

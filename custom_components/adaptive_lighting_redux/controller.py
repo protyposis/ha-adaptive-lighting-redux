@@ -66,6 +66,7 @@ from .const import (
     CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
+    CONF_TURN_ON_TRANSITION,
     CONF_WAKE_TIME,
     DEFAULT_ADAPT_MODE,
     DEFAULT_AUTO_SLEEP_MODE,
@@ -1068,6 +1069,13 @@ class Controller:
         if light is not None and light.overrides.adapt_mode is not None:
             return light.overrides.adapt_mode
         return coerce_adapt_mode(self.entry.options.get(CONF_ADAPT_MODE, DEFAULT_ADAPT_MODE))
+
+    def get_turn_on_transition(self, entity_id: str) -> int | None:
+        """Return effective turn-on transition for a light, or None if not configured."""
+        light = self._lights.get(entity_id)
+        if light is not None and light.overrides.turn_on_transition_override:
+            return light.overrides.turn_on_transition
+        return self.entry.options.get(CONF_TURN_ON_TRANSITION)
 
     def _build_decision(
         self,

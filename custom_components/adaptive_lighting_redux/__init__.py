@@ -39,6 +39,7 @@ from .const import (
     CONF_OVERRIDE_MAX_COLOR_TEMP,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_OVERRIDE_MIN_COLOR_TEMP,
+    CONF_OVERRIDE_TURN_ON_TRANSITION,
     CONF_ROOM_COLOR_NORMALIZATION,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
@@ -49,6 +50,7 @@ from .const import (
     CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
+    CONF_TURN_ON_TRANSITION,
     CONF_WAKE_TIME,
     CONF_WORKAROUND,
     DEFAULT_ADAPT_MODE,
@@ -114,6 +116,7 @@ _LIGHT_YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_OVERRIDE_MIN_BRIGHTNESS): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
         vol.Optional(CONF_OVERRIDE_MAX_BRIGHTNESS): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
         vol.Optional(CONF_OVERRIDE_ADAPT_MODE): vol.In([e.value for e in AdaptMode]),
+        vol.Optional(CONF_OVERRIDE_TURN_ON_TRANSITION): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     }
 )
 
@@ -150,6 +153,7 @@ _CONTROLLER_YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_WAKE_TIME): cv.time,
         vol.Optional(CONF_SLEEP_TIME): cv.time,
         vol.Optional(CONF_TRANSITION, default=DEFAULT_TRANSITION): vol.All(vol.Coerce(int), vol.Range(min=0, max=300)),
+        vol.Optional(CONF_TURN_ON_TRANSITION): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
         vol.Optional(CONF_SLEEP_TRANSITION, default=DEFAULT_SLEEP_TRANSITION): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=300)
         ),

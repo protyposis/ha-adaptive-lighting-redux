@@ -56,6 +56,8 @@ from .const import (
     CONF_OVERRIDE_MAX_COLOR_TEMP,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_OVERRIDE_MIN_COLOR_TEMP,
+    CONF_OVERRIDE_TURN_ON_TRANSITION,
+    CONF_OVERRIDE_TURN_ON_TRANSITION_OVERRIDE,
     CONF_ROOM_COLOR_NORMALIZATION,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
@@ -66,6 +68,7 @@ from .const import (
     CONF_SUNSET_EVENT,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
+    CONF_TURN_ON_TRANSITION,
     CONF_WAKE_TIME,
     CONF_WORKAROUND,
     DEFAULT_AUTO_SLEEP_MODE,
@@ -279,6 +282,17 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         ),
     }
 
+    _turn_on_transition_val = d.get(CONF_TURN_ON_TRANSITION)
+    turn_on_behavior_fields: dict[object, object] = {
+        vol.Optional(
+            CONF_TURN_ON_TRANSITION, **({} if _turn_on_transition_val is None else {"default": _turn_on_transition_val})
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=100, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+    }
+
     if not sectioned:
         return vol.Schema(
             {
@@ -289,6 +303,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 **brightness_adaptation_fields,
                 **color_adaptation_fields,
                 **sleep_fields,
+                **turn_on_behavior_fields,
                 **timing_fields,
             }
         )
@@ -307,6 +322,9 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
                 vol.Schema(color_adaptation_fields), SectionConfig(collapsed=True)
             ),
             vol.Required("sleep"): section(vol.Schema(sleep_fields), SectionConfig(collapsed=True)),
+            vol.Optional("turn_on_behavior"): section(
+                vol.Schema(turn_on_behavior_fields), SectionConfig(collapsed=True)
+            ),
             vol.Required("timing"): section(vol.Schema(timing_fields), SectionConfig(collapsed=True)),
         }
     )
@@ -346,23 +364,7 @@ def _light_subentry_schema(
             )
         ),
     }
-    override_fields: dict[object, object] = {
-        vol.Optional(
-            CONF_OVERRIDE_MIN_COLOR_TEMP,
-            default=d.get(CONF_OVERRIDE_MIN_COLOR_TEMP, vol.UNDEFINED),
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
-        vol.Optional(
-            CONF_OVERRIDE_MAX_COLOR_TEMP,
-            default=d.get(CONF_OVERRIDE_MAX_COLOR_TEMP, vol.UNDEFINED),
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
+    brightness_adaptation_fields: dict[object, object] = {
         vol.Optional(
             CONF_OVERRIDE_MIN_BRIGHTNESS,
             default=d.get(CONF_OVERRIDE_MIN_BRIGHTNESS, vol.UNDEFINED),
@@ -380,12 +382,52 @@ def _light_subentry_schema(
             )
         ),
     }
+    color_adaptation_fields: dict[object, object] = {
+        vol.Optional(
+            CONF_OVERRIDE_MIN_COLOR_TEMP,
+            default=d.get(CONF_OVERRIDE_MIN_COLOR_TEMP, vol.UNDEFINED),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        vol.Optional(
+            CONF_OVERRIDE_MAX_COLOR_TEMP,
+            default=d.get(CONF_OVERRIDE_MAX_COLOR_TEMP, vol.UNDEFINED),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1000, max=10000, step=50, unit_of_measurement="K", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+    }
+    turn_on_behavior_fields: dict[object, object] = {
+        vol.Optional(
+            CONF_OVERRIDE_TURN_ON_TRANSITION_OVERRIDE,
+            default=d.get(CONF_OVERRIDE_TURN_ON_TRANSITION_OVERRIDE, False),
+        ): selector.BooleanSelector(),
+        vol.Optional(
+            CONF_OVERRIDE_TURN_ON_TRANSITION,
+            default=d.get(CONF_OVERRIDE_TURN_ON_TRANSITION, vol.UNDEFINED),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=100, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+    }
     return vol.Schema(
         {
             vol.Required("light"): section(vol.Schema(light_fields), SectionConfig(collapsed=False)),
             vol.Required("control_mode"): section(vol.Schema(control_mode_fields), SectionConfig(collapsed=True)),
             vol.Required("manual_adjust"): section(vol.Schema(manual_adjust_fields), SectionConfig(collapsed=True)),
-            vol.Required("overrides"): section(vol.Schema(override_fields), SectionConfig(collapsed=True)),
+            vol.Optional("brightness_adaptation"): section(
+                vol.Schema(brightness_adaptation_fields), SectionConfig(collapsed=True)
+            ),
+            vol.Optional("color_adaptation"): section(
+                vol.Schema(color_adaptation_fields), SectionConfig(collapsed=True)
+            ),
+            vol.Optional("turn_on_behavior"): section(
+                vol.Schema(turn_on_behavior_fields), SectionConfig(collapsed=True)
+            ),
         }
     )
 
@@ -732,10 +774,10 @@ _SECTION_KEYS = {
     "color_adaptation",
     "sleep",
     "timing",
+    "turn_on_behavior",
     "light",
     "control_mode",
     "manual_adjust",
-    "overrides",
 }
 
 

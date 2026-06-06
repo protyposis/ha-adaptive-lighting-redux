@@ -140,12 +140,19 @@ def _light_subentry_input(
         assert isinstance(entity_id, str)
         light_value = entity_id
     light: dict[str, str | int | list[str]] = {CONF_LIGHT_ENTITY_ID: light_value}
-    overrides: dict[str, str | int | list[str]] = {}
+    brightness_adaptation: dict[str, str | int | list[str]] = {}
     if override_min_brightness is not None:
-        overrides[CONF_OVERRIDE_MIN_BRIGHTNESS] = override_min_brightness
+        brightness_adaptation[CONF_OVERRIDE_MIN_BRIGHTNESS] = override_min_brightness
     if override_max_brightness is not None:
-        overrides[CONF_OVERRIDE_MAX_BRIGHTNESS] = override_max_brightness
-    return {"light": light, "control_mode": {}, "manual_adjust": {}, "overrides": overrides}
+        brightness_adaptation[CONF_OVERRIDE_MAX_BRIGHTNESS] = override_max_brightness
+    return {
+        "light": light,
+        "control_mode": {},
+        "manual_adjust": {},
+        "brightness_adaptation": brightness_adaptation,
+        "color_adaptation": {},
+        "turn_on_behavior": {},
+    }
 
 
 async def test_config_flow_shows_form(hass: HomeAssistant) -> None:
@@ -581,7 +588,14 @@ async def test_light_subentry_empty_pick_returns_error(hass: HomeAssistant) -> N
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={"light": {CONF_LIGHT_ENTITY_ID: []}, "control_mode": {}, "manual_adjust": {}, "overrides": {}},
+        user_input={
+            "light": {CONF_LIGHT_ENTITY_ID: []},
+            "control_mode": {},
+            "manual_adjust": {},
+            "brightness_adaptation": {},
+            "color_adaptation": {},
+            "turn_on_behavior": {},
+        },
     )
 
     assert result.get("type") == FlowResultType.FORM
@@ -647,7 +661,9 @@ async def test_light_subentry_reconfigure_saves_flat_data(hass: HomeAssistant) -
     assert "light" not in subentry.data
     assert "control_mode" not in subentry.data
     assert "manual_adjust" not in subentry.data
-    assert "overrides" not in subentry.data
+    assert "brightness_adaptation" not in subentry.data
+    assert "color_adaptation" not in subentry.data
+    assert "turn_on_behavior" not in subentry.data
     assert subentry.data[CONF_LIGHT_ENTITY_ID] == "light.dining_room"
     assert subentry.data[CONF_OVERRIDE_MIN_BRIGHTNESS] == 5
     assert subentry.data[CONF_OVERRIDE_MAX_BRIGHTNESS] == 80

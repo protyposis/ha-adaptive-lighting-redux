@@ -258,19 +258,22 @@ async def _async_intercept_light_service(
             return INTERCEPT_PASS
 
         user_transition = _user_transition_or_none(data)
+        effective_transition = (
+            user_transition if user_transition is not None else controller.get_turn_on_transition(entity_id)
+        )
         plugin_type = controller.light_controller.get_workaround_type(entity_id)
         if plugin_type == WorkaroundType.NONE:
             params = _mutable_service_data(data)
             params.update(patch)
-            if user_transition is not None:
-                params["transition"] = user_transition
+            if effective_transition is not None:
+                params["transition"] = effective_transition
             _LOGGER.debug(
                 "interceptor: injecting adaptive patch into turn-on for %s (workaround=none patch=%s)",
                 entity_id,
                 patch,
             )
             light.record_applied(params)
-            light.mark_transition(dt_util.utcnow(), user_transition or 0, TRANSITION_SAFETY_MARGIN_S)
+            light.mark_transition(dt_util.utcnow(), effective_transition or 0, TRANSITION_SAFETY_MARGIN_S)
             return INTERCEPT_PASS
 
         _LOGGER.debug(
@@ -284,7 +287,7 @@ async def _async_intercept_light_service(
             controller.light_controller.async_apply_turn_on_with_patch(
                 entity_id,
                 patch,
-                transition=user_transition,
+                transition=effective_transition,
                 was_off=True,
                 parent_context=call.context,
             )
@@ -297,7 +300,7 @@ async def _async_intercept_light_service(
             return INTERCEPT_SUPPRESS
         light.record_applied(_combined_user_data(data))
         light.record_applied(patch)
-        light.mark_transition(dt_util.utcnow(), user_transition or 0, TRANSITION_SAFETY_MARGIN_S)
+        light.mark_transition(dt_util.utcnow(), effective_transition or 0, TRANSITION_SAFETY_MARGIN_S)
         return INTERCEPT_SUPPRESS
 
     controllers = store.get("controllers", {})
@@ -351,6 +354,11 @@ async def _async_intercept_light_service(
         if patch is not None:
             merged_patch.update(patch)
         merged_patch.pop("transition", None)
+        effective_transition = (
+            user_transition
+            if user_transition is not None
+            else (controller.get_turn_on_transition(entity_id) if not light_is_on else None)
+        )
         _LOGGER.debug(
             "interceptor: injecting adaptive patch into turn-on for %s (multi-target was_off=%s patch=%s)",
             entity_id,
@@ -362,7 +370,7 @@ async def _async_intercept_light_service(
             controller.light_controller.async_apply_turn_on_with_patch(
                 entity_id,
                 merged_patch,
-                transition=user_transition,
+                transition=effective_transition,
                 was_off=not light_is_on,
                 parent_context=call.context,
             )
@@ -373,7 +381,7 @@ async def _async_intercept_light_service(
         except asyncio.CancelledError:
             continue
         light.record_applied(merged_patch)
-        light.mark_transition(dt_util.utcnow(), user_transition or 0, TRANSITION_SAFETY_MARGIN_S)
+        light.mark_transition(dt_util.utcnow(), effective_transition or 0, TRANSITION_SAFETY_MARGIN_S)
 
     for entity_id in foreign_leaves:
         child_data = dict(base_service_data)

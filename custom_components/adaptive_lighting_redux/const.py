@@ -50,6 +50,8 @@ CONF_OVERRIDE_MAX_COLOR_TEMP = "override_max_color_temp"
 CONF_AUTO_SLEEP_MODE = "auto_sleep_mode"  # bool; auto-enable sleep at evening_end, auto-disable at morning_start
 CONF_OVERRIDE_MIN_BRIGHTNESS = "override_min_brightness"
 CONF_OVERRIDE_MIN_COLOR_TEMP = "override_min_color_temp"
+CONF_OVERRIDE_TURN_ON_TRANSITION = "override_turn_on_transition"
+CONF_OVERRIDE_TURN_ON_TRANSITION_OVERRIDE = "override_turn_on_transition_override"
 CONF_ROOM_COLOR_NORMALIZATION = "room_color_normalization"  # bool; clamp CT to room intersection
 CONF_SLEEP_BRIGHTNESS = "sleep_brightness"  # int, percent 1-100
 CONF_SLEEP_COLOR_TEMP = "sleep_color_temp"  # int, Kelvin
@@ -60,6 +62,7 @@ CONF_SUNRISE_OFFSET_MINUTES = "sunrise_offset_minutes"  # int, ±180
 CONF_SUNSET_EVENT = "sunset_event"  # SunEventId, anchor for evening
 CONF_SUNSET_OFFSET_MINUTES = "sunset_offset_minutes"  # int, ±180
 CONF_TRANSITION = "transition"  # int, seconds
+CONF_TURN_ON_TRANSITION = "turn_on_transition"  # int, seconds; optional, only for turn-on adaptation
 CONF_WAKE_TIME = "wake_time"
 CONF_WORKAROUND = "workaround"  # WorkaroundType enum
 

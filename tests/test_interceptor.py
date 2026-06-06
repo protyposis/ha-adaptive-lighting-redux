@@ -82,6 +82,7 @@ async def test_interceptor_workaround_supersede() -> None:
     controller = MagicMock()
     controller.dispatcher = dispatcher
     controller.get_light = MagicMock(return_value=light)
+    controller.get_turn_on_transition = MagicMock(return_value=None)
     controller.async_compute_adaptive_patch = AsyncMock(return_value={"brightness": 200})
     controller.light_controller.get_workaround_type = MagicMock(return_value=WorkaroundType.TRADFRI)
     controller.light_controller.async_apply_turn_on_with_patch = AsyncMock()
@@ -151,6 +152,7 @@ async def test_interceptor_fast_path_publishes_activated() -> None:
     controller = MagicMock()
     controller.dispatcher = dispatcher
     controller.get_light = MagicMock(return_value=light)
+    controller.get_turn_on_transition = MagicMock(return_value=None)
     controller.async_compute_adaptive_patch = AsyncMock(return_value={"brightness": 200})
     controller.light_controller.get_workaround_type = MagicMock(return_value=WorkaroundType.NONE)
 

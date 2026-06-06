@@ -83,6 +83,16 @@ Performance and transition settings for the adaptation.
 Keep `transition` ≤ `interval`. If transitions are longer than the interval, consecutive commands overlap and lights may appear to jitter.
 :::
 
+## Turn-on behavior
+
+Optional transition applied specifically when a light is turned on by the user (or by a `light.turn_on` service call that does not already provide a `transition`).
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| **Turn-on transition** (`turn_on_transition`) | int (s) | *none* | If set, this transition is used when the light is turned on and the service call does not include a `transition` already. Range 0–100 s. |
+
+When left empty, the controller's regular **Transition duration** is used for turn-on events too. When set, it only applies to the transition when the light is off → on; already-on periodic refreshes continue using the regular transition.
+
 ## Defaults at a glance
 
 ```yaml
@@ -119,6 +129,9 @@ sleep_brightness: 1
 transition: 45
 sleep_transition: 10
 interval: 90
+
+# Turn-on behavior
+turn_on_transition:  # optional, not set by default
 ```
 
 ## What is *not* configurable on the controller

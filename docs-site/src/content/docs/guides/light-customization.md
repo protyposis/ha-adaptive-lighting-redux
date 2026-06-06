@@ -5,7 +5,7 @@ description: Per-light overrides and control modes.
 
 Each light attached to a controller is a **subentry**. You can set per-light overrides that take precedence over the controller's defaults, and you can pick a per-light **control mode** for hardware quirks. Open the controller's device page and click the three-dot menu next to a light subentry to **Reconfigure** it.
 
-The reconfiguration dialog is divided into four sections.
+The reconfiguration dialog is divided into six sections.
 
 ## Light
 
@@ -31,16 +31,26 @@ This section overrides how the controller responds to manual changes for this sp
 |---|---|---|
 | **When you adjust this light manually…** (`override_adapt_mode`) | `Use controller setting` | Overrides the controller's manual-control behavior for this light only. See [Manual control](../manual-control/) for the available modes. |
 
-## Overrides
-
-This section allows you to set a different range for this light compared to the controller's global settings.
+## Brightness adaptation
 
 | Option | Default | Description |
 |---|---|---|
-| **Night color temperature (K)** | `None` | Per-light warmest temperature. |
-| **Midday color temperature (K)** | `None` | Per-light coolest temperature. |
-| **Minimum brightness** | `None` | Per-light floor (1-100 %). |
-| **Maximum brightness** | `None` | Per-light ceiling (1-100 %). |
+| **Minimum brightness** | `None` | Per-light floor (1-100 %). Overrides the controller's minimum brightness. |
+| **Maximum brightness** | `None` | Per-light ceiling (1-100 %). Overrides the controller's maximum brightness. |
+
+## Color adaptation
+
+| Option | Default | Description |
+|---|---|---|
+| **Night color temperature (K)** | `None` | Per-light warmest temperature. Overrides the controller's night color temperature. |
+| **Midday color temperature (K)** | `None` | Per-light coolest temperature. Overrides the controller's midday color temperature. |
+
+## Turn-on behavior
+
+| Option | Default | Description |
+|---|---|---|
+| **Override controller** | `false` | When checked, the turn-on transition value below is used for this light. When unchecked, the controller's turn-on transition applies regardless of the value below. |
+| **Turn-on transition (s)** | `Use light's default` | Transition duration when this light is turned on. Only used when Override controller is checked. Leave empty to use the light's default (no special turn-on transition). See [Turn-on behavior](../controllers/#turn-on-behavior). |
 
 ### Common use cases
 

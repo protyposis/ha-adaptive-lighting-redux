@@ -96,6 +96,15 @@
               "interval": "How often the adaptation recalculates new values for the lights, in seconds. New values are only pushed to a light when they have changed.",
               "transition": "How long lights take to blend from one value to the next, in seconds."
             }
+          },
+          "turn_on_behavior": {
+            "name": "Turn-on behavior",
+            "data": {
+              "turn_on_transition": "Transition duration"
+            },
+            "data_description": {
+              "turn_on_transition": "How long lights take to fade in when turned on by the adaptation. Only applied when you do not set a transition in the service call yourself. Leave empty to use the default behavior."
+            }
           }
         }
       },
@@ -209,6 +218,15 @@
               "interval": "How often the adaptation recalculates new values for the lights, in seconds. New values are only pushed to a light when they have changed.",
               "transition": "How long lights take to blend from one value to the next, in seconds."
             }
+          },
+          "turn_on_behavior": {
+            "name": "Turn-on behavior",
+            "data": {
+              "turn_on_transition": "Transition duration"
+            },
+            "data_description": {
+              "turn_on_transition": "How long lights take to fade in when turned on by the adaptation. Only applied when you do not set a transition in the service call yourself. Leave empty to use the default behavior."
+            }
           }
         }
       }
@@ -272,19 +290,37 @@
                 "override_adapt_mode": "Overrides the controller's manual-control behavior for the selected lights. Leave empty to use the controller value."
               }
             },
-            "overrides": {
-              "name": "Overrides",
+            "brightness_adaptation": {
+              "name": "Brightness adaptation",
               "data": {
-                "override_min_color_temp": "Night color temperature (K)",
-                "override_max_color_temp": "Midday color temperature (K)",
                 "override_min_brightness": "Minimum brightness",
                 "override_max_brightness": "Maximum brightness"
               },
               "data_description": {
-                "override_min_color_temp": "Overrides the controller's night temperature for the selected lights. Leave empty to use the controller value.",
-                "override_max_color_temp": "Overrides the controller's midday temperature for the selected lights. Leave empty to use the controller value.",
                 "override_min_brightness": "Overrides the controller's minimum brightness for the selected lights. Leave empty to use the controller value.",
                 "override_max_brightness": "Overrides the controller's maximum brightness for the selected lights. Leave empty to use the controller value."
+              }
+            },
+            "color_adaptation": {
+              "name": "Color adaptation",
+              "data": {
+                "override_min_color_temp": "Night color temperature (K)",
+                "override_max_color_temp": "Midday color temperature (K)"
+              },
+              "data_description": {
+                "override_min_color_temp": "Overrides the controller's night temperature for the selected lights. Leave empty to use the controller value.",
+                "override_max_color_temp": "Overrides the controller's midday temperature for the selected lights. Leave empty to use the controller value."
+              }
+            },
+            "turn_on_behavior": {
+              "name": "Turn-on behavior",
+              "data": {
+                "override_turn_on_transition_override": "Override controller",
+                "override_turn_on_transition": "Turn-on transition"
+              },
+              "data_description": {
+                "override_turn_on_transition_override": "When checked, the turn-on transition value set below is used for this light. When unchecked, the controller's turn-on transition applies.",
+                "override_turn_on_transition": "Transition duration when this light is turned on. Only used when Override controller is checked. Leave empty to use the light's default."
               }
             }
           }
@@ -316,19 +352,37 @@
                 "override_adapt_mode": "Overrides the controller's manual-control behavior for this light only. Leave empty to use the controller value."
               }
             },
-            "overrides": {
-              "name": "Overrides",
+            "brightness_adaptation": {
+              "name": "Brightness adaptation",
               "data": {
-                "override_min_color_temp": "Night color temperature (K)",
-                "override_max_color_temp": "Midday color temperature (K)",
                 "override_min_brightness": "Minimum brightness",
                 "override_max_brightness": "Maximum brightness"
               },
               "data_description": {
-                "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
-                "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value.",
                 "override_min_brightness": "Overrides the controller's minimum brightness for this light only. Leave empty to use the controller value.",
                 "override_max_brightness": "Overrides the controller's maximum brightness for this light only. Leave empty to use the controller value."
+              }
+            },
+            "color_adaptation": {
+              "name": "Color adaptation",
+              "data": {
+                "override_min_color_temp": "Night color temperature (K)",
+                "override_max_color_temp": "Midday color temperature (K)"
+              },
+              "data_description": {
+                "override_min_color_temp": "Overrides the controller's night temperature for this light only. Leave empty to use the controller value.",
+                "override_max_color_temp": "Overrides the controller's midday temperature for this light only. Leave empty to use the controller value."
+              }
+            },
+            "turn_on_behavior": {
+              "name": "Turn-on behavior",
+              "data": {
+                "override_turn_on_transition_override": "Override controller",
+                "override_turn_on_transition": "Turn-on transition"
+              },
+              "data_description": {
+                "override_turn_on_transition_override": "When checked, the turn-on transition value set below is used for this light. When unchecked, the controller's turn-on transition applies.",
+                "override_turn_on_transition": "Transition duration when this light is turned on. Only used when Override controller is checked. Leave empty to use the light's default."
               }
             }
           }

@@ -34,6 +34,8 @@ from .const import (
     CONF_OVERRIDE_MAX_COLOR_TEMP,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_OVERRIDE_MIN_COLOR_TEMP,
+    CONF_OVERRIDE_TURN_ON_TRANSITION,
+    CONF_OVERRIDE_TURN_ON_TRANSITION_OVERRIDE,
     CONF_WORKAROUND,
     AdaptMode,
     WorkaroundType,
@@ -69,6 +71,8 @@ class LightOverrides:
     min_brightness: int | None = None
     max_brightness: int | None = None
     adapt_mode: AdaptMode | None = None
+    turn_on_transition: int | None = None
+    turn_on_transition_override: bool = False
 
     @classmethod
     def from_subentry_data(cls, data: Mapping[str, object]) -> LightOverrides:
@@ -78,6 +82,8 @@ class LightOverrides:
             min_brightness=_optional_int(data.get(CONF_OVERRIDE_MIN_BRIGHTNESS)),
             max_brightness=_optional_int(data.get(CONF_OVERRIDE_MAX_BRIGHTNESS)),
             adapt_mode=coerce_override_adapt_mode(data.get(CONF_OVERRIDE_ADAPT_MODE)),
+            turn_on_transition=_optional_int(data.get(CONF_OVERRIDE_TURN_ON_TRANSITION)),
+            turn_on_transition_override=bool(data.get(CONF_OVERRIDE_TURN_ON_TRANSITION_OVERRIDE, False)),
         )
 
 
