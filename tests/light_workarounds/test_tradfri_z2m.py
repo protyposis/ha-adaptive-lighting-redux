@@ -240,6 +240,39 @@ async def test_execute_if_off_already_true() -> None:
 
 
 @pytest.mark.asyncio
+async def test_execute_if_off_yaml_style_true() -> None:
+    hass = make_hass()
+    state = MagicMock()
+    state.state = "{'execute_if_off': True}"
+    hass.states.get.return_value = state
+    entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is True
+
+
+@pytest.mark.asyncio
+async def test_execute_if_off_flat_dict() -> None:
+    hass = make_hass()
+    state = MagicMock()
+    state.state = '{"execute_if_off": true}'
+    hass.states.get.return_value = state
+    entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is True
+
+
+@pytest.mark.asyncio
+async def test_execute_if_off_yaml_style_false() -> None:
+    hass = make_hass()
+    state = MagicMock()
+    state.state = "{'execute_if_off': False}"
+    hass.states.get.return_value = state
+    entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+
+
+@pytest.mark.asyncio
 async def test_execute_if_off_explicit_false() -> None:
     hass = make_hass()
     state = MagicMock()

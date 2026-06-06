@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import logging
@@ -73,13 +74,18 @@ def _is_execute_if_off_confirmed(hass: _HassLike, entity_id: str) -> bool:
     try:
         data = json.loads(state.state)
     except json.JSONDecodeError, TypeError:
-        return False
+        try:
+            data = ast.literal_eval(state.state)
+        except ValueError, SyntaxError:
+            return False
     if not isinstance(data, dict):
         return False
     color_options = data.get("color_options")
-    if not isinstance(color_options, dict):
-        return False
-    return color_options.get("execute_if_off") is True
+    if isinstance(color_options, dict):
+        return color_options.get("execute_if_off") is True
+    if "execute_if_off" in data:
+        return data.get("execute_if_off") is True
+    return False
 
 
 class TradfriZ2MWorkaround(TradfriWorkaround):
