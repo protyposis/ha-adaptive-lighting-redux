@@ -488,7 +488,7 @@ async def test_light_subentry_multi_pick_creates_subentries_per_light(hass: Home
         user_input=_light_subentry_input(["light.alpha", "light.beta", "light.gamma"]),
     )
     assert result.get("type") == FlowResultType.MENU
-    assert result.get("step_id") == "confirm_split"
+    assert result.get("step_id") == "confirm_split_no_group"
     placeholders = result.get("description_placeholders") or {}
     assert placeholders.get("group") == "3 selected"
     assert placeholders.get("total") == "3"

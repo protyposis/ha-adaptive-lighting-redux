@@ -394,7 +394,23 @@
             "confirm": "Add these lights",
             "abort": "Cancel"
           }
+        },
+        "confirm_split_no_group": {
+          "title": "Confirm lights to add",
+          "description": "Adaptive Lighting controls each bulb individually so settings can be tailored to its capabilities.\n\nThe following {total} light(s) will be added to this controller:\n{members_to_add}\n\n{skipped_section}\n\nProceed?",
+          "menu_options": {
+            "confirm": "Add these lights",
+            "abort": "Cancel"
+          }
         }
+      },
+      "common": {
+        "selected_count": "{count} selected",
+        "skipped_section_header": "The following lights are already managed by a controller and will be skipped:",
+        "skipped_item": "- {member} — on {controller}",
+        "all_attached_item": "- {member} — already on {controller}",
+        "another_controller": "another controller",
+        "none_label": "(none)"
       },
       "error": {
         "light_is_group": "You tried to add a light group, which is not supported. Adaptive Lighting only adapts lights. To get your desired behavior, add all lights of the group individually.",

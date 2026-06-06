@@ -33,6 +33,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
 
 from .const import (
     CONF_ADAPT_MODE,
@@ -636,6 +637,14 @@ class LightSubentryFlow(ConfigSubentryFlow):
     _split_user_input: dict[str, Any] = {}
     _split_skipped_owners: dict[str, str] = {}
 
+    async def _get_common_strings(self) -> dict[str, str]:
+        """Load reusable translation strings via the standard HA translation API."""
+        translations = await async_get_translations(
+            self.hass, self.hass.config.language or "en", "config_subentries", [DOMAIN]
+        )
+        prefix = f"component.{DOMAIN}.config_subentries.light.common."
+        return {key.removeprefix(prefix): value for key, value in translations.items() if key.startswith(prefix)}
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
 
@@ -652,17 +661,24 @@ class LightSubentryFlow(ConfigSubentryFlow):
                 to_add = [m for m in expanded if m not in attached]
                 skipped = [m for m in expanded if m in attached]
                 skipped_owners = {m: owners[m] for m in skipped if m in owners}
-                source_label = picked[0] if len(picked) == 1 else f"{len(picked)} selected"
+                strings = await self._get_common_strings()
+                selected_count = strings.get("selected_count", "")
+                source_label = picked[0] if len(picked) == 1 else selected_count.format(count=len(picked))
 
                 if not to_add:
+                    strings = await self._get_common_strings()
+                    another = strings.get("another_controller", "")
+                    none_label = strings.get("none_label", "")
+                    all_attached_item = strings.get("all_attached_item", "")
                     return self.async_abort(
                         reason="auto_split_all_attached_elsewhere",
                         description_placeholders={
                             "group": source_label,
                             "members_with_owners": "\n".join(
-                                f"- {m} — already on {skipped_owners.get(m, 'another controller')}" for m in skipped
+                                all_attached_item.format(member=m, controller=skipped_owners.get(m, another))
+                                for m in skipped
                             )
-                            or "(none)",
+                            or none_label,
                         },
                     )
 
@@ -679,7 +695,10 @@ class LightSubentryFlow(ConfigSubentryFlow):
                         data={**base_data, CONF_LIGHT_ENTITY_ID: to_add[0]},
                     )
 
-                return await self.async_step_confirm_split()
+                has_group = any(is_light_group(self.hass, eid) for eid in picked)
+                if has_group:
+                    return await self.async_step_confirm_split()
+                return await self.async_step_confirm_split_no_group()
 
         return self.async_show_form(
             step_id="user",
@@ -714,7 +733,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
             errors=errors,
         )
 
-    async def async_step_confirm_split(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+    async def _async_show_confirm_menu(self, step_id: str) -> SubentryFlowResult:
         source_label = self._split_source_label
         members_to_add = self._split_members_to_add
         members_skipped = self._split_members_skipped
@@ -723,23 +742,37 @@ class LightSubentryFlow(ConfigSubentryFlow):
         if source_label is None:
             return self.async_abort(reason="auto_split_no_new_members")
 
+        strings = await self._get_common_strings()
+        none_label = strings.get("none_label", "")
+        another = strings.get("another_controller", "")
+        skipped_item = strings.get("skipped_item", "")
+        skipped_header = strings.get("skipped_section_header", "")
+
         placeholders = {
             "group": source_label,
             "total": str(len(members_to_add)),
-            "members_to_add": "\n".join(f"- {m}" for m in members_to_add) or "(none)",
+            "members_to_add": "\n".join(f"- {m}" for m in members_to_add) or none_label,
             "skipped_section": (
-                "The following lights are already attached to another controller and will be skipped:\n"
-                + "\n".join(f"- {m} — on {skipped_owners.get(m, 'another controller')}" for m in members_skipped)
+                skipped_header
+                + "\n".join(
+                    skipped_item.format(member=m, controller=skipped_owners.get(m, another)) for m in members_skipped
+                )
                 if members_skipped
                 else ""
             ),
         }
 
         return self.async_show_menu(
-            step_id="confirm_split",
+            step_id=step_id,
             menu_options=["confirm", "abort"],
             description_placeholders=placeholders,
         )
+
+    async def async_step_confirm_split(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._async_show_confirm_menu("confirm_split")
+
+    async def async_step_confirm_split_no_group(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._async_show_confirm_menu("confirm_split_no_group")
 
     async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         source_label = self._split_source_label
