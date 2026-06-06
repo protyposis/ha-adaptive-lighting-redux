@@ -39,7 +39,7 @@ def make_hass(entity_id: str = "light.test") -> HomeAssistant:
     hass.config.time_zone = "UTC"
     hass.data = {
         DOMAIN: {
-            "al_context_tracker": {},
+            "context_tracker": {},
             "interceptor_refcount": 1,
             "interceptor_unsubs": None,
             "service_call_dispatcher_refcount": 0,

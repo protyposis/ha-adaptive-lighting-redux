@@ -13,8 +13,8 @@ from typing import cast
 from homeassistant.core import Context, HomeAssistant
 
 from .adaptation_engine import AdaptationDecision
-from .al_context import make_al_context
 from .const import WorkaroundType
+from .context import make_alx_context
 from .light_workarounds import NoWorkaround, WorkaroundPlugin, _HassLike, _ServicesLike, get_workaround
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,7 +50,7 @@ class LightAdapter:
 
         entity_id = decision.entity_id
         service_data = decision.service_data
-        context = make_al_context(self._hass)
+        context = make_alx_context(self._hass)
 
         workaround = self._workarounds.get(entity_id) or NoWorkaround()
 
@@ -76,7 +76,7 @@ class LightAdapter:
         if transition is not None:
             service_data["transition"] = transition
         workaround = self._workarounds.get(entity_id) or NoWorkaround()
-        context = make_al_context(
+        context = make_alx_context(
             self._hass,
             user_id=parent_context.user_id if parent_context is not None else None,
             parent_id=parent_context.id if parent_context is not None else None,
@@ -99,7 +99,7 @@ class LightAdapter:
             "toggle",
             {"entity_id": entity_id},
             blocking=False,
-            context=make_al_context(self._hass),
+            context=make_alx_context(self._hass),
         )
 
     async def _apply_refresh_with_context(

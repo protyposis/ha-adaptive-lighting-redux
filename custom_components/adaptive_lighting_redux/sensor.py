@@ -47,7 +47,7 @@ PARALLEL_UPDATES = 0
 
 _DESCRIPTION = SensorEntityDescription(
     key="al_status",
-    translation_key="al_status",
+    translation_key="status",
     entity_category=EntityCategory.DIAGNOSTIC,
 )
 

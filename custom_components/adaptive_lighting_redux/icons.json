@@ -1,18 +1,18 @@
 {
   "entity": {
     "sensor": {
-      "al_status": {
+      "status": {
         "default": "mdi:theme-light-dark"
       }
     },
     "switch": {
-      "al_controller": {
+      "controller": {
         "default": "mdi:theme-light-dark"
       },
-      "al_light": {
+      "light": {
         "default": "mdi:theme-light-dark"
       },
-      "al_sleep_mode": {
+      "sleep_mode": {
         "default": "mdi:sleep"
       }
     }

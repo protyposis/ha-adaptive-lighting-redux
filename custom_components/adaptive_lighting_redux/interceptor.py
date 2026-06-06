@@ -23,8 +23,8 @@ from homeassistant.const import (
 from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.util import dt as dt_util
 
-from .al_context import is_al_context, make_al_context
 from .const import COLOR_ATTRS, DOMAIN, TRANSITION_SAFETY_MARGIN_S, WorkaroundType
+from .context import is_alx_context, make_alx_context
 from .dispatcher import ManualStateChanged, ManualTransition
 from .group_expansion import expand_light_groups, extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
@@ -140,7 +140,7 @@ def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
         return
 
     context_id: str = event.context.id if event.context else ""
-    if is_al_context(hass, context_id):
+    if is_alx_context(hass, context_id):
         return
 
     raw_service_data = event.data.get(ATTR_SERVICE_DATA) or {}
@@ -199,19 +199,19 @@ async def _async_intercept_light_service(
 ) -> InterceptResult:
     """Globally intercept light.turn_on and light.toggle calls."""
     context_id = call.context.id if call.context else ""
-    if is_al_context(hass, context_id):
+    if is_alx_context(hass, context_id):
         return INTERCEPT_PASS
 
     targets = extract_target_entity_ids(hass, data)
     ensure_global_state(hass)
     store = hass.data[DOMAIN]
     owners: dict[str, str] = store["light_owners"]
-    al_managed_leaves = [entity_id for entity_id in targets if entity_id in owners]
+    managed_leaves = [entity_id for entity_id in targets if entity_id in owners]
 
     # extract_target_entity_ids already expands groups, so an empty
-    # al_managed_leaves means no AL light is reachable from this call -
+    # managed_leaves means no reachable light from this call -
     # skip is_light_group / target-selector probes (both walk registries).
-    if not al_managed_leaves:
+    if not managed_leaves:
         return INTERCEPT_PASS
 
     foreign_leaves = [entity_id for entity_id in targets if entity_id not in owners]
@@ -220,12 +220,12 @@ async def _async_intercept_light_service(
     )
     has_target_selector = any(key in call.data for key in _INTERCEPT_TARGET_KEYS - {ATTR_ENTITY_ID})
 
-    if len(al_managed_leaves) == 1 and len(targets) == 1 and not was_group_call and not has_target_selector:
+    if len(managed_leaves) == 1 and len(targets) == 1 and not was_group_call and not has_target_selector:
         if service == "toggle":
             return INTERCEPT_PASS
 
         controllers = store.get("controllers", {})
-        entity_id = al_managed_leaves[0]
+        entity_id = managed_leaves[0]
         controller = _lookup_owner_controller(controllers, owners, entity_id)
         if controller is None:
             return INTERCEPT_PASS
@@ -308,7 +308,7 @@ async def _async_intercept_light_service(
     has_brightness, has_color = _manual_attr_flags(data)
     user_transition = _user_transition_or_none(data)
 
-    for entity_id in al_managed_leaves:
+    for entity_id in managed_leaves:
         owner_entry_id = owners.get(entity_id)
         if owner_entry_id is None or not isinstance(controllers, dict):
             foreign_leaves.append(entity_id)
@@ -335,7 +335,7 @@ async def _async_intercept_light_service(
             light.mark_manual(brightness=has_brightness, color=has_color)
 
         if service == "toggle" and light_is_on:
-            al_context = make_al_context(
+            context = make_alx_context(
                 hass,
                 user_id=call.context.user_id,
                 parent_id=call.context.id,
@@ -345,7 +345,7 @@ async def _async_intercept_light_service(
                 "toggle",
                 {"entity_id": entity_id},
                 blocking=False,
-                context=al_context,
+                context=context,
             )
             continue
 

@@ -25,20 +25,20 @@ _CONTROLLER_ENABLED_KEY = "controller_enabled"
 _LIGHT_ENABLED_KEY = "light_enabled"
 
 _CONTROLLER_DESCRIPTION = SwitchEntityDescription(
-    key="al_controller",
-    translation_key="al_controller",
+    key="controller",
+    translation_key="controller",
     entity_category=EntityCategory.CONFIG,
 )
 
 _LIGHT_DESCRIPTION = SwitchEntityDescription(
-    key="al_light",
-    translation_key="al_light",
+    key="light",
+    translation_key="light",
     entity_category=EntityCategory.CONFIG,
 )
 
 _SLEEP_MODE_DESCRIPTION = SwitchEntityDescription(
-    key="al_sleep_mode",
-    translation_key="al_sleep_mode",
+    key="sleep_mode",
+    translation_key="sleep_mode",
     entity_category=EntityCategory.CONFIG,
 )
 

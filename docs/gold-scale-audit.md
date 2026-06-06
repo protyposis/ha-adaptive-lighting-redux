@@ -72,7 +72,7 @@ References:
 | `parallel-updates` (light platform) | ✅ | `light.py:30` declares `PARALLEL_UPDATES = 0` |
 | Strict typing | ✅ | All wide pyright suppression headers removed; only one targeted line-level suppression remains in `config_flow.py:446` for an HA metaclass pattern, plus a single-rule `reportArgumentType=false` header in 4 mock-heavy test files (does not affect runtime code) |
 | CI runs the 6 DoD checks | ✅ | `.github/workflows/ci.yml` runs ruff lint, pyright, ruff format, JSON format, unit tests, integration tests on every push and PR |
-| Sensor states translated | ✅ | All 8 `al_status` states (`adapting_all`, `adapting_brightness`, `adapting_color`, `paused`, `idle`, `disabled`, `unsupported`, `suspended`) covered in `translations/en.json` |
+| Sensor states translated | ✅ | All 8 `status` states (`adapting_all`, `adapting_brightness`, `adapting_color`, `paused`, `idle`, `disabled`, `unsupported`, `suspended`) covered in `translations/en.json` |
 
 ### Documentation rules
 

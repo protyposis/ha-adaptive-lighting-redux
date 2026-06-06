@@ -27,7 +27,6 @@ from pytest_homeassistant_custom_component.common import (
     setup_test_component_platform,
 )
 
-from custom_components.adaptive_lighting_redux.al_context import is_al_context
 from custom_components.adaptive_lighting_redux.config_flow import CONTROLLER_SUBENTRY_TITLE
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
@@ -75,6 +74,7 @@ from custom_components.adaptive_lighting_redux.const import (
     AdaptMode,
     WorkaroundType,
 )
+from custom_components.adaptive_lighting_redux.context import is_alx_context
 from custom_components.adaptive_lighting_redux.dispatcher import (
     ManualStateChanged,
     ManualTransition,
@@ -337,7 +337,7 @@ async def test_al_supersede_during_workaround(
         if data.get(ATTR_DOMAIN) != "light" or data.get(ATTR_SERVICE) != SERVICE_TURN_ON:
             return
         ctx_id = event.context.id if event.context is not None else ""
-        if not is_al_context(hass, ctx_id):
+        if not is_alx_context(hass, ctx_id):
             return
         al_turn_on_calls.append(dict(data.get(ATTR_SERVICE_DATA, {})))
 
@@ -485,7 +485,7 @@ async def test_off_cancels_workaround_mid_sequence(
         if data.get(ATTR_DOMAIN) != "light" or data.get(ATTR_SERVICE) != SERVICE_TURN_ON:
             return
         ctx_id = event.context.id if event.context is not None else ""
-        if not is_al_context(hass, ctx_id):
+        if not is_alx_context(hass, ctx_id):
             return
         al_turn_on_calls.append(dict(data.get(ATTR_SERVICE_DATA, {})))
 

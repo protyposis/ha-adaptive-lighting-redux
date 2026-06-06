@@ -79,10 +79,10 @@ def test_manual_state_reset() -> None:
 # ── ManualControlTracker: context detection ───────────────────────────────────
 
 
-def test_al_context_recognized() -> None:
+def test_alx_context_recognized() -> None:
     tracker = ManualControlTracker(_is_al)
-    assert tracker.is_al_context(al_ctx())
-    assert not tracker.is_al_context(user_ctx())
+    assert tracker.is_alx_context(al_ctx())
+    assert not tracker.is_alx_context(user_ctx())
 
 
 # ── ManualControlTracker: service call processing ─────────────────────────────

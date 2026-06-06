@@ -35,7 +35,6 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.color import color_temperature_to_rgb as _ha_kelvin_to_rgb
 
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
-from .al_context import is_al_context
 from .area_resolver import RoomClampCalculator
 from .capability_checker import LightCapabilities
 from .const import (
@@ -98,6 +97,7 @@ from .const import (
     WorkaroundType,
     coerce_adapt_mode,
 )
+from .context import is_alx_context
 from .daylight_control import (
     BrightnessRampOverrides,
     DaylightLimitsConfig,
@@ -477,7 +477,7 @@ class Controller:
             light.cancel_inflight()  # sync cancel — no await before create_task
             task = self.hass.async_create_task(
                 self.light_controller.async_apply(decision),
-                name=f"al_apply_{decision.entity_id}",
+                name=f"apply_{decision.entity_id}",
             )
             light.set_inflight_task(task)
             try:
@@ -1440,7 +1440,7 @@ class Controller:
         self.dispatcher.dispatch(LightStateChanged(entity_id=entity_id))
 
         context_id = event.context.id if event.context else ""
-        if old_state_str == "off" and new_state_str == "on" and not is_al_context(self.hass, context_id):
+        if old_state_str == "off" and new_state_str == "on" and not is_alx_context(self.hass, context_id):
             self.dispatcher.dispatch(
                 ExternalTurnOnDetected(
                     entity_id=entity_id,
