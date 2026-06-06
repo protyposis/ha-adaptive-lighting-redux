@@ -72,6 +72,8 @@ Only proceed to the full suite once the targeted test passes. This saves signifi
 
 Run `scripts/check` before declaring work finished. Fix every error; do not suppress with `# noqa`, `# type: ignore`, or `# pyright: ignore` unless the suppression is for a known HA metaclass pattern (see below).
 
+**Fix all test warnings.** Warnings from pytest (e.g., `@pytest.mark.asyncio` on a non-async function, deprecated fixture usage, unclosed event loops) are treated as errors. Remove incorrect decorators, update deprecated APIs, and resolve any warning emitted during `scripts/test-unit` or `scripts/test-integration` before declaring work complete.
+
 If the HA dev instance is running, you must restart it successfully (see Dev Instance Management below).
 
 ## Code Conventions
