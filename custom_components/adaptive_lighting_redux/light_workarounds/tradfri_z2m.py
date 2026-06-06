@@ -2,6 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+from typing import cast
+
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from ..const import WorkaroundType
 from ._helpers import (
@@ -20,17 +25,32 @@ from ._mqtt_json_light_capture import (
 from .tradfri import TradfriWorkaround
 
 
-def _get_color_options_sensor_id(entity_id: str) -> str:
-    """Map light.foo_bar to sensor.foo_bar_color_options."""
-    _, object_id = entity_id.split(".", 1)
-    return f"sensor.{object_id}_color_options"
+def _find_color_options_sensor(hass: _HassLike, entity_id: str) -> str | None:
+    """Find the color_options sensor for a light by looking at its device.
+
+    Looks up the light's entity registry entry to find its device_id,
+    then enumerates all entities on that device to find one whose
+    entity_id ends with '_color_options'.
+    """
+    entity_reg = er.async_get(cast(HomeAssistant, hass))
+    light_entry = entity_reg.async_get(entity_id)
+    if light_entry is None or light_entry.device_id is None:
+        return None
+
+    light_device_id = light_entry.device_id
+    for entry in entity_reg.entities.values():
+        if entry.device_id == light_device_id and entry.entity_id.endswith("_color_options"):
+            return entry.entity_id
+    return None
 
 
 def _is_execute_if_off_confirmed(hass: _HassLike, entity_id: str) -> bool:
-    """Check if sensor.<object_id>_color_options has execute_if_off=True."""
-    sensor_id = _get_color_options_sensor_id(entity_id)
+    """Check if the color_options sensor for this light has execute_if_off=True."""
+    sensor_id = _find_color_options_sensor(hass, entity_id)
+    if sensor_id is None:
+        return False
     state = hass.states.get(sensor_id)
-    if state is None or state.state in ("unknown", "unavailable"):
+    if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
         return False
     try:
         data = json.loads(state.state)
@@ -82,11 +102,11 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
         passthrough = _passthrough(service_data)
         transition_value = _coerce_transition_or_none(service_data.get("transition"))
 
-        if transition_value == 0:
+        if transition_value == 0 or not (brightness_data and color_data):
             await super().async_apply_initial(hass, entity_id, service_data)
             return
 
-        if not (brightness_data and color_data):
+        if not _is_execute_if_off_confirmed(hass, entity_id):
             await super().async_apply_initial(hass, entity_id, service_data)
             return
 
@@ -102,18 +122,14 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
             await super().async_apply_initial(hass, entity_id, service_data)
             return
 
-        if _is_execute_if_off_confirmed(hass, entity_id):
-            try:
-                await self._publish_color_and_brightness(
-                    hass, entity_id, mqtt_cmd, passthrough, brightness_data, transition_value
-                )
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                await super().async_apply_initial(hass, entity_id, service_data)
-            return
-
-        await super().async_apply_initial(hass, entity_id, service_data)
+        try:
+            await self._publish_color_and_brightness(
+                hass, entity_id, mqtt_cmd, passthrough, brightness_data, transition_value
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            await super().async_apply_initial(hass, entity_id, service_data)
 
     async def _publish_color_and_brightness(
         self,

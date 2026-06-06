@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import homeassistant.helpers.entity_registry as er_mod
 import pytest
 from adaptive_lighting_redux.light_workarounds import TradfriZ2MWorkaround
 from adaptive_lighting_redux.light_workarounds._mqtt_json_light_capture import (
@@ -13,6 +14,50 @@ from adaptive_lighting_redux.light_workarounds.tradfri_z2m import (
 )
 
 from .helpers import make_hass
+
+
+def _make_registry_with_sensor(light_entity_id: str, sensor_entity_id: str, device_id: str = "device_1") -> MagicMock:
+    light_entry = MagicMock()
+    light_entry.device_id = device_id
+    light_entry.entity_id = light_entity_id
+
+    sensor_entry = MagicMock()
+    sensor_entry.device_id = device_id
+    sensor_entry.entity_id = sensor_entity_id
+
+    other_entry = MagicMock()
+    other_entry.device_id = "other_device"
+    other_entry.entity_id = "sensor.other_color_options"
+
+    entity_registry = MagicMock()
+    entity_registry.async_get = MagicMock(return_value=light_entry)
+    entity_registry.entities = MagicMock()
+    entity_registry.entities.values = MagicMock(return_value=[light_entry, sensor_entry, other_entry])
+    return entity_registry
+
+
+def _make_registry_without_sensor(light_entity_id: str, device_id: str = "device_1") -> MagicMock:
+    light_entry = MagicMock()
+    light_entry.device_id = device_id
+    light_entry.entity_id = light_entity_id
+
+    other_entry = MagicMock()
+    other_entry.device_id = "other_device"
+    other_entry.entity_id = "sensor.other_color_options"
+
+    entity_registry = MagicMock()
+    entity_registry.async_get = MagicMock(return_value=light_entry)
+    entity_registry.entities = MagicMock()
+    entity_registry.entities.values = MagicMock(return_value=[light_entry, other_entry])
+    return entity_registry
+
+
+def _make_registry_without_entity() -> MagicMock:
+    entity_registry = MagicMock()
+    entity_registry.async_get = MagicMock(return_value=None)
+    entity_registry.entities = MagicMock()
+    entity_registry.entities.values = MagicMock(return_value=[])
+    return entity_registry
 
 
 @pytest.mark.asyncio
@@ -189,7 +234,9 @@ async def test_execute_if_off_already_true() -> None:
     state = MagicMock()
     state.state = '{"color_options": {"execute_if_off": true}}'
     hass.states.get.return_value = state
-    assert _is_execute_if_off_confirmed(hass, "light.living_room") is True
+    entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is True
 
 
 @pytest.mark.asyncio
@@ -198,14 +245,18 @@ async def test_execute_if_off_explicit_false() -> None:
     state = MagicMock()
     state.state = '{"color_options": {"execute_if_off": false}}'
     hass.states.get.return_value = state
-    assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+    entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
 async def test_execute_if_off_missing_sensor() -> None:
     hass = make_hass()
     hass.states.get.return_value = None
-    assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+    entity_registry = _make_registry_without_sensor("light.living_room")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -214,7 +265,9 @@ async def test_execute_if_off_unknown_state() -> None:
     state = MagicMock()
     state.state = "unknown"
     hass.states.get.return_value = state
-    assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+    entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -223,7 +276,9 @@ async def test_execute_if_off_unavailable_state() -> None:
     state = MagicMock()
     state.state = "unavailable"
     hass.states.get.return_value = state
-    assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+    entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -232,7 +287,9 @@ async def test_execute_if_off_malformed_json() -> None:
     state = MagicMock()
     state.state = "not json"
     hass.states.get.return_value = state
-    assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+    entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
 
 
 @pytest.mark.asyncio
@@ -242,12 +299,54 @@ async def test_execute_if_off_missing_key() -> None:
     state1 = MagicMock()
     state1.state = '{"other_key": true}'
     hass.states.get.return_value = state1
-    assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+    entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
 
     state2 = MagicMock()
     state2.state = '{"color_options": {}}'
     hass.states.get.return_value = state2
-    assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+    entity_registry = _make_registry_with_sensor("light.living_room", "sensor.living_room_color_options")
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+
+
+@pytest.mark.asyncio
+async def test_execute_if_off_no_device_id() -> None:
+    hass = make_hass()
+    light_entry = MagicMock()
+    light_entry.device_id = None
+    light_entry.entity_id = "light.living_room"
+    entity_registry = MagicMock()
+    entity_registry.async_get = MagicMock(return_value=light_entry)
+    entity_registry.entities = MagicMock()
+    entity_registry.entities.values = MagicMock(return_value=[light_entry])
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.living_room") is False
+
+
+@pytest.mark.asyncio
+async def test_find_color_options_sensor_after_rename() -> None:
+    hass = make_hass()
+    state = MagicMock()
+    state.state = '{"color_options": {"execute_if_off": true}}'
+    hass.states.get.return_value = state
+
+    light_entry = MagicMock()
+    light_entry.device_id = "device_1"
+    light_entry.entity_id = "light.new_name"
+
+    sensor_entry = MagicMock()
+    sensor_entry.device_id = "device_1"
+    sensor_entry.entity_id = "sensor.old_name_color_options"
+
+    entity_registry = MagicMock()
+    entity_registry.async_get = MagicMock(return_value=light_entry)
+    entity_registry.entities = MagicMock()
+    entity_registry.entities.values = MagicMock(return_value=[light_entry, sensor_entry])
+
+    with patch.object(er_mod, "async_get", return_value=entity_registry):
+        assert _is_execute_if_off_confirmed(hass, "light.new_name") is True
 
 
 @pytest.mark.asyncio
@@ -349,10 +448,16 @@ async def test_fallback_when_helper_returns_none() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
 
-    with patch(
-        "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
-        new_callable=AsyncMock,
-        return_value=None,
+    with (
+        patch(
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
+        patch(
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
+            return_value=True,
+        ),
     ):
         await plugin.async_apply_initial(
             hass,
@@ -510,6 +615,10 @@ async def test_cancelled_error_propagates() -> None:
             "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
             new_callable=AsyncMock,
             side_effect=asyncio.CancelledError,
+        ),
+        patch(
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
+            return_value=True,
         ),
         pytest.raises(asyncio.CancelledError),
     ):
