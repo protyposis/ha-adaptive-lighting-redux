@@ -10,6 +10,7 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux import async_setup
+from custom_components.adaptive_lighting_redux.config_flow import CONTROLLER_SUBENTRY_TITLE
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_CONTROLLER_NAME,
@@ -105,7 +106,7 @@ def controller_entry_with_light(hass: HomeAssistant) -> MockConfigEntry:
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_CONTROLLER,
-                "title": "Controller",
+                "title": CONTROLLER_SUBENTRY_TITLE,
                 "data": {},
                 "unique_id": None,
             },
@@ -133,7 +134,7 @@ async def test_subentry_structure(hass: HomeAssistant, controller_entry_with_lig
     assert SUBENTRY_TYPE_LIGHT in types
 
     controller_subentry = next(s for s in subentries if s.subentry_type == SUBENTRY_TYPE_CONTROLLER)
-    assert controller_subentry.title == "Controller"
+    assert controller_subentry.title == CONTROLLER_SUBENTRY_TITLE
     assert subentries[0].subentry_type == SUBENTRY_TYPE_CONTROLLER
 
 

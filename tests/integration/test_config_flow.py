@@ -7,6 +7,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.adaptive_lighting_redux.config_flow import CONTROLLER_SUBENTRY_TITLE
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_CONTROLLER_NAME,
@@ -241,7 +242,7 @@ async def _create_entry_with_light_subentry(hass: HomeAssistant) -> MockConfigEn
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_CONTROLLER,
-                "title": "Controller",
+                "title": CONTROLLER_SUBENTRY_TITLE,
                 "unique_id": None,
                 "data": {},
             },
@@ -334,7 +335,7 @@ async def test_config_flow_creates_controller_subentry_first(hass: HomeAssistant
     subentries = list(entry.subentries.values())
     assert len(subentries) >= 1
     assert subentries[0].subentry_type == SUBENTRY_TYPE_CONTROLLER
-    assert subentries[0].title == "Controller"
+    assert subentries[0].title == CONTROLLER_SUBENTRY_TITLE
 
 
 async def test_light_subentry_offers_split_for_group_entity(hass: HomeAssistant) -> None:

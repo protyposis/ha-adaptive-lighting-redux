@@ -105,6 +105,11 @@ from .sun_events import EVENING_EVENTS_CHRONOLOGICAL, MORNING_EVENTS_CHRONOLOGIC
 
 _LOGGER = logging.getLogger(__name__)
 
+# The leading space is intentional. Home Assistant sorts subentries alphabetically
+# by title (Intl.Collator). A space sorts before all letters, keeping the
+# controller first in the integration-page list regardless of light names.
+CONTROLLER_SUBENTRY_TITLE = " Controller"
+
 
 def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False) -> vol.Schema:
     d = defaults or {}
@@ -511,7 +516,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
                         ConfigSubentryData(
                             data={},
                             subentry_type=SUBENTRY_TYPE_CONTROLLER,
-                            title="Controller",
+                            title=CONTROLLER_SUBENTRY_TITLE,
                             unique_id=None,
                         )
                     ],
@@ -548,7 +553,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
                 ConfigSubentryData(
                     data={},
                     subentry_type=SUBENTRY_TYPE_CONTROLLER,
-                    title="Controller",
+                    title=CONTROLLER_SUBENTRY_TITLE,
                     unique_id=None,
                 )
             ],

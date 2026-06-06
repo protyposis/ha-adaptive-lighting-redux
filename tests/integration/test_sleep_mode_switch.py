@@ -7,6 +7,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.adaptive_lighting_redux.config_flow import CONTROLLER_SUBENTRY_TITLE
 from custom_components.adaptive_lighting_redux.const import (
     CONF_CONTROLLER_NAME,
     CONF_LIGHT_ENTITY_ID,
@@ -28,7 +29,7 @@ def controller_entry_with_two_lights(hass: HomeAssistant) -> MockConfigEntry:
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_CONTROLLER,
-                "title": "Controller",
+                "title": CONTROLLER_SUBENTRY_TITLE,
                 "data": {},
                 "unique_id": None,
             },

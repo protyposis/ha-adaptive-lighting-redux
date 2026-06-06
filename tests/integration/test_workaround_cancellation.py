@@ -28,6 +28,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.adaptive_lighting_redux.al_context import is_al_context
+from custom_components.adaptive_lighting_redux.config_flow import CONTROLLER_SUBENTRY_TITLE
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_CONTROLLER_NAME,
@@ -122,7 +123,7 @@ def entry_with_two_workaround_lights(hass: HomeAssistant) -> MockConfigEntry:
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_CONTROLLER,
-                "title": "Controller",
+                "title": CONTROLLER_SUBENTRY_TITLE,
                 "data": {},
                 "unique_id": None,
             },
