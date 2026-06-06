@@ -39,7 +39,7 @@ Zigbee2MQTT version 2.4.0 and later includes an unfreeze fix that prevents Tradf
 - On the off-to-on path with both brightness and color, uses the same two-step sequence as canonical Tradfri (turn on at minimum brightness with the target color, then ramp brightness).
 - On periodic refresh, splits the update into two sequential commands (brightness then color), each with half the requested transition plus a small safety delay between them, so total wall time still matches the requested transition.
 
-For Zigbee2MQTT lights that expose and confirm `color_options.execute_if_off`, Adaptive Lighting Redux may apply a best-effort optimization: the adaptive color temperature is sent while the bulb is still off, and the bulb is then turned on with brightness only. This avoids visible color flips on turn-on. If the setting is unavailable or not confirmed, the standard two-step sequence is automatically used instead. The Zigbee2MQTT color options sensor must be present for this optimization.
+For Zigbee2MQTT lights that expose `color_options.execute_if_off`, Adaptive Lighting Redux may apply a best-effort optimization: the adaptive color temperature is sent while the bulb is still off, and the bulb is then turned on with brightness only. If the setting is not confirmed, the standard two-step sequence is used instead. The Zigbee2MQTT color options sensor must be present for this optimization.
 
 References: [zigbee-herdsman-converters PR #9273](https://github.com/Koenkk/zigbee-herdsman-converters/pull/9273) · [zigbee2mqtt discussion #27325](https://github.com/Koenkk/zigbee2mqtt/discussions/27325).
 

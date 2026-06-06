@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -11,7 +10,6 @@ from adaptive_lighting_redux.light_workarounds._mqtt_json_light_capture import (
 )
 from adaptive_lighting_redux.light_workarounds.tradfri_z2m import (
     _is_execute_if_off_confirmed,
-    _wait_for_execute_if_off_confirmation,
 )
 
 from .helpers import make_hass
@@ -253,31 +251,6 @@ async def test_execute_if_off_missing_key() -> None:
 
 
 @pytest.mark.asyncio
-async def test_wait_for_confirmation_timeout() -> None:
-    hass = make_hass()
-    hass.states.get.return_value = None
-
-    unsub = MagicMock()
-    hass.bus.async_listen.return_value = unsub
-
-    result = await _wait_for_execute_if_off_confirmation(hass, "light.living_room", timeout_s=0.1)
-    assert result is False
-    unsub.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_wait_for_confirmation_cancelled() -> None:
-    hass = make_hass()
-    hass.states.get.return_value = None
-
-    task = asyncio.create_task(_wait_for_execute_if_off_confirmation(hass, "light.living_room", timeout_s=10.0))
-    await asyncio.sleep(0)
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-
-
-@pytest.mark.asyncio
 async def test_optimized_path_when_execute_if_off_confirmed() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
@@ -326,7 +299,7 @@ async def test_optimized_path_when_execute_if_off_confirmed() -> None:
 
 
 @pytest.mark.asyncio
-async def test_enable_then_optimized_path() -> None:
+async def test_fallback_when_not_confirmed_immediately() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     mqtt_cmd = MqttPublishCommand(
@@ -346,11 +319,6 @@ async def test_enable_then_optimized_path() -> None:
             "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
             return_value=False,
         ),
-        patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._wait_for_execute_if_off_confirmation",
-            new_callable=AsyncMock,
-            return_value=True,
-        ),
     ):
         await plugin.async_apply_initial(
             hass,
@@ -358,23 +326,19 @@ async def test_enable_then_optimized_path() -> None:
             {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
         )
 
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
 
-    assert calls[0][0][0] == "mqtt"
-    assert calls[0][0][1] == "publish"
-    enable_data = calls[0][0][2]
-    assert enable_data["topic"] == mqtt_cmd.topic
-    assert json.loads(enable_data["payload"]) == {"color_options": {"execute_if_off": True}}
+    assert calls[0][0][0] == "light"
+    assert calls[0][0][1] == "turn_on"
+    light_data = calls[0][0][2]
+    assert light_data["brightness"] == 1
+    assert light_data["transition"] == 0
+    assert "color_temp_kelvin" in light_data
 
-    assert calls[1][0][0] == "mqtt"
-    assert calls[1][0][1] == "publish"
-    color_data = calls[1][0][2]
-    assert color_data["payload"] == mqtt_cmd.payload
-
-    assert calls[2][0][0] == "light"
-    assert calls[2][0][1] == "turn_on"
-    light_data = calls[2][0][2]
+    assert calls[1][0][0] == "light"
+    assert calls[1][0][1] == "turn_on"
+    light_data = calls[1][0][2]
     assert light_data["brightness"] == 200
     assert light_data["transition"] == 10
     assert "color_temp_kelvin" not in light_data
@@ -403,7 +367,7 @@ async def test_fallback_when_helper_returns_none() -> None:
 
 
 @pytest.mark.asyncio
-async def test_fallback_when_confirmation_timeout() -> None:
+async def test_fallback_when_not_confirmed() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     mqtt_cmd = MqttPublishCommand(
@@ -423,11 +387,6 @@ async def test_fallback_when_confirmation_timeout() -> None:
             "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
             return_value=False,
         ),
-        patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._wait_for_execute_if_off_confirmation",
-            new_callable=AsyncMock,
-            return_value=False,
-        ),
     ):
         await plugin.async_apply_initial(
             hass,
@@ -435,12 +394,13 @@ async def test_fallback_when_confirmation_timeout() -> None:
             {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
         )
 
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
 
-    assert calls[0][0][0] == "mqtt"
+    assert calls[0][0][0] == "light"
+    assert calls[0][0][2]["brightness"] == 1
     assert calls[1][0][0] == "light"
-    assert calls[2][0][0] == "light"
+    assert calls[1][0][2]["brightness"] == 200
 
 
 @pytest.mark.asyncio
@@ -544,25 +504,10 @@ async def test_no_optimization_when_transition_zero() -> None:
 async def test_cancelled_error_propagates() -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
-    mqtt_cmd = MqttPublishCommand(
-        topic="zigbee2mqtt/light_ikea/set",
-        payload='{"color_temp": 4000}',
-        qos=0,
-        retain=False,
-    )
 
     with (
         patch(
             "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
-            new_callable=AsyncMock,
-            return_value=mqtt_cmd,
-        ),
-        patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_execute_if_off_confirmed",
-            return_value=False,
-        ),
-        patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._wait_for_execute_if_off_confirmation",
             new_callable=AsyncMock,
             side_effect=asyncio.CancelledError,
         ),

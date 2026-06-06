@@ -44,34 +44,6 @@ def _is_execute_if_off_confirmed(hass: _HassLike, entity_id: str) -> bool:
     return color_options.get("execute_if_off") is True
 
 
-async def _wait_for_execute_if_off_confirmation(hass: _HassLike, entity_id: str, timeout_s: float = 2.0) -> bool:
-    """Wait for execute_if_off to become true via state change events."""
-    if _is_execute_if_off_confirmed(hass, entity_id):
-        return True
-
-    sensor_id = _get_color_options_sensor_id(entity_id)
-    future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
-
-    def _on_state_changed(event: object) -> None:
-        if future.done():
-            return
-        event_data = getattr(event, "data", None)
-        if not isinstance(event_data, dict):
-            return
-        if event_data.get("entity_id") != sensor_id:
-            return
-        if _is_execute_if_off_confirmed(hass, entity_id):
-            future.set_result(True)
-
-    unsub = hass.bus.async_listen("state_changed", _on_state_changed)
-    try:
-        return await asyncio.wait_for(future, timeout=timeout_s)
-    except TimeoutError:
-        return False
-    finally:
-        unsub()
-
-
 class TradfriZ2MWorkaround(TradfriWorkaround):
     """
     IKEA Tradfri via Zigbee2MQTT 2.4.0+: Z2M includes an unfreeze fix which
@@ -130,37 +102,18 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
             await super().async_apply_initial(hass, entity_id, service_data)
             return
 
-        try:
-            if _is_execute_if_off_confirmed(hass, entity_id):
+        if _is_execute_if_off_confirmed(hass, entity_id):
+            try:
                 await self._publish_color_and_brightness(
                     hass, entity_id, mqtt_cmd, passthrough, brightness_data, transition_value
                 )
-                return
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                await super().async_apply_initial(hass, entity_id, service_data)
+            return
 
-            await hass.services.async_call(
-                "mqtt",
-                "publish",
-                {
-                    "topic": mqtt_cmd.topic,
-                    "payload": json.dumps({"color_options": {"execute_if_off": True}}),
-                    "qos": mqtt_cmd.qos,
-                    "retain": mqtt_cmd.retain,
-                },
-                blocking=False,
-            )
-
-            confirmed = await _wait_for_execute_if_off_confirmation(hass, entity_id, timeout_s=2.0)
-            if confirmed:
-                await self._publish_color_and_brightness(
-                    hass, entity_id, mqtt_cmd, passthrough, brightness_data, transition_value
-                )
-                return
-
-            await super().async_apply_initial(hass, entity_id, service_data)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            await super().async_apply_initial(hass, entity_id, service_data)
+        await super().async_apply_initial(hass, entity_id, service_data)
 
     async def _publish_color_and_brightness(
         self,
