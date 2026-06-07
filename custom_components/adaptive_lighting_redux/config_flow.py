@@ -639,10 +639,8 @@ class LightSubentryFlow(ConfigSubentryFlow):
 
     async def _get_common_strings(self) -> dict[str, str]:
         """Load reusable translation strings via the standard HA translation API."""
-        translations = await async_get_translations(
-            self.hass, self.hass.config.language or "en", "config_subentries", [DOMAIN]
-        )
-        prefix = f"component.{DOMAIN}.config_subentries.light.common."
+        translations = await async_get_translations(self.hass, self.hass.config.language or "en", "common", [DOMAIN])
+        prefix = f"component.{DOMAIN}.common."
         return {key.removeprefix(prefix): value for key, value in translations.items() if key.startswith(prefix)}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
