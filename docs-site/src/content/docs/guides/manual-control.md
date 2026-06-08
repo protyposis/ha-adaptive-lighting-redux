@@ -7,7 +7,7 @@ When you (or another automation) change a light's brightness or color directly, 
 
 ## How detection works
 
-Every `light.turn_on` and `light.toggle` service call carries a Home Assistant **context ID**. Adaptive Lighting's own service calls use a context whose ID begins with a fixed prefix (`alx_`). Every incoming call **without that prefix** is treated as manual.
+Every `light.turn_on` and `light.toggle` service call carries a Home Assistant **context ID**. Adaptive Lighting's own service calls are tracked in a short-lived registry when they are issued. Every incoming call whose context ID is **not** in that registry is treated as manual.
 
 For each manual call the integration records:
 

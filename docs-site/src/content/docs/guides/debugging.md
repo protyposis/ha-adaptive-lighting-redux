@@ -60,7 +60,7 @@ Switch the [light's control mode](/adaptive-lighting-redux/guides/light-customiz
 Check, in order:
 
 1. The status sensor. Anything other than `adapting_all` / `adapting_brightness` / `adapting_color` means adaptation is intentionally not running. If it reads `suspended`, check Home Assistant's location settings and the diagnostics solar-event section.
-2. The controller's [adapt mode](/adaptive-lighting-redux/guides/controllers/#adaptation-mode). `adapt_partial` is the default and respects manual flags; `adapt_off` disables adaptation entirely.
+2. The controller's [adapt mode](/adaptive-lighting-redux/guides/controllers/#adaptation-mode). `adapt_partial` is the default and respects manual flags; `adapt_none` pauses all adaptation for that light until manual control is reset.
 3. The diagnostics dump. Compare `adaptive_brightness_pct` and `adaptive_color_temp_kelvin` for the affected light against what you expect at the current sun elevation.
 
 ### "Lights jump back to adaptive values after I dim them with the wall switch / app"

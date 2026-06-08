@@ -15,6 +15,15 @@ Disabling this switch pauses adaptation for **every** light attached to the cont
 
 Toggles sleep mode for every attached light at once.
 
+### Diagnostic sensors
+
+Two additional sensors are created for every controller. They are disabled by default and must be enabled individually in Home Assistant if you want to see them.
+
+| Sensor | Unit | What it shows |
+|---|---|---|
+| **Adaptation brightness** | `%` | The shared brightness percentage the controller computed for the current moment, before per-light overrides and sleep mode are applied. |
+| **Adaptation color temperature** | `K` | The shared color temperature the controller computed for the current moment, before per-light overrides, sleep mode, and room clamping are applied. |
+
 - **On** when at least one attached light has its sleep flag set.
 - Turning it on calls `set_sleep_mode(entity, True)` for every attached light.
 - Turning it off calls `set_sleep_mode(entity, False)` for every attached light.
@@ -55,7 +64,7 @@ To check whether sleep mode is currently active for a light, read the `sleep_mod
 | `sleep_mode` | `true` if sleep mode is active for this light. |
 | `brightness_manual` | `true` if brightness has been manually set since the last off → on transition. |
 | `color_manual` | `true` if color has been manually set since the last off → on transition. |
-| `control_mode` | The control mode you configured (`standard`, `auto`, `tradfri`, `tradfri_z2m`). |
+| `control_mode` | The control mode you configured (`standard`, `auto`, `tradfri`, `tradfri_z2m`, `kajplats`). |
 | `control_mode_resolved` | The control mode actually in effect after `auto` resolution. |
 | `adaptive_brightness_pct` | The brightness percentage produced by the sun curve for this light, after per-light min/max brightness overrides are baked into the curve. This is the raw target *before* sleep mode and the room color clamp. |
 | `adaptive_color_temp_kelvin` | The color temperature produced by the sun curve for this light, after per-light min/max color-temp overrides. Raw target *before* sleep mode and the room color clamp. |

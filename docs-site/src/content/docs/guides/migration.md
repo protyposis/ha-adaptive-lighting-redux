@@ -21,7 +21,7 @@ If the upstream integration works for you, there is no urgent reason to switch. 
 | `switch.adaptive_lighting_sleep_mode_<name>` | `switch.alx_<controller>_sleep_mode` |
 | `switch.adaptive_lighting_adapt_brightness_<name>` | Per-light: `switch.alx_<light>` (full enable/disable; brightness/color split is automatic via manual-control detection) |
 | `sensor.adaptive_lighting_<name>` (single sensor with attributes) | `sensor.alx_<light>` (one per attached light, with state values like `adapting_all` / `paused` / `unsupported`) |
-| `apply`, `change_switch_settings`, `set_manual_control` services | Only `set_manual_control`. Settings live on the controller config entry — change them in the UI. |
+| `apply`, `change_switch_settings`, `set_manual_control` services | `set_manual_control` and `set_schedule`. Settings live on the controller config entry — change them in the UI. |
 | Sunrise/sunset offsets in seconds | Offsets in minutes; choice of 18 solar event anchors per side (dawn, civil/nautical/astronomical twilight, blue/golden hour, visible sunrise/sunset) |
 | Curve: linear, with separate min/max thresholds | Single circadian curve with smooth ramps anchored on the daily cycle |
 | Manual control reset by `manual_control: false` service call | Manual control resets automatically when a light turns off, **or** via `set_manual_control` |

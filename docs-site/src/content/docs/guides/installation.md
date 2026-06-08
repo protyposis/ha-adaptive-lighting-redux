@@ -26,10 +26,6 @@ A new stable release is published twice a month, on the **1st and 3rd Monday**, 
 
 After restart, continue with [First setup](../setup/).
 
-## Release cadence
-
-A new stable release is published twice a month, on the **1st and 3rd Monday**, whenever there are new features or fixes to ship. Urgent fixes may be released sooner.
-
 :::note
 The initial baseline tag `v0.1.0` was created manually when the automated workflow was first set up. All subsequent versions are tagged automatically by the release workflow.
 :::

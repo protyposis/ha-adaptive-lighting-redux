@@ -68,6 +68,8 @@ Dedicated values used when [Sleep mode](../sleep-mode/) is active.
 |---|---|---|---|
 | **Sleep color temperature** (`sleep_color_temp`) | int (K) | `1000` | Color used in sleep mode. |
 | **Sleep brightness** (`sleep_brightness`) | int | `1` | Brightness used in sleep mode. |
+| **Auto-toggle on schedule** (`auto_sleep_mode`) | bool | `false` | Automatically enable sleep mode at the end of the daily cycle and disable it at the morning start. |
+| **Sleep-mode toggle transition** (`sleep_transition`) | int (s) | `10` | Transition applied when sleep mode is toggled on or off. |
 
 ## Updates
 
@@ -76,7 +78,6 @@ Performance and transition settings for the adaptation.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | **Transition duration** (`transition`) | int (s) | `45` | How long lights take to blend to new values. |
-| **Sleep-mode toggle transition** (`sleep_transition`) | int (s) | `10` | Transition applied when sleep mode is toggled. |
 | **Update interval** (`interval`) | int (s) | `90` | How often the adaptation recalculates values. |
 
 :::tip
@@ -124,10 +125,10 @@ max_color_temp: 6500
 # Sleep mode
 sleep_color_temp: 1000
 sleep_brightness: 1
+auto_sleep_mode: false
 
 # Updates
 transition: 45
-sleep_transition: 10
 interval: 90
 
 # Turn-on behavior
