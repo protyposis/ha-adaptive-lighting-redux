@@ -151,22 +151,23 @@ def test_expand_light_groups_handles_missing_state(monkeypatch: pytest.MonkeyPat
 
 def test_extract_target_entity_ids_resolves_area_selector(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
-    captured: dict[str, object] = {}
+    captured_selection: TargetSelection | None = None
+    captured_expand_group: bool | None = None
     registry = make_registry({"light.area_light": SimpleNamespace(domain="light", platform="mqtt")})
     monkeypatch.setattr(er_mod, "async_get", MagicMock(return_value=registry))
 
-    def fake_extract(_hass_obj: object, selection: object, expand_group: bool) -> SelectedEntities:
-        captured["selection"] = selection
-        captured["expand_group"] = expand_group
+    def fake_extract(_hass_obj: HomeAssistant, selection: TargetSelection, expand_group: bool) -> SelectedEntities:
+        nonlocal captured_selection, captured_expand_group
+        captured_selection = selection
+        captured_expand_group = expand_group
         return SelectedEntities(indirectly_referenced={"light.area_light", "switch.ignored"})
 
     monkeypatch.setattr(group_expansion, "async_extract_referenced_entity_ids", fake_extract)
 
     assert group_expansion.extract_target_entity_ids(hass, {"area_id": "living_room"}) == ["light.area_light"]
-    assert captured["expand_group"] is True
-    selection = captured["selection"]
-    assert isinstance(selection, TargetSelection)
-    assert selection.area_ids == {"living_room"}
+    assert captured_expand_group is True
+    assert captured_selection is not None
+    assert captured_selection.area_ids == {"living_room"}
 
 
 def test_extract_target_entity_ids_combines_with_recursive_group_expansion(monkeypatch: pytest.MonkeyPatch) -> None:

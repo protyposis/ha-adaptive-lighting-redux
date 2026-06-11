@@ -13,7 +13,7 @@ dev = [
     "PyTurboJPEG",
     "colorlog>=6",
     "ruff>=0.9",
-    "pyright>=1.1",
+    "pyright>=1.1.410",
     "pytest>=8",
     "pytest-asyncio>=0.24",
     "matplotlib>=3.9",
