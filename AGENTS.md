@@ -20,27 +20,23 @@ docs/                                  # Internal/developer notes (audits, resea
 scripts/setup                          # Creates .venv + syncs deps from uv.lock (pyproject.toml)
 scripts/develop                        # Launches HA dev instance against config/
 scripts/restart-ha                     # Kills HA, restarts it, polls until API responds (use this always)
-scripts/test-integration               # Creates .venv-integration + runs integration tests
+scripts/test-unit                      # runs unit tests
+scripts/test-integration               # runs integration tests
 ```
 
 **Documentation rule:** When user-visible behavior, semantics, entities, services, or configuration change — or when a non-obvious design decision needs explaining to end users — update the matching page under `docs-site/src/content/docs/`. The `docs/` directory at the repo root is for internal developer notes only; do **not** confuse the two.
 
 ## Environment Setup
 
-Before running `scripts/setup` for the first time, ensure the required system packages are installed:
-
 ```bash
-sudo apt-get install -y gcc g++ libc-dev
+# Install required system packages (reduced set from https://developers.home-assistant.io/docs/development_environment#developing-on-ubuntu--debian)
+sudo apt-get update
+sudo apt-get install -y build-essential python3-dev
+# Setup venv and install project dependencies
+scripts/setup
 ```
 
-These are needed to compile C extensions (`lru-dict`, `pymicro-vad`, `pyspeex-noise`) that have no pre-built wheels for Python 3.14. Without them, `uv sync` will fail.
-
-```bash
-scripts/setup          # creates .venv, installs all deps from uv.lock + compiled HA deps
-source .venv/bin/activate
-```
-
-Use `python3` (not `python`). The interpreter is Python 3.14.2 (managed by uv, not the system Python).
+All scripts source `scripts/env` before invoking uv or HA. In a sandbox, it puts the venv at `$HOME/venv` and the uv cache at `$HOME$/uv-cache` to avoid slow mapped-directory package operations. Outside the sandbox the defaults are used. Source `scripts/env` before ad-hoc uv commands if you need the same environment.
 
 ## Definition of Done
 
@@ -138,8 +134,6 @@ scripts/test-integration -q       # subsequent runs: ~1 s
 scripts/test-integration -k name  # filter by name
 ```
 
-The script uses the same `.venv/` as the dev environment (Python 3.14). Run `scripts/setup` once to create it.
-
 ## Services
 
 | Service | Description |
@@ -182,7 +176,7 @@ No new `requirements` entries in `manifest.json`. All runtime dependencies must 
 scripts/restart-ha
 ```
 
-Kills any running instance (`kill -9`), removes the stale PID file, starts HA via `setsid`, and polls until the API responds (up to 120 s). Log is written to `logs/ha-dev.log`.
+Kills any running instance (`kill -9`), removes stale PID/lock files, starts HA via `setsid`, and polls until the API responds (up to 600 s by default; override with `HA_STARTUP_TIMEOUT`). Log is written to `logs/ha-dev.log`.
 
 **Why `kill -9` not `pkill -f`:** `pkill -f` sends SIGTERM and waits for child processes, which can hang for minutes. `kill -9 <PID>` force-kills immediately.
 
@@ -434,6 +428,6 @@ Rules:
 
 ## Reference: Original Adaptive Lighting Repository
 
-The original Adaptive Lighting integration ([`basnijholt/adaptive-lighting`](https://github.com/basnijholt/adaptive-lighting)) is a useful reference for **implementation approaches** — e.g. how to intercept service calls, how to read HA internals, how HA entities behave in edge cases.
+The original Adaptive Lighting integration ([`basnijholt/adaptive-lighting`](https://github.com/basnijholt/adaptive-lighting)) is a useful reference for **implementation approaches** — e.g. how to intercept service calls, how to read HA internals, how HA entities behave in edge cases. The issues in the repository are also valuable for product and user research.
 
 **Do not use it as an architecture reference.** This rewrite exists precisely because the original AL's architecture (monolithic coordinator, heavy global state, no separation of concerns) was the problem. When researching how something works in HA, consult the original AL source. When deciding how to structure this integration, follow the layered architecture above.

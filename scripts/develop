@@ -4,11 +4,12 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VENV="$REPO_ROOT/.venv"
+
+source "$REPO_ROOT/scripts/env"
 
 cd "$REPO_ROOT"
 
-if [ ! -f "$VENV/bin/python3" ]; then
+if [ ! -f "$VENV_DIR/bin/python3" ]; then
     echo "==> No venv found. Run scripts/setup first."
     exit 1
 fi
@@ -22,4 +23,4 @@ echo "    Press Ctrl-C to stop."
 echo ""
 
 export PYTHONPATH="$REPO_ROOT"
-exec "$VENV/bin/hass" --config "$REPO_ROOT/config"
+exec "$VENV_DIR/bin/hass" --config "$REPO_ROOT/config"

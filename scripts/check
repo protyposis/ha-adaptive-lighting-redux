@@ -5,7 +5,9 @@
 
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+source "$(dirname "$0")/env"
+
+cd "$REPO_ROOT"
 
 echo "=== 1. Lint ==="
 uv run ruff check custom_components/ tests/

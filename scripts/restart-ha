@@ -3,21 +3,37 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PID_FILE="$REPO/config/home-assistant.pid"
+LOCK_FILE="$REPO/config/.ha_run.lock"
 LOG="$REPO/logs/ha-dev.log"
-MAX_WAIT=120
+MAX_WAIT="${HA_STARTUP_TIMEOUT:-600}"
+
+source "$REPO/scripts/env"
 
 mkdir -p "$REPO/logs"
+
+if [[ ! -x "$VENV_DIR/bin/hass" ]]; then
+  echo "ERROR: No Home Assistant executable found. Run scripts/setup first." >&2
+  exit 1
+fi
 
 HA_PID=$(pgrep -f "hass.*--config.*$REPO/config" 2>/dev/null || true)
 if [[ -n "$HA_PID" ]]; then
   kill -9 "$HA_PID" 2>/dev/null || true
 fi
-rm -f "$PID_FILE"
+# Kill any orphaned pip install from a previous force-killed HA instance.
+# HA shells out to "uv pip install" for integration deps on first start;
+# if the parent HA was kill -9'd mid-install, this child keeps running.
+HA_INSTALL_PID=$(pgrep -f "uv pip install .*homeassistant/package_constraints.txt" 2>/dev/null || true)
+if [[ -n "$HA_INSTALL_PID" ]]; then
+  kill -9 "$HA_INSTALL_PID" 2>/dev/null || true
+fi
+rm -f "$PID_FILE" "$LOCK_FILE"
 
-setsid env PYTHONPATH="$REPO" "$REPO/.venv/bin/hass" \
+setsid env PYTHONPATH="$REPO" "$VENV_DIR/bin/hass" \
   --config "$REPO/config" >> "$LOG" 2>&1 &
 
 echo "HA starting… (log: $LOG)"
+echo "(First start may take a while when HA installs dependencies for integrations)"
 
 elapsed=0
 while (( elapsed < MAX_WAIT )); do
