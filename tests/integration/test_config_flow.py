@@ -812,6 +812,7 @@ async def test_reconfigure_flow_saves_changes(hass: HomeAssistant) -> None:
     assert result.get("reason") == "reconfigure_successful"
     assert entry.options[CONF_MIN_BRIGHTNESS] == 5
     assert entry.options[CONF_MAX_BRIGHTNESS] == 80
+    await hass.async_block_till_done()
 
 
 async def test_reconfigure_flow_renames_controller(hass: HomeAssistant) -> None:
@@ -827,6 +828,7 @@ async def test_reconfigure_flow_renames_controller(hass: HomeAssistant) -> None:
     assert result.get("type") == FlowResultType.ABORT
     assert result.get("reason") == "reconfigure_successful"
     assert entry.title == "Bedroom"
+    await hass.async_block_till_done()
 
 
 async def test_reconfigure_flow_empty_name_returns_error(hass: HomeAssistant) -> None:

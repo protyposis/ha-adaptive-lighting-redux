@@ -6,8 +6,8 @@ description = "Adaptive Lighting Redux — circadian lighting for Home Assistant
 
 [dependency-groups]
 dev = [
-    "pytest-homeassistant-custom-component==0.13.325",
-    "homeassistant==2026.4.4",
+    "pytest-homeassistant-custom-component==0.13.338",
+    "homeassistant==2026.6.2",
     "pymicro-vad==1.0.1",
     "pyspeex-noise==1.0.2",
     "PyTurboJPEG",

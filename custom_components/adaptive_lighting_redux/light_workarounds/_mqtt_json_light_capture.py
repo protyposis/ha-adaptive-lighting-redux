@@ -69,8 +69,11 @@ async def build_color_only_mqtt_command(
             captured_topic = topic
             captured_payload = cast(str, payload)
 
+        def _skip_state_write() -> None:
+            return None
+
         capture.async_publish_with_config = _capture_publish
-        capture.async_write_ha_state = lambda: None
+        object.__setattr__(capture, "async_write_ha_state", _skip_state_write)
 
         await type(entity).async_turn_on(capture, **color_data)
     except asyncio.CancelledError:

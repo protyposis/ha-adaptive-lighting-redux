@@ -12,7 +12,6 @@ from time import monotonic
 from typing import TYPE_CHECKING
 
 from homeassistant.core import Context
-from homeassistant.util.ulid import ulid_now
 
 from .const import DOMAIN
 
@@ -46,12 +45,12 @@ def make_alx_context(
     user_id: str | None = None,
     parent_id: str | None = None,
 ) -> Context:
-    context_id = ulid_now()
+    context = Context(user_id=user_id, parent_id=parent_id)
     tracker = _get_tracker(hass)
     now = monotonic()
     _evict_expired(tracker, now)
-    tracker[context_id] = now + _CONTEXT_GRACE_SECONDS
-    return Context(user_id=user_id, parent_id=parent_id, id=context_id)
+    tracker[context.id] = now + _CONTEXT_GRACE_SECONDS
+    return context
 
 
 def is_alx_context(hass: HomeAssistant, context_id: str | None) -> bool:

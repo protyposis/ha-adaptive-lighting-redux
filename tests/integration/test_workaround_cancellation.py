@@ -79,8 +79,11 @@ from custom_components.adaptive_lighting_redux.dispatcher import (
     ManualStateChanged,
     ManualTransition,
 )
+from custom_components.adaptive_lighting_redux.managed_light import ManagedLight
 
 from .test_setup import CONTROLLER_OPTIONS
+
+_BARRIER_TIMEOUT_SECONDS = 5.0
 
 _FULL_CONTROLLER_OPTIONS: dict[str, object] = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -111,6 +114,21 @@ def _make_mock_location(latitude: float = 52.0, longitude: float = 4.0) -> Magic
     loc.observer.longitude = longitude
     loc.timezone = "UTC"
     return loc
+
+
+async def _wait_for_barrier(event: asyncio.Event, label: str) -> None:
+    try:
+        await asyncio.wait_for(event.wait(), timeout=_BARRIER_TIMEOUT_SECONDS)
+    except TimeoutError as exc:
+        raise AssertionError(
+            f"Timed out waiting for {label}; workaround sequence did not reach delay barrier."
+        ) from exc
+
+
+def _prepare_controlled_refresh(light: ManagedLight) -> None:
+    light.reset_manual()
+    light._last_applied_attrs = None
+    light._transition_until = None
 
 
 @pytest.fixture
@@ -328,7 +346,7 @@ async def test_al_supersede_during_workaround(
     await hass.async_block_till_done()
 
     assert managed.is_on
-    managed._last_applied_attrs = None
+    _prepare_controlled_refresh(managed)
 
     al_turn_on_calls: list[dict[str, object]] = []
 
@@ -360,7 +378,7 @@ async def test_al_supersede_during_workaround(
             return_value=(mock_loc, 0),
         ),
         patch(
-            "custom_components.adaptive_lighting_redux.light_workarounds._helpers.asyncio.sleep",
+            "custom_components.adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
             side_effect=_patched_sleep,
         ),
         patch.object(managed, "record_applied", wraps=managed.record_applied) as record_applied_mock,
@@ -371,7 +389,7 @@ async def test_al_supersede_during_workaround(
             name="test_supersede_task_a",
         )
 
-        await sleep_entered.wait()
+        await _wait_for_barrier(sleep_entered, "supersede refresh")
 
         inflight_a = managed._inflight_task
         assert inflight_a is not None, "A's inflight task must be registered at the barrier"
@@ -476,7 +494,7 @@ async def test_off_cancels_workaround_mid_sequence(
 
     assert managed.is_on
 
-    managed._last_applied_attrs = None
+    _prepare_controlled_refresh(managed)
 
     al_turn_on_calls: list[dict[str, object]] = []
 
@@ -506,7 +524,7 @@ async def test_off_cancels_workaround_mid_sequence(
             return_value=(mock_loc, 0),
         ),
         patch(
-            "custom_components.adaptive_lighting_redux.light_workarounds._helpers.asyncio.sleep",
+            "custom_components.adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
             side_effect=_blocking_sleep,
         ),
         caplog.at_level(logging.WARNING),
@@ -516,7 +534,7 @@ async def test_off_cancels_workaround_mid_sequence(
             name="test_off_cancel_al_refresh",
         )
 
-        await sleep_entered.wait()
+        await _wait_for_barrier(sleep_entered, "off cancellation refresh")
 
         inflight = managed._inflight_task
         assert inflight is not None, "Inflight task must exist while sleeping"
@@ -605,7 +623,7 @@ async def test_external_manual_turn_on_cancels_workaround(
 
     assert managed.is_on
 
-    managed._last_applied_attrs = None
+    _prepare_controlled_refresh(managed)
 
     manual_events: list[ManualStateChanged] = []
     controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
@@ -625,7 +643,7 @@ async def test_external_manual_turn_on_cancels_workaround(
             return_value=(mock_loc, 0),
         ),
         patch(
-            "custom_components.adaptive_lighting_redux.light_workarounds._helpers.asyncio.sleep",
+            "custom_components.adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
             side_effect=_blocking_sleep,
         ),
         caplog.at_level(logging.WARNING),
@@ -635,7 +653,7 @@ async def test_external_manual_turn_on_cancels_workaround(
             name="test_ext_manual_al_refresh",
         )
 
-        await sleep_entered.wait()
+        await _wait_for_barrier(sleep_entered, "external manual cancellation refresh")
 
         assert managed._inflight_task is not None
         assert not managed._inflight_task.done()

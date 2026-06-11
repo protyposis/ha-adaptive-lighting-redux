@@ -40,6 +40,12 @@ def _entry(entry_id: str = "entry-1", title: str = "Test") -> MagicMock:
     return entry
 
 
+def _stub_write_state(entity: object) -> MagicMock:
+    write_state = MagicMock()
+    object.__setattr__(entity, "async_write_ha_state", write_state)
+    return write_state
+
+
 class TestALControllerSwitch:
     def _make(self, hass: MagicMock | None = None, entry_id: str = "entry-1") -> ControllerSwitch:
         h = hass or _hass()
@@ -67,7 +73,7 @@ class TestALControllerSwitch:
         entry.runtime_data = controller
         switch = ControllerSwitch(hass, entry)
         switch._hass = hass
-        switch.async_write_ha_state = MagicMock()
+        _stub_write_state(switch)
 
         await switch.async_turn_on()
 
@@ -82,7 +88,7 @@ class TestALControllerSwitch:
         entry.runtime_data = controller
         switch = ControllerSwitch(hass, entry)
         switch._hass = hass
-        switch.async_write_ha_state = MagicMock()
+        _stub_write_state(switch)
 
         await switch.async_turn_off()
 
@@ -97,7 +103,7 @@ class TestALControllerSwitch:
         entry.runtime_data = controller
         switch = ControllerSwitch(hass, entry)
         switch._hass = hass
-        switch.async_write_ha_state = MagicMock()
+        _stub_write_state(switch)
         switch.async_get_last_state = AsyncMock(return_value=SimpleNamespace(state="on"))
 
         await switch.async_added_to_hass()
@@ -112,7 +118,7 @@ class TestALControllerSwitch:
         entry.runtime_data = controller
         switch = ControllerSwitch(hass, entry)
         switch._hass = hass
-        switch.async_write_ha_state = MagicMock()
+        _stub_write_state(switch)
         switch.async_get_last_state = AsyncMock(return_value=SimpleNamespace(state="off"))
 
         await switch.async_added_to_hass()
@@ -127,7 +133,7 @@ class TestALControllerSwitch:
         entry.runtime_data = controller
         switch = ControllerSwitch(hass, entry)
         switch._hass = hass
-        switch.async_write_ha_state = MagicMock()
+        _stub_write_state(switch)
         switch.async_get_last_state = AsyncMock(return_value=None)
 
         await switch.async_added_to_hass()
@@ -162,7 +168,7 @@ class TestALLightSwitch:
         entry.runtime_data = controller
         switch = LightSwitch(hass=hass, entry=entry, subentry_id="sub-1", light_entity_id="light.test")
         switch._hass = hass
-        switch.async_write_ha_state = MagicMock()
+        _stub_write_state(switch)
 
         await switch.async_turn_on()
 
@@ -177,7 +183,7 @@ class TestALLightSwitch:
         entry.runtime_data = controller
         switch = LightSwitch(hass=hass, entry=entry, subentry_id="sub-1", light_entity_id="light.test")
         switch._hass = hass
-        switch.async_write_ha_state = MagicMock()
+        _stub_write_state(switch)
 
         await switch.async_turn_off()
 

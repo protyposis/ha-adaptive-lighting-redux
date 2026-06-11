@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Generator
 from typing import cast
+from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -27,6 +29,16 @@ def _as_hass_like(hass: HomeAssistant) -> _HassLike:
 
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+def no_mqtt_misc_timer() -> Generator[None]:
+    """Prevent the MQTT misc periodic timer — we only need discovered entities, not a live connection."""
+    with patch(
+        "homeassistant.components.mqtt.client.MQTT._async_start_misc_periodic",
+        lambda self: None,
+    ):
+        yield
 
 
 async def _discover_mqtt_json_light(

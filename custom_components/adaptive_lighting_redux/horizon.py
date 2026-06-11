@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import aiohttp
+import attr
 from astral import Observer
 from astral.sun import azimuth, elevation, sunrise, sunset
 
@@ -75,7 +76,7 @@ async def async_fetch_pvgis_horizon(
     """Fetch PVGIS terrain horizon data for one location (async)."""
 
     params = {"lat": latitude, "lon": longitude, "outputformat": "csv"}
-    timeout = aiohttp.ClientTimeout(total=timeout_seconds)
+    timeout = attr.evolve(aiohttp.ClientTimeout(), total=timeout_seconds)
 
     try:
         async with session.get(PVGIS_PRINTHORIZON_URL, params=params, timeout=timeout) as response:

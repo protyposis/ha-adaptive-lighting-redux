@@ -72,6 +72,12 @@ def _coerce_transition_or_none(value: object) -> float | None:
     return _coerce_transition(value)
 
 
+async def _async_sleep(delay: float) -> None:
+    # Test seam: patch this wrapper, not asyncio.sleep, because asyncio is a shared module
+    # and HA/pytest rely on the real global sleep for task draining and cleanup.
+    await asyncio.sleep(delay)
+
+
 async def apply_single(
     hass: _HassLike,
     entity_id: str,
@@ -103,7 +109,7 @@ async def apply_split(
         bri_call = {**base_no_t, **brightness_data, "transition": transition_value / 2}
         color_call = {**base_no_t, **color_data, "transition": transition_value / 2}
         await hass.services.async_call("light", "turn_on", bri_call, blocking=False)
-        await asyncio.sleep(transition_value / 2 + split_delay_ms / 1000)
+        await _async_sleep(transition_value / 2 + split_delay_ms / 1000)
         await hass.services.async_call("light", "turn_on", color_call, blocking=False)
         return
 
@@ -191,7 +197,7 @@ async def apply_two_step_turn_on(
     await hass.services.async_call("light", "turn_on", step1, blocking=False)
 
     if split_delay_ms > 0:
-        await asyncio.sleep(split_delay_ms / 1000)
+        await _async_sleep(split_delay_ms / 1000)
 
     step2: dict[str, object] = {"entity_id": entity_id, **passthrough_no_transition, **brightness_data}
     if transition_value is not None:
