@@ -294,7 +294,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             CONF_TURN_ON_TRANSITION, **({} if _turn_on_transition_val is None else {"default": _turn_on_transition_val})
         ): selector.NumberSelector(
             selector.NumberSelectorConfig(
-                min=0, max=100, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
+                min=0, max=100, step=0.1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
             )
         ),
     }
@@ -416,7 +416,7 @@ def _light_subentry_schema(
             default=d.get(CONF_OVERRIDE_TURN_ON_TRANSITION, vol.UNDEFINED),
         ): selector.NumberSelector(
             selector.NumberSelectorConfig(
-                min=0, max=100, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
+                min=0, max=100, step=0.1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
             )
         ),
     }

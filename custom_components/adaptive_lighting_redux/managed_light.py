@@ -71,7 +71,7 @@ class LightOverrides:
     min_brightness: int | None = None
     max_brightness: int | None = None
     adapt_mode: AdaptMode | None = None
-    turn_on_transition: int | None = None
+    turn_on_transition: float | None = None
     turn_on_transition_override: bool = False
 
     @classmethod
@@ -82,7 +82,7 @@ class LightOverrides:
             min_brightness=_optional_int(data.get(CONF_OVERRIDE_MIN_BRIGHTNESS)),
             max_brightness=_optional_int(data.get(CONF_OVERRIDE_MAX_BRIGHTNESS)),
             adapt_mode=coerce_override_adapt_mode(data.get(CONF_OVERRIDE_ADAPT_MODE)),
-            turn_on_transition=_optional_int(data.get(CONF_OVERRIDE_TURN_ON_TRANSITION)),
+            turn_on_transition=_optional_float(data.get(CONF_OVERRIDE_TURN_ON_TRANSITION)),
             turn_on_transition_override=bool(data.get(CONF_OVERRIDE_TURN_ON_TRANSITION_OVERRIDE, False)),
         )
 
@@ -222,7 +222,7 @@ class ManagedLight:
                 return False
         return True
 
-    def mark_transition(self, now: datetime, transition_s: int, safety_margin_s: int) -> None:
+    def mark_transition(self, now: datetime, transition_s: float, safety_margin_s: int) -> None:
         if transition_s <= 0:
             self._transition_until = None
             return
@@ -392,6 +392,19 @@ def _optional_int(value: object) -> int | None:
     if isinstance(value, (str, float)):
         try:
             return int(value)
+        except TypeError, ValueError:
+            return None
+    return None
+
+
+def _optional_float(value: object) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, float):
+        return value
+    if isinstance(value, (str, int)):
+        try:
+            return float(value)
         except TypeError, ValueError:
             return None
     return None

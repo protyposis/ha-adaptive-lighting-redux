@@ -116,7 +116,7 @@ _LIGHT_YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_OVERRIDE_MIN_BRIGHTNESS): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
         vol.Optional(CONF_OVERRIDE_MAX_BRIGHTNESS): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
         vol.Optional(CONF_OVERRIDE_ADAPT_MODE): vol.In([e.value for e in AdaptMode]),
-        vol.Optional(CONF_OVERRIDE_TURN_ON_TRANSITION): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional(CONF_OVERRIDE_TURN_ON_TRANSITION): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
     }
 )
 
@@ -153,7 +153,7 @@ _CONTROLLER_YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_WAKE_TIME): cv.time,
         vol.Optional(CONF_SLEEP_TIME): cv.time,
         vol.Optional(CONF_TRANSITION, default=DEFAULT_TRANSITION): vol.All(vol.Coerce(int), vol.Range(min=0, max=300)),
-        vol.Optional(CONF_TURN_ON_TRANSITION): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional(CONF_TURN_ON_TRANSITION): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
         vol.Optional(CONF_SLEEP_TRANSITION, default=DEFAULT_SLEEP_TRANSITION): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=300)
         ),

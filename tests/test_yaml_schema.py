@@ -228,6 +228,11 @@ def test_turn_on_transition_accepts_max() -> None:
     assert result[CONF_TURN_ON_TRANSITION] == 100
 
 
+def test_turn_on_transition_accepts_float() -> None:
+    result = _validate_controller_yaml({**_base(), CONF_TURN_ON_TRANSITION: 0.5})
+    assert result[CONF_TURN_ON_TRANSITION] == 0.5
+
+
 def test_turn_on_transition_rejects_negative() -> None:
     with pytest.raises(vol.Invalid):
         _CONTROLLER_YAML_SCHEMA({**_base(), CONF_TURN_ON_TRANSITION: -1})

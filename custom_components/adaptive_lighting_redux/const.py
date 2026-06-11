@@ -62,7 +62,7 @@ CONF_SUNRISE_OFFSET_MINUTES = "sunrise_offset_minutes"  # int, ±180
 CONF_SUNSET_EVENT = "sunset_event"  # SunEventId, anchor for evening
 CONF_SUNSET_OFFSET_MINUTES = "sunset_offset_minutes"  # int, ±180
 CONF_TRANSITION = "transition"  # int, seconds
-CONF_TURN_ON_TRANSITION = "turn_on_transition"  # int, seconds; optional, only for turn-on adaptation
+CONF_TURN_ON_TRANSITION = "turn_on_transition"  # float, seconds; optional, only for turn-on adaptation
 CONF_WAKE_TIME = "wake_time"
 CONF_WORKAROUND = "workaround"  # WorkaroundType enum
 

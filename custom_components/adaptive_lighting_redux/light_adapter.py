@@ -68,7 +68,7 @@ class LightAdapter:
         entity_id: str,
         patch: dict[str, object],
         *,
-        transition: int | None,
+        transition: float | None,
         was_off: bool,
         parent_context: Context | None = None,
     ) -> None:

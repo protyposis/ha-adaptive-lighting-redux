@@ -1070,7 +1070,7 @@ class Controller:
             return light.overrides.adapt_mode
         return coerce_adapt_mode(self.entry.options.get(CONF_ADAPT_MODE, DEFAULT_ADAPT_MODE))
 
-    def get_turn_on_transition(self, entity_id: str) -> int | None:
+    def get_turn_on_transition(self, entity_id: str) -> float | None:
         """Return effective turn-on transition for a light, or None if not configured."""
         light = self._lights.get(entity_id)
         if light is not None and light.overrides.turn_on_transition_override:
