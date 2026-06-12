@@ -486,12 +486,10 @@ class Controller:
                 return  # superseded — skip record_applied and mark_transition
             light.record_applied(decision.service_data)
             light.mark_transition(now, transition, TRANSITION_SAFETY_MARGIN_S)
+        elif not decision.has_changes:
+            _LOGGER.debug("skipping %s — nothing to adapt", entity_id)
         else:
-            _LOGGER.debug(
-                "skipping %s — no change or already applied (has_changes=%s)",
-                entity_id,
-                decision.has_changes,
-            )
+            _LOGGER.debug("skipping %s — values unchanged since last apply", entity_id)
 
     async def async_add_light(self, subentry: ConfigSubentry, refresh: bool = True) -> None:
         """Add a new light subentry at runtime."""
