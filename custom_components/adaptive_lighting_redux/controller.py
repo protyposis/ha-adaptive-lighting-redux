@@ -136,7 +136,7 @@ from .manual_control import ManualControlTracker, ServiceCallInfo
 from .services import _async_remove_controller, async_add_controller, async_unload_services
 from .sun_events import SunEventId
 from .sun_tracker import AdaptiveValues, CurveConfig, LightClamp, SolarEvents, SunTracker, clamp_adaptive_values
-from .switch import is_adaptation_enabled
+from .switch import is_adaptation_enabled, is_controller_enabled
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1129,7 +1129,15 @@ class Controller:
         self._current_interval_seconds = None
 
     def _update_timer(self) -> None:
-        if self._active_lights or self._adaptation_sensors_enabled:
+        # Stop the interval when nothing can use tick output. Active lights use
+        # it for periodic adaptation only while the controller is enabled;
+        # optional controller-level adaptation value sensors use it for
+        # AdaptiveValuesUpdated even when adaptation is disabled. Re-enabling
+        # adapts immediately in _on_controller_enabled_changed.
+        needs_timer = self._adaptation_sensors_enabled or (
+            bool(self._active_lights) and is_controller_enabled(self.hass, self.entry_id)
+        )
+        if needs_timer:
             self._start_timer()
         else:
             self._stop_timer()
@@ -1192,6 +1200,7 @@ class Controller:
         on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
         if on_entity_ids:
             self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))
+        self._update_timer()
 
     @callback
     def _on_registry_updated(self, _event: Event[Mapping[str, Any]]) -> None:

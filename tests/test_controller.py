@@ -56,6 +56,7 @@ from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
 from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues, SolarEvents, SunTracker
+from custom_components.adaptive_lighting_redux.switch import _CONTROLLER_ENABLED_KEY
 
 
 def make_hass() -> MagicMock:
@@ -725,6 +726,40 @@ def test_controller_config_updated_noop_when_timer_not_running() -> None:
 
     track.assert_not_called()
     assert controller._interval_unsubscriber is None
+
+
+def test_update_timer_stops_when_controller_disabled_without_adaptation_sensors() -> None:
+    hass = make_hass()
+    hass.data[DOMAIN] = {_CONTROLLER_ENABLED_KEY: {"entry-1": False}}
+    controller = Controller(hass, make_entry(options={CONF_INTERVAL: 90}))
+    controller._active_lights.add("light.test")
+    unsub = MagicMock()
+    controller._interval_unsubscriber = unsub
+    controller._current_interval_seconds = 90
+
+    controller._update_timer()
+
+    unsub.assert_called_once_with()
+    assert controller._interval_unsubscriber is None
+    assert controller._current_interval_seconds is None
+
+
+def test_update_timer_keeps_running_for_adaptation_sensors_when_controller_disabled() -> None:
+    hass = make_hass()
+    hass.data[DOMAIN] = {_CONTROLLER_ENABLED_KEY: {"entry-1": False}}
+    controller = Controller(hass, make_entry(options={CONF_INTERVAL: 90}))
+    controller._adaptation_sensors_enabled = True
+    unsub = MagicMock()
+
+    with patch(
+        "custom_components.adaptive_lighting_redux.controller.async_track_time_interval",
+        return_value=unsub,
+    ) as track:
+        controller._update_timer()
+
+    track.assert_called_once()
+    assert controller._interval_unsubscriber is unsub
+    assert controller._current_interval_seconds == 90
 
 
 def test_controller_enabled_changed_schedules_immediate_refresh_on_lights() -> None:
