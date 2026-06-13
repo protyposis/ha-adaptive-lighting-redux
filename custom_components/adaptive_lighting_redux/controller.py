@@ -110,6 +110,7 @@ from .dispatcher import (
     AdaptiveValuesUpdated,
     ConfigUpdated,
     ControllerConfigUpdated,
+    ControllerEnabledChanged,
     ControllerSuspensionChanged,
     ControllerTick,
     Dispatcher,
@@ -348,6 +349,9 @@ class Controller:
         )
         self._dispatcher_unsubs.append(
             self.dispatcher.subscribe_schedule_override_changed(self._on_schedule_override_changed)
+        )
+        self._dispatcher_unsubs.append(
+            self.dispatcher.subscribe(ControllerEnabledChanged, self._on_controller_enabled_changed)
         )
 
         # Invalidate the per-room CT clamp cache only when an HA registry actually
@@ -1177,6 +1181,17 @@ class Controller:
             self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))
         self._arm_schedule_timers()
         self.hass.async_create_task(self._async_try_resume())
+
+    def _on_controller_enabled_changed(self, _event: ControllerEnabledChanged) -> None:
+        """Schedule immediate refresh for currently-on lights when enable toggles.
+
+        The enable/disable filtering happens inside async_refresh via _is_enabled,
+        so a disable toggle becomes a no-op (all lights filtered out) while an
+        enable toggle adapts immediately with a zero transition override.
+        """
+        on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
+        if on_entity_ids:
+            self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))
 
     @callback
     def _on_registry_updated(self, _event: Event[Mapping[str, Any]]) -> None:

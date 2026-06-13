@@ -45,6 +45,7 @@ from custom_components.adaptive_lighting_redux.daylight_control import Brightnes
 from custom_components.adaptive_lighting_redux.dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
+    ControllerEnabledChanged,
     ControllerTick,
     ExternalTurnOnDetected,
     ManualStateChanged,
@@ -724,6 +725,28 @@ def test_controller_config_updated_noop_when_timer_not_running() -> None:
 
     track.assert_not_called()
     assert controller._interval_unsubscriber is None
+
+
+def test_controller_enabled_changed_schedules_immediate_refresh_on_lights() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test", is_on=True)
+    controller._lights["light.test"] = light
+    controller.async_refresh = AsyncMock()
+
+    controller._on_controller_enabled_changed(ControllerEnabledChanged())
+
+    controller.async_refresh.assert_called_once_with(["light.test"], transition_override=0)
+
+
+def test_controller_enabled_changed_skips_refresh_when_no_lights_on() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.test", is_on=False)
+    controller._lights["light.test"] = light
+    controller.async_refresh = AsyncMock()
+
+    controller._on_controller_enabled_changed(ControllerEnabledChanged())
+
+    controller.async_refresh.assert_not_called()
 
 
 def test_stop_timer_clears_current_interval() -> None:
