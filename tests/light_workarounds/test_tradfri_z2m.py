@@ -142,7 +142,7 @@ async def test_tradfri_z2m_initial_without_transition_uses_two_step() -> None:
         "light.ikea",
         {"brightness": 200, "color_temp_kelvin": 4000},
     )
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
 
     first = calls[0][0][2]
@@ -150,18 +150,12 @@ async def test_tradfri_z2m_initial_without_transition_uses_two_step() -> None:
         "entity_id": "light.ikea",
         "transition": 0,
         "brightness": 1,
-    }
-
-    second = calls[1][0][2]
-    assert second == {
-        "entity_id": "light.ikea",
-        "transition": 0,
         "color_temp_kelvin": 4000,
     }
 
-    third = calls[2][0][2]
-    assert third == {"entity_id": "light.ikea", "brightness": 200}
-    assert "transition" not in third
+    second = calls[1][0][2]
+    assert second == {"entity_id": "light.ikea", "brightness": 200}
+    assert "transition" not in second
 
 
 @pytest.mark.asyncio
@@ -173,7 +167,7 @@ async def test_tradfri_z2m_initial_two_step_when_transition_and_brightness() -> 
         "light.ikea",
         {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
     )
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
 
     first = calls[0][0][2]
@@ -181,17 +175,11 @@ async def test_tradfri_z2m_initial_two_step_when_transition_and_brightness() -> 
         "entity_id": "light.ikea",
         "transition": 0,
         "brightness": 1,
-    }
-
-    second = calls[1][0][2]
-    assert second == {
-        "entity_id": "light.ikea",
-        "transition": 0,
         "color_temp_kelvin": 4000,
     }
 
-    third = calls[2][0][2]
-    assert third == {"entity_id": "light.ikea", "transition": 10, "brightness": 200}
+    second = calls[1][0][2]
+    assert second == {"entity_id": "light.ikea", "transition": 10, "brightness": 200}
 
 
 @pytest.mark.asyncio
@@ -517,7 +505,7 @@ async def test_fallback_when_not_confirmed_immediately() -> None:
             {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
         )
 
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
 
     assert calls[0][0][0] == "light"
@@ -525,18 +513,11 @@ async def test_fallback_when_not_confirmed_immediately() -> None:
     light_data = calls[0][0][2]
     assert light_data["brightness"] == 1
     assert light_data["transition"] == 0
-    assert "color_temp_kelvin" not in light_data
+    assert "color_temp_kelvin" in light_data
 
     assert calls[1][0][0] == "light"
     assert calls[1][0][1] == "turn_on"
     light_data = calls[1][0][2]
-    assert light_data["color_temp_kelvin"] == 4000
-    assert light_data["transition"] == 0
-    assert "brightness" not in light_data
-
-    assert calls[2][0][0] == "light"
-    assert calls[2][0][1] == "turn_on"
-    light_data = calls[2][0][2]
     assert light_data["brightness"] == 200
     assert light_data["transition"] == 10
     assert "color_temp_kelvin" not in light_data
@@ -564,11 +545,10 @@ async def test_fallback_when_helper_returns_none() -> None:
             {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
         )
 
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
     assert calls[0][0][0] == "light"
     assert calls[1][0][0] == "light"
-    assert calls[2][0][0] == "light"
 
 
 @pytest.mark.asyncio
@@ -599,16 +579,13 @@ async def test_fallback_when_not_confirmed() -> None:
             {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
         )
 
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
 
     assert calls[0][0][0] == "light"
     assert calls[0][0][2]["brightness"] == 1
     assert calls[1][0][0] == "light"
-    assert "brightness" not in calls[1][0][2]
-    assert calls[1][0][2]["color_temp_kelvin"] == 4000
-    assert calls[2][0][0] == "light"
-    assert calls[2][0][2]["brightness"] == 200
+    assert calls[1][0][2]["brightness"] == 200
 
 
 @pytest.mark.asyncio
@@ -652,7 +629,7 @@ async def test_fallback_when_publish_raises() -> None:
             {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
         )
 
-    assert call_count == 4
+    assert call_count == 3
 
 
 @pytest.mark.asyncio

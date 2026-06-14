@@ -121,16 +121,16 @@ async def test_apply_two_step_turn_on_cancelled_during_sleep_one_call() -> None:
     hass = cast(_HassLike, FakeHass(services))
     task = asyncio.create_task(apply_two_step_turn_on(hass, "light.test", _service_data()))
 
-    await services.call_events[1].wait()
+    await services.call_events[0].wait()
     await asyncio.sleep(0)
     task.cancel()
 
     with pytest.raises(asyncio.CancelledError):
         await task
 
-    # Cancellation during the split-delay sleep happens after the low-brightness
-    # and target-color snaps, but before the final brightness ramp.
-    assert len(services.calls) == 2
+    # Known limitation: light is left at 1% brightness (precursor snap) when
+    # cancelled during the split-delay sleep — documented behavior, not a bug.
+    assert len(services.calls) == 1
     assert services.calls[0] == {
         "domain": "light",
         "service": "turn_on",
@@ -138,15 +138,6 @@ async def test_apply_two_step_turn_on_cancelled_during_sleep_one_call() -> None:
             "entity_id": "light.test",
             "transition": 0,
             "brightness": 1,
-        },
-        "blocking": False,
-    }
-    assert services.calls[1] == {
-        "domain": "light",
-        "service": "turn_on",
-        "data": {
-            "entity_id": "light.test",
-            "transition": 0,
             "color_temp_kelvin": 4000,
         },
         "blocking": False,
@@ -160,7 +151,7 @@ async def test_apply_two_step_turn_on_runs_to_completion() -> None:
 
     await apply_two_step_turn_on(hass, "light.test", _service_data())
 
-    assert len(services.calls) == 3
+    assert len(services.calls) == 2
     assert services.calls[0] == {
         "domain": "light",
         "service": "turn_on",
@@ -168,20 +159,11 @@ async def test_apply_two_step_turn_on_runs_to_completion() -> None:
             "entity_id": "light.test",
             "transition": 0,
             "brightness": 1,
-        },
-        "blocking": False,
-    }
-    assert services.calls[1] == {
-        "domain": "light",
-        "service": "turn_on",
-        "data": {
-            "entity_id": "light.test",
-            "transition": 0,
             "color_temp_kelvin": 4000,
         },
         "blocking": False,
     }
-    assert services.calls[2] == {
+    assert services.calls[1] == {
         "domain": "light",
         "service": "turn_on",
         "data": {

@@ -42,19 +42,15 @@ async def test_tradfri_canonical_initial_two_step_when_transition_and_brightness
         "light.ikea",
         {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
     )
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
     assert calls[0][0][2] == {
         "entity_id": "light.ikea",
         "transition": 0,
         "brightness": 1,
-    }
-    assert calls[1][0][2] == {
-        "entity_id": "light.ikea",
-        "transition": 0,
         "color_temp_kelvin": 4000,
     }
-    assert calls[2][0][2] == {"entity_id": "light.ikea", "transition": 10, "brightness": 200}
+    assert calls[1][0][2] == {"entity_id": "light.ikea", "transition": 10, "brightness": 200}
 
 
 @pytest.mark.asyncio
@@ -110,18 +106,14 @@ async def test_tradfri_canonical_initial_without_transition_uses_two_step() -> N
         "light.ikea",
         {"brightness": 200, "color_temp_kelvin": 4000},
     )
-    assert hass.services.async_call.call_count == 3
+    assert hass.services.async_call.call_count == 2
     calls = hass.services.async_call.call_args_list
     assert calls[0][0][2] == {
         "entity_id": "light.ikea",
         "transition": 0,
         "brightness": 1,
-    }
-    assert calls[1][0][2] == {
-        "entity_id": "light.ikea",
-        "transition": 0,
         "color_temp_kelvin": 4000,
     }
-    third = calls[2][0][2]
-    assert third == {"entity_id": "light.ikea", "brightness": 200}
-    assert "transition" not in third
+    second = calls[1][0][2]
+    assert second == {"entity_id": "light.ikea", "brightness": 200}
+    assert "transition" not in second
