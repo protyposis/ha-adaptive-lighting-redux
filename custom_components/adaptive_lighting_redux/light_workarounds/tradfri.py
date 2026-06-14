@@ -22,10 +22,10 @@ class TradfriWorkaround:
 
     Off-to-on handling:
     Off-to-on path with brightness and color in the patch uses the two-step
-    sequence in `apply_two_step_turn_on` — turn on at minimum brightness with the
-    target color (transition=0), then ramp brightness to the target. The light
-    appears to turn on directly at the desired color and fade in. A transition is
-    only used for brightness, which is safe to use.
+    sequence in `apply_two_step_turn_on` — turn on at minimum brightness, snap
+    the target color at that low brightness (transition=0), then ramp brightness
+    to the target. The light appears to turn on directly at the desired color and
+    fade in. A transition is only used for brightness, which is safe to use.
 
     The two-step sequence is skipped when the user explicitly requests
     transition=0 (no ramp desired), in which case brightness and color are

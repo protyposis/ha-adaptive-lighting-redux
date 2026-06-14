@@ -341,7 +341,7 @@ async def test_interceptor_respects_explicit_brightness_on_turn_on(
     assert light.manual.color_manual is False, "Color must not be marked manual when only brightness was specified"
 
 
-async def test_tradfri_turn_on_with_transition_emits_two_calls(
+async def test_tradfri_turn_on_with_transition_emits_three_calls(
     hass: HomeAssistant,
 ) -> None:
     bulb = DemoLight(
@@ -411,18 +411,22 @@ async def test_tradfri_turn_on_with_transition_emits_two_calls(
         )
         await hass.async_block_till_done()
 
-    assert len(captured) == 2, f"Expected 2 AL-context turn_on calls, got {len(captured)}: {captured}"
+    assert len(captured) == 3, f"Expected 3 AL-context turn_on calls, got {len(captured)}: {captured}"
 
-    first, second = captured
+    first, second, third = captured
 
     assert first.get("brightness") == 1
     assert first.get("transition") == 0
-    assert "color_temp_kelvin" in first
+    assert "color_temp_kelvin" not in first
 
-    assert second.get("transition") == 10
-    assert "brightness" in second
-    assert second.get("brightness") != 1
-    assert "color_temp_kelvin" not in second
+    assert second.get("transition") == 0
+    assert "brightness" not in second
+    assert "color_temp_kelvin" in second
+
+    assert third.get("transition") == 10
+    assert "brightness" in third
+    assert third.get("brightness") != 1
+    assert "color_temp_kelvin" not in third
 
 
 async def _setup_demo_ct_light_with_al(

@@ -142,21 +142,30 @@ async def apply_two_step_turn_on(
 
     The firmware bug: when receiving a single command that transitions both
     brightness and color, the bulb switches brightness instantly and transitions
-    only the color. The workaround turns the light on at minimum brightness with
-    the target color applied (transition=0), then transitions brightness up to
-    the target. The light appears to turn on directly at the desired color and
-    then fade in.
+    only the color. The workaround turns the light on at minimum brightness,
+    applies the target color at that low brightness, then transitions brightness
+    up to the target. The light appears to turn on directly at the desired color
+    and fade in.
 
     Alternative: split the transition into two half-duration commands (one for
     brightness, one for color) — same approach as upstream Adaptive Lighting's
     `separate_turn_on_commands`. Turning on directly at the right color feels
     more natural, so this helper uses the two-step approach instead.
 
-    Step 1 — minimum-brightness snap (`transition=0`, `brightness=1`) combined
-        with the target color. Issued only when both brightness and color are in
-        the patch.
-    Step 2 — brightness ramp to the target using the user-supplied transition
+    Step 1a — minimum-brightness snap (`transition=0`, `brightness=1`).
+    Step 1b — target-color snap (`transition=0`).
+    Step 2  — brightness ramp to the target using the user-supplied transition
         (or the firmware default if transition was omitted).
+
+    Step 1 is intentionally split into two HA service calls. Zigbee2MQTT turns a
+    combined brightness+color MQTT payload into multiple Zigbee commands and
+    processes brightness before color:
+    https://github.com/Koenkk/zigbee2mqtt/blob/fd8bafc81d03aa401f41eba5803a3dd1dd8092cd/lib/extension/publish.ts#L93
+    Rapid follow-up MQTT messages are not serialized atomically per device, so
+    the Step 2 brightness ramp can overtake Step 1's color command inside Z2M.
+    Splitting Step 1 prevents the later brightness ramp from being interleaved
+    ahead of the target color command, avoiding bulbs that visibly ramp at the
+    wrong color or get stuck at the minimum-brightness precursor.
 
     Partial-data fast paths (no two-step needed):
       - No color in the patch → single command with the target brightness and
@@ -168,8 +177,9 @@ async def apply_two_step_turn_on(
         workaround (the canonical Tradfri mode strips transitions on refresh)
         handles that elsewhere.
 
-    `split_delay_ms` inserts a small gap between the two calls in the two-step
-    case to give the Zigbee stack and firmware a moment to settle.
+    `split_delay_ms` inserts a small gap between the low-brightness/color snaps
+    and the brightness ramp to give the Zigbee stack and firmware a moment to
+    settle.
     """
     transition_value = _coerce_transition_or_none(service_data.get("transition"))
     passthrough_no_transition = {k: v for k, v in _passthrough(service_data).items() if k != "transition"}
@@ -188,14 +198,21 @@ async def apply_two_step_turn_on(
         await hass.services.async_call("light", "turn_on", single, blocking=False)
         return
 
-    step1 = {
+    brightness_snap = {
         "entity_id": entity_id,
         "transition": 0,
         "brightness": 1,
         **passthrough_no_transition,
+    }
+    await hass.services.async_call("light", "turn_on", brightness_snap, blocking=False)
+
+    color_snap = {
+        "entity_id": entity_id,
+        "transition": 0,
+        **passthrough_no_transition,
         **color_data,
     }
-    await hass.services.async_call("light", "turn_on", step1, blocking=False)
+    await hass.services.async_call("light", "turn_on", color_snap, blocking=False)
 
     if split_delay_ms > 0:
         await _async_sleep(split_delay_ms / 1000)
