@@ -38,6 +38,8 @@ class TradfriWorkaround:
 
     References:
     https://github.com/basnijholt/adaptive-lighting/pull/614
+    https://github.com/Koenkk/zigbee2mqtt/issues/1810
+    https://github.com/Koenkk/zigbee-herdsman-converters/blob/4d531ed7a510d26e9b52ab09b6e000eca27e2ff2/src/lib/utils.ts#L441-L451
     """
 
     workaround_type = WorkaroundType.TRADFRI

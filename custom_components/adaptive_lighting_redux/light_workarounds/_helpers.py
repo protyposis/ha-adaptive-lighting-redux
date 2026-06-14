@@ -98,6 +98,20 @@ async def apply_split(
     *,
     split_delay_ms: int = 50,
 ) -> None:
+    """Apply a light.turn_on command, splitting simultaneous brightness+color
+    transitions into two sequential half-duration calls,  so total wall time
+    stays ≈ T and the bulb processes each attribute independently.
+
+    This is useful for lights that do not support simultaneous transition of
+    brightness and color (e.g. IKEA Tradfri).
+
+    This is not at pleasing to the eye as a parallel transition, but better
+    than an ignored change or immediate change.
+
+    When only one attribute dimension is present, or transition is 0/absent,
+    a single light.turn_on call is issued with the original service_data
+    unchanged.
+    """
     brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
     color_data = _filter_keys(service_data, _COLOR_KEYS)
     passthrough = _passthrough(service_data)
@@ -113,20 +127,7 @@ async def apply_split(
         await hass.services.async_call("light", "turn_on", color_call, blocking=False)
         return
 
-    if brightness_data and color_data:
-        merged = {k: v for k, v in {**base, **brightness_data, **color_data}.items() if k != "transition"}
-        await hass.services.async_call("light", "turn_on", merged, blocking=False)
-        return
-
-    if brightness_data:
-        await hass.services.async_call("light", "turn_on", {**base, **brightness_data}, blocking=False)
-        return
-
-    if color_data:
-        await hass.services.async_call("light", "turn_on", {**base, **color_data}, blocking=False)
-        return
-
-    await hass.services.async_call("light", "turn_on", base, blocking=False)
+    await hass.services.async_call("light", "turn_on", {"entity_id": entity_id, **service_data}, blocking=False)
 
 
 async def apply_two_step_turn_on(

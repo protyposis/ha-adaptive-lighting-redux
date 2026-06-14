@@ -81,5 +81,5 @@ async def test_kajplats_refresh_collapses_when_T_zero() -> None:
     data = hass.services.async_call.call_args_list[0][0][2]
     assert data.get("brightness") == 200
     assert data.get("color_temp_kelvin") == 3000
-    assert "transition" not in data
+    assert data["transition"] == 0
     mock_sleep.assert_not_called()
