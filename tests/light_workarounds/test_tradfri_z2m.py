@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import homeassistant.helpers.entity_registry as er_mod
@@ -14,6 +15,15 @@ from adaptive_lighting_redux.light_workarounds.tradfri_z2m import (
 )
 
 from .helpers import make_hass
+
+
+@pytest.fixture
+def no_split_sleep() -> Iterator[None]:
+    with patch(
+        "adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
+        return_value=None,
+    ):
+        yield
 
 
 def _make_registry_with_sensor(light_entity_id: str, sensor_entity_id: str, device_id: str = "device_1") -> MagicMock:
@@ -131,55 +141,6 @@ async def test_tradfri_z2m_initial_no_optimization_when_no_brightness() -> None:
     data = hass.services.async_call.call_args_list[0][0][2]
     assert data["color_temp_kelvin"] == 4000
     assert data["transition"] == 10
-
-
-@pytest.mark.asyncio
-async def test_tradfri_z2m_initial_without_transition_uses_two_step() -> None:
-    hass = make_hass()
-    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
-    await plugin.async_apply_initial(
-        hass,
-        "light.ikea",
-        {"brightness": 200, "color_temp_kelvin": 4000},
-    )
-    assert hass.services.async_call.call_count == 2
-    calls = hass.services.async_call.call_args_list
-
-    first = calls[0][0][2]
-    assert first == {
-        "entity_id": "light.ikea",
-        "transition": 0,
-        "brightness": 1,
-        "color_temp_kelvin": 4000,
-    }
-
-    second = calls[1][0][2]
-    assert second == {"entity_id": "light.ikea", "brightness": 200}
-    assert "transition" not in second
-
-
-@pytest.mark.asyncio
-async def test_tradfri_z2m_initial_two_step_when_transition_and_brightness() -> None:
-    hass = make_hass()
-    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
-    await plugin.async_apply_initial(
-        hass,
-        "light.ikea",
-        {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
-    )
-    assert hass.services.async_call.call_count == 2
-    calls = hass.services.async_call.call_args_list
-
-    first = calls[0][0][2]
-    assert first == {
-        "entity_id": "light.ikea",
-        "transition": 0,
-        "brightness": 1,
-        "color_temp_kelvin": 4000,
-    }
-
-    second = calls[1][0][2]
-    assert second == {"entity_id": "light.ikea", "transition": 10, "brightness": 200}
 
 
 @pytest.mark.asyncio
@@ -432,12 +393,11 @@ async def test_optimized_path_when_execute_if_off_confirmed() -> None:
 
 @pytest.mark.asyncio
 async def test_optimized_path_does_not_call_super() -> None:
-    """The optimized path replaces (not extends) the base class two-step behavior.
+    """The optimized path replaces (not extends) the base class split behavior.
 
     Calling super().async_apply_initial in the optimized path would cause
     double commands: the optimized MQTT+brightness AND the base class
-    minimum-brightness snap + brightness ramp. This test guards against
-    that regression.
+    split brightness + color sequence. This test guards against that regression.
     """
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
@@ -478,7 +438,9 @@ async def test_optimized_path_does_not_call_super() -> None:
 
 
 @pytest.mark.asyncio
-async def test_fallback_when_not_confirmed_immediately() -> None:
+async def test_fallback_when_not_confirmed_immediately(
+    no_split_sleep: None,
+) -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     mqtt_cmd = MqttPublishCommand(
@@ -511,20 +473,22 @@ async def test_fallback_when_not_confirmed_immediately() -> None:
     assert calls[0][0][0] == "light"
     assert calls[0][0][1] == "turn_on"
     light_data = calls[0][0][2]
-    assert light_data["brightness"] == 1
-    assert light_data["transition"] == 0
-    assert "color_temp_kelvin" in light_data
+    assert light_data["brightness"] == 200
+    assert light_data["transition"] == 5
+    assert "color_temp_kelvin" not in light_data
 
     assert calls[1][0][0] == "light"
     assert calls[1][0][1] == "turn_on"
     light_data = calls[1][0][2]
-    assert light_data["brightness"] == 200
-    assert light_data["transition"] == 10
-    assert "color_temp_kelvin" not in light_data
+    assert light_data["color_temp_kelvin"] == 4000
+    assert light_data["transition"] == 5
+    assert "brightness" not in light_data
 
 
 @pytest.mark.asyncio
-async def test_fallback_when_helper_returns_none() -> None:
+async def test_fallback_when_helper_returns_none(
+    no_split_sleep: None,
+) -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
 
@@ -552,44 +516,9 @@ async def test_fallback_when_helper_returns_none() -> None:
 
 
 @pytest.mark.asyncio
-async def test_fallback_when_not_confirmed() -> None:
-    hass = make_hass()
-    plugin = TradfriZ2MWorkaround(split_delay_ms=0)
-    mqtt_cmd = MqttPublishCommand(
-        topic="zigbee2mqtt/light_ikea/set",
-        payload='{"color_temp": 4000}',
-        qos=0,
-        retain=False,
-    )
-
-    with (
-        patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
-            new_callable=AsyncMock,
-            return_value=mqtt_cmd,
-        ),
-        patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
-            return_value=False,
-        ),
-    ):
-        await plugin.async_apply_initial(
-            hass,
-            "light.ikea",
-            {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
-        )
-
-    assert hass.services.async_call.call_count == 2
-    calls = hass.services.async_call.call_args_list
-
-    assert calls[0][0][0] == "light"
-    assert calls[0][0][2]["brightness"] == 1
-    assert calls[1][0][0] == "light"
-    assert calls[1][0][2]["brightness"] == 200
-
-
-@pytest.mark.asyncio
-async def test_fallback_when_publish_raises() -> None:
+async def test_fallback_when_publish_raises(
+    no_split_sleep: None,
+) -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
     mqtt_cmd = MqttPublishCommand(

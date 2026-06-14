@@ -27,19 +27,19 @@ This is the recommended setting for almost all users. The adaptation inspects th
 
 ### IKEA Tradfri (`tradfri`)
 IKEA Tradfri firmware has two quirks: it cannot transition brightness and color in parallel (Zigbee bridges work around this by switching brightness instantly and only transitioning the color when a single command targets both), and it ignores commands while a color transition is in progress. In this mode:
-- The off-to-on path with both brightness and color uses a two-step sequence: turn the light on at minimum brightness with the target color (transition=0), then transition brightness up to the target. The light appears to turn on directly at the desired color and fade in. Only brightness is transitioned, which is safe.
+- The off-to-on path with both brightness and color splits the transition into two sequential `light.turn_on` commands (brightness first, then color), each with half the requested transition and a small safety delay between them. Total wall time stays approximately equal to the requested transition. This avoids the parallel-transition bug on bulbs where the minimum-brightness precursor used by other workarounds does not work correctly.
 - If the off-to-on patch contains only brightness or only color, a single command with the requested transition is enough — the parallel-transition bug needs both attributes present to fire.
-- When the user explicitly requests `transition=0` on turn-on, the two-step is skipped and brightness + color are set with one call.
+- When the user explicitly requests `transition=0` on turn-on, the split is skipped and brightness + color are set with one call.
 - Periodic refreshes (already-on adaptation) are applied instantly with `transition=0` so the firmware never enters the unresponsive color-transition state. This requires a short refresh rate to avoid visible stepping as the sun moves.
 
 Reference: [Adaptive Lighting PR #614](https://github.com/basnijholt/adaptive-lighting/pull/614).
 
 ### IKEA Tradfri (Zigbee2MQTT) (`tradfri_z2m`)
 Zigbee2MQTT version 2.4.0 and later includes an unfreeze fix that prevents Tradfri from ignoring commands during color transitions, so the workaround can be relaxed — color transitions are allowed, but brightness and color still must not transition together. This mode:
-- On the off-to-on path with both brightness and color, uses the same two-step sequence as canonical Tradfri (turn on at minimum brightness with the target color, then ramp brightness).
+- On the off-to-on path with both brightness and color, uses the same split sequence as canonical Tradfri (brightness then color, each with half the requested transition plus a small safety delay).
 - On periodic refresh, splits the update into two sequential commands (brightness then color), each with half the requested transition plus a small safety delay between them, so total wall time still matches the requested transition.
 
-For Zigbee2MQTT lights that have `color_options.execute_if_off` enabled, Adaptive Lighting Redux can take advantage of this setting to send the adaptive color temperature while the bulb is still off, then turn it on with brightness only. This produces a cleaner turn-on transition without visible color changes. To benefit from this optimization, you must enable `execute_if_off` in Zigbee2MQTT for each light. If the setting is not enabled, the standard two-step sequence is used instead. The Zigbee2MQTT color options sensor must be present for this feature.
+For Zigbee2MQTT lights that have `color_options.execute_if_off` enabled, Adaptive Lighting Redux can take advantage of this setting to send the adaptive color temperature while the bulb is still off, then turn it on with brightness only. This produces a cleaner turn-on transition without visible color changes. To benefit from this optimization, you must enable `execute_if_off` in Zigbee2MQTT for each light. If the setting is not enabled, the standard split sequence is used instead. The Zigbee2MQTT color options sensor must be present for this feature.
 
 References: [zigbee-herdsman-converters PR #9273](https://github.com/Koenkk/zigbee-herdsman-converters/pull/9273) · [zigbee2mqtt discussion #27325](https://github.com/Koenkk/zigbee2mqtt/discussions/27325).
 

@@ -396,9 +396,15 @@ async def test_tradfri_turn_on_with_transition_emits_two_calls(
 
     hass.bus.async_listen(EVENT_CALL_SERVICE, _capture)
 
-    with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_location, 0),
+    with (
+        patch(
+            "homeassistant.helpers.sun.get_astral_location",
+            return_value=(mock_location, 0),
+        ),
+        patch(
+            "custom_components.adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
+            return_value=None,
+        ),
     ):
         await hass.config_entries.async_setup(al_entry.entry_id)
         await hass.async_block_till_done()
@@ -415,14 +421,14 @@ async def test_tradfri_turn_on_with_transition_emits_two_calls(
 
     first, second = captured
 
-    assert first.get("brightness") == 1
-    assert first.get("transition") == 0
-    assert "color_temp_kelvin" in first
+    assert "brightness" in first
+    assert first.get("brightness") != 1
+    assert first.get("transition") == 5
+    assert "color_temp_kelvin" not in first
 
-    assert second.get("transition") == 10
-    assert "brightness" in second
-    assert second.get("brightness") != 1
-    assert "color_temp_kelvin" not in second
+    assert "color_temp_kelvin" in second
+    assert "brightness" not in second
+    assert second.get("transition") == 5
 
 
 async def _setup_demo_ct_light_with_al(

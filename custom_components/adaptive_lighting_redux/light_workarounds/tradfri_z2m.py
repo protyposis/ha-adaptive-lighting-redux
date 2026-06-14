@@ -120,15 +120,15 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
     to prevent the firmware limitation of unsupported parallel transitions.
 
     Off-to-on handling:
-    Inherits the canonical Tradfri two-step turn-on (minimum-brightness color
-    snap, then brightness ramp). The firmware still applies brightness instantly
-    when both attributes transition together, so the same workaround applies on
-    Z2M.
+    Inherits the canonical Tradfri split turn-on (brightness and color sent as
+    two sequential half-transition calls). The firmware still applies brightness
+    instantly when both attributes transition together, so the same workaround
+    applies on Z2M.
 
     When the Z2M color_options sensor reports execute_if_off=true, an optimized
     path is used: color is sent directly via MQTT while the bulb is still off,
     then brightness is applied with light.turn_on. This avoids the visible
-    minimum-brightness snap.
+    split-transition sequence.
 
     Refresh (on-to-on adaptation) handling:
     Sequential split-transition fix: when both brightness and color are present,

@@ -5,31 +5,30 @@ from ._helpers import (
     _coerce_transition_or_none,
     _HassLike,
     apply_single,
-    apply_two_step_turn_on,
+    apply_split,
 )
 
 
 class TradfriWorkaround:
     """
-    IKEA Tradfri canonical mode (no transitions). Tradfri lights cannot
-    transition brightness and color in parallel — when a single command
-    transitions both, the light switches brightness instantly and only
-    transitions the color (which is already an optimization built into
-    Zigbee bridges to work around firmware limitations). They also ignore
-    commands during color transitions.
-    This mode avoids color transitions and works with every Zigbee
-    bridge.
+    IKEA Tradfri canonical mode. Tradfri lights cannot transition brightness
+    and color in parallel — when a single command transitions both, the light
+    switches brightness instantly and only transitions the color (which is
+    already an optimization built into Zigbee bridges to work around firmware
+    limitations). They also ignore commands during color transitions.
+    This mode works with every Zigbee bridge.
 
     Off-to-on handling:
-    Off-to-on path with brightness and color in the patch uses the two-step
-    sequence in `apply_two_step_turn_on` — turn on at minimum brightness with the
-    target color (transition=0), then ramp brightness to the target. The light
-    appears to turn on directly at the desired color and fade in. A transition is
-    only used for brightness, which is safe to use.
+    Off-to-on path with both brightness and color in the patch uses the split
+    sequence in `apply_split` — brightness and color are sent as two sequential
+    `light.turn_on` calls, each with half the requested transition and a small
+    safety delay between them, so total wall time stays approximately equal to
+    the requested transition. This avoids the parallel-transition bug on bulbs
+    where the two-step minimum-brightness precursor does not work correctly.
 
-    The two-step sequence is skipped when the user explicitly requests
-    transition=0 (no ramp desired), in which case brightness and color are
-    directly set with one call.
+    The split sequence is skipped when only brightness or only color is present,
+    or when the user explicitly requests transition=0 (no ramp desired), in
+    which case a single `light.turn_on` call is issued.
 
     Refresh (on-to-on adaptation) handling:
     Adaptations for lights already on are applied instantly with transition=0
@@ -60,7 +59,7 @@ class TradfriWorkaround:
             await apply_single(hass, entity_id, service_data)
             return
 
-        await apply_two_step_turn_on(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
+        await apply_split(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
 
     async def async_apply_refresh(
         self,
