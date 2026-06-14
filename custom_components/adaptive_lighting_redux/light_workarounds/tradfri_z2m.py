@@ -158,13 +158,13 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
 
         has_both = bool(brightness_data and color_data)
         instant = transition_value == 0
-        confirmed = False
+        use_color_execute_if_off = False
         mqtt_cmd: MqttPublishCommand | None = None
         took_optimized = False
 
         if has_both and not instant:
-            confirmed = _is_color_execute_if_off_confirmed(hass, entity_id)
-            if confirmed:
+            use_color_execute_if_off = _is_color_execute_if_off_confirmed(hass, entity_id)
+            if use_color_execute_if_off:
                 try:
                     mqtt_cmd = await build_color_only_mqtt_command(hass, entity_id, color_data)
                 except asyncio.CancelledError:
@@ -184,12 +184,12 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
                         pass
 
         _LOGGER.debug(
-            "Turn-on %s: brightness=%s color=%s transition=%s execute_if_off=%s mqtt=%s → %s",
+            "Turn-on %s: brightness=%s color=%s transition=%s color_execute_if_off=%s mqtt=%s → %s",
             entity_id,
             bool(brightness_data),
             bool(color_data),
             transition_value,
-            confirmed,
+            use_color_execute_if_off,
             "built" if mqtt_cmd else "none",
             "optimized" if took_optimized else "fallback",
         )
