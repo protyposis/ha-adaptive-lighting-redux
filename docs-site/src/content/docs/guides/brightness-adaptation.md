@@ -11,7 +11,7 @@ Open **Settings → Devices & Services → Adaptive Lighting Redux → \<control
 
 | Option | Default | Description |
 |---|---|---|
-| **Minimum brightness** (`min_brightness`) | `1 %` | The lowest brightness the adaptation will set (at night). |
+| **Minimum brightness** (`min_brightness`) | `15 %` | The lowest brightness the adaptation will set (at night). |
 | **Maximum brightness** (`max_brightness`) | `100 %` | The highest brightness the adaptation will set (at midday). |
 
 ## Curve shape

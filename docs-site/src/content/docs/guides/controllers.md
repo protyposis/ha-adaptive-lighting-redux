@@ -48,7 +48,7 @@ Controls how bright your lights get throughout the day. See [Brightness adaptati
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| **Minimum brightness** (`min_brightness`) | int | `1` | Lowest brightness set at night. |
+| **Minimum brightness** (`min_brightness`) | int | `15` | Lowest brightness set at night. |
 | **Maximum brightness** (`max_brightness`) | int | `100` | Highest brightness set at midday. |
 
 ## Color adaptation
@@ -115,7 +115,7 @@ evening_ramp_min: "1:00:00"
 evening_ramp_max: "4:00:00"
 
 # Brightness adaptation
-min_brightness: 1
+min_brightness: 15
 max_brightness: 100
 
 # Color adaptation
