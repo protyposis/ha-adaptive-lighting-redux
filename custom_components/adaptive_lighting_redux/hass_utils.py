@@ -53,8 +53,8 @@ def setup_service_call_interceptor(
     registered: dict[str, dict[str, _HAServiceEntry]] = hass.services._services  # type: ignore[attr-defined]
     domain_services = registered.get(domain)
     if domain_services is None or service not in domain_services:
-        _LOGGER.warning(
-            "setup_service_call_interceptor: %s.%s not registered, skipping",
+        _LOGGER.debug(
+            "setup_service_call_interceptor: %s.%s not registered, deferring",
             domain,
             service,
         )
