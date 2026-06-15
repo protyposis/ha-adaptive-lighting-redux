@@ -406,25 +406,14 @@ Current audit: see [`docs/audits/threading-audit.md`](docs/audits/threading-audi
 
 ## Commit Style
 
-Use **semantic commits** in English:
-
-```
-type(optional-scope): short description
-```
-
-Common types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `style`, `perf`
-
-Examples from this repo:
-- `feat: auto-select light control workaround by default`
-- `fix(diagnostics): handle simulated entries and missing runtime_data`
-- `feat(sun-events): add chronological event tuples for dropdown ordering`
-- `fix(tests): update controller tests for AUTO workaround default`
+Use conventional commits.
 
 Rules:
 - Lowercase subject, no trailing period.
 - Use scope in parentheses when the change is limited to a subsystem (e.g. `tests`, `config-flow`, `sensor`, `sun-events`).
 - Keep subject ≤ 72 characters.
 - Multiple unrelated changes → multiple commits, one per logical unit.
+- Focus the message on why and user value, not what.
 
 ## Reference: Original Adaptive Lighting Repository
 
