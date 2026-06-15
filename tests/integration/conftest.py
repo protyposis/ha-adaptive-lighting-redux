@@ -1,7 +1,12 @@
 from __future__ import annotations
 
-import pytest
+from collections.abc import AsyncIterator
 
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+
+from custom_components.adaptive_lighting_redux.const import DOMAIN, ENTRY_TYPE_SIMULATED
 from custom_components.adaptive_lighting_redux.horizon import HorizonRequestError
 
 pytest_plugins = ["pytest_homeassistant_custom_component"]
@@ -20,3 +25,16 @@ def block_pvgis_horizon_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "custom_components.adaptive_lighting_redux.horizon_cache.async_fetch_pvgis_horizon", raise_unavailable
     )
+
+
+@pytest.fixture(autouse=True)
+async def unload_al_entries(hass: HomeAssistant) -> AsyncIterator[None]:
+    yield
+    await hass.async_block_till_done()
+    for entry in list(hass.config_entries.async_entries(DOMAIN)):
+        if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
+            continue
+        if entry.state != ConfigEntryState.LOADED:
+            continue
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
