@@ -164,6 +164,10 @@ ADAPTATION_SENSOR_SUFFIXES: tuple[str, str] = (
     ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX,
 )
 
+# Shared adaptive values are recomputed once per bucket to avoid redundant
+# work for rapid turn-ons and the duplicate compute on every tick.
+_ADAPTIVE_VALUES_CACHE_BUCKET_SECONDS = 5
+
 
 @dataclass(frozen=True, slots=True)
 class RuntimeOptions:
@@ -218,6 +222,7 @@ class Controller:
         self._sun_position_cache: (
             tuple[tuple[datetime, SolarEvents | None, DaylightWindow | None], float | None] | None
         ) = None
+        self._shared_adaptive_values_cache: tuple[datetime, AdaptiveValues | None] | None = None
         self._tz_cache: ZoneInfo | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
 
@@ -254,6 +259,7 @@ class Controller:
         if self._suspended is True:
             return
         self._suspended = True
+        self._invalidate_shared_adaptive_values_cache()
         _LOGGER.info("Adaptive lighting suspended: solar geometry unavailable")
         if self._interval_unsubscriber is not None:
             self._interval_unsubscriber()
@@ -265,6 +271,7 @@ class Controller:
         if self._suspended is False:
             return
         self._suspended = False
+        self._invalidate_shared_adaptive_values_cache()
         _LOGGER.info("Adaptive lighting resumed: solar geometry available")
         interval_seconds = int(self.entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         self._current_interval_seconds = interval_seconds
@@ -317,6 +324,23 @@ class Controller:
             await self._enter_suspension()
             return None
         return shared_values
+
+    def _shared_adaptive_values_cache_bucket(self, now: datetime) -> datetime:
+        bucket = _ADAPTIVE_VALUES_CACHE_BUCKET_SECONDS
+        seconds = (now.second // bucket) * bucket
+        return now.replace(second=seconds, microsecond=0)
+
+    async def _async_get_shared_adaptive_values(self, now: datetime, runtime: RuntimeOptions) -> AdaptiveValues | None:
+        bucket = self._shared_adaptive_values_cache_bucket(now)
+        cached = self._shared_adaptive_values_cache
+        if cached is not None and cached[0] == bucket:
+            return cached[1]
+        shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
+        self._shared_adaptive_values_cache = (bucket, shared_values)
+        return shared_values
+
+    def _invalidate_shared_adaptive_values_cache(self) -> None:
+        self._shared_adaptive_values_cache = None
 
     @property
     def managed_entity_ids(self) -> list[str]:
@@ -386,6 +410,17 @@ class Controller:
     async def async_setup_post_platforms(self) -> None:
         if self._refresh_adaptation_sensors_enabled():
             self._update_timer()
+        await self._async_seed_adaptive_values()
+
+    async def _async_seed_adaptive_values(self) -> None:
+        if self._solar_events is None and self._daylight_window_user is None:
+            return
+        now = dt_util.utcnow()
+        runtime = self._snapshot_runtime_options()
+        shared_values = await self._async_get_shared_adaptive_values(now, runtime)
+        if shared_values is None:
+            return
+        self.dispatcher.dispatch(AdaptiveValuesUpdated(entity_id=self.entry.entry_id, adaptive_values=shared_values))
 
     async def async_unload(self) -> None:
         await asyncio.gather(
@@ -427,7 +462,7 @@ class Controller:
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
         transition = transition_override if transition_override is not None else runtime.transition
-        shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
+        shared_values = await self._async_get_shared_adaptive_values(now, runtime)
 
         targets = entity_ids or self.managed_entity_ids
         for entity_id in targets:
@@ -823,6 +858,7 @@ class Controller:
 
     async def _async_refresh_solar_events(self) -> None:
         """Recompute solar events and daylight windows for today, then schedule next midnight refresh."""
+        self._invalidate_shared_adaptive_values_cache()
         try:
             location, _elevation = sun_helper.get_astral_location(self.hass)
         except ValueError:
@@ -973,7 +1009,7 @@ class Controller:
         # 60 s is well below the resolution of the brightness/CT curves.
         now_ts = now.timestamp()
         cached = self._sun_elevation_cache
-        if cached is not None and now_ts - cached[0] < 60.0:
+        if cached is not None and abs(now_ts - cached[0]) < 60.0:
             return cached[1]
         location, _elevation = sun_helper.get_astral_location(self.hass)
         observer = location.observer
@@ -989,7 +1025,7 @@ class Controller:
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
         light = self._lights.get(entity_id)
-        shared = await self._async_compute_shared_adaptive_values(now, runtime)
+        shared = await self._async_get_shared_adaptive_values(now, runtime)
         if light is None:
             return shared
         if shared is None:
@@ -1179,6 +1215,7 @@ class Controller:
         self._invalidate_runtime_options_cache()
         self._invalidate_configured_schedule_times_cache()
         self._invalidate_room_clamp_cache()
+        self._invalidate_shared_adaptive_values_cache()
         self.hass.async_create_task(self._async_refresh_solar_events())
         new_interval = int(new_options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         if self._interval_unsubscriber is not None and new_interval != self._current_interval_seconds:
@@ -1271,6 +1308,7 @@ class Controller:
         return None
 
     def _on_schedule_override_changed(self, _event: ScheduleOverrideChanged) -> None:
+        self._invalidate_shared_adaptive_values_cache()
         self.hass.async_create_task(self._async_refresh_solar_events())
         on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
         if on_entity_ids:
@@ -1324,7 +1362,7 @@ class Controller:
         if light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
             return
-        shared_values = await self._async_compute_shared_adaptive_values(tick.now, runtime)
+        shared_values = await self._async_get_shared_adaptive_values(tick.now, runtime)
         if shared_values is None:
             return
         await self._async_apply_light(
@@ -1345,7 +1383,7 @@ class Controller:
 
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
-        shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
+        shared_values = await self._async_get_shared_adaptive_values(now, runtime)
         if shared_values is None:
             return None
         adaptive_values = clamp_adaptive_values(
@@ -1400,7 +1438,7 @@ class Controller:
 
         async def _fire() -> None:
             runtime = self._snapshot_runtime_options()
-            shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
+            shared_values = await self._async_get_shared_adaptive_values(now, runtime)
             if shared_values is None:
                 return
             self.dispatcher.dispatch(

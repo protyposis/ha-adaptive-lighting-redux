@@ -1484,6 +1484,40 @@ async def test_helper_returns_values_when_geometry_present() -> None:
 
 
 @pytest.mark.asyncio
+async def test_shared_adaptive_values_cache_reuses_value_within_bucket() -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._solar_events = make_solar_events()
+    controller._daylight_window_user = None
+    now = datetime(2024, 6, 21, 12, 0, 0, tzinfo=UTC)
+
+    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=45.0)) as mock_elevation:
+        first = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+        second = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+
+    assert first is not None
+    assert first is second
+    assert mock_elevation.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_shared_adaptive_values_cache_recomputes_after_invalidation() -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._solar_events = make_solar_events()
+    controller._daylight_window_user = None
+    now = datetime(2024, 6, 21, 12, 0, 0, tzinfo=UTC)
+
+    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=45.0)) as mock_elevation:
+        first = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+        controller._invalidate_shared_adaptive_values_cache()
+        second = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+
+    assert first is not None
+    assert second is not None
+    assert first is not second
+    assert mock_elevation.await_count == 2
+
+
+@pytest.mark.asyncio
 async def test_enter_suspension_is_idempotent(caplog: pytest.LogCaptureFixture) -> None:
     controller = Controller(make_hass(), make_entry())
     assert controller._suspended is False

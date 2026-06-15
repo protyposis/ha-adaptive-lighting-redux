@@ -139,7 +139,39 @@ async def test_adaptation_sensor_publishes_tick_value_when_enabled(
     await hass.async_block_till_done()
 
     controller = entry_with_light.runtime_data
+    brightness_state = hass.states.get(brightness_id)
+    color_state = hass.states.get(color_id)
+    assert brightness_state is not None
+    assert color_state is not None
+    assert int(brightness_state.state) > 0
+    assert int(color_state.state) >= DEFAULT_MIN_COLOR_TEMP
+
     controller._async_handle_interval(dt_util.utcnow())
+    await hass.async_block_till_done()
+
+    brightness_state = hass.states.get(brightness_id)
+    color_state = hass.states.get(color_id)
+    assert brightness_state is not None
+    assert color_state is not None
+    assert int(brightness_state.state) > 0
+    assert int(color_state.state) >= DEFAULT_MIN_COLOR_TEMP
+
+
+async def test_adaptation_sensors_seeded_at_startup(hass: HomeAssistant, entry_with_light: MockConfigEntry) -> None:
+    with patch("homeassistant.helpers.sun.get_astral_location"):
+        await hass.config_entries.async_setup(entry_with_light.entry_id)
+        await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    entry_id = entry_with_light.entry_id
+    brightness_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_adaptation_brightness")
+    color_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_adaptation_color_temperature")
+    assert brightness_id is not None
+    assert color_id is not None
+
+    registry.async_update_entity(brightness_id, disabled_by=None)
+    registry.async_update_entity(color_id, disabled_by=None)
+    await hass.config_entries.async_reload(entry_with_light.entry_id)
     await hass.async_block_till_done()
 
     brightness_state = hass.states.get(brightness_id)
@@ -179,6 +211,7 @@ async def test_adaptation_sensor_uses_controller_computed_values(
         "_async_compute_shared_adaptive_values",
         AsyncMock(side_effect=computed),
     ):
+        controller._invalidate_shared_adaptive_values_cache()
         controller._async_handle_interval(dt_util.utcnow())
         await hass.async_block_till_done()
         brightness_state = hass.states.get(brightness_id)
@@ -188,6 +221,7 @@ async def test_adaptation_sensor_uses_controller_computed_values(
         assert brightness_state.state == "12"
         assert color_state.state == "3100"
 
+        controller._invalidate_shared_adaptive_values_cache()
         controller._async_handle_interval(dt_util.utcnow())
         await hass.async_block_till_done()
         brightness_state = hass.states.get(brightness_id)
