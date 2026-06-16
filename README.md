@@ -24,10 +24,13 @@ Home Assistant custom integration that automatically adjusts the brightness and 
 
 ### HACS (recommended)
 
-1. HACS → menu → **Custom repositories**.
-2. Add `https://github.com/protyposis/adaptive-lighting-redux` with category **Integration**.
-3. Search for **Adaptive Lighting Redux** and install.
-4. Restart Home Assistant.
+[![Open HACS repository on My Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=protyposis&repository=ha-adaptive-lighting-redux&category=integration)
+[![Add integration to My Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=adaptive_lighting_redux)
+
+1. Click **Open HACS repository** to add this custom repository to HACS.
+2. Search for **Adaptive Lighting Redux** in HACS and install it.
+3. Restart Home Assistant.
+4. Click **Add integration** to start setup.
 
 ### Manual
 
