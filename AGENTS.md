@@ -24,6 +24,8 @@ scripts/test-unit                            # unit tests
 scripts/test-integration                     # integration tests
 ```
 
+Environment activation: source `scripts/env` before running Python/uv commands directly (e.g., `source scripts/env && python ...` or `source scripts/env && uv run ...`). Do not invoke `uv` directly.
+
 Documentation rule: user-visible behavior, semantics, entities, services, or configuration changes require the matching published page under `docs-site/src/content/docs/`. Internal notes go under `docs/`, never `docs-site/`.
 
 ## Core Operating Contract
