@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import asyncio
 import inspect
 import logging
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from typing import Literal, Protocol
 
 from homeassistant.core import (
@@ -13,7 +12,6 @@ from homeassistant.core import (
     ServiceResponse,
 )
 from homeassistant.helpers.typing import VolSchemaType
-from homeassistant.util.read_only_dict import ReadOnlyDict
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,7 +20,9 @@ type InterceptResult = Literal["pass", "suppress"]
 INTERCEPT_PASS: InterceptResult = "pass"
 INTERCEPT_SUPPRESS: InterceptResult = "suppress"
 
-InterceptFunc = Callable[[ServiceCall, dict[str, object]], Awaitable[InterceptResult | None] | InterceptResult | None]
+InterceptFunc = Callable[
+    [ServiceCall, Mapping[str, object]], Awaitable[InterceptResult | None] | InterceptResult | None
+]
 
 _ServiceFunc = Callable[
     [ServiceCall],
@@ -78,16 +78,11 @@ def setup_service_call_interceptor(
             _sync_target(call)
 
     async def _proxy(call: ServiceCall) -> None:
-        data: dict[str, object] = dict(call.data)
-        params = data.get("params")
-        if isinstance(params, dict):
-            data["params"] = dict(params)
-        result = intercept_func(call, data)
-        if asyncio.iscoroutine(result):
+        result = intercept_func(call, call.data)
+        if inspect.isawaitable(result):
             result = await result
         if result == INTERCEPT_SUPPRESS:
             return
-        call.data = ReadOnlyDict(data)
         await _invoke_original(call)
 
     hass.services.async_register(domain, service, _proxy, original_schema)

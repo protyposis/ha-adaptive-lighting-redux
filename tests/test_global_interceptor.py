@@ -123,10 +123,12 @@ async def test_single_managed_leaf_no_group_mutates_in_place_with_adaptive_patch
     result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
 
     assert result == INTERCEPT_PASS
-    assert data == {
+    assert data == {"entity_id": "light.kitchen", "params": {"brightness": 50}}
+    assert call.data == {
         "entity_id": "light.kitchen",
         "params": {"brightness": 200, "color_temp_kelvin": 4000},
     }
+    assert call.data is not data
     light.reset_manual.assert_not_called()
     light.mark_manual.assert_called_once_with(brightness=True, color=False)
     controller.async_compute_adaptive_patch.assert_awaited_once_with("light.kitchen")
@@ -375,10 +377,12 @@ async def test_single_managed_leaf_preserves_explicit_user_transition(
     result = await integration._async_intercept_light_service(hass, "turn_on", call, data)
 
     assert result == INTERCEPT_PASS
-    assert data == {
+    assert data == {"entity_id": "light.kitchen", "params": {"brightness": 50, "transition": 5}}
+    assert call.data == {
         "entity_id": "light.kitchen",
         "params": {"brightness": 200, "color_temp_kelvin": 4000, "transition": 5},
     }
+    assert call.data is not data
 
 
 @pytest.mark.asyncio

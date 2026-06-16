@@ -91,6 +91,30 @@ async def test_interceptor_returning_pass_calls_original_target_with_mutated_dat
     assert called == [{"entity_id": "light.test", "foo": "bar"}]
 
 
+async def test_interceptor_returning_pass_preserves_original_data_object() -> None:
+    seen_data: list[dict[str, object]] = []
+
+    def original_target(call: _Call) -> None:
+        seen_data.append(call.data)
+
+    hass = _FakeHass(original_target)
+
+    def intercept(call: _Call, data: dict[str, object]) -> object | None:
+        assert data is call.data
+        return INTERCEPT_PASS
+
+    setup_service_call_interceptor(hass, "light", "turn_on", intercept)
+    proxy = hass.services._services["light"]["turn_on"].job.target
+
+    original_data = {"entity_id": "light.foreign", "params": {"brightness": 10}}
+    call = SimpleNamespace(data=original_data)
+
+    await proxy(call)
+
+    assert seen_data == [original_data]
+    assert call.data is original_data
+
+
 async def test_interceptor_returning_none_calls_original_target_with_mutated_data() -> None:
     called: list[dict[str, object]] = []
 

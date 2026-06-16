@@ -22,6 +22,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.util import dt as dt_util
+from homeassistant.util.read_only_dict import ReadOnlyDict
 
 from .const import COLOR_ATTRS, DOMAIN, TRANSITION_SAFETY_MARGIN_S, WorkaroundType
 from .context import is_alx_context, make_alx_context
@@ -195,7 +196,7 @@ async def _async_intercept_light_service(
     hass: HomeAssistant,
     service: str,
     call: ServiceCall,
-    data: dict[str, object],
+    data: Mapping[str, object],
 ) -> InterceptResult:
     """Globally intercept light.turn_on and light.toggle calls."""
     context_id = call.context.id if call.context else ""
@@ -263,7 +264,8 @@ async def _async_intercept_light_service(
         )
         plugin_type = controller.light_controller.get_workaround_type(entity_id)
         if plugin_type == WorkaroundType.NONE:
-            params = _mutable_service_data(data)
+            mutable_data = _mutable_call_data(call, data)
+            params = _mutable_service_data(mutable_data)
             params.update(patch)
             if effective_transition is not None:
                 params["transition"] = effective_transition
@@ -405,9 +407,9 @@ def _entity_ids_from_value(value: object) -> list[str]:
     return []
 
 
-def _params_dict(data: Mapping[str, object]) -> dict[str, object]:
+def _params_dict(data: Mapping[str, object]) -> Mapping[str, object]:
     params = data.get("params")
-    if isinstance(params, dict):
+    if isinstance(params, Mapping):
         return params
     return {}
 
@@ -417,6 +419,15 @@ def _mutable_service_data(data: dict[str, object]) -> dict[str, object]:
     if isinstance(params, dict):
         return params
     return data
+
+
+def _mutable_call_data(call: ServiceCall, data: Mapping[str, object]) -> dict[str, object]:
+    mutable_data = dict(data)
+    params = mutable_data.get("params")
+    if isinstance(params, Mapping):
+        mutable_data["params"] = dict(params)
+    call.data = ReadOnlyDict(mutable_data)
+    return mutable_data
 
 
 def _manual_attr_flags(data: Mapping[str, object]) -> tuple[bool, bool]:
