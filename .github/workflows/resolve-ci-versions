@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.request
+from collections.abc import Mapping
+
+PYTEST_PACKAGE = "pytest-homeassistant-custom-component"
+PYTEST_PYPI_URL = f"https://pypi.org/pypi/{PYTEST_PACKAGE}"
+HA_CORE_RAW_URL = "https://raw.githubusercontent.com/home-assistant/core"
+HA_PIN_PATTERN = re.compile(r"^homeassistant==(\d{4}\.\d+\.\d+)$")
+STABLE_VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--label", required=True)
+    parser.add_argument("--ha-version", default="")
+    parser.add_argument("--pytest-ha-version", default="")
+    return parser.parse_args()
+
+
+def fetch_text(url: str) -> str:
+    with urllib.request.urlopen(url, timeout=30) as response:
+        return response.read().decode().strip()
+
+
+def fetch_mapping(url: str) -> Mapping[str, object]:
+    data = json.loads(fetch_text(url))
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected JSON object from {url}")
+    return data
+
+
+def version_key(version: str) -> list[int]:
+    return [int(part) for part in version.split(".")]
+
+
+def stable_pytest_versions() -> list[str]:
+    pypi = fetch_mapping(f"{PYTEST_PYPI_URL}/json")
+    releases = pypi.get("releases")
+    if not isinstance(releases, dict):
+        raise ValueError("PyPI response is missing releases")
+    versions = [version for version in releases if isinstance(version, str) and STABLE_VERSION_PATTERN.match(version)]
+    versions.sort(key=version_key, reverse=True)
+    return versions
+
+
+def pinned_ha_version(pytest_version: str) -> str:
+    data = fetch_mapping(f"{PYTEST_PYPI_URL}/{pytest_version}/json")
+    info = data.get("info")
+    if not isinstance(info, dict):
+        return ""
+    requirements = info.get("requires_dist")
+    if not isinstance(requirements, list):
+        return ""
+    for requirement in requirements:
+        if not isinstance(requirement, str):
+            continue
+        match = HA_PIN_PATTERN.match(requirement)
+        if match:
+            return match.group(1)
+    return ""
+
+
+def resolve_from_pytest_version(pytest_version: str) -> tuple[str, str]:
+    ha_version = pinned_ha_version(pytest_version)
+    if not ha_version:
+        raise ValueError(f"{PYTEST_PACKAGE} {pytest_version} does not pin Home Assistant")
+    return ha_version, pytest_version
+
+
+def resolve_from_selector(selector: str) -> tuple[str, str]:
+    versions = stable_pytest_versions()
+    latest_minor: tuple[int, int] | None = None
+
+    for pytest_version in versions:
+        pinned = pinned_ha_version(pytest_version)
+        if not pinned:
+            continue
+
+        minor = tuple(version_key(pinned)[:2])
+        if latest_minor is None:
+            latest_minor = minor
+            if selector == "latest_stable":
+                return pinned, pytest_version
+            if selector == "dev":
+                return "dev", pytest_version
+
+        if selector == "previous_stable" and minor != latest_minor:
+            return pinned, pytest_version
+
+        if selector == pinned:
+            return pinned, pytest_version
+
+    raise ValueError(f"Unsupported Home Assistant selector: {selector}")
+
+
+def python_version_for(ha_version: str) -> str:
+    ref = "dev" if ha_version == "dev" else ha_version
+    return fetch_text(f"{HA_CORE_RAW_URL}/{ref}/.python-version")
+
+
+def append_line(path: str | None, line: str) -> None:
+    if not path:
+        return
+    with open(path, "a") as output_file:
+        print(line, file=output_file)
+
+
+def main() -> int:
+    args = parse_args()
+    try:
+        if args.pytest_ha_version:
+            ha_version, pytest_version = resolve_from_pytest_version(args.pytest_ha_version)
+        else:
+            ha_version, pytest_version = resolve_from_selector(args.ha_version)
+        python_version = python_version_for(ha_version)
+    except (OSError, ValueError) as err:
+        print(f"Failed to resolve versions for {args.label}: {err}", file=sys.stderr)
+        return 1
+
+    github_output = os.environ.get("GITHUB_OUTPUT")
+    append_line(github_output, f"ha-version={ha_version}")
+    append_line(github_output, f"pytest-ha-version={pytest_version}")
+    append_line(github_output, f"python-version={python_version}")
+    append_line(os.environ.get("GITHUB_ENV"), f"UV_PYTHON={python_version}")
+
+    print(f"{args.label}: HA {ha_version}, pytest-ha-cc {pytest_version}, Python {python_version}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

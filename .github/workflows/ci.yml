@@ -14,45 +14,29 @@ concurrency:
 
 jobs:
   checks:
-    name: "HA ${{ matrix.ha-version }} (Python ${{ matrix.python-version }})"
+    name: "HA ${{ matrix.ha-label }}"
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Oldest supported release (from hacs.json "homeassistant": "2026.3.0").
+          # Oldest supported release (from hacs.json).
           # pytest-homeassistant-custom-component 0.13.317 is the first build that
           # targets the 2026.3.x series (pins homeassistant==2026.3.1).
-          - ha-label: oldest
-            ha-version: "2026.3.1"
-            python-version: "3.14.2"
+          - ha-label: oldest supported release (2026.3.1)
             pytest-ha-version: "0.13.317"
-
-          # Previous stable release.
-          - ha-label: previous
-            ha-version: "2026.5.1"
-            python-version: "3.14.2"
-            pytest-ha-version: "0.13.330"
-
-          # Current stable release.
-          - ha-label: latest
-            ha-version: "2026.6.2"
-            python-version: "3.14.5"
-            pytest-ha-version: "0.13.338"
-
-          # HA dev branch — allowed to fail; it gives early warning, not a gate.
-          # The Python version is read from HA core's .python-version at runtime.
-          - ha-label: dev
-            ha-version: "dev"
-            python-version: "dev"
-            pytest-ha-version: "0.13.338"
+          - ha-label: previous stable release
+            ha-version: previous_stable
+          - ha-label: latest stable release
+            ha-version: latest_stable
+          - ha-label: development branch
+            ha-version: dev
             continue-on-error: true
 
     continue-on-error: ${{ matrix.continue-on-error || false }}
 
     env:
-      UV_PYTHON: ${{ matrix.python-version }}
       UV_PROJECT_ENVIRONMENT: .venv
       # Prevent uv run from re-syncing the venv to match uv.lock.
       # CI installs a specific pytest-homeassistant-custom-component version
@@ -72,19 +56,15 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Determine Python version for HA dev
-        if: matrix.ha-version == 'dev'
-        run: |
-          set -euo pipefail
-          python_version=$(curl -fsSL https://raw.githubusercontent.com/home-assistant/core/dev/.python-version)
-          if [ -z "${python_version}" ]; then
-            echo "Failed to fetch .python-version from HA core dev" >&2
-            exit 1
-          fi
-          echo "UV_PYTHON=${python_version}" >> "${GITHUB_ENV}"
-          echo "HA dev requires Python ${python_version}"
+      - name: Resolve versions
+        id: resolve
+        run: >-
+          python3 .github/workflows/resolve-ci-versions
+          --label "${{ matrix.ha-label }}"
+          --ha-version "${{ matrix.ha-version || '' }}"
+          --pytest-ha-version "${{ matrix.pytest-ha-version || '' }}"
 
-      - name: Install Python ${{ matrix.python-version }}
+      - name: Install Python ${{ steps.resolve.outputs.python-version }}
         run: uv python install "${UV_PYTHON}"
 
       - name: Create virtualenv
@@ -95,15 +75,15 @@ jobs:
       - name: Install dev tools
         run: uv sync --only-group dev --no-install-package pytest-homeassistant-custom-component
 
-      - name: Install pytest-homeassistant-custom-component ${{ matrix.pytest-ha-version }} (stable)
+      - name: Install pytest-homeassistant-custom-component ${{ steps.resolve.outputs.pytest-ha-version }} (stable)
         if: matrix.ha-version != 'dev'
-        run: uv pip install --force-reinstall "pytest-homeassistant-custom-component==${{ matrix.pytest-ha-version }}"
+        run: uv pip install --force-reinstall "pytest-homeassistant-custom-component==${{ steps.resolve.outputs.pytest-ha-version }}"
 
       # For the dev slot: install pytest-ha fixtures without its pinned HA, then
       # layer the live dev branch of HA core on top.
       - name: Install pytest-homeassistant-custom-component (dev, no-deps)
         if: matrix.ha-version == 'dev'
-        run: uv pip install --force-reinstall --no-deps "pytest-homeassistant-custom-component==${{ matrix.pytest-ha-version }}"
+        run: uv pip install --force-reinstall --no-deps "pytest-homeassistant-custom-component==${{ steps.resolve.outputs.pytest-ha-version }}"
 
       - name: Install HA from dev branch (dev slot)
         if: matrix.ha-version == 'dev'
