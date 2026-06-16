@@ -28,7 +28,8 @@ def block_pvgis_horizon_requests(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-async def unload_al_entries(hass: HomeAssistant) -> AsyncIterator[None]:
+async def unload_al_entries(hass: HomeAssistant, request: pytest.FixtureRequest) -> AsyncIterator[None]:
+    request.getfixturevalue("verify_cleanup")
     yield
     await hass.async_block_till_done()
     for entry in list(hass.config_entries.async_entries(DOMAIN)):
