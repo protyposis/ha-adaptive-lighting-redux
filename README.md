@@ -104,7 +104,3 @@ Layered: pure Python modules (`adaptation_engine`, `sun_tracker`, `manual_contro
 ## Contributing
 
 Issues and pull requests welcome at <https://github.com/protyposis/ha-adaptive-lighting-redux>.
-
-## License
-
-See repository.
