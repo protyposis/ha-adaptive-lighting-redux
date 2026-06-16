@@ -1,11 +1,13 @@
 name: CI
 # Runs lint, type check, format validation, and full test suite against multiple
-# Home Assistant versions on every push to main and every pull request.
+# Home Assistant versions on every push to main, every pull request, and daily.
 
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 concurrency:
