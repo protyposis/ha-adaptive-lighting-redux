@@ -604,6 +604,7 @@ class Controller:
         )
         self.light_controller.set_workaround(entity_id, workaround)
 
+        self._invalidate_room_clamp_cache()
         self.dispatcher.dispatch(ConfigUpdated(entity_id=entity_id))
 
     async def async_set_manual_control(self, entity_ids: list[str], manual_control: bool) -> None:

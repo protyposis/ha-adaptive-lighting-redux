@@ -219,6 +219,34 @@ def test_handle_state_changed_no_capability_change_when_attrs_stable() -> None:
     assert result.capabilities_changed is False
 
 
+def test_handle_state_changed_ignores_non_capability_attribute_churn() -> None:
+    light = _light()
+    light.handle_state_changed(
+        "on",
+        None,
+        {
+            "supported_color_modes": ["color_temp"],
+            "min_color_temp_kelvin": 2000,
+            "max_color_temp_kelvin": 6500,
+            "brightness": 100,
+        },
+    )
+
+    result = light.handle_state_changed(
+        "on",
+        "on",
+        {
+            "supported_color_modes": ["color_temp"],
+            "min_color_temp_kelvin": 2000,
+            "max_color_temp_kelvin": 6500,
+            "brightness": 200,
+            "friendly_name": "Renamed light",
+        },
+    )
+
+    assert result.capabilities_changed is False
+
+
 def test_handle_state_changed_reports_capability_change_when_attrs_change() -> None:
     light = _light()
     light.handle_state_changed(

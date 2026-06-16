@@ -931,6 +931,7 @@ async def test_async_update_light_rebuilds_overrides_and_dispatches() -> None:
     received: list[ConfigUpdated] = []
     controller.dispatcher.subscribe(ConfigUpdated, received.append)
     controller.light_controller.set_workaround = MagicMock()
+    controller._invalidate_room_clamp_cache = MagicMock()
 
     subentry = SimpleNamespace(
         subentry_id="subentry:light.test",
@@ -949,6 +950,7 @@ async def test_async_update_light_rebuilds_overrides_and_dispatches() -> None:
     assert light.overrides.max_brightness == 75
     assert light.workaround == WorkaroundType.TRADFRI
     controller.light_controller.set_workaround.assert_called_once_with("light.test", WorkaroundType.TRADFRI)
+    controller._invalidate_room_clamp_cache.assert_called_once_with()
     assert received == [ConfigUpdated(entity_id="light.test")]
 
 
@@ -963,6 +965,7 @@ async def test_async_update_light_noop_when_unchanged() -> None:
     received: list[ConfigUpdated] = []
     controller.dispatcher.subscribe(ConfigUpdated, received.append)
     controller.light_controller.set_workaround = MagicMock()
+    controller._invalidate_room_clamp_cache = MagicMock()
 
     subentry = SimpleNamespace(
         subentry_id="subentry:light.test",
@@ -977,6 +980,7 @@ async def test_async_update_light_noop_when_unchanged() -> None:
     await controller.async_update_light(subentry)
 
     controller.light_controller.set_workaround.assert_not_called()
+    controller._invalidate_room_clamp_cache.assert_not_called()
     assert received == []
 
 
