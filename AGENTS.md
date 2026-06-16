@@ -127,6 +127,17 @@ Details: [`docs/agent/dev-instance.md`](docs/agent/dev-instance.md).
   test -f /tmp/ha_agent_started && echo "I started HA" || echo "HA was already running"
   ```
 
+## Docs Preview Contract
+
+- Use `npm --prefix docs-site run dev -- --host` to start the docs dev server exposed to the host for review.
+- Run it in the background so the shell stays usable:
+
+  ```bash
+  nohup npm --prefix docs-site run dev -- --host > /tmp/docs-server.log 2>&1 &
+  ```
+
+- The site is available at `http://<host>:4321/ha-adaptive-lighting-redux/`.
+
 ## Python and Pyright Exceptions
 
 Details: [`docs/agent/pyright-exceptions.md`](docs/agent/pyright-exceptions.md).
