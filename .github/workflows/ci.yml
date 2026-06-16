@@ -42,9 +42,10 @@ jobs:
             pytest-ha-version: "0.13.338"
 
           # HA dev branch — allowed to fail; it gives early warning, not a gate.
+          # The Python version is read from HA core's .python-version at runtime.
           - ha-label: dev
             ha-version: "dev"
-            python-version: "3.14.5"
+            python-version: "dev"
             pytest-ha-version: "0.13.338"
             continue-on-error: true
 
@@ -71,8 +72,20 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Determine Python version for HA dev
+        if: matrix.ha-version == 'dev'
+        run: |
+          set -euo pipefail
+          python_version=$(curl -fsSL https://raw.githubusercontent.com/home-assistant/core/dev/.python-version)
+          if [ -z "${python_version}" ]; then
+            echo "Failed to fetch .python-version from HA core dev" >&2
+            exit 1
+          fi
+          echo "UV_PYTHON=${python_version}" >> "${GITHUB_ENV}"
+          echo "HA dev requires Python ${python_version}"
+
       - name: Install Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
+        run: uv python install "${UV_PYTHON}"
 
       - name: Create virtualenv
         run: uv venv .venv
