@@ -1,10 +1,12 @@
-# Monthly stable release: first and third Monday if main CI is green and
+# Monthly stable release: first and third Monday after main CI passes and
 # python-semantic-release finds version-worthy commits. Deploys docs to gh-pages.
 name: Release (stable)
 
 on:
-  schedule:
-    - cron: "0 6 * * 1"
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -53,42 +55,12 @@ jobs:
             fi
           fi
 
-  verify-ci:
-    name: Verify CI on main
-    needs: check-schedule
-    if: needs.check-schedule.outputs.proceed == 'true'
-    runs-on: ubuntu-latest
-    outputs:
-      verified: ${{ steps.check.outputs.verified }}
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    steps:
-      - name: Check latest CI run on main
-        id: check
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          MAIN_SHA=$(gh api "repos/${{ github.repository }}/git/ref/heads/main" -q .object.sha)
-          echo "main HEAD: $MAIN_SHA"
-
-          RUN=$(gh run list --branch main --workflow ci.yml --status completed \
-            --limit 1 --json headSha,conclusion -q '.[0]')
-          RUN_SHA=$(echo "$RUN" | jq -r '.headSha')
-          CONCLUSION=$(echo "$RUN" | jq -r '.conclusion')
-
-          echo "Latest CI run SHA: $RUN_SHA, conclusion: $CONCLUSION"
-
-          if [ "$RUN_SHA" = "$MAIN_SHA" ] && [ "$CONCLUSION" = "success" ]; then
-            echo "verified=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "verified=false" >> "$GITHUB_OUTPUT"
-          fi
-
   release:
     name: Release
-    needs: [check-schedule, verify-ci]
-    if: needs.verify-ci.outputs.verified == 'true'
+    needs: [check-schedule]
+    if: >-
+      needs.check-schedule.outputs.proceed == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     outputs:
       released: ${{ steps.release.outputs.released }}
