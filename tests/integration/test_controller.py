@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.config_entries import ConfigSubentry
-from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_ON, STATE_ON
+from homeassistant.const import ATTR_ENTITY_ID, EVENT_HOMEASSISTANT_STOP, SERVICE_TURN_ON, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -402,3 +402,19 @@ async def test_manual_state_event_dispatched_on_set_manual_control(hass: HomeAss
     await hass.async_block_till_done()
 
     assert [e.entity_id for e in events] == [light_entity_id]
+
+
+async def test_controller_cancels_timers_on_hass_stop(hass: HomeAssistant) -> None:
+    entry, _ = await _setup_integration(
+        hass,
+        [_make_demo_light("coord_stop", "Coord Stop")],
+    )
+    controller = entry.runtime_data
+
+    assert controller._midnight_unsub is not None
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+
+    assert controller._midnight_unsub is None
+    assert controller._interval_unsubscriber is None
+    assert not controller._schedule_timer_unsubs

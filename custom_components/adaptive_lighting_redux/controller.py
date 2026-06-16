@@ -17,7 +17,7 @@ from astral.sun import noon as astral_noon
 from astral.sun import sunrise as astral_sunrise
 from astral.sun import sunset as astral_sunset
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STARTED
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -398,6 +398,7 @@ class Controller:
             self.hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, self._on_core_config_update)
         )
         self._dispatcher_unsubs.append(self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STARTED, self._on_hass_started))
+        self._dispatcher_unsubs.append(self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, self._on_hass_stopped))
 
         async_add_controller(self.hass, self)
 
@@ -429,15 +430,7 @@ class Controller:
         )
         _LOGGER.debug("Drained inflight tasks on %d managed lights during unload", len(self._lights))
 
-        self._stop_timer()
-
-        if self._midnight_unsub is not None:
-            self._midnight_unsub()
-            self._midnight_unsub = None
-
-        for unsub in self._schedule_timer_unsubs:
-            unsub()
-        self._schedule_timer_unsubs.clear()
+        self._cancel_timers()
 
         self._clear_owned_light_owners(list(self._lights))
 
@@ -846,6 +839,20 @@ class Controller:
     @callback
     def _on_hass_started(self, _event: Event[Mapping[str, Any]]) -> None:
         self.hass.async_create_task(self._async_try_resume())
+
+    @callback
+    def _on_hass_stopped(self, _event: Event[Mapping[str, Any]]) -> None:
+        self._cancel_timers()
+
+    def _cancel_timers(self) -> None:
+        """Cancel interval, midnight refresh, and schedule timers."""
+        self._stop_timer()
+        if self._midnight_unsub is not None:
+            self._midnight_unsub()
+            self._midnight_unsub = None
+        for unsub in self._schedule_timer_unsubs:
+            unsub()
+        self._schedule_timer_unsubs.clear()
 
     def _is_enabled(self, entity_id: str) -> bool:
         subentry_id = self._subentry_ids.get(entity_id, "")
