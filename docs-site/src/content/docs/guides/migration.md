@@ -1,11 +1,11 @@
 ---
 title: Migrating from Adaptive Lighting
-description: How Adaptive Lighting Redux differs from the upstream integration.
+description: How Adaptive Lighting Redux differs from the original Adaptive Lighting integration.
 ---
 
-Adaptive Lighting Redux is a from-scratch rewrite. It is **not** a drop-in replacement for the original [`hacs-community/adaptive-lighting`](https://github.com/basnijholt/adaptive-lighting) integration. There is no automated migration path; the configuration model is different and the entity ids do not match.
+Adaptive Lighting Redux is a from-scratch alternative. It is **not** a drop-in replacement for the original [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) integration. There is no automated migration path; the configuration model is different and the entity ids do not match.
 
-If the upstream integration works for you, there is no urgent reason to switch. Redux exists for users who hit one of these problems:
+If the original Adaptive Lighting integration works for you, there is no urgent reason to switch. Redux exists for users who hit one of these problems:
 
 - Visible "two-step" turn-on (light comes on at last value, then snaps to adaptive value).
 - Heavy CPU/event-loop load with many lights.
@@ -13,7 +13,7 @@ If the upstream integration works for you, there is no urgent reason to switch. 
 
 ## Side-by-side concept map
 
-| Upstream Adaptive Lighting | Adaptive Lighting Redux |
+| Original Adaptive Lighting | Adaptive Lighting Redux |
 |---|---|
 | One config entry per "switch group" of lights | One config entry per **controller** (global settings) plus one config **subentry** per light |
 | Lights configured via YAML or the options flow | Lights added via the controller device page → **Add light** |
@@ -29,10 +29,10 @@ If the upstream integration works for you, there is no urgent reason to switch. 
 
 ## Recommended migration
 
-1. Install Adaptive Lighting Redux alongside the upstream integration. They do not conflict at the integration level.
-2. For each upstream switch group, create one Redux controller with equivalent settings. See [Controllers](/ha-adaptive-lighting-redux/guides/controllers/) for every option.
+1. Install Adaptive Lighting Redux alongside the original Adaptive Lighting integration. They do not conflict at the integration level.
+2. For each original Adaptive Lighting switch group, create one Redux controller with equivalent settings. See [Controllers](/ha-adaptive-lighting-redux/guides/controllers/) for every option.
 3. For each light in that group, attach it to the new controller via **Add light**. Do **not** attach it to two integrations simultaneously — both will fight over `light.turn_on`.
-4. Disable or remove the upstream entry for that light group.
+4. Disable or remove the original Adaptive Lighting entry for that light group.
 5. Repeat per group.
 
 Move automations off the old `switch.adaptive_lighting_*` entities to the new `switch.alx_*` entities. The `set_manual_control` service signature is similar but takes `controller_id` (a config-entry id) rather than `entity_id` of the master switch.

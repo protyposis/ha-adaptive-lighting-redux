@@ -71,7 +71,8 @@ A new stable release is published twice a month, on the **1st and 3rd Monday**, 
 | [Services](https://protyposis.github.io/ha-adaptive-lighting-redux/reference/services/) | `set_manual_control` reference |
 | [Sensors & switches](https://protyposis.github.io/ha-adaptive-lighting-redux/reference/sensors-switches/) | Adaptation status sensor and toggles |
 | [Debugging](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/debugging/) | Logs, diagnostics, common issues |
-| [Migration](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/migration/) | Coming from upstream Adaptive Lighting |
+| [Comparison](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/comparison/) | Side-by-side comparison with the original Adaptive Lighting integration |
+| [Migration](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/migration/) | Coming from the original Adaptive Lighting integration |
 | [Removal](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/removal/) | Clean uninstall |
 | [Privacy](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/privacy/) | Data handling and external requests |
 
