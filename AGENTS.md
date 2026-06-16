@@ -147,7 +147,6 @@ Unsafe or uncertain sync APIs such as `hass.bus.listen` and `track_state_change`
 
 Details: [`docs/agent/historical-notes.md`](docs/agent/historical-notes.md).
 
-- Temporary wart: `controller.py:1394` dispatches `ManualStateChanged` on every state change to trigger sensor redraws. Planned cleanup is moving `sensor.py:226` to subscribe to `LightStateChanged`, then removing the misleading dispatch.
 - Original Adaptive Lighting (`basnijholt/adaptive-lighting`) is useful for implementation research, not architecture. This rewrite follows the layered contracts above.
 
 ## Commit Style

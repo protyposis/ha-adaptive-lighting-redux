@@ -1494,9 +1494,6 @@ class Controller:
 
         self._update_timer()
 
-        if new_state_str != old_state_str:
-            self.dispatcher.dispatch(ManualStateChanged(entity_id=entity_id, transition=ManualTransition.REFRESH))
-
         self.dispatcher.dispatch(LightStateChanged(entity_id=entity_id))
 
         context_id = event.context.id if event.context else ""

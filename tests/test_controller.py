@@ -48,6 +48,7 @@ from custom_components.adaptive_lighting_redux.dispatcher import (
     ControllerEnabledChanged,
     ControllerTick,
     ExternalTurnOnDetected,
+    LightStateChanged,
     ManualStateChanged,
     ManualTransition,
 )
@@ -1742,13 +1743,15 @@ async def test_set_manual_control_publishes_refresh_when_idempotent() -> None:
     assert manual_events[0].transition == ManualTransition.REFRESH
 
 
-def test_state_change_publishes_refresh() -> None:
+def test_state_change_publishes_light_state_changed() -> None:
     hass = make_hass()
     controller = Controller(hass, make_entry())
     light = make_managed_light("light.test", is_on=False)
     controller._lights["light.test"] = light
     manual_events: list[ManualStateChanged] = []
+    light_events: list[LightStateChanged] = []
     controller.dispatcher.subscribe(ManualStateChanged, manual_events.append)
+    controller.dispatcher.subscribe(LightStateChanged, light_events.append)
 
     event = SimpleNamespace(
         data={
@@ -1760,7 +1763,8 @@ def test_state_change_publishes_refresh() -> None:
     )
     controller._async_handle_state_change(event)
 
-    assert any(e.transition == ManualTransition.REFRESH for e in manual_events)
+    assert light_events == [LightStateChanged(entity_id="light.test")]
+    assert manual_events == []
 
 
 def test_external_turn_on_classified_manual_publishes_activated() -> None:
