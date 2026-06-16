@@ -34,7 +34,7 @@ The initial baseline tag `v0.1.0` was created manually when the automated workfl
 
 ## Install manually
 
-1. Download the latest release from the [GitHub repository](https://github.com/protyposis/adaptive-lighting-redux).
+1. Download the latest release from the [GitHub repository](https://github.com/protyposis/ha-adaptive-lighting-redux).
 2. Copy the `custom_components/adaptive_lighting_redux/` folder into your Home Assistant configuration directory (so the path on disk becomes `<config>/custom_components/adaptive_lighting_redux/`).
 3. **Restart Home Assistant**.
 

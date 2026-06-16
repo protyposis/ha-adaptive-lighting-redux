@@ -5,7 +5,7 @@
 
 Home Assistant custom integration that automatically adjusts the brightness and color temperature of your lights to follow the sun — cool and bright by day, warm and dim at night.
 
-> **Full documentation:** **<https://protyposis.github.io/adaptive-lighting-redux/>**
+> **Full documentation:** **<https://protyposis.github.io/ha-adaptive-lighting-redux/>**
 
 ## Features
 
@@ -43,7 +43,7 @@ Home Assistant custom integration that automatically adjusts the brightness and 
 2. Add lights to the controller via the **Add light** button on its device page.
 3. Toggle the **Sleep mode** switch entity to override with the warmest/dimmest values.
 
-See the [Setup guide](https://protyposis.github.io/adaptive-lighting-redux/guides/setup/) for the full walkthrough.
+See the [Setup guide](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/setup/) for the full walkthrough.
 
 ## Requirements
 
@@ -59,21 +59,21 @@ A new stable release is published twice a month, on the **1st and 3rd Monday**, 
 
 | Page | What it covers |
 |---|---|
-| [Installation](https://protyposis.github.io/adaptive-lighting-redux/guides/installation/) | HACS and manual install paths |
-| [Setup](https://protyposis.github.io/adaptive-lighting-redux/guides/setup/) | Controller and light walkthrough |
-| [Controllers](https://protyposis.github.io/adaptive-lighting-redux/guides/controllers/) | Every controller-level option |
-| [Light customization](https://protyposis.github.io/adaptive-lighting-redux/guides/light-customization/) | Per-light overrides and control modes |
-| [Light groups](https://protyposis.github.io/adaptive-lighting-redux/guides/light-groups/) | Auto-split behavior and cross-controller groups |
-| [Solar events](https://protyposis.github.io/adaptive-lighting-redux/guides/solar-events/) | All 18 anchors, fallback chains, horizon |
-| [Brightness curve](https://protyposis.github.io/adaptive-lighting-redux/guides/visualizations/) | Curve shape and worked examples |
-| [Manual control](https://protyposis.github.io/adaptive-lighting-redux/guides/manual-control/) | How overrides are detected and reset |
-| [Sleep mode](https://protyposis.github.io/adaptive-lighting-redux/guides/sleep-mode/) | Per-light sleep flag and the controller switch |
-| [Services](https://protyposis.github.io/adaptive-lighting-redux/reference/services/) | `set_manual_control` reference |
-| [Sensors & switches](https://protyposis.github.io/adaptive-lighting-redux/reference/sensors-switches/) | Adaptation status sensor and toggles |
-| [Debugging](https://protyposis.github.io/adaptive-lighting-redux/guides/debugging/) | Logs, diagnostics, common issues |
-| [Migration](https://protyposis.github.io/adaptive-lighting-redux/guides/migration/) | Coming from upstream Adaptive Lighting |
-| [Removal](https://protyposis.github.io/adaptive-lighting-redux/guides/removal/) | Clean uninstall |
-| [Privacy](https://protyposis.github.io/adaptive-lighting-redux/guides/privacy/) | Data handling and external requests |
+| [Installation](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/installation/) | HACS and manual install paths |
+| [Setup](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/setup/) | Controller and light walkthrough |
+| [Controllers](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/controllers/) | Every controller-level option |
+| [Light customization](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/light-customization/) | Per-light overrides and control modes |
+| [Light groups](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/light-groups/) | Auto-split behavior and cross-controller groups |
+| [Solar events](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/solar-events/) | All 18 anchors, fallback chains, horizon |
+| [Brightness curve](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/visualizations/) | Curve shape and worked examples |
+| [Manual control](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/manual-control/) | How overrides are detected and reset |
+| [Sleep mode](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/sleep-mode/) | Per-light sleep flag and the controller switch |
+| [Services](https://protyposis.github.io/ha-adaptive-lighting-redux/reference/services/) | `set_manual_control` reference |
+| [Sensors & switches](https://protyposis.github.io/ha-adaptive-lighting-redux/reference/sensors-switches/) | Adaptation status sensor and toggles |
+| [Debugging](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/debugging/) | Logs, diagnostics, common issues |
+| [Migration](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/migration/) | Coming from upstream Adaptive Lighting |
+| [Removal](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/removal/) | Clean uninstall |
+| [Privacy](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/privacy/) | Data handling and external requests |
 
 ## Services
 
@@ -102,7 +102,7 @@ Layered: pure Python modules (`adaptation_engine`, `sun_tracker`, `manual_contro
 
 ## Contributing
 
-Issues and pull requests welcome at <https://github.com/protyposis/adaptive-lighting-redux>.
+Issues and pull requests welcome at <https://github.com/protyposis/ha-adaptive-lighting-redux>.
 
 ## License
 

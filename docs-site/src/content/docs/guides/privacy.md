@@ -40,13 +40,13 @@ The integration is a normal HA integration and accesses only:
 - The `light.*` entities you explicitly attach to a controller (state, attributes, services).
 - HA's location settings (latitude, longitude, time zone, elevation) to compute solar events.
 - HA's entity, device, and area registries — solely to display friendly names in the config flow and to resolve room membership for the optional room-based color-temperature normalization.
-- HA's service registry, to intercept `light.turn_on` and `light.toggle` calls (see [architecture](https://github.com/protyposis/adaptive-lighting-redux#architecture-tldr)).
+- HA's service registry, to intercept `light.turn_on` and `light.toggle` calls (see [architecture](https://github.com/protyposis/ha-adaptive-lighting-redux#architecture-tldr)).
 
 It does not read any other entities, automations, scripts, scenes, conversation logs, or HA Cloud data.
 
 ## Source code
 
-The integration is open source. Audit the network and storage behavior yourself at <https://github.com/protyposis/adaptive-lighting-redux>:
+The integration is open source. Audit the network and storage behavior yourself at <https://github.com/protyposis/ha-adaptive-lighting-redux>:
 
 - Network: `custom_components/adaptive_lighting_redux/horizon.py` and `horizon_cache.py`.
 - Storage: same two files.

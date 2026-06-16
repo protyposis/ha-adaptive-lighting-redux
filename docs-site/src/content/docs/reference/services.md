@@ -109,4 +109,4 @@ data:
 - Setting `manual_control: false` clears both flags and triggers an immediate refresh on lights that are currently on.
 - Manual flags also reset automatically when a light turns off (off → on transitions are always considered automatic until the user changes a value).
 
-See the [manual control guide](/adaptive-lighting-redux/guides/manual-control/) for how this interacts with the interceptor and the per-attribute (brightness vs. color) tracking.
+See the [manual control guide](/ha-adaptive-lighting-redux/guides/manual-control/) for how this interacts with the interceptor and the per-attribute (brightness vs. color) tracking.

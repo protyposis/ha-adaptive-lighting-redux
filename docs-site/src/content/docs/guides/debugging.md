@@ -7,7 +7,7 @@ When adaptation does not behave the way you expect, work through these tools in 
 
 ## 1. Check the status sensor
 
-`sensor.alx_<light>` tells you immediately what state the integration thinks the light is in. See [Sensors & switches](/adaptive-lighting-redux/reference/sensors-switches/) for what each state means.
+`sensor.alx_<light>` tells you immediately what state the integration thinks the light is in. See [Sensors & switches](/ha-adaptive-lighting-redux/reference/sensors-switches/) for what each state means.
 
 The most common cases:
 
@@ -53,21 +53,21 @@ This is the single most useful artifact for diagnosing "why did the light go to 
 
 ### "My new IKEA Tradfri bulb flickers on turn-on"
 
-Switch the [light's control mode](/adaptive-lighting-redux/guides/light-customization/#control-mode) to `tradfri` (Zigbee2MQTT users: `tradfri_z2m`). The `auto` mode tries to detect this from manufacturer/model strings but does not catch every variant.
+Switch the [light's control mode](/ha-adaptive-lighting-redux/guides/light-customization/#control-mode) to `tradfri` (Zigbee2MQTT users: `tradfri_z2m`). The `auto` mode tries to detect this from manufacturer/model strings but does not catch every variant.
 
 ### "Brightness or color does not change throughout the day"
 
 Check, in order:
 
 1. The status sensor. Anything other than `adapting_all` / `adapting_brightness` / `adapting_color` means adaptation is intentionally not running. If it reads `suspended`, check Home Assistant's location settings and the diagnostics solar-event section.
-2. The controller's [adapt mode](/adaptive-lighting-redux/guides/controllers/#adaptation-mode). `adapt_partial` is the default and respects manual flags; `adapt_none` pauses all adaptation for that light until manual control is reset.
+2. The controller's [adapt mode](/ha-adaptive-lighting-redux/guides/controllers/#adaptation-mode). `adapt_partial` is the default and respects manual flags; `adapt_none` pauses all adaptation for that light until manual control is reset.
 3. The diagnostics dump. Compare `adaptive_brightness_pct` and `adaptive_color_temp_kelvin` for the affected light against what you expect at the current sun elevation.
 
 ### "Lights jump back to adaptive values after I dim them with the wall switch / app"
 
 This is the manual-control system at work. By default, manually changing brightness pauses **only brightness**; color continues to adapt. To stop the light from being touched at all, call `set_manual_control` with `manual_control: true`, or turn the per-light switch off.
 
-See the [manual control guide](/adaptive-lighting-redux/guides/manual-control/) for how detection works.
+See the [manual control guide](/ha-adaptive-lighting-redux/guides/manual-control/) for how detection works.
 
 ### "Visible sunrise / visible sunset is missing or wrong"
 
@@ -76,7 +76,7 @@ The integration fetches a horizon profile from PVGIS the first time the controll
 - `available: false` — PVGIS could not be reached or returned an error. Check your internet connection. The cache is permanent; once written, the integration never re-fetches.
 - `available: true` but `visible_events_error` is set — the sun never rises above your local horizon at this date/latitude (e.g. polar winter). The integration falls back to standard sunrise/sunset.
 
-See the [solar events guide](/adaptive-lighting-redux/guides/solar-events/) for the full fallback chain.
+See the [solar events guide](/ha-adaptive-lighting-redux/guides/solar-events/) for the full fallback chain.
 
 ### "Two controllers fight over the same light"
 
@@ -84,7 +84,7 @@ A light can only belong to one controller. The Add-light flow blocks attaching a
 
 ### "It still does not work"
 
-Open an issue at <https://github.com/protyposis/adaptive-lighting-redux/issues> with:
+Open an issue at <https://github.com/protyposis/ha-adaptive-lighting-redux/issues> with:
 
 - The diagnostics dump (redact lat/lon if you want).
 - Debug-level logs covering one full reproduction of the problem.

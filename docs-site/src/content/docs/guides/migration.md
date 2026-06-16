@@ -30,7 +30,7 @@ If the upstream integration works for you, there is no urgent reason to switch. 
 ## Recommended migration
 
 1. Install Adaptive Lighting Redux alongside the upstream integration. They do not conflict at the integration level.
-2. For each upstream switch group, create one Redux controller with equivalent settings. See [Controllers](/adaptive-lighting-redux/guides/controllers/) for every option.
+2. For each upstream switch group, create one Redux controller with equivalent settings. See [Controllers](/ha-adaptive-lighting-redux/guides/controllers/) for every option.
 3. For each light in that group, attach it to the new controller via **Add light**. Do **not** attach it to two integrations simultaneously — both will fight over `light.turn_on`.
 4. Disable or remove the upstream entry for that light group.
 5. Repeat per group.

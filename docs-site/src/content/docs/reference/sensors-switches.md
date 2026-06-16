@@ -28,7 +28,7 @@ Two additional sensors are created for every controller. They are disabled by de
 - Turning it on calls `set_sleep_mode(entity, True)` for every attached light.
 - Turning it off calls `set_sleep_mode(entity, False)` for every attached light.
 
-See the [sleep mode guide](/adaptive-lighting-redux/guides/sleep-mode/) for the values applied during sleep.
+See the [sleep mode guide](/ha-adaptive-lighting-redux/guides/sleep-mode/) for the values applied during sleep.
 
 ## Per light
 
