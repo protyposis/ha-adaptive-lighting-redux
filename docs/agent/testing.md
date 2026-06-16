@@ -1,0 +1,56 @@
+# Agent Testing Contract
+
+Use this when changing code, tests, or behavior.
+
+## Definition of Done
+
+A task is **not complete** until `scripts/check` passes with zero errors:
+
+```bash
+scripts/check
+```
+
+It runs, in order:
+
+1. Lint (`ruff check`)
+2. Type check (`pyright`)
+3. Format check (`ruff format --check`)
+4. JSON format check (`scripts/format-json --check`)
+5. Unit tests (`scripts/test-unit`)
+6. Integration tests (`scripts/test-integration`)
+
+When fixing or writing a test, run **only that test first** before the full suite:
+
+```bash
+# Unit test (fast feedback):
+scripts/test-unit -k test_name -q
+
+# Integration test (fast feedback):
+scripts/test-integration -k test_name -v
+```
+
+Only proceed to `scripts/check` once the targeted test passes.
+
+## Warnings and suppressions
+
+Fix every error. Do not suppress with `# noqa`, `# type: ignore`, or `# pyright: ignore` unless the suppression is one of the documented approved Home Assistant metaclass patterns in [`pyright-exceptions.md`](pyright-exceptions.md).
+
+Fix all pytest warnings before declaring completion. Warnings such as `@pytest.mark.asyncio` on a non-async function, deprecated fixture usage, or unclosed event loops are treated as errors.
+
+## Integration tests
+
+Integration tests in `tests/integration/` run against a real in-process Home Assistant instance via `pytest-homeassistant-custom-component`. No devcontainer or running daemon is required.
+
+```bash
+scripts/test-integration          # first run: ~2 min (installs homeassistant==2026.4.4)
+scripts/test-integration -q       # subsequent runs: ~1 s
+scripts/test-integration -k name  # filter by name
+```
+
+Pure logic gets unit tests. HA boundary behavior gets integration tests. Refactors that touch service interception, dispatcher events, registry/room caching, config updates, subentries, or runtime entity state are not complete with unit tests alone.
+
+Performance refactors must include a regression test for the invalidation contract they change; see `tests/test_horizon_cache_threading.py` for the pattern.
+
+## Runtime verification
+
+If the HA dev instance is running after a runtime behavior change, follow the restart ownership rule in [`dev-instance.md`](dev-instance.md). Restart it only if this agent started the current instance.
