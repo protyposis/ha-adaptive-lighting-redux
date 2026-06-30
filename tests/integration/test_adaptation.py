@@ -485,13 +485,9 @@ def _fire_external_state_change(
     entity_id: str,
     *,
     new_attributes: dict[str, object],
-    old_state_str: str = STATE_OFF,
 ) -> None:
-    old = State(entity_id, old_state_str, attributes={"supported_color_modes": ["color_temp"]})
     new_attrs = {"supported_color_modes": ["color_temp"], **new_attributes}
     hass.states.async_set(entity_id, STATE_ON, new_attrs, context=Context())
-    new = State(entity_id, STATE_ON, attributes=new_attrs)
-    mock_state_change_event(hass, new, old)
 
 
 async def test_external_turn_on_no_attrs_marks_no_manual_flags(
