@@ -11,10 +11,11 @@ from adaptive_lighting_redux.light_workarounds._mqtt_json_light_capture import (
     MqttPublishCommand,
 )
 from adaptive_lighting_redux.light_workarounds.tradfri_z2m import (
+    _NO_COLOR_EXECUTE_IF_OFF_MODEL_CODES,
     _is_color_execute_if_off_confirmed,
 )
 
-from .helpers import make_hass
+from .helpers import make_hass, make_mock_registries
 
 
 @pytest.fixture
@@ -636,3 +637,119 @@ async def test_cancelled_error_propagates() -> None:
             "light.ikea",
             {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
         )
+
+
+@pytest.mark.parametrize(
+    "model_code",
+    list(_NO_COLOR_EXECUTE_IF_OFF_MODEL_CODES),
+)
+@pytest.mark.asyncio
+async def test_no_color_execute_if_off_model_skips_execute_if_off_optimization(
+    model_code: str,
+    no_split_sleep: None,
+) -> None:
+    """Models known to lack color execute_if_off fall back to the split turn-on path."""
+    mock_er, mock_dr = make_mock_registries("IKEA of Sweden", f"TRADFRI bulb {model_code.upper()}")
+    hass = make_hass()
+
+    with (
+        patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
+        patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
+        patch(
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            return_value=True,
+        ),
+        patch(
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            new_callable=AsyncMock,
+        ) as mock_build_mqtt,
+    ):
+        plugin = TradfriZ2MWorkaround(split_delay_ms=0, hass=hass, entity_id="light.ikea_no_exec")
+        await plugin.async_apply_initial(
+            hass,
+            "light.ikea_no_exec",
+            {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
+        )
+
+    mock_build_mqtt.assert_not_awaited()
+    assert hass.services.async_call.call_count == 2
+    calls = hass.services.async_call.call_args_list
+    assert calls[0][0][0] == "light"
+    assert calls[0][0][1] == "turn_on"
+    assert calls[1][0][0] == "light"
+    assert calls[1][0][1] == "turn_on"
+
+
+@pytest.mark.parametrize(
+    "model_code",
+    list(_NO_COLOR_EXECUTE_IF_OFF_MODEL_CODES),
+)
+@pytest.mark.asyncio
+async def test_no_color_execute_if_off_model_uses_z2m_split_refresh(model_code: str) -> None:
+    """Models known to lack color execute_if_off keep the smoother Z2M split refresh."""
+    mock_er, mock_dr = make_mock_registries("IKEA of Sweden", f"TRADFRI bulb {model_code.upper()}")
+    hass = make_hass()
+
+    with (
+        patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
+        patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
+    ):
+        plugin = TradfriZ2MWorkaround(split_delay_ms=50, hass=hass, entity_id="light.ikea_no_exec")
+        with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+            await plugin.async_apply_refresh(
+                hass,
+                "light.ikea_no_exec",
+                {"brightness": 200, "color_temp_kelvin": 4000, "transition": 1},
+            )
+
+    assert hass.services.async_call.call_count == 2
+    calls = hass.services.async_call.call_args_list
+    first_data = calls[0][0][2]
+    second_data = calls[1][0][2]
+    assert first_data["transition"] == pytest.approx(0.5)
+    assert "brightness" in first_data
+    assert "color_temp_kelvin" not in first_data
+    assert second_data["transition"] == pytest.approx(0.5)
+    assert "color_temp_kelvin" in second_data
+    assert "brightness" not in second_data
+    mock_sleep.assert_called_once_with(pytest.approx(0.55))
+
+
+@pytest.mark.asyncio
+async def test_color_execute_if_off_supported_model_uses_optimization_when_confirmed() -> None:
+    """A model that supports color execute_if_off still takes the optimized path."""
+    mock_er, mock_dr = make_mock_registries("IKEA of Sweden", "TRADFRI bulb E27 WS opal 1000lm")
+    hass = make_hass()
+    mqtt_cmd = MqttPublishCommand(
+        topic="zigbee2mqtt/light_ikea/set",
+        payload='{"color_temp": 4000}',
+        qos=0,
+        retain=False,
+    )
+
+    with (
+        patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
+        patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
+        patch(
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            return_value=True,
+        ),
+        patch(
+            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            new_callable=AsyncMock,
+            return_value=mqtt_cmd,
+        ),
+    ):
+        plugin = TradfriZ2MWorkaround(split_delay_ms=0, hass=hass, entity_id="light.ikea")
+        await plugin.async_apply_initial(
+            hass,
+            "light.ikea",
+            {"brightness": 200, "color_temp_kelvin": 4000, "transition": 10},
+        )
+
+    calls = hass.services.async_call.call_args_list
+    assert calls[0][0][0] == "mqtt"
+    assert calls[0][0][1] == "publish"
+    assert calls[1][0][0] == "light"
+    assert calls[1][0][1] == "turn_on"
+    assert calls[1][0][2]["brightness"] == 200

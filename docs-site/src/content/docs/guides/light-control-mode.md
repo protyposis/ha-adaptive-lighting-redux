@@ -41,6 +41,8 @@ Zigbee2MQTT version 2.4.0 and later includes an unfreeze fix that prevents Tradf
 
 For Zigbee2MQTT lights that have `color_options.execute_if_off` enabled, Adaptive Lighting Redux can take advantage of this setting to send the adaptive color temperature while the bulb is still off, then turn it on with brightness only. This produces a cleaner turn-on transition without visible color changes. To benefit from this optimization, you must enable `execute_if_off` in Zigbee2MQTT for each light. If the setting is not enabled, the standard split sequence is used instead. The Zigbee2MQTT color options sensor must be present for this feature.
 
+The following models are known to not support setting color while off, so the `execute_if_off` optimization is automatically skipped for them while the rest of the `tradfri_z2m` behavior (including the smoother split-transition refresh) is preserved: `LED1733G7`, `LED1835C6`, `LED1545G12`, `LED1537R6`, `LED1739R5`.
+
 References: [zigbee-herdsman-converters PR #9273](https://github.com/Koenkk/zigbee-herdsman-converters/pull/9273) · [zigbee2mqtt discussion #27325](https://github.com/Koenkk/zigbee2mqtt/discussions/27325).
 
 ### IKEA Kajplats (`kajplats`)

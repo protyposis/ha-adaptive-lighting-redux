@@ -4,10 +4,11 @@ import ast
 import asyncio
 import json
 import logging
-from typing import cast
+from typing import Final, cast
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from ..const import WorkaroundType
@@ -27,6 +28,41 @@ from ._mqtt_json_light_capture import (
 from .tradfri import TradfriWorkaround
 
 _LOGGER = logging.getLogger(__name__)
+
+# IKEA bulb models connected via Zigbee2MQTT that do not reliably support
+# setting color while off. The Z2M workaround skips the execute_if_off
+# optimization for these models and falls back to the split turn-on path,
+# while keeping the smoother Z2M refresh behavior.
+_NO_COLOR_EXECUTE_IF_OFF_MODEL_CODES: Final[frozenset[str]] = frozenset(
+    {
+        "led1733g7",
+        "led1835c6",
+        "led1545g12",
+        "led1537r6",
+        "led1739r5",
+    }
+)
+
+
+def _is_color_execute_if_off_supported(hass: _HassLike, entity_id: str) -> bool:
+    """Return True unless the light's device model is known to lack color execute_if_off.
+
+    These models do not reliably support the Zigbee2MQTT set-color-when-off
+    optimization, so the optimized execute_if_off path is skipped for them.
+    When the model cannot be determined, the optimization is allowed by default.
+    """
+    entity_reg = er.async_get(cast(HomeAssistant, hass))
+    entity_entry = entity_reg.async_get(entity_id)
+    if entity_entry is None or entity_entry.device_id is None:
+        return True
+
+    device_reg = dr.async_get(cast(HomeAssistant, hass))
+    device = device_reg.async_get(entity_entry.device_id)
+    if device is None:
+        return True
+
+    model = (device.model or "").lower()
+    return not any(model_code in model for model_code in _NO_COLOR_EXECUTE_IF_OFF_MODEL_CODES)
 
 
 def _find_color_options_sensor(hass: _HassLike, entity_id: str) -> str | None:
@@ -115,8 +151,8 @@ async def _publish_color_and_brightness(
 class TradfriZ2MWorkaround(TradfriWorkaround):
     """
     IKEA Tradfri via Zigbee2MQTT 2.4.0+: Z2M includes an unfreeze fix which
-    prevents ignored commands during color transitions, so the workaround can be
-    relaxed. It splits brightness and color into separate sequential commands though,
+    prevents ignored commands during color transitions, so the workaround can
+    be relaxed. It splits brightness and color into separate sequential commands though,
     to prevent the firmware limitation of unsupported parallel transitions.
 
     Off-to-on handling:
@@ -129,6 +165,10 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
     path is used: color is sent directly via MQTT while the bulb is still off,
     then brightness is applied with light.turn_on. This avoids the visible
     split-transition sequence.
+
+    Models that do not reliably support set-color-when-off are detected at
+    construction time and skip the optimized execute_if_off path, falling back
+    to the same split turn-on as canonical Tradfri.
 
     Refresh (on-to-on adaptation) handling:
     Sequential split-transition fix: when both brightness and color are present,
@@ -144,6 +184,18 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
     """
 
     workaround_type = WorkaroundType.TRADFRI_Z2M
+
+    def __init__(
+        self,
+        *,
+        split_delay_ms: int = 50,
+        hass: _HassLike | None = None,
+        entity_id: str | None = None,
+    ) -> None:
+        super().__init__(split_delay_ms=split_delay_ms, hass=hass, entity_id=entity_id)
+        self._color_execute_if_off = (
+            _is_color_execute_if_off_supported(hass, entity_id) if hass is not None and entity_id is not None else True
+        )
 
     async def async_apply_initial(
         self,
@@ -162,7 +214,7 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
         mqtt_cmd: MqttPublishCommand | None = None
         took_optimized = False
 
-        if has_both and not instant:
+        if has_both and not instant and self._color_execute_if_off:
             use_color_execute_if_off = _is_color_execute_if_off_confirmed(hass, entity_id)
             if use_color_execute_if_off:
                 try:

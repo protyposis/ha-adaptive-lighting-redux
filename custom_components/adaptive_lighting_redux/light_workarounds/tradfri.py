@@ -43,7 +43,13 @@ class TradfriWorkaround:
 
     workaround_type = WorkaroundType.TRADFRI
 
-    def __init__(self, *, split_delay_ms: int = 50) -> None:
+    def __init__(
+        self,
+        *,
+        split_delay_ms: int = 50,
+        hass: _HassLike | None = None,
+        entity_id: str | None = None,
+    ) -> None:
         self._split_delay_ms = split_delay_ms
 
     async def async_apply_initial(

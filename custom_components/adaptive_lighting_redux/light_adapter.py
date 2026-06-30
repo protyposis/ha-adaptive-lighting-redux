@@ -34,7 +34,7 @@ class LightAdapter:
 
     def set_workaround(self, entity_id: str, workaround_type: WorkaroundType, **kwargs: object) -> None:
         """Register a workaround plugin for a specific entity."""
-        self._workarounds[entity_id] = get_workaround(workaround_type, **kwargs)
+        self._workarounds[entity_id] = get_workaround(workaround_type, hass=self._hass, entity_id=entity_id, **kwargs)
 
     def remove_workaround(self, entity_id: str) -> None:
         """Remove workaround for an entity (e.g. when subentry deleted)."""

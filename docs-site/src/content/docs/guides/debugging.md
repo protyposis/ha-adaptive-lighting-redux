@@ -53,7 +53,7 @@ This is the single most useful artifact for diagnosing "why did the light go to 
 
 ### "My new IKEA Tradfri bulb flickers on turn-on"
 
-Switch the [light's control mode](/ha-adaptive-lighting-redux/guides/light-customization/#control-mode) to `tradfri` (Zigbee2MQTT users: `tradfri_z2m`). The `auto` mode tries to detect this from manufacturer/model strings but does not catch every variant.
+Switch the [light's control mode](/ha-adaptive-lighting-redux/guides/light-customization/#control-mode) to `tradfri` (Zigbee2MQTT users: `tradfri_z2m`). The `auto` mode tries to detect this from manufacturer/model strings. On `tradfri_z2m`, the `execute_if_off` optimization is automatically skipped for models (`LED1733G7`, `LED1835C6`, `LED1545G12`, `LED1537R6`, `LED1739R5`) that are known to not support setting color while off.
 
 ### "Brightness or color does not change throughout the day"
 
