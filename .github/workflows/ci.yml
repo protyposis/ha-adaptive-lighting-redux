@@ -138,8 +138,8 @@ jobs:
 
   hacs:
     name: HACS validation
-    # Skip in Gitea due to incompatibility (HACS action uses Github API)
-    if: ${{ github.server_url == 'https://github.com' }}
+    # The HACS action only supports public repositories on GitHub.
+    if: ${{ github.server_url == 'https://github.com' && github.event.repository.private == false }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
