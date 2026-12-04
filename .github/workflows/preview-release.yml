@@ -79,8 +79,9 @@ jobs:
           }
 
           VERIFIED=true
-          check_job "HA 2026.3.1 (Python 3.14)" || VERIFIED=false
-          check_job "HA 2026.5.1 (Python 3.14.2)" || VERIFIED=false
+          check_job "HA oldest supported release (2026.3.1)" || VERIFIED=false
+          check_job "HA previous stable release" || VERIFIED=false
+          check_job "HA latest stable release" || VERIFIED=false
           check_job "hassfest" || VERIFIED=false
 
           {

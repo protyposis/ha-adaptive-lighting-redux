@@ -271,7 +271,6 @@ async def test_repair_flow_shows_form_without_user_input() -> None:
     flow = MissingLightRepairFlow("entry1", "sub1")
     flow.hass = hass
     flow.handler = DOMAIN
-    flow.issue_id = _issue_id("entry1", "sub1")
 
     issue = MagicMock()
     issue.translation_placeholders = {"entity_id": "light.gone", "controller_name": "Living Room"}
@@ -284,5 +283,6 @@ async def test_repair_flow_shows_form_without_user_input() -> None:
 
     assert result.get("type") == "form"
     assert result.get("step_id") == "confirm"
-    placeholders = result.get("description_placeholders") or {}
+    placeholders = result.get("description_placeholders")
+    assert isinstance(placeholders, dict)
     assert placeholders["entity_id"] == "light.gone"

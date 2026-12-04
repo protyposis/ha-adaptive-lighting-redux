@@ -11,9 +11,9 @@ from datetime import time, timedelta
 from typing import cast
 
 import pytest
-import voluptuous as vol
 
 from custom_components.adaptive_lighting_redux import _CONTROLLER_YAML_SCHEMA
+from custom_components.adaptive_lighting_redux._validation import vol
 from custom_components.adaptive_lighting_redux.const import (
     CONF_AUTO_SLEEP_MODE,
     CONF_BRIGHTNESS_MODE,

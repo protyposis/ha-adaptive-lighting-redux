@@ -24,6 +24,14 @@ def controller_device_info(entry_id: str, title: str) -> DeviceInfo:
 
 
 @callback
+def get_controller_device(device_reg: dr.DeviceRegistry, entry_id: str) -> dr.DeviceEntry | None:
+    identifier = (DOMAIN, entry_id)
+    if hasattr(dr.DeviceRegistry, "async_get_device_by_identifier"):
+        return device_reg.async_get_device_by_identifier(identifier, entry_id)
+    return device_reg.async_get_device(identifiers={identifier})
+
+
+@callback
 def _try_bind(hass: HomeAssistant, own_entity_id: str, light_entity_id: str) -> bool:
     entity_reg = er.async_get(hass)
     light_entry = entity_reg.async_get(light_entity_id)
@@ -63,6 +71,9 @@ def _try_attach_subentry(hass: HomeAssistant, entry_id: str, subentry_id: str, l
 
 
 def attach_subentry_to_light_device(hass: HomeAssistant, entry_id: str, subentry_id: str, light_entity_id: str) -> None:
+    # Newer Core treats adding a second owner as a pending ownership transfer.
+    if hasattr(dr.DeviceRegistry, "async_get_device_by_identifier"):
+        return
     if _try_attach_subentry(hass, entry_id, subentry_id, light_entity_id):
         return
 

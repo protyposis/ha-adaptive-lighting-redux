@@ -53,7 +53,7 @@ Subscriber lifetimes:
 
 ## Layered internal architecture
 
-Pure computation modules must stay importable without Home Assistant. HA-facing adapters wrap them. This boundary lets unit tests exercise logic without `pytest-homeassistant-custom-component`.
+Pure computation modules must stay importable without Home Assistant. HA-facing adapters wrap them. This boundary lets unit tests exercise logic without loading Home Assistant's pytest plugin.
 
 | Module | Role | HA dependency |
 |---|---|---|

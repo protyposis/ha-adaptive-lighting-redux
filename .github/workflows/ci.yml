@@ -23,11 +23,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Oldest supported release (from hacs.json).
-          # pytest-homeassistant-custom-component 0.13.317 is the first build that
-          # targets the 2026.3.x series (pins homeassistant==2026.3.1).
+          # Keep checking the oldest supported series. Official integration
+          # fixtures are only available starting with HA 2026.11.
           - ha-label: oldest supported release (2026.3.1)
-            pytest-ha-version: "0.13.317"
+            ha-version: "2026.3.1"
+            no-integration: true
           - ha-label: previous stable release
             ha-version: previous_stable
           - ha-label: latest stable release
@@ -40,10 +40,7 @@ jobs:
 
     env:
       UV_PROJECT_ENVIRONMENT: .venv
-      # Prevent uv run from re-syncing the venv to match uv.lock.
-      # CI installs a specific pytest-homeassistant-custom-component version
-      # per matrix slot; uv run would otherwise clobber it with the lockfile
-      # version on the first invocation.
+      # Keep uv run from replacing the matrix environment with the dev lockfile.
       UV_NO_SYNC: 1
 
     steps:
@@ -51,7 +48,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Install build deps for C extensions
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libturbojpeg0
 
       - name: Install uv
         uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
@@ -63,8 +60,9 @@ jobs:
         run: >-
           python3 .github/workflows/resolve-ci-versions
           --label "${{ matrix.ha-label }}"
-          --ha-version "${{ matrix.ha-version || '' }}"
-          --pytest-ha-version "${{ matrix.pytest-ha-version || '' }}"
+          --ha-version "${{ matrix.ha-version }}"
+          ${{ matrix.no-integration && '--no-integration' || '' }}
+          --requirements-file "$RUNNER_TEMP/dev-requirements.txt"
 
       - name: Install Python ${{ steps.resolve.outputs.python-version }}
         run: uv python install "${UV_PYTHON}"
@@ -72,32 +70,15 @@ jobs:
       - name: Create virtualenv
         run: uv venv .venv
 
-      # Install the non-HA dev dependencies (ruff, pyright, pytest, etc.) without
-      # pulling in the HA version pinned in uv.lock — we'll install that ourselves.
-      - name: Install dev tools
-        run: uv sync --only-group dev --no-install-package pytest-homeassistant-custom-component
-
-      - name: Install pytest-homeassistant-custom-component ${{ steps.resolve.outputs.pytest-ha-version }} (stable)
-        if: matrix.ha-version != 'dev'
-        run: uv pip install --force-reinstall "pytest-homeassistant-custom-component==${{ steps.resolve.outputs.pytest-ha-version }}"
-
-      # For the dev slot: install pytest-ha fixtures without its pinned HA, then
-      # layer the live dev branch of HA core on top.
-      - name: Install pytest-homeassistant-custom-component (dev, no-deps)
-        if: matrix.ha-version == 'dev'
-        run: uv pip install --force-reinstall --no-deps "pytest-homeassistant-custom-component==${{ steps.resolve.outputs.pytest-ha-version }}"
-
-      - name: Install HA from dev branch (dev slot)
-        if: matrix.ha-version == 'dev'
-        run: uv pip install --force-reinstall "homeassistant @ git+https://github.com/home-assistant/core@dev"
-
-      - name: Install HA C extensions
-        run: uv pip install pymicro-vad==1.0.1 pyspeex-noise==1.0.2 PyTurboJPEG
+      - name: Install dev dependencies for this HA version
+        run: uv pip install -r "$RUNNER_TEMP/dev-requirements.txt"
 
       - name: 1. Lint
         run: uv run ruff check custom_components/ tests/
 
       - name: 2. Type check
+        # Integration tests and compatibility shims are typed against current Core APIs.
+        if: ${{ !matrix.no-integration }}
         run: uv run python -m pyright custom_components/ tests/ --pythonversion 3.14
 
       - name: 3. Format
@@ -110,6 +91,7 @@ jobs:
         run: scripts/test-unit
 
       - name: 6. Integration tests
+        if: ${{ !matrix.no-integration }}
         run: scripts/test-integration
 
   hassfest:

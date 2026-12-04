@@ -7,7 +7,6 @@ import logging
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
@@ -16,6 +15,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.typing import ConfigType
 
+from ._validation import vol
 from .config_flow import _friendly_title
 from .const import (
     CONF_ADAPT_MODE,
@@ -83,6 +83,7 @@ from .const import (
     SunEventId,
     WorkaroundType,
 )
+from .device_helpers import get_controller_device
 from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
 from .horizon import HorizonError
@@ -379,7 +380,7 @@ def _async_schedule_horizon_preload(hass: HomeAssistant) -> None:
 
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     device_reg = dr.async_get(hass)
-    device = device_reg.async_get_device(identifiers={(entry.domain, entry.entry_id)})
+    device = get_controller_device(device_reg, entry.entry_id)
     if device is not None:
         device_reg.async_update_device(device.id, name=entry.title)
     controller = entry.runtime_data

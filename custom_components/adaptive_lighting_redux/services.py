@@ -5,11 +5,11 @@ from __future__ import annotations
 from datetime import time
 from typing import TYPE_CHECKING
 
-import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
+from ._validation import vol
 from .const import _UNSET, DOMAIN, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
 from .group_expansion import expand_light_groups
 

@@ -5,6 +5,8 @@ description: Per-light overrides and control modes.
 
 Each light attached to a controller is a **subentry**. You can set per-light overrides that take precedence over the controller's defaults, and you can pick a per-light **control mode** for hardware quirks. Open the controller's device page and click the three-dot menu next to a light subentry to **Reconfigure** it.
 
+Starting with Home Assistant 2026.8, the light's device page stays under the integration that owns the light. The Adaptive Lighting subentry still controls the light.
+
 The reconfiguration dialog is divided into six sections.
 
 ## Light

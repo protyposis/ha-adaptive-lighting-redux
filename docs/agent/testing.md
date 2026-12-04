@@ -39,10 +39,10 @@ Fix all pytest warnings before declaring completion. Warnings such as `@pytest.m
 
 ## Integration tests
 
-Integration tests in `tests/integration/` run against a real in-process Home Assistant instance via `pytest-homeassistant-custom-component`. No devcontainer or running daemon is required.
+Integration tests in `tests/integration/` run against a real in-process Home Assistant instance via Home Assistant's `pytest-homeassistant` package. Keep its dev pin in sync with the Home Assistant Core pin. The oldest supported CI job runs lint, format checks, and unit tests because the official fixtures and their types are unavailable for that Core version. No devcontainer or running daemon is required.
 
 ```bash
-scripts/test-integration          # first run: ~2 min (installs homeassistant==2026.4.4)
+scripts/test-integration          # first run installs the pinned Home Assistant and fixtures
 scripts/test-integration -q       # subsequent runs: ~1 s
 scripts/test-integration -k name  # filter by name
 ```

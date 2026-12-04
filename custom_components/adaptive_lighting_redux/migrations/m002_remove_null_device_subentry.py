@@ -20,7 +20,8 @@ from typing import TYPE_CHECKING
 
 from homeassistant.helpers import device_registry as dr
 
-from ..const import DOMAIN
+from ..const import SUBENTRY_TYPE_CONTROLLER
+from ..device_helpers import get_controller_device
 from ._types import Migration
 
 if TYPE_CHECKING:
@@ -30,8 +31,17 @@ if TYPE_CHECKING:
 
 async def _run(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     device_reg = dr.async_get(hass)
-    device = device_reg.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+    device = get_controller_device(device_reg, entry.entry_id)
     if device is None:
+        return True
+
+    if hasattr(dr.DeviceRegistry, "async_get_device_by_identifier"):
+        if device.config_subentry_id is None:
+            controller_subentry = next(
+                (s for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_CONTROLLER), None
+            )
+            if controller_subentry is not None:
+                device_reg.async_update_device(device.id, new_config_subentry_id=controller_subentry.subentry_id)
         return True
 
     subentries = device.config_entries_subentries.get(entry.entry_id, set())

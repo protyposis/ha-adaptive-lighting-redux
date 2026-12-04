@@ -14,7 +14,6 @@ from datetime import timedelta
 from types import MappingProxyType
 from typing import Any
 
-import voluptuous as vol
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
@@ -35,6 +34,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
 
+from ._validation import vol
 from .const import (
     CONF_ADAPT_MODE,
     CONF_AUTO_SLEEP_MODE,

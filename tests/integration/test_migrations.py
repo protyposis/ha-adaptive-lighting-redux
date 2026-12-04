@@ -7,7 +7,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.config_flow import CONTROLLER_SUBENTRY_TITLE
 from custom_components.adaptive_lighting_redux.const import (
@@ -124,8 +124,7 @@ async def test_m002_removes_stale_none_controller_subentry(hass: HomeAssistant) 
 
     migrated = device_reg.async_get(stale_device.id)
     assert migrated is not None
-    subentries = migrated.config_entries_subentries.get(entry.entry_id, set())
-    assert None not in subentries
     controller_subentry = next(iter(entry.subentries.values()))
-    assert controller_subentry.subentry_id in subentries
+    assert migrated.config_entry_id == entry.entry_id
+    assert migrated.config_subentry_id == controller_subentry.subentry_id
     assert entry.minor_version == 2
