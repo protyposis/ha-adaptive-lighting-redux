@@ -112,7 +112,7 @@ _LOGGER = logging.getLogger(__name__)
 CONTROLLER_SUBENTRY_TITLE = " Controller"
 
 
-def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False) -> probatio.Schema:
+def _controller_schema(defaults: dict | None = None) -> probatio.Schema:
     d = defaults or {}
 
     general_fields: dict[object, object] = {
@@ -300,21 +300,6 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
             )
         ),
     }
-
-    if not sectioned:
-        return probatio.Schema(
-            {
-                **general_fields,
-                **daily_cycle_sun_fields,
-                **daily_cycle_fields,
-                **daylight_control_fields,
-                **brightness_adaptation_fields,
-                **color_adaptation_fields,
-                **sleep_fields,
-                **turn_on_behavior_fields,
-                **timing_fields,
-            }
-        )
 
     return probatio.Schema(
         {
@@ -533,7 +518,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_controller_schema(user_input, sectioned=True),
+            data_schema=_controller_schema(user_input),
             errors=errors,
         )
 
@@ -594,7 +579,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
         current.setdefault(CONF_CONTROLLER_NAME, self._get_reconfigure_entry().title)
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_controller_schema(current, sectioned=True),
+            data_schema=_controller_schema(current),
             errors=errors,
         )
 
@@ -631,7 +616,7 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
         current.setdefault(CONF_CONTROLLER_NAME, self.config_entry.title)
         return self.async_show_form(
             step_id="init",
-            data_schema=_controller_schema(current, sectioned=True),
+            data_schema=_controller_schema(current),
             errors=errors,
         )
 

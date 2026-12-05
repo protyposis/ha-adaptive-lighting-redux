@@ -1,13 +1,24 @@
 from __future__ import annotations
 
-from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
+from datetime import timedelta
+
+import pytest
+from homeassistant.config_entries import SOURCE_IMPORT, SOURCE_RECONFIGURE, SOURCE_USER, ConfigEntry, ConfigFlowResult
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.adaptive_lighting_redux.config_flow import CONTROLLER_SUBENTRY_TITLE
+from custom_components.adaptive_lighting_redux.config_flow import (
+    CONTROLLER_SUBENTRY_TITLE,
+    LightSubentryFlow,
+    _duration_selector_default,
+    _flatten_sections,
+    _validate_daylight_control,
+)
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_CONTROLLER_NAME,
@@ -17,6 +28,7 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_EVENING_RAMP_MIN,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
+    CONF_LIGHTS,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
@@ -48,6 +60,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SUNSET_EVENT,
     DEFAULT_TRANSITION,
     DOMAIN,
+    ENTRY_TYPE_SIMULATED,
     SUBENTRY_TYPE_CONTROLLER,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
@@ -163,6 +176,13 @@ async def test_config_flow_shows_form(hass: HomeAssistant) -> None:
     assert result.get("errors") == {}
 
 
+def _created_entry(result: ConfigFlowResult) -> ConfigEntry:
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
+    entry = result.get("result")
+    assert entry is not None
+    return entry
+
+
 async def test_config_flow_empty_name_returns_error(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
@@ -173,6 +193,8 @@ async def test_config_flow_empty_name_returns_error(hass: HomeAssistant) -> None
     errors = result.get("errors")
     assert errors is not None
     assert errors[CONF_CONTROLLER_NAME] == "name_required"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
+    assert _created_entry(result).unique_id == "al_controller_Living Room"
 
 
 async def test_config_flow_creates_entry(hass: HomeAssistant) -> None:
@@ -183,6 +205,7 @@ async def test_config_flow_creates_entry(hass: HomeAssistant) -> None:
     )
     assert result.get("type") == FlowResultType.CREATE_ENTRY
     assert result.get("title") == "Living Room"
+    assert _created_entry(result).unique_id == "al_controller_Living Room"
     data = result.get("data")
     assert data is not None
     assert data[CONF_CONTROLLER_NAME] == "Living Room"
@@ -196,6 +219,44 @@ async def test_config_flow_duplicate_name_aborts(hass: HomeAssistant) -> None:
     result2 = await hass.config_entries.flow.async_configure(result2["flow_id"], user_input=CONTROLLER_INPUT)
     assert result2.get("type") == FlowResultType.ABORT
     assert result2.get("reason") == "already_configured"
+
+
+async def test_import_flow_creates_yaml_entry(hass: HomeAssistant) -> None:
+    config = {CONF_CONTROLLER_NAME: "YAML Controller", CONF_LIGHTS: [], CONF_INTERVAL: 45}
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=config)
+    entry = _created_entry(result)
+    assert entry.unique_id == "al_controller_YAML Controller"
+    assert entry.options[CONF_INTERVAL] == 45
+    assert any(subentry.subentry_type == SUBENTRY_TYPE_CONTROLLER for subentry in entry.subentries.values())
+
+
+async def test_import_flow_does_not_replace_ui_entry(hass: HomeAssistant) -> None:
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], user_input=CONTROLLER_INPUT)
+    entry = _created_entry(result)
+    assert entry.unique_id == "al_controller_Living Room"
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_IMPORT},
+        data={CONF_CONTROLLER_NAME: entry.title, CONF_LIGHTS: [], CONF_INTERVAL: 45},
+    )
+    assert result.get("type") is FlowResultType.ABORT
+    assert result.get("reason") == "already_configured"
+    assert entry.options[CONF_INTERVAL] == DEFAULT_INTERVAL
+
+
+async def test_import_flow_creates_single_simulated_entry(hass: HomeAssistant) -> None:
+    config = {"entry_type": ENTRY_TYPE_SIMULATED}
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=config)
+    entry = _created_entry(result)
+    assert entry.unique_id == ENTRY_TYPE_SIMULATED
+    assert not entry.supports_options
+    assert entry.supported_subentry_types == {}
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=config)
+    assert result.get("type") is FlowResultType.ABORT
+    assert result.get("reason") == "already_configured"
 
 
 async def _create_entry(hass: HomeAssistant) -> MockConfigEntry:
@@ -321,6 +382,8 @@ async def test_options_flow_empty_name_returns_error(hass: HomeAssistant) -> Non
     errors = result.get("errors")
     assert errors is not None
     assert errors[CONF_CONTROLLER_NAME] == "name_required"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], user_input=_OPTIONS_SECTIONED)
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
 
 
 async def test_config_flow_creates_controller_subentry_first(hass: HomeAssistant) -> None:
@@ -511,8 +574,21 @@ async def test_light_subentry_multi_pick_creates_subentries_per_light(hass: Home
     assert light_ids == {"light.alpha", "light.beta", "light.gamma"}
 
 
-async def test_light_subentry_single_pick_fast_path_creates_directly(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize("with_area", [False, True])
+async def test_light_subentry_single_pick_fast_path_creates_directly(hass: HomeAssistant, with_area: bool) -> None:
     entry = await _create_entry(hass)
+    owner = MockConfigEntry(domain="test")
+    owner.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    device = devices.async_get_or_create(config_entry_id=owner.entry_id, identifiers={("test", "solo")})
+    if with_area:
+        area = ar.async_get(hass).async_create("Kitchen")
+        devices.async_update_device(device.id, area_id=area.id)
+    entities = er.async_get(hass)
+    light = entities.async_get_or_create(
+        "light", "test", "solo", suggested_object_id="solo", config_entry=owner, device_id=device.id
+    )
+    entities.async_update_entity(light.entity_id, name="Pendant")
 
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, SUBENTRY_TYPE_LIGHT),
@@ -528,6 +604,8 @@ async def test_light_subentry_single_pick_fast_path_creates_directly(hass: HomeA
         s.data.get(CONF_LIGHT_ENTITY_ID) for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_LIGHT
     }
     assert light_ids == {"light.solo"}
+    title = "Pendant · Kitchen" if with_area else "Pendant"
+    assert any(subentry.title == title for subentry in entry.subentries.values())
 
 
 async def test_light_subentry_multi_pick_propagates_overrides_to_each_light(hass: HomeAssistant) -> None:
@@ -603,6 +681,10 @@ async def test_light_subentry_empty_pick_returns_error(hass: HomeAssistant) -> N
     errors = result.get("errors")
     assert errors is not None
     assert errors[CONF_LIGHT_ENTITY_ID] == "no_lights_selected"
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input=_light_subentry_input("light.kitchen")
+    )
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
 
 
 async def test_light_subentry_reconfigure_does_not_auto_split_group_entity(
@@ -629,6 +711,50 @@ async def test_light_subentry_reconfigure_does_not_auto_split_group_entity(
     errors = result.get("errors")
     assert errors is not None
     assert errors["light_entity_id"] == "light_is_group"
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input=_light_subentry_input("light.dining_room", multiple=False)
+    )
+    assert result.get("type") is FlowResultType.ABORT
+    assert result.get("reason") == "reconfigure_successful"
+
+
+async def test_light_subentry_reconfigure_recovers_after_attached_light(hass: HomeAssistant) -> None:
+    entry = await _create_entry_with_light_subentry(hass)
+    subentry_id = next(
+        subentry_id
+        for subentry_id, subentry in entry.subentries.items()
+        if subentry.subentry_type == SUBENTRY_TYPE_LIGHT
+    )
+    other = MockConfigEntry(
+        domain=DOMAIN,
+        title="Hall",
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_LIGHT,
+                "title": "Hall",
+                "unique_id": None,
+                "data": {CONF_LIGHT_ENTITY_ID: "light.hall"},
+            }
+        ],
+    )
+    other.add_to_hass(hass)
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_LIGHT),
+        context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id, "subentry_id": subentry_id},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input=_light_subentry_input("light.hall", multiple=False)
+    )
+    assert result.get("type") is FlowResultType.FORM
+    assert result.get("errors") == {CONF_LIGHT_ENTITY_ID: "light_already_attached"}
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input=_light_subentry_input("light.dining_room", multiple=False)
+    )
+    assert result.get("type") is FlowResultType.ABORT
+    assert result.get("reason") == "reconfigure_successful"
+    assert entry.subentries[subentry_id].data[CONF_LIGHT_ENTITY_ID] == "light.dining_room"
 
 
 async def test_light_subentry_reconfigure_saves_flat_data(hass: HomeAssistant) -> None:
@@ -845,6 +971,9 @@ async def test_reconfigure_flow_empty_name_returns_error(hass: HomeAssistant) ->
     errors = result.get("errors")
     assert errors is not None
     assert errors[CONF_CONTROLLER_NAME] == "name_required"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=_OPTIONS_SECTIONED)
+    assert result.get("type") is FlowResultType.ABORT
+    assert result.get("reason") == "reconfigure_successful"
 
 
 async def test_config_flow_daylight_control_defaults_stored(hass: HomeAssistant) -> None:
@@ -875,6 +1004,8 @@ async def test_config_flow_daylight_min_exceeds_max_returns_error(hass: HomeAssi
     errors = result.get("errors") or {}
     assert errors.get(CONF_DAYLIGHT_MIN) == "daylight_min_exceeds_max"
     assert errors.get(CONF_DAYLIGHT_MAX) == "daylight_min_exceeds_max"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
+    assert _created_entry(result).unique_id == "al_controller_Living Room"
 
 
 async def test_config_flow_daylight_duration_over_24h_returns_error(hass: HomeAssistant) -> None:
@@ -890,6 +1021,8 @@ async def test_config_flow_daylight_duration_over_24h_returns_error(hass: HomeAs
     assert result.get("type") == FlowResultType.FORM
     errors = result.get("errors") or {}
     assert errors.get(CONF_DAYLIGHT_MAX) == "daylight_duration_out_of_range"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
+    assert _created_entry(result).unique_id == "al_controller_Living Room"
 
 
 async def test_config_flow_morning_ramp_min_exceeds_max_returns_error(hass: HomeAssistant) -> None:
@@ -907,6 +1040,8 @@ async def test_config_flow_morning_ramp_min_exceeds_max_returns_error(hass: Home
     errors = result.get("errors") or {}
     assert errors.get(CONF_MORNING_RAMP_MIN) == "daylight_min_exceeds_max"
     assert errors.get(CONF_MORNING_RAMP_MAX) == "daylight_min_exceeds_max"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
+    assert _created_entry(result).unique_id == "al_controller_Living Room"
 
 
 async def test_config_flow_evening_ramp_min_exceeds_max_returns_error(hass: HomeAssistant) -> None:
@@ -924,6 +1059,8 @@ async def test_config_flow_evening_ramp_min_exceeds_max_returns_error(hass: Home
     errors = result.get("errors") or {}
     assert errors.get(CONF_EVENING_RAMP_MIN) == "daylight_min_exceeds_max"
     assert errors.get(CONF_EVENING_RAMP_MAX) == "daylight_min_exceeds_max"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
+    assert _created_entry(result).unique_id == "al_controller_Living Room"
 
 
 async def test_config_flow_ramp_duration_over_12h_returns_error(hass: HomeAssistant) -> None:
@@ -939,6 +1076,8 @@ async def test_config_flow_ramp_duration_over_12h_returns_error(hass: HomeAssist
     assert result.get("type") == FlowResultType.FORM
     errors = result.get("errors") or {}
     assert errors.get(CONF_MORNING_RAMP_MAX) == "daylight_duration_out_of_range"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
+    assert _created_entry(result).unique_id == "al_controller_Living Room"
 
 
 async def test_reconfigure_flow_old_minute_float_options_normalized_to_dict(hass: HomeAssistant) -> None:
@@ -978,3 +1117,28 @@ async def test_reconfigure_flow_old_minute_float_options_normalized_to_dict(hass
     assert result.get("type") == FlowResultType.ABORT
     assert result.get("reason") == "reconfigure_successful"
     assert entry.options[CONF_DAYLIGHT_MIN] == {"hours": 8, "minutes": 0, "seconds": 0}
+
+
+async def test_light_confirmation_without_selection_aborts() -> None:
+    flow = LightSubentryFlow()
+    flow.flow_id = "test-flow"
+    flow.handler = ("test-entry", SUBENTRY_TYPE_LIGHT)
+    for result in (await flow.async_step_confirm_split(), await flow.async_step_confirm()):
+        assert result.get("type") is FlowResultType.ABORT
+        assert result.get("reason") == "auto_split_no_new_members"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [timedelta(minutes=11), {"minutes": "invalid"}, float("nan")],
+)
+def test_duration_selector_accepts_timedelta_or_uses_fallback(value: object) -> None:
+    assert _duration_selector_default(value, timedelta(minutes=11)) == {"hours": 0, "minutes": 11, "seconds": 0}
+
+
+def test_daylight_validation_handles_partial_legacy_settings() -> None:
+    settings = _flatten_sections({CONF_DAYLIGHT_MIN: 30, "daily_cycle": {CONF_DAYLIGHT_MAX: {"minutes": "invalid"}}})
+    assert settings == {CONF_DAYLIGHT_MIN: 30, CONF_DAYLIGHT_MAX: {"minutes": "invalid"}}
+    errors: dict[str, str] = {}
+    _validate_daylight_control(settings, errors)
+    assert not errors
