@@ -49,6 +49,8 @@ The dump is JSON and includes:
 
 This is the single most useful artifact for diagnosing "why did the light go to value X at time Y?".
 
+Diagnostics omit exact coordinates and raw PVGIS request errors. They still contain entity names, solar event times, and terrain samples, so review the dump before sharing it publicly.
+
 ## Common issues
 
 ### "My new IKEA Tradfri bulb flickers on turn-on"
@@ -86,6 +88,6 @@ A light can only belong to one controller. The Add-light flow blocks attaching a
 
 Open an issue at <https://github.com/protyposis/ha-adaptive-lighting-redux/issues> with:
 
-- The diagnostics dump (redact lat/lon if you want).
+- The diagnostics dump, after reviewing it for information you don't want to share.
 - Debug-level logs covering one full reproduction of the problem.
 - A description of expected vs. actual behavior.
