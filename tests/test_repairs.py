@@ -84,6 +84,7 @@ def test_check_entry_creates_issue_for_missing_entity() -> None:
     ir_module.async_create_issue.assert_called_once()
     kwargs = ir_module.async_create_issue.call_args.kwargs
     assert kwargs["translation_key"] == "missing_light"
+    assert kwargs["config_entry_id"] == "entry1"
     assert kwargs["data"] == {"entry_id": "entry1", "subentry_id": "sub1"}
     assert kwargs["translation_placeholders"]["entity_id"] == "light.gone"
     assert kwargs["translation_placeholders"]["controller_name"] == "Living Room"
@@ -247,7 +248,7 @@ async def test_repair_flow_aborts_when_subentry_gone() -> None:
 
 @pytest.mark.asyncio
 async def test_repair_flow_removes_subentry_on_confirm() -> None:
-    hass = MagicMock()
+    hass, er_module = _make_hass(set(), set())
     entry = MagicMock()
     sub = _make_subentry("sub1", "light.gone")
     entry.subentries = {"sub1": sub}
@@ -255,7 +256,8 @@ async def test_repair_flow_removes_subentry_on_confirm() -> None:
     flow = MissingLightRepairFlow("entry1", "sub1")
     flow.hass = hass
 
-    result = await flow.async_step_confirm(user_input={})
+    with patch("custom_components.adaptive_lighting_redux.repairs.er", er_module):
+        result = await flow.async_step_confirm(user_input={})
 
     hass.config_entries.async_remove_subentry.assert_called_once_with(entry, "sub1")
     assert result.get("type") == "create_entry"
@@ -263,22 +265,15 @@ async def test_repair_flow_removes_subentry_on_confirm() -> None:
 
 @pytest.mark.asyncio
 async def test_repair_flow_shows_form_without_user_input() -> None:
-    hass = MagicMock()
-    entry = MagicMock()
+    hass, er_module = _make_hass(set(), set())
     sub = _make_subentry("sub1", "light.gone")
-    entry.subentries = {"sub1": sub}
+    entry = _make_entry("entry1", {"sub1": sub})
     hass.config_entries.async_get_entry = MagicMock(return_value=entry)
     flow = MissingLightRepairFlow("entry1", "sub1")
     flow.hass = hass
     flow.handler = DOMAIN
 
-    issue = MagicMock()
-    issue.translation_placeholders = {"entity_id": "light.gone", "controller_name": "Living Room"}
-    issue_registry = MagicMock()
-    issue_registry.async_get_issue = MagicMock(return_value=issue)
-
-    with patch("custom_components.adaptive_lighting_redux.repairs.ir") as ir_module:
-        ir_module.async_get = MagicMock(return_value=issue_registry)
+    with patch("custom_components.adaptive_lighting_redux.repairs.er", er_module):
         result = await flow.async_step_confirm(user_input=None)
 
     assert result.get("type") == "form"

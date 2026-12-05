@@ -1,7 +1,17 @@
 ---
 title: Removal
-description: How to cleanly uninstall Adaptive Lighting Redux.
+description: Remove a missing light or uninstall Adaptive Lighting Redux.
 ---
+
+## Remove a missing light
+
+When a managed light no longer exists in Home Assistant, go to **Settings → System → Repairs**,
+open **Adaptive Lighting Redux: missing light**, and submit the repair. Home Assistant removes the
+light's ALX subentry and its ALX helper entities. If you also listed the light in YAML, remove it
+there so it isn't re-added when Home Assistant restarts.
+
+An offline light that Home Assistant still knows about stays attached. If a missing light returns
+before you confirm, the repair clears and keeps your settings.
 
 ## 1. Remove every controller
 

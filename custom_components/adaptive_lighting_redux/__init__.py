@@ -408,7 +408,8 @@ async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None
     controller = entry.runtime_data
     await _async_sync_light_subentries(controller, entry)
     controller.dispatcher.dispatch(ControllerConfigUpdated())
-    async_check_repairs_entry(hass, entry)
+    if hass.config_entries.async_get_entry(entry.entry_id) is entry:
+        async_check_repairs_entry(hass, entry)
 
 
 async def _async_reconcile_yaml_lights(

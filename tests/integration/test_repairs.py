@@ -124,6 +124,58 @@ async def test_issue_clears_when_entity_appears(
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
 
 
+async def test_repair_tracks_state_only_light(hass: HomeAssistant, entry_with_orphaned_light: MockConfigEntry) -> None:
+    hass.states.async_set("light.ghost", "unavailable")
+    await _load(hass, entry_with_orphaned_light)
+    subentry_id = next(iter(entry_with_orphaned_light.subentries))
+    issue_id = _issue_id(entry_with_orphaned_light.entry_id, subentry_id)
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+    hass.states.async_remove("light.ghost")
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(DOMAIN, issue_id) is not None
+
+    hass.states.async_set("light.ghost", "off")
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+    assert subentry_id in entry_with_orphaned_light.subentries
+
+
+async def test_repair_preserves_light_that_returns_before_confirmation(
+    hass: HomeAssistant, entry_with_orphaned_light: MockConfigEntry
+) -> None:
+    await _load(hass, entry_with_orphaned_light)
+    entry_id = entry_with_orphaned_light.entry_id
+    subentry_id = next(iter(entry_with_orphaned_light.subentries))
+    issue_id = _issue_id(entry_id, subentry_id)
+    flow = await async_create_fix_flow(hass, issue_id, {"entry_id": entry_id, "subentry_id": subentry_id})
+    assert isinstance(flow, MissingLightRepairFlow)
+    flow.hass = hass
+    flow.handler = DOMAIN
+    flow.context = {"issue_id": issue_id}
+    assert (await flow.async_step_init()).get("type") == "form"
+
+    hass.states.async_set("light.ghost", "off")
+    result = await flow.async_step_confirm({})
+    assert result.get("reason") == "light_returned"
+    assert subentry_id in entry_with_orphaned_light.subentries
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_repair_clears_when_subentry_is_removed_manually(
+    hass: HomeAssistant, entry_with_orphaned_light: MockConfigEntry
+) -> None:
+    await _load(hass, entry_with_orphaned_light)
+    subentry_id = next(iter(entry_with_orphaned_light.subentries))
+    issue_id = _issue_id(entry_with_orphaned_light.entry_id, subentry_id)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+    hass.config_entries.async_remove_subentry(entry_with_orphaned_light, subentry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
 async def test_attached_light_creates_no_issue(hass: HomeAssistant) -> None:
     er.async_get(hass).async_get_or_create(
         domain="light",
@@ -191,11 +243,18 @@ async def test_fix_flow_preserves_original_light_device(hass: HomeAssistant) -> 
     subentry_id = next(iter(entry.subentries))
     await hass.async_block_till_done()
 
+    entity_reg = er.async_get(hass)
+    helpers = [
+        entity.entity_id
+        for entity in er.async_entries_for_config_entry(entity_reg, entry.entry_id)
+        if entity.config_subentry_id == subentry_id
+    ]
+    assert helpers
     attached = device_reg.async_get(light_device.id)
     assert attached is not None
     assert attached.config_entry_id == light_entry.entry_id
 
-    er.async_get(hass).async_remove("light.real")
+    entity_reg.async_remove("light.real")
     await hass.async_block_till_done()
 
     issue_id = _issue_id(entry.entry_id, subentry_id)
@@ -216,3 +275,4 @@ async def test_fix_flow_preserves_original_light_device(hass: HomeAssistant) -> 
     assert cleaned is not None
     assert cleaned.config_entry_id == light_entry.entry_id
     assert subentry_id not in entry.subentries
+    assert all(entity_reg.async_get(entity_id) is None for entity_id in helpers)
