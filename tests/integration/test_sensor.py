@@ -73,7 +73,7 @@ def entry_with_light(hass: HomeAssistant) -> MockConfigEntry:
 
 
 async def test_sensor_entity_registered(hass: HomeAssistant, entry_with_light: MockConfigEntry) -> None:
-    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", side_effect=ValueError):
         await hass.config_entries.async_setup(entry_with_light.entry_id)
         await hass.async_block_till_done()
 
@@ -84,7 +84,7 @@ async def test_sensor_entity_registered(hass: HomeAssistant, entry_with_light: M
 
 
 async def test_sensor_state_idle(hass: HomeAssistant, entry_with_light: MockConfigEntry) -> None:
-    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", side_effect=ValueError):
         await hass.config_entries.async_setup(entry_with_light.entry_id)
         await hass.async_block_till_done()
 
@@ -102,7 +102,7 @@ async def test_sensor_state_idle(hass: HomeAssistant, entry_with_light: MockConf
 async def test_adaptation_sensors_registered_but_disabled_by_default(
     hass: HomeAssistant, entry_with_light: MockConfigEntry
 ) -> None:
-    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", side_effect=ValueError):
         await hass.config_entries.async_setup(entry_with_light.entry_id)
         await hass.async_block_till_done()
 
@@ -122,7 +122,7 @@ async def test_adaptation_sensors_registered_but_disabled_by_default(
 async def test_adaptation_sensor_publishes_tick_value_when_enabled(
     hass: HomeAssistant, entry_with_light: MockConfigEntry
 ) -> None:
-    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", side_effect=ValueError):
         await hass.config_entries.async_setup(entry_with_light.entry_id)
         await hass.async_block_till_done()
 
@@ -158,7 +158,7 @@ async def test_adaptation_sensor_publishes_tick_value_when_enabled(
 
 
 async def test_adaptation_sensors_seeded_at_startup(hass: HomeAssistant, entry_with_light: MockConfigEntry) -> None:
-    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", side_effect=ValueError):
         await hass.config_entries.async_setup(entry_with_light.entry_id)
         await hass.async_block_till_done()
 
@@ -185,7 +185,7 @@ async def test_adaptation_sensors_seeded_at_startup(hass: HomeAssistant, entry_w
 async def test_adaptation_sensor_uses_controller_computed_values(
     hass: HomeAssistant, entry_with_light: MockConfigEntry
 ) -> None:
-    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", side_effect=ValueError):
         await hass.config_entries.async_setup(entry_with_light.entry_id)
         await hass.async_block_till_done()
 

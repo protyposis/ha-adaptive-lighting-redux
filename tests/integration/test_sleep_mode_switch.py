@@ -52,7 +52,7 @@ def controller_entry_with_two_lights(hass: HomeAssistant) -> MockConfigEntry:
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> str:
-    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", side_effect=ValueError):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     return f"switch.{entry.title.lower().replace(' ', '_')}_sleep_mode"
