@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.2.2 (2026-12-05)
+
+### Bug Fixes
+
+- Remove the deprecated Home Assistant solar API call (#7)
+  ([#7](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/7),
+  [`6053caa`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/6053caac13ca0c4363268cb76fba37134bb1d71c))
+
+
 ## v0.2.1 (2026-12-05)
 
 ### Bug Fixes
