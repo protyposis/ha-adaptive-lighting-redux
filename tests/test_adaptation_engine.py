@@ -213,6 +213,21 @@ def test_color_attrs_native_color_temp_uses_kelvin() -> None:
     assert color_attrs_for_kelvin(_caps("color_temp"), 4500, _stub_kelvin_to_rgb) == {"color_temp_kelvin": 4500}
 
 
+@pytest.mark.parametrize(
+    ("requested", "expected"),
+    [(1810, 2702), (2702, 2702), (6535, 6535), (7000, 6535)],
+    ids=["below-min", "at-min", "at-max", "above-max"],
+)
+def test_native_color_temp_respects_device_range(requested: int, expected: int) -> None:
+    capabilities = LightCapabilities(
+        entity_id="light.test",
+        supported_color_modes=frozenset({"color_temp", "hs", "xy"}),
+        min_color_temp_kelvin=2702,
+        max_color_temp_kelvin=6535,
+    )
+    assert color_attrs_for_kelvin(capabilities, requested, _stub_kelvin_to_rgb) == {"color_temp_kelvin": expected}
+
+
 def test_color_attrs_color_temp_plus_rgb_still_uses_kelvin() -> None:
     assert color_attrs_for_kelvin(_caps("color_temp", "rgb"), 4500, _stub_kelvin_to_rgb) == {"color_temp_kelvin": 4500}
 
