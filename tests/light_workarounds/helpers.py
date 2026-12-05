@@ -3,6 +3,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+from homeassistant.helpers.device_registry import DeviceEntry
+
 
 def make_hass() -> MagicMock:
     hass = MagicMock()
@@ -15,7 +17,7 @@ def make_hass_with_device(manufacturer: str, model: str) -> tuple[MagicMock, Mag
     entity_entry = MagicMock()
     entity_entry.device_id = "device_1"
 
-    device = MagicMock()
+    device = MagicMock(spec=DeviceEntry)
     device.manufacturer = manufacturer
     device.model = model
 
@@ -40,7 +42,7 @@ def make_hass_with_via_chain(
 
     devices: dict[str, MagicMock] = {}
     for index, (device_id, identifiers) in enumerate(chain):
-        device = MagicMock()
+        device = MagicMock(spec=DeviceEntry)
         device.id = device_id
         device.identifiers = identifiers
         device.via_device_id = chain[index + 1][0] if index + 1 < len(chain) else None
@@ -65,7 +67,8 @@ def make_mock_registries(
     mock_entity_entry = SimpleNamespace(device_id="dev-1")
     mock_er = MagicMock()
     mock_er.async_get.return_value = mock_entity_entry
-    mock_device = SimpleNamespace(
+    mock_device = MagicMock(
+        spec=DeviceEntry,
         id="dev-1",
         manufacturer=manufacturer,
         model=model,

@@ -58,7 +58,7 @@ def _is_color_execute_if_off_supported(hass: _HassLike, entity_id: str) -> bool:
 
     device_reg = dr.async_get(cast(HomeAssistant, hass))
     device = device_reg.async_get(entity_entry.device_id)
-    if device is None:
+    if not isinstance(device, dr.DeviceEntry):
         return True
 
     model = (device.model or "").lower()

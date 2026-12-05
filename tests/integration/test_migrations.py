@@ -1,131 +1,121 @@
-"""Integration tests for entry migrations m001 and m002."""
+"""Verify that upgrading from main preserves per-light entity registry entries."""
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
+import orjson
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.adaptive_lighting_redux.config_flow import CONTROLLER_SUBENTRY_TITLE
 from custom_components.adaptive_lighting_redux.const import (
     CONF_CONTROLLER_NAME,
+    CONF_LIGHT_ENTITY_ID,
     DOMAIN,
-    SUBENTRY_TYPE_CONTROLLER,
+    SUBENTRY_TYPE_LIGHT,
 )
 
 
-@pytest.mark.asyncio
-async def test_m001_rewrites_legacy_switch_unique_ids(hass: HomeAssistant) -> None:
-    """Pre-migration unique_ids alx_controller_<title> / alx_sleep_mode_<title>
-    are rewritten to <entry_id>_controller / <entry_id>_sleep_mode and the
-    entry's minor_version is bumped to 2."""
-    entry = MockConfigEntry(
+@pytest.mark.parametrize("load_registries", [False])
+async def test_m001_removes_split_light_device(hass: HomeAssistant, hass_storage: dict[str, object]) -> None:
+    light_owner = MockConfigEntry(domain="mqtt")
+    light_owner.add_to_hass(hass)
+    controller = MockConfigEntry(
         domain=DOMAIN,
-        title="Living Room",
         data={CONF_CONTROLLER_NAME: "Living Room"},
-        options={},
         version=1,
-        minor_version=0,
-    )
-    entry.add_to_hass(hass)
-
-    registry = er.async_get(hass)
-    legacy_controller = registry.async_get_or_create("switch", DOMAIN, "alx_controller_Living Room", config_entry=entry)
-    legacy_sleep = registry.async_get_or_create("switch", DOMAIN, "alx_sleep_mode_Living Room", config_entry=entry)
-
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    assert entry.minor_version == 2
-    assert entry.state is ConfigEntryState.LOADED
-
-    updated_controller = registry.async_get(legacy_controller.entity_id)
-    updated_sleep = registry.async_get(legacy_sleep.entity_id)
-    assert updated_controller is not None
-    assert updated_sleep is not None
-    assert updated_controller.unique_id == f"{entry.entry_id}_controller"
-    assert updated_sleep.unique_id == f"{entry.entry_id}_sleep_mode"
-
-
-@pytest.mark.asyncio
-async def test_m001_is_idempotent_when_no_legacy_entities(hass: HomeAssistant) -> None:
-    """Fresh install (no legacy unique_ids) still bumps minor_version cleanly."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="Bedroom",
-        data={CONF_CONTROLLER_NAME: "Bedroom"},
-        options={},
-        version=1,
-        minor_version=0,
-    )
-    entry.add_to_hass(hass)
-
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    assert entry.minor_version == 2
-    assert entry.state is ConfigEntryState.LOADED
-
-
-@pytest.mark.asyncio
-async def test_m001_skipped_when_already_migrated(hass: HomeAssistant) -> None:
-    """Entry already at minor_version=1 is not re-migrated."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="Kitchen",
-        data={CONF_CONTROLLER_NAME: "Kitchen"},
-        options={},
-        version=1,
-        minor_version=1,
-    )
-    entry.add_to_hass(hass)
-
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    assert entry.minor_version == 2
-    assert entry.state is ConfigEntryState.LOADED
-
-
-@pytest.mark.asyncio
-async def test_m002_removes_stale_none_controller_subentry(hass: HomeAssistant) -> None:
-    """Controller device loses the stale None membership but keeps controller subentry membership."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="Office",
-        data={CONF_CONTROLLER_NAME: "Office"},
-        options={},
-        version=1,
-        minor_version=1,
+        minor_version=2,
         subentries_data=[
             {
-                "subentry_type": SUBENTRY_TYPE_CONTROLLER,
-                "title": CONTROLLER_SUBENTRY_TITLE,
-                "data": {},
+                "subentry_type": SUBENTRY_TYPE_LIGHT,
+                "title": "Living Room Light",
                 "unique_id": None,
-            }
+                "data": {CONF_LIGHT_ENTITY_ID: "light.living_room"},
+            },
         ],
     )
-    entry.add_to_hass(hass)
+    controller.add_to_hass(hass)
+    subentry_id = next(iter(controller.subentries))
 
-    device_reg = dr.async_get(hass)
-    stale_device = device_reg.async_get_or_create(
-        config_entry_id=entry.entry_id,
-        config_subentry_id=None,
-        identifiers={(DOMAIN, entry.entry_id)},
-        name="Office controller device",
+    identifier = ("mqtt", "living-room-bulb")
+    shared = dr.DeviceEntry(config_entry_id=light_owner.entry_id, identifiers={identifier})
+    hass_storage["core.device_registry"] = {
+        "version": 1,
+        "minor_version": 12,
+        "data": {
+            "devices": [
+                orjson.loads(orjson.dumps(shared.as_storage_fragment))
+                | {
+                    "config_entries": [light_owner.entry_id, controller.entry_id],
+                    "config_entries_subentries": {
+                        light_owner.entry_id: [None],
+                        controller.entry_id: [subentry_id],
+                    },
+                }
+            ],
+            "deleted_devices": [],
+        },
+    }
+    dr.async_setup(hass)
+    await ar.async_load(hass)
+    with patch.object(dr, "CLEANUP_DELAY", 0):
+        await dr.async_load(hass)
+    await er.async_load(hass)
+    await ir.async_load(hass)
+
+    devices = dr.async_get(hass)
+    original = devices.async_get_device_by_identifier(identifier, light_owner.entry_id)
+    duplicate = devices.async_get_device_by_identifier(identifier, controller.entry_id)
+    assert original is not None
+    assert duplicate is not None
+    entities = er.async_get(hass)
+    light = entities.async_get_or_create(
+        "light",
+        "mqtt",
+        "living-room-bulb",
+        suggested_object_id="living_room",
+        config_entry=light_owner,
+        device_id=original.id,
+    )
+    assert light.entity_id == "light.living_room"
+    switch = entities.async_get_or_create(
+        "switch",
+        DOMAIN,
+        f"{subentry_id}_light",
+        config_entry=controller,
+        config_subentry_id=subentry_id,
+        device_id=duplicate.id,
+    )
+    switch = entities.async_update_entity(switch.entity_id, name="My adaptive switch")
+    disabled_status = entities.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{subentry_id}_al_status",
+        config_entry=controller,
+        config_subentry_id=subentry_id,
+        device_id=duplicate.id,
+        disabled_by=er.RegistryEntryDisabler.USER,
     )
 
-    await hass.config_entries.async_setup(entry.entry_id)
+    assert await hass.config_entries.async_setup(controller.entry_id)
     await hass.async_block_till_done()
 
-    migrated = device_reg.async_get(stale_device.id)
-    assert migrated is not None
-    subentries = migrated.config_entries_subentries.get(entry.entry_id, set())
-    assert None not in subentries
-    controller_subentry = next(iter(entry.subentries.values()))
-    assert controller_subentry.subentry_id in subentries
-    assert entry.minor_version == 2
+    assert controller.minor_version == 3
+    assert controller.state is ConfigEntryState.LOADED
+    assert devices.async_get(duplicate.id) is None
+    assert devices.async_get(original.id) is not None
+    assert entities.async_get(light.entity_id) == light
+    migrated_switch = entities.async_get(switch.entity_id)
+    assert migrated_switch is not None
+    assert migrated_switch.device_id == original.id
+    assert migrated_switch.unique_id == switch.unique_id
+    assert migrated_switch.name == "My adaptive switch"
+    migrated_status = entities.async_get(disabled_status.entity_id)
+    assert migrated_status is not None
+    assert migrated_status.disabled_by == er.RegistryEntryDisabler.USER
