@@ -2,6 +2,45 @@
 
 <!-- version list -->
 
+## v0.2.4 (2026-12-05)
+
+### Bug Fixes
+
+- **config-entry**: Unload simulated lights through their platform (#17)
+  ([#17](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/17),
+  [`02c95c9`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/02c95c91fbe01c701e9a92b3fd0308bb62000020))
+
+### Testing
+
+- **controller**: Cover scheduling and reported adaptive values (#18)
+  ([#18](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/18),
+  [`b66774f`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/b66774f6121f63401555b3e1ceb527189d571aa2))
+
+- **horizon**: Cover cache reuse and recovery (#12)
+  ([#12](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/12),
+  [`0810c19`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/0810c196af08a1041c971d863aa85f13d4852be2))
+
+- **interceptor**: Cover passthrough when adaptation is unavailable (#19)
+  ([#19](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/19),
+  [`e46330e`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/e46330eede133f6c1ba5d72a5b7340bb9d6b9fbc))
+
+- **lights**: Cover capability and target lookup fallbacks (#13)
+  ([#13](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/13),
+  [`a824160`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/a8241608f0a503e51af5053c4293b1705e7c2825))
+
+- **lights**: Cover stored overrides and command fallbacks (#16)
+  ([#16](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/16),
+  [`da5f044`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/da5f04480eec8277eeef8b00d4d3bbaefd004d53))
+
+- **migrations**: Cover conservative cleanup and retries (#15)
+  ([#15](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/15),
+  [`dda5f37`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/dda5f3752525a15fca832907c3f48b8402bb8da1))
+
+- **solar**: Cover timezone and anchor fallbacks (#14)
+  ([#14](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/14),
+  [`091325c`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/091325c02c125f43b10b86771c5fb07aa82e2ee1))
+
+
 ## v0.2.3 (2026-12-05)
 
 ### Bug Fixes
