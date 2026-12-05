@@ -71,9 +71,7 @@ _MOCK_LOCATION = Observer(52.0, 4.0)
         (SERVICE_SET_MANUAL_CONTROL, {"entity_id": ["light.unmanaged"], "manual_control": True}),
     ],
 )
-async def test_actions_reject_unmanaged_targets(
-    hass: HomeAssistant, service: str, fields: dict[str, object]
-) -> None:
+async def test_actions_reject_unmanaged_targets(hass: HomeAssistant, service: str, fields: dict[str, object]) -> None:
     assert await async_setup_component(hass, DOMAIN, {})
 
     with pytest.raises(ServiceValidationError) as error:
