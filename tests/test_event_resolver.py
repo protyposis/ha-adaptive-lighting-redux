@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from astral import Observer
+from astral.sun import SunDirection, blue_hour, golden_hour
 
 from custom_components.adaptive_lighting_redux.event_resolver import resolve_anchor
 from custom_components.adaptive_lighting_redux.sun_events import SunEventId
@@ -224,6 +225,23 @@ def test_visible_sunrise_polar_day_returns_none_when_no_visible_and_no_astral() 
         visible_sunrise=None,
     )
     assert result is None
+
+
+def test_visible_sunset_returns_none_during_polar_day() -> None:
+    assert _resolve(SunEventId.VISIBLE_SUNSET, observer=ARCTIC_OBS, day=SUMMER_DAY) is None
+
+
+def test_remaining_blue_and_golden_hour_anchors_match_astral() -> None:
+    _, evening_blue_end = blue_hour(BERLIN_OBS, SUMMER_DAY, direction=SunDirection.SETTING, tzinfo=UTC)
+    morning_golden_start, morning_golden_end = golden_hour(
+        BERLIN_OBS, SUMMER_DAY, direction=SunDirection.RISING, tzinfo=UTC
+    )
+    evening_golden_start, _ = golden_hour(BERLIN_OBS, SUMMER_DAY, direction=SunDirection.SETTING, tzinfo=UTC)
+
+    assert _resolve(SunEventId.BLUE_HOUR_END_EVENING) == evening_blue_end
+    assert _resolve(SunEventId.GOLDEN_HOUR_START_MORNING) == morning_golden_start
+    assert _resolve(SunEventId.GOLDEN_HOUR_END_MORNING) == morning_golden_end
+    assert _resolve(SunEventId.GOLDEN_HOUR_START_EVENING) == evening_golden_start
 
 
 def test_returned_datetime_is_timezone_aware() -> None:
