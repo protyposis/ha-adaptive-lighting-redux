@@ -16,6 +16,7 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_CONTROLLER_NAME,
     CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
+    CONF_LIGHTS,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
@@ -40,6 +41,7 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
 )
+from custom_components.adaptive_lighting_redux.controller import Controller
 from custom_components.adaptive_lighting_redux.simulated_light import CONF_SIMULATED_DEVICES, CONF_SIMULATED_LIGHTS
 
 CONTROLLER_OPTIONS = {
@@ -96,6 +98,17 @@ async def test_domain_data_registered(hass: HomeAssistant, controller_entry: Moc
     assert controller_entry.entry_id in hass.data[DOMAIN]["controllers"]
 
 
+async def test_failed_setup_releases_global_interceptors(
+    hass: HomeAssistant, controller_entry: MockConfigEntry
+) -> None:
+    with patch.object(Controller, "async_setup", side_effect=RuntimeError("controller setup failed")):
+        assert not await hass.config_entries.async_setup(controller_entry.entry_id)
+
+    assert controller_entry.state is ConfigEntryState.SETUP_ERROR
+    assert hass.data[DOMAIN]["interceptor_refcount"] == 0
+    assert hass.data[DOMAIN]["service_call_dispatcher_refcount"] == 0
+
+
 @pytest.fixture
 def controller_entry_with_light(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
@@ -136,6 +149,30 @@ async def test_subentry_structure(hass: HomeAssistant, controller_entry_with_lig
     controller_subentry = next(s for s in subentries if s.subentry_type == SUBENTRY_TYPE_CONTROLLER)
     assert controller_subentry.title == CONTROLLER_SUBENTRY_TITLE
     assert subentries[0].subentry_type == SUBENTRY_TYPE_CONTROLLER
+
+
+async def test_yaml_setup_reconciles_light_subentries(
+    hass: HomeAssistant, controller_entry_with_light: MockConfigEntry
+) -> None:
+    entry = controller_entry_with_light
+    group = er.async_get(hass).async_get_or_create("light", "group", "kitchen")
+    hass.config_entries.async_update_entry(
+        entry,
+        data={
+            **entry.data,
+            CONF_LIGHTS: [{CONF_LIGHT_ENTITY_ID: "light.new"}, {CONF_LIGHT_ENTITY_ID: group.entity_id}],
+        },
+    )
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert {
+        subentry.data[CONF_LIGHT_ENTITY_ID]
+        for subentry in entry.subentries.values()
+        if subentry.subentry_type == SUBENTRY_TYPE_LIGHT
+    } == {"light.new"}
+    assert entry.runtime_data.managed_entity_ids == ["light.new"]
 
 
 async def test_controller_keeps_light_device_with_original_owner(

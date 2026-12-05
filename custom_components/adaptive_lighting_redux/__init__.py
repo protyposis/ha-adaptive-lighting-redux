@@ -357,14 +357,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
+        return await hass.config_entries.async_unload_platforms(entry, [Platform.LIGHT])
+
     await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH])
     controller = entry.runtime_data
     try:
         await controller.async_unload()
     finally:
-        if entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED:
-            await uninstall_global_service_call_dispatcher(hass)
-            await uninstall_global_interceptor(hass)
+        await uninstall_global_service_call_dispatcher(hass)
+        await uninstall_global_interceptor(hass)
     return True
 
 
