@@ -455,14 +455,12 @@ def _friendly_title(hass: HomeAssistant, entity_id: str) -> str:
     return name
 
 
-def _get_all_attached_light_ids(hass: HomeAssistant, exclude_entry_id: str | None = None) -> set[str]:
+def _get_all_attached_light_ids(hass: HomeAssistant, exclude_subentry_id: str | None = None) -> set[str]:
     """Return all light entity IDs already attached to any AL controller."""
     attached: set[str] = set()
     for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.entry_id == exclude_entry_id:
-            continue
         for subentry in entry.subentries.values():
-            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
+            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT and subentry.subentry_id != exclude_subentry_id:
                 light_id = subentry.data.get(CONF_LIGHT_ENTITY_ID)
                 if light_id:
                     attached.add(light_id)
@@ -704,7 +702,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             flat = _flatten_sections(user_input)
             entity_id = flat.get(CONF_LIGHT_ENTITY_ID, "")
-            attached = _get_all_attached_light_ids(self.hass, self._get_entry().entry_id)
+            attached = _get_all_attached_light_ids(self.hass, self._get_reconfigure_subentry().subentry_id)
             if _is_group_entity(self.hass, entity_id):
                 errors[CONF_LIGHT_ENTITY_ID] = "light_is_group"
             elif entity_id in attached:

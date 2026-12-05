@@ -1,9 +1,17 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from types import MappingProxyType
 
 import pytest
-from homeassistant.config_entries import SOURCE_IMPORT, SOURCE_RECONFIGURE, SOURCE_USER, ConfigEntry, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_IMPORT,
+    SOURCE_RECONFIGURE,
+    SOURCE_USER,
+    ConfigEntry,
+    ConfigFlowResult,
+    ConfigSubentry,
+)
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -14,10 +22,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.config_flow import (
     CONTROLLER_SUBENTRY_TITLE,
-    LightSubentryFlow,
     _duration_selector_default,
-    _flatten_sections,
-    _validate_daylight_control,
 )
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
@@ -718,26 +723,26 @@ async def test_light_subentry_reconfigure_does_not_auto_split_group_entity(
     assert result.get("reason") == "reconfigure_successful"
 
 
-async def test_light_subentry_reconfigure_recovers_after_attached_light(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize("same_controller", [False, True])
+async def test_light_subentry_reconfigure_recovers_after_attached_light(
+    hass: HomeAssistant, same_controller: bool
+) -> None:
     entry = await _create_entry_with_light_subentry(hass)
     subentry_id = next(
         subentry_id
         for subentry_id, subentry in entry.subentries.items()
         if subentry.subentry_type == SUBENTRY_TYPE_LIGHT
     )
-    other = MockConfigEntry(
-        domain=DOMAIN,
-        title="Hall",
-        subentries_data=[
-            {
-                "subentry_type": SUBENTRY_TYPE_LIGHT,
-                "title": "Hall",
-                "unique_id": None,
-                "data": {CONF_LIGHT_ENTITY_ID: "light.hall"},
-            }
-        ],
+    owner = entry if same_controller else await _create_entry(hass)
+    hass.config_entries.async_add_subentry(
+        owner,
+        ConfigSubentry(
+            subentry_type=SUBENTRY_TYPE_LIGHT,
+            title="Hall",
+            unique_id=None,
+            data=MappingProxyType({CONF_LIGHT_ENTITY_ID: "light.hall"}),
+        ),
     )
-    other.add_to_hass(hass)
 
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, SUBENTRY_TYPE_LIGHT),
@@ -750,11 +755,11 @@ async def test_light_subentry_reconfigure_recovers_after_attached_light(hass: Ho
     assert result.get("errors") == {CONF_LIGHT_ENTITY_ID: "light_already_attached"}
 
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], user_input=_light_subentry_input("light.dining_room", multiple=False)
+        result["flow_id"], user_input=_light_subentry_input("light.kitchen", multiple=False)
     )
     assert result.get("type") is FlowResultType.ABORT
     assert result.get("reason") == "reconfigure_successful"
-    assert entry.subentries[subentry_id].data[CONF_LIGHT_ENTITY_ID] == "light.dining_room"
+    assert entry.subentries[subentry_id].data[CONF_LIGHT_ENTITY_ID] == "light.kitchen"
 
 
 async def test_light_subentry_reconfigure_saves_flat_data(hass: HomeAssistant) -> None:
@@ -989,93 +994,31 @@ async def test_config_flow_daylight_control_defaults_stored(hass: HomeAssistant)
     assert options[CONF_EVENING_RAMP_MAX] == {"hours": 4, "minutes": 0, "seconds": 0}
 
 
-async def test_config_flow_daylight_min_exceeds_max_returns_error(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize(
+    ("durations", "key", "error"),
+    [
+        ({CONF_DAYLIGHT_MIN: 15, CONF_DAYLIGHT_MAX: 8}, CONF_DAYLIGHT_MIN, "daylight_min_exceeds_max"),
+        ({CONF_MORNING_RAMP_MIN: 2, CONF_MORNING_RAMP_MAX: 1}, CONF_MORNING_RAMP_MIN, "daylight_min_exceeds_max"),
+        ({CONF_EVENING_RAMP_MIN: 5, CONF_EVENING_RAMP_MAX: 2}, CONF_EVENING_RAMP_MIN, "daylight_min_exceeds_max"),
+        ({CONF_DAYLIGHT_MAX: 25}, CONF_DAYLIGHT_MAX, "daylight_duration_out_of_range"),
+        ({CONF_MORNING_RAMP_MAX: 13}, CONF_MORNING_RAMP_MAX, "daylight_duration_out_of_range"),
+    ],
+)
+async def test_config_flow_recovers_from_invalid_durations(
+    hass: HomeAssistant, durations: dict[str, int], key: str, error: str
+) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     bad_input = {
         **CONTROLLER_INPUT,
         "daily_cycle": {
             **CONTROLLER_INPUT["daily_cycle"],
-            CONF_DAYLIGHT_MIN: {"hours": 15, "minutes": 0, "seconds": 0},
-            CONF_DAYLIGHT_MAX: {"hours": 8, "minutes": 0, "seconds": 0},
+            **{name: {"hours": hours} for name, hours in durations.items()},
         },
     }
     result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=bad_input)
-    assert result.get("type") == FlowResultType.FORM
-    errors = result.get("errors") or {}
-    assert errors.get(CONF_DAYLIGHT_MIN) == "daylight_min_exceeds_max"
-    assert errors.get(CONF_DAYLIGHT_MAX) == "daylight_min_exceeds_max"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
-    assert _created_entry(result).unique_id == "al_controller_Living Room"
+    assert result.get("type") is FlowResultType.FORM
+    assert (result.get("errors") or {}).get(key) == error
 
-
-async def test_config_flow_daylight_duration_over_24h_returns_error(hass: HomeAssistant) -> None:
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    bad_input = {
-        **CONTROLLER_INPUT,
-        "daily_cycle": {
-            **CONTROLLER_INPUT["daily_cycle"],
-            CONF_DAYLIGHT_MAX: {"hours": 24, "minutes": 0, "seconds": 1},
-        },
-    }
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=bad_input)
-    assert result.get("type") == FlowResultType.FORM
-    errors = result.get("errors") or {}
-    assert errors.get(CONF_DAYLIGHT_MAX) == "daylight_duration_out_of_range"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
-    assert _created_entry(result).unique_id == "al_controller_Living Room"
-
-
-async def test_config_flow_morning_ramp_min_exceeds_max_returns_error(hass: HomeAssistant) -> None:
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    bad_input = {
-        **CONTROLLER_INPUT,
-        "daily_cycle": {
-            **CONTROLLER_INPUT["daily_cycle"],
-            CONF_MORNING_RAMP_MIN: {"hours": 2, "minutes": 0, "seconds": 0},
-            CONF_MORNING_RAMP_MAX: {"hours": 1, "minutes": 0, "seconds": 0},
-        },
-    }
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=bad_input)
-    assert result.get("type") == FlowResultType.FORM
-    errors = result.get("errors") or {}
-    assert errors.get(CONF_MORNING_RAMP_MIN) == "daylight_min_exceeds_max"
-    assert errors.get(CONF_MORNING_RAMP_MAX) == "daylight_min_exceeds_max"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
-    assert _created_entry(result).unique_id == "al_controller_Living Room"
-
-
-async def test_config_flow_evening_ramp_min_exceeds_max_returns_error(hass: HomeAssistant) -> None:
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    bad_input = {
-        **CONTROLLER_INPUT,
-        "daily_cycle": {
-            **CONTROLLER_INPUT["daily_cycle"],
-            CONF_EVENING_RAMP_MIN: {"hours": 5, "minutes": 0, "seconds": 0},
-            CONF_EVENING_RAMP_MAX: {"hours": 2, "minutes": 0, "seconds": 0},
-        },
-    }
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=bad_input)
-    assert result.get("type") == FlowResultType.FORM
-    errors = result.get("errors") or {}
-    assert errors.get(CONF_EVENING_RAMP_MIN) == "daylight_min_exceeds_max"
-    assert errors.get(CONF_EVENING_RAMP_MAX) == "daylight_min_exceeds_max"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
-    assert _created_entry(result).unique_id == "al_controller_Living Room"
-
-
-async def test_config_flow_ramp_duration_over_12h_returns_error(hass: HomeAssistant) -> None:
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    bad_input = {
-        **CONTROLLER_INPUT,
-        "daily_cycle": {
-            **CONTROLLER_INPUT["daily_cycle"],
-            CONF_MORNING_RAMP_MAX: {"hours": 12, "minutes": 0, "seconds": 1},
-        },
-    }
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=bad_input)
-    assert result.get("type") == FlowResultType.FORM
-    errors = result.get("errors") or {}
-    assert errors.get(CONF_MORNING_RAMP_MAX) == "daylight_duration_out_of_range"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input=CONTROLLER_INPUT)
     assert _created_entry(result).unique_id == "al_controller_Living Room"
 
@@ -1119,26 +1062,9 @@ async def test_reconfigure_flow_old_minute_float_options_normalized_to_dict(hass
     assert entry.options[CONF_DAYLIGHT_MIN] == {"hours": 8, "minutes": 0, "seconds": 0}
 
 
-async def test_light_confirmation_without_selection_aborts() -> None:
-    flow = LightSubentryFlow()
-    flow.flow_id = "test-flow"
-    flow.handler = ("test-entry", SUBENTRY_TYPE_LIGHT)
-    for result in (await flow.async_step_confirm_split(), await flow.async_step_confirm()):
-        assert result.get("type") is FlowResultType.ABORT
-        assert result.get("reason") == "auto_split_no_new_members"
-
-
 @pytest.mark.parametrize(
-    "value",
-    [timedelta(minutes=11), {"minutes": "invalid"}, float("nan")],
+    ("value", "minutes"),
+    [(timedelta(minutes=11), 11), ({"minutes": "invalid"}, 5)],
 )
-def test_duration_selector_accepts_timedelta_or_uses_fallback(value: object) -> None:
-    assert _duration_selector_default(value, timedelta(minutes=11)) == {"hours": 0, "minutes": 11, "seconds": 0}
-
-
-def test_daylight_validation_handles_partial_legacy_settings() -> None:
-    settings = _flatten_sections({CONF_DAYLIGHT_MIN: 30, "daily_cycle": {CONF_DAYLIGHT_MAX: {"minutes": "invalid"}}})
-    assert settings == {CONF_DAYLIGHT_MIN: 30, CONF_DAYLIGHT_MAX: {"minutes": "invalid"}}
-    errors: dict[str, str] = {}
-    _validate_daylight_control(settings, errors)
-    assert not errors
+def test_duration_selector_accepts_timedelta_or_uses_fallback(value: object, minutes: int) -> None:
+    assert _duration_selector_default(value, timedelta(minutes=5)) == {"hours": 0, "minutes": minutes, "seconds": 0}

@@ -75,4 +75,4 @@ Capabilities are cached and refreshed on every state change. A `None`/missing `s
 ## Lights you cannot attach
 
 - **Light groups.** The flow rejects `light` entities that are themselves groups (with the error *"You tried to add a light group, which is not supported"*) and instead [auto-splits](../light-groups/) them into per-member subentries during the **Add lights** flow.
-- **Lights already attached to another controller.** A light can only belong to one controller at a time. Reconfigure or delete the existing subentry first.
+- **Lights already attached.** A light can only be used by one subentry. Reconfigure or delete the existing subentry first.
