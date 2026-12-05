@@ -12,13 +12,12 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import probatio
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
-    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentry,
@@ -103,6 +102,9 @@ from .const import (
 )
 from .group_expansion import expand_light_groups, is_light_group
 from .sun_events import EVENING_EVENTS_CHRONOLOGICAL, MORNING_EVENTS_CHRONOLOGICAL
+
+if TYPE_CHECKING:
+    from . import AdaptiveLightingConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -570,7 +572,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
 
     @classmethod
     @callback
-    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+    def async_supports_options_flow(cls, config_entry: AdaptiveLightingConfigEntry) -> bool:
         return config_entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -599,12 +601,14 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
         )
 
     @staticmethod
-    def async_get_options_flow(config_entry: ConfigEntry) -> AdaptiveLightingOptionsFlow:
+    def async_get_options_flow(config_entry: AdaptiveLightingConfigEntry) -> AdaptiveLightingOptionsFlow:
         return AdaptiveLightingOptionsFlow()
 
     @classmethod
     @callback
-    def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
+    def async_get_supported_subentry_types(
+        cls, config_entry: AdaptiveLightingConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
         if config_entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
             return {}
         return {SUBENTRY_TYPE_LIGHT: LightSubentryFlow}

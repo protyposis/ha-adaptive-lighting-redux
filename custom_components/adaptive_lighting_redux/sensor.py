@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from homeassistant.components.sensor import (
     SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -41,7 +43,8 @@ from .managed_light import LightOverrides
 from .sun_tracker import AdaptiveValues
 from .switch import is_adaptation_enabled
 
-type IntegrationConfigEntry = ConfigEntry[Controller]
+if TYPE_CHECKING:
+    from . import AdaptiveLightingConfigEntry
 
 PARALLEL_UPDATES = 0
 
@@ -120,10 +123,10 @@ def _build_adjustments(
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: IntegrationConfigEntry,
+    entry: AdaptiveLightingConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    controller: Controller = entry.runtime_data
+    controller = entry.runtime_data
     controller_subentry = next(
         (s for s in entry.subentries.values() if s.subentry_type == SUBENTRY_TYPE_CONTROLLER), None
     )
@@ -341,7 +344,7 @@ class _AdaptationSensorBase(SensorEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, *, controller: Controller, entry: IntegrationConfigEntry, suffix: str) -> None:
+    def __init__(self, *, controller: Controller, entry: AdaptiveLightingConfigEntry, suffix: str) -> None:
         self._controller = controller
         self._attr_unique_id = f"{entry.entry_id}_{suffix}"
         self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
@@ -370,7 +373,7 @@ class _AdaptationSensorBase(SensorEntity):
 class AdaptationBrightnessSensor(_AdaptationSensorBase):
     entity_description = _ADAPTATION_BRIGHTNESS_DESCRIPTION
 
-    def __init__(self, *, controller: Controller, entry: IntegrationConfigEntry) -> None:
+    def __init__(self, *, controller: Controller, entry: AdaptiveLightingConfigEntry) -> None:
         super().__init__(controller=controller, entry=entry, suffix=ADAPTATION_BRIGHTNESS_SENSOR_SUFFIX)
 
     def _read(self, adaptive: AdaptiveValues) -> int:
@@ -380,7 +383,7 @@ class AdaptationBrightnessSensor(_AdaptationSensorBase):
 class AdaptationColorTempSensor(_AdaptationSensorBase):
     entity_description = _ADAPTATION_COLOR_TEMP_DESCRIPTION
 
-    def __init__(self, *, controller: Controller, entry: IntegrationConfigEntry) -> None:
+    def __init__(self, *, controller: Controller, entry: AdaptiveLightingConfigEntry) -> None:
         super().__init__(controller=controller, entry=entry, suffix=ADAPTATION_COLOR_TEMP_SENSOR_SUFFIX)
 
     def _read(self, adaptive: AdaptiveValues) -> int:

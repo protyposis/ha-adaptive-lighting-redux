@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import logging
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import probatio
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
@@ -80,9 +80,9 @@ from .const import (
     OFFSET_MIN_MINUTES,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
-    SunEventId,
     WorkaroundType,
 )
+from .controller import Controller
 from .device_helpers import get_controller_device
 from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
@@ -100,13 +100,11 @@ from .repairs import async_check_entry as async_check_repairs_entry
 from .repairs import async_register_entry_listener as async_register_repairs_listener
 from .services import async_register_services
 from .simulated_light import _DEVICE_SCHEMA, CONF_SIMULATED_DEVICES, CONF_SIMULATED_LIGHTS
-
-if TYPE_CHECKING:
-    from .controller import Controller
+from .sun_events import SunEventId
 
 _LOGGER = logging.getLogger(__name__)
 
-type AdaptiveLightingConfigEntry = ConfigEntry
+type AdaptiveLightingConfigEntry = ConfigEntry[Controller]
 
 _LIGHT_YAML_SCHEMA = probatio.Schema(
     {
@@ -309,17 +307,14 @@ def _async_update_subentry_title(
     cancel = async_track_state_change_event(hass, [entity_id], _on_state_change)
 
 
-async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_migrate_entry(hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> bool:
     return await async_apply_migrations(hass, entry)
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    from .controller import Controller
-
+async def async_setup_entry(hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> bool:
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
-        from .simulated_light import async_integration_setup_entry as sim_setup
-
-        return await sim_setup(hass, entry)
+        await hass.config_entries.async_forward_entry_setups(entry, [Platform.LIGHT])
+        return True
 
     ensure_global_state(hass)
     await install_global_interceptor(hass)
@@ -356,7 +351,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> bool:
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
         return await hass.config_entries.async_unload_platforms(entry, [Platform.LIGHT])
 
@@ -370,7 +365,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-async def async_remove_entry(_hass: HomeAssistant, entry: ConfigEntry) -> None:
+async def async_remove_entry(_hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> None:
     if hasattr(entry, "runtime_data"):
         await entry.runtime_data.async_unload()
 
@@ -400,7 +395,7 @@ def _async_schedule_horizon_preload(hass: HomeAssistant) -> None:
     hass.async_create_background_task(_preload(), "adaptive_lighting_redux_horizon_preload")
 
 
-async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+async def async_update_listener(hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> None:
     device_reg = dr.async_get(hass)
     device = get_controller_device(device_reg, entry.entry_id)
     if device is not None:
@@ -418,7 +413,7 @@ async def _async_reconcile_yaml_lights(
 ) -> None:
     yaml_by_id = {light[CONF_LIGHT_ENTITY_ID]: light for light in yaml_lights}
 
-    existing_by_id: dict[str, Any] = {}
+    existing_by_id: dict[str, ConfigSubentry] = {}
     for subentry in entry.subentries.values():
         if subentry.subentry_type != SUBENTRY_TYPE_LIGHT:
             continue
@@ -452,7 +447,7 @@ def _async_add_subentry_entities(controller: Controller, subentry: ConfigSubentr
 
 
 async def _async_sync_light_subentries(controller: Controller, entry: ConfigEntry) -> None:
-    current_subentries: dict[str, Any] = {}
+    current_subentries: dict[str, ConfigSubentry] = {}
     for subentry in entry.subentries.values():
         if getattr(subentry, "subentry_type", None) != SUBENTRY_TYPE_LIGHT:
             continue
