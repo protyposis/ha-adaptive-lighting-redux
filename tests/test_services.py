@@ -178,6 +178,24 @@ async def test_set_manual_control_unions_entity_id_and_controller_id(monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_set_manual_control_rejects_unknown_controller_id() -> None:
+    hass = make_hass()
+    controller = make_controller("entry-1", ["light.a"])
+
+    await async_register_services(hass)
+    async_add_controller(hass, controller)
+    with pytest.raises(services_module.ServiceValidationError) as error:
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_SET_MANUAL_CONTROL,
+            {"controller_id": ["entry-does-not-exist"], "manual_control": True},
+        )
+
+    assert error.value.translation_key == "no_managed_target"
+    controller.async_set_manual_control.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_set_manual_control_requires_target() -> None:
     hass = make_hass()
     await async_register_services(hass)

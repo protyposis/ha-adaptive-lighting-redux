@@ -69,7 +69,6 @@ _MOCK_LOCATION = Observer(52.0, 4.0)
     [
         (SERVICE_SET_SCHEDULE, {"entity_id": ["light.unmanaged"], "wake_time": "07:00"}),
         (SERVICE_SET_MANUAL_CONTROL, {"entity_id": ["light.unmanaged"], "manual_control": True}),
-        (SERVICE_SET_MANUAL_CONTROL, {"controller_id": ["entry-does-not-exist"], "manual_control": True}),
     ],
 )
 async def test_actions_reject_unmanaged_targets(
