@@ -27,6 +27,10 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # Home Assistant must initialize its httpx alias before respx is imported.
 addopts = "-p no:respx"
+filterwarnings = [
+    # Upstream HA: HomeAssistantApplication(web.Application) — fix belongs in core, not here.
+    "ignore:Inheritance class HomeAssistantApplication from web.Application is discouraged:DeprecationWarning",
+]
 
 [tool.pyright]
 include = ["custom_components/adaptive_lighting_redux", "tests"]
