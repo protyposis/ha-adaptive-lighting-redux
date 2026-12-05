@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from custom_components.adaptive_lighting_redux.external_turn_on import (
     BRIGHTNESS_TOLERANCE,
     COLOR_TEMP_TOLERANCE_KELVIN,
@@ -164,3 +166,20 @@ def test_cached_rgb_color_reported_only_rgbw_color_not_manual() -> None:
         {"rgb_color": [255, 167, 109]},
     )
     assert result.color_manual is False
+
+
+@pytest.mark.parametrize(
+    ("reported", "cached", "manual"),
+    [
+        ({}, {"color_temp_kelvin": 4000}, False),
+        ({"color_temp_kelvin": 4060}, {"color_temp_kelvin": 4000, "rgb_color": [255, 0, 0]}, True),
+        ({"hs_color": [120.0, 81.0]}, {"hs_color": [120.0, 80.0]}, False),
+        ({"xy_color": [0.42, 0.39]}, {"xy_color": [0.39, 0.39]}, True),
+        ({"rgb_color": [255, 0]}, {"rgb_color": [255, 0, 0]}, True),
+        ({"rgb_color": 255}, {"rgb_color": [255, 0, 0]}, True),
+    ],
+)
+def test_cached_color_handles_reported_color_variants(
+    reported: dict[str, object], cached: dict[str, object], manual: bool
+) -> None:
+    assert classify_external_turn_on(reported, cached).color_manual is manual
