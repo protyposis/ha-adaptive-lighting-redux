@@ -55,7 +55,10 @@ async def async_register_services(hass: HomeAssistant) -> None:
         raw_entity_ids = call.data.get("entity_id")
         raw_controller_ids = call.data.get("controller_id")
         if not raw_entity_ids and not raw_controller_ids:
-            raise ServiceValidationError("set_manual_control requires at least one of entity_id or controller_id")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="manual_control_target_required",
+            )
         manual_control = bool(call.data["manual_control"])
         controllers = _get_controllers(store)
 

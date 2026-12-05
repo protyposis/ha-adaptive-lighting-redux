@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
 
@@ -56,6 +59,23 @@ _CONTROLLER_OPTIONS = {
 }
 
 _MOCK_LOCATION = Observer(52.0, 4.0)
+
+
+async def test_set_manual_control_missing_target_has_translation(hass: HomeAssistant) -> None:
+    assert await async_setup_component(hass, DOMAIN, {})
+
+    with pytest.raises(ServiceValidationError) as error:
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_SET_MANUAL_CONTROL,
+            {"manual_control": True},
+            blocking=True,
+        )
+
+    assert error.value.translation_domain == DOMAIN
+    translations = await async_get_translations(hass, "en", "exceptions", {DOMAIN})
+    key = f"component.{DOMAIN}.exceptions.{error.value.translation_key}.message"
+    assert translations[key] == "Specify at least one light (entity_id) or controller (controller_id)."
 
 
 def _make_demo_light(unique_id: str, name: str) -> DemoLight:

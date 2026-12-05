@@ -453,6 +453,9 @@
     }
   },
   "exceptions": {
+    "manual_control_target_required": {
+      "message": "Specify at least one light (entity_id) or controller (controller_id)."
+    },
     "entity_not_managed": {
       "message": "The following lights are not managed by any Adaptive Lighting controller: {entity_ids}."
     },
