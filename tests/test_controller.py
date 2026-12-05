@@ -1320,6 +1320,35 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
     assert apply_tick.call_args.args[0] == "light.enabled"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["disabled", "transitioning", "no_geometry"])
+async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.kitchen", is_on=True)
+    tick = ControllerTick(
+        now=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        solar_events=make_solar_events(),
+        transition=30,
+        sun_position=0.5,
+        sun_elevation_deg=45.0,
+        daylight_window_user=None,
+    )
+    if reason == "transitioning":
+        light.mark_transition(tick.now, transition_s=10, safety_margin_s=0)
+
+    with (
+        patch.object(controller, "_is_enabled", return_value=reason != "disabled"),
+        patch.object(
+            controller, "_async_get_shared_adaptive_values", new_callable=AsyncMock, return_value=None
+        ) as compute,
+        patch.object(controller, "_async_apply_light", new_callable=AsyncMock) as apply,
+    ):
+        await controller._async_apply_tick(light.entity_id, light, tick, controller._snapshot_runtime_options())
+
+    assert compute.await_count == (1 if reason == "no_geometry" else 0)
+    apply.assert_not_awaited()
+
+
 def test_runtime_options_cache_invalidates_on_controller_config_update() -> None:
     entry = make_entry(options={CONF_TRANSITION: 10})
     controller = Controller(make_hass(), entry)
