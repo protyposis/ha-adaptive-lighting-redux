@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.config_flow import CONTROLLER_SUBENTRY_TITLE
 from custom_components.adaptive_lighting_redux.const import (

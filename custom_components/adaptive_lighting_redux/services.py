@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import time
 from typing import TYPE_CHECKING
 
-import voluptuous as vol
+import probatio
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
@@ -18,21 +18,21 @@ if TYPE_CHECKING:
 
 _CONTROLLERS = "controllers"
 
-_SET_MANUAL_CONTROL_SCHEMA = vol.Schema(
+_SET_MANUAL_CONTROL_SCHEMA = probatio.Schema(
     {
-        vol.Optional("entity_id"): vol.All(cv.ensure_list, [cv.entity_id]),
-        vol.Optional("controller_id"): vol.All(cv.ensure_list, [cv.string]),
-        vol.Required("manual_control"): cv.boolean,
+        probatio.Optional("entity_id"): probatio.All(cv.ensure_list, [cv.entity_id]),
+        probatio.Optional("controller_id"): probatio.All(cv.ensure_list, [cv.string]),
+        probatio.Required("manual_control"): cv.boolean,
     }
 )
 
-_SET_SCHEDULE_SCHEMA = vol.Schema(
+_SET_SCHEDULE_SCHEMA = probatio.Schema(
     {
-        vol.Required("entity_id"): vol.All(cv.ensure_list, [cv.entity_id]),
-        vol.Optional("wake_time"): vol.Any(None, cv.time),
-        vol.Optional("sleep_time"): vol.Any(None, cv.time),
-        vol.Optional("auto_sleep_mode"): vol.Any(None, cv.boolean),
-        vol.Optional("permanent", default=False): cv.boolean,
+        probatio.Required("entity_id"): probatio.All(cv.ensure_list, [cv.entity_id]),
+        probatio.Optional("wake_time"): probatio.Any(None, cv.time),
+        probatio.Optional("sleep_time"): probatio.Any(None, cv.time),
+        probatio.Optional("auto_sleep_mode"): probatio.Any(None, cv.boolean),
+        probatio.Optional("permanent", default=False): cv.boolean,
     }
 )
 

@@ -21,7 +21,7 @@ from homeassistant.const import (
 from homeassistant.core import Context, Event, HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     mock_state_change_event,
     setup_test_component_platform,

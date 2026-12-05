@@ -1,5 +1,7 @@
 # Test Performance Analysis
 
+These measurements predate the move to Home Assistant's official `pytest-homeassistant` plugin.
+
 ## Summary
 
 Unit tests on this machine were dominated by pytest plugin auto-discovery, not
@@ -8,8 +10,8 @@ autoload and explicitly loads `pytest_asyncio.plugin`, which keeps the command
 fast and deterministic. The normal autoload path still passes, but it is much
 slower because it pulls in expensive third-party plugins — especially
 `pytest-homeassistant-custom-component` — that unit tests do not need.
-Integration tests still need the full `pytest-homeassistant-custom-component`
-plugin and pay a one-time HA import cost regardless.
+Integration tests in this benchmark loaded the full plugin and paid the one-time
+HA import cost.
 
 | Scenario | Result |
 |---|---|
@@ -93,11 +95,10 @@ without it, `async def test_*` would not run under `asyncio_mode = "auto"`.
 This is wired into:
 
 - `scripts/test-unit` — local and CI default.
-- `scripts/check` — step 4 delegates to `scripts/test-unit`.
+- `scripts/check` — the unit-test step delegates to `scripts/test-unit`.
 
-`scripts/test-integration` and CI step 5 deliberately keep autoload on; the
-integration suite uses fixtures (`hass`, `enable_custom_integrations`) provided
-by `pytest_homeassistant_custom_component.plugins`.
+`scripts/test-integration` and the CI integration-test step keep autoload on for
+the official plugin's `hass` fixture and other Home Assistant test fixtures.
 
 ## Why not the previous ideas (lazy shim / persistent daemon)
 

@@ -43,6 +43,6 @@ Do not replace these headers with `MagicMock(spec=Controller)` or many inline ca
 
 - `MagicMock(spec=Controller)` does not help. `Controller`, `ManagedLight`, and `LightAdapter` declare public attributes inside `__init__`, not on the class body. `spec=` rejects access to instance attributes, so spec'd mocks fail at first use.
 - Inline `cast(Controller, SimpleNamespace(...))` at fixture boundaries plus `cast(AsyncMock, controller.async_set_manual_control)` at assertion sites trades one file-level suppression for many casts that erase the same type information. It does not add safety.
-- The real `hass` fixture from `pytest-homeassistant-custom-component` plus `MockConfigEntry` is viable for HA-owned types, but it does not eliminate suppression for our structural fakes and adds roughly 70–80 ms per test. Migrate only deliberately, and keep the suppression header for our own type fakes.
+- The real `hass` fixture plus `MockConfigEntry` is viable for HA-owned types, but it does not eliminate suppression for our structural fakes. The original fixture benchmark measured roughly 70–80 ms of setup per test. Migrate only deliberately, and keep the suppression header for our own type fakes.
 
 The justification comments above each header record this finding so future agents do not repeat the migration cycle.

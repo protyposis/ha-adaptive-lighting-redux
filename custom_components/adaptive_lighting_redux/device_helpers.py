@@ -24,6 +24,11 @@ def controller_device_info(entry_id: str, title: str) -> DeviceInfo:
 
 
 @callback
+def get_controller_device(device_reg: dr.DeviceRegistry, entry_id: str) -> dr.DeviceEntry | None:
+    return device_reg.async_get_device_by_identifier((DOMAIN, entry_id), entry_id)
+
+
+@callback
 def _try_bind(hass: HomeAssistant, own_entity_id: str, light_entity_id: str) -> bool:
     entity_reg = er.async_get(hass)
     light_entry = entity_reg.async_get(light_entity_id)
@@ -41,34 +46,5 @@ def bind_to_light_device(hass: HomeAssistant, own_entity_id: str, light_entity_i
     def _on_light_state(_event: Event[Any]) -> None:
         remove_listener()
         _try_bind(hass, own_entity_id, light_entity_id)
-
-    remove_listener = async_track_state_change_event(hass, [light_entity_id], _on_light_state)
-
-
-@callback
-def _try_attach_subentry(hass: HomeAssistant, entry_id: str, subentry_id: str, light_entity_id: str) -> bool:
-    entity_reg = er.async_get(hass)
-    light_entry = entity_reg.async_get(light_entity_id)
-    if light_entry is None or light_entry.device_id is None:
-        return False
-    device_reg = dr.async_get(hass)
-    if device_reg.async_get(light_entry.device_id) is None:
-        return False
-    device_reg.async_update_device(
-        light_entry.device_id,
-        add_config_entry_id=entry_id,
-        add_config_subentry_id=subentry_id,
-    )
-    return True
-
-
-def attach_subentry_to_light_device(hass: HomeAssistant, entry_id: str, subentry_id: str, light_entity_id: str) -> None:
-    if _try_attach_subentry(hass, entry_id, subentry_id, light_entity_id):
-        return
-
-    @callback
-    def _on_light_state(_event: Event[Any]) -> None:
-        remove_listener()
-        _try_attach_subentry(hass, entry_id, subentry_id, light_entity_id)
 
     remove_listener = async_track_state_change_event(hass, [light_entity_id], _on_light_state)

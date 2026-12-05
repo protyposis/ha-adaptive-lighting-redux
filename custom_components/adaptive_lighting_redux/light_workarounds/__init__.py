@@ -81,7 +81,7 @@ def resolve_workaround_type(hass: HomeAssistant, entity_id: str) -> WorkaroundTy
 
     device_reg = dr.async_get(hass)
     device = device_reg.async_get(entity_entry.device_id)
-    if device is None:
+    if not isinstance(device, dr.DeviceEntry):
         return WorkaroundType.NONE
 
     manufacturer = (device.manufacturer or "").lower()

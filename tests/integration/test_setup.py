@@ -7,7 +7,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux import async_setup
 from custom_components.adaptive_lighting_redux.config_flow import CONTROLLER_SUBENTRY_TITLE
@@ -138,24 +138,10 @@ async def test_subentry_structure(hass: HomeAssistant, controller_entry_with_lig
     assert subentries[0].subentry_type == SUBENTRY_TYPE_CONTROLLER
 
 
-async def test_controller_entry_attached_to_light_device_via_subentry(
+async def test_controller_keeps_light_device_with_original_owner(
     hass: HomeAssistant, controller_entry_with_light: MockConfigEntry
 ) -> None:
-    """The controller entry is attached to the upstream bulb device via the per-light subentry id.
-
-    Originally we deliberately did NOT associate the controller entry with bulb devices, because a
-    naked entry membership (no subentry id) made the HA frontend render a redundant
-    "Adaptive Lighting Redux" sub-section header on every bulb's device card.
-
-    However, the integration overview page's per-subentry "Devices" deep-link is built by matching
-    `device.config_entries_subentries[entry_id]` against the subentry id, so without this attachment
-    there is no clickable link from a light subentry row to its bulb device. Since users need that
-    navigation, we accept the trade-off: attach the controller entry WITH the subentry id, which the
-    frontend renders as a subentry membership (clean) rather than a duplicate section header.
-
-    Invariant preserved: every controller-entry membership on a bulb device MUST carry a
-    non-None subentry id. A naked entry membership (the original bug) is forbidden.
-    """
+    """Adding a light subentry leaves ownership with the light's integration."""
     fake_light_entry = MockConfigEntry(domain="fake", title="Fake Lights")
     fake_light_entry.add_to_hass(hass)
 
@@ -182,23 +168,8 @@ async def test_controller_entry_attached_to_light_device_via_subentry(
 
     light_device = device_reg.async_get(fake_device.id)
     assert light_device is not None
-    assert controller_entry_with_light.entry_id in light_device.config_entries, (
-        "Controller entry must be attached to the bulb device so the integration overview's "
-        "per-subentry Devices link can deep-link to the device page."
-    )
-
-    light_subentry = next(
-        s for s in controller_entry_with_light.subentries.values() if s.subentry_type == SUBENTRY_TYPE_LIGHT
-    )
-    subentry_ids = light_device.config_entries_subentries.get(controller_entry_with_light.entry_id)
-    assert subentry_ids is not None, "Controller entry attachment must carry subentry membership"
-    assert light_subentry.subentry_id in subentry_ids, (
-        "The light subentry id must be present in the bulb device's subentry membership set"
-    )
-    assert None not in subentry_ids, (
-        "Controller entry must never be attached to a bulb device WITHOUT a subentry id "
-        "(would cause the redundant sub-section header bug on the device card)"
-    )
+    assert light_device.config_entry_id == fake_light_entry.entry_id
+    assert light_device.config_subentry_id is None
 
 
 async def test_removing_one_controller_does_not_delete_other_controller_devices(
@@ -225,8 +196,8 @@ async def test_removing_one_controller_does_not_delete_other_controller_devices(
 
     device_reg = dr.async_get(hass)
 
-    device_a = device_reg.async_get_device(identifiers={(DOMAIN, entry_a.entry_id)})
-    device_b = device_reg.async_get_device(identifiers={(DOMAIN, entry_b.entry_id)})
+    device_a = device_reg.async_get_device_by_identifier((DOMAIN, entry_a.entry_id), entry_a.entry_id)
+    device_b = device_reg.async_get_device_by_identifier((DOMAIN, entry_b.entry_id), entry_b.entry_id)
     assert device_a is not None, "Controller A device should exist after setup"
     assert device_b is not None, "Controller B device should exist after setup"
 
@@ -234,7 +205,7 @@ async def test_removing_one_controller_does_not_delete_other_controller_devices(
         await hass.config_entries.async_remove(entry_a.entry_id)
         await hass.async_block_till_done()
 
-    device_b_after = device_reg.async_get_device(identifiers={(DOMAIN, entry_b.entry_id)})
+    device_b_after = device_reg.async_get(device_b.id)
     assert device_b_after is not None, "Controller B device must not be deleted when Controller A is removed"
 
 

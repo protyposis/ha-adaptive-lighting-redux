@@ -46,6 +46,6 @@ Auto-created subentries get only `{light_entity_id, workaround=auto}` in their d
 
 ## Dependency policy
 
-Do not add new runtime `requirements` entries in `manifest.json`. Runtime dependencies must already be bundled with Home Assistant: `homeassistant`, `astral`, and `voluptuous`.
+Do not add new runtime `requirements` entries in `manifest.json`. Runtime dependencies must already be bundled with Home Assistant: `homeassistant`, `astral`, and `probatio`.
 
 Dev-only packages go in `pyproject.toml` under `[dependency-groups] dev`.
