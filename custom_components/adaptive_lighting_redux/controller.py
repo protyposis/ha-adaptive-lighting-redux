@@ -1485,7 +1485,13 @@ class Controller:
         old_state_str = old_state.state if old_state is not None else None
         attributes = dict(new_state.attributes) if new_state is not None else {}
 
+        was_available = light.is_available
         result = light.handle_state_changed(new_state_str, old_state_str, attributes)
+        if was_available != light.is_available:
+            if light.is_available:
+                _LOGGER.info("%s is available again", entity_id)
+            else:
+                _LOGGER.info("%s became unavailable", entity_id)
         if result.capabilities_changed:
             self._invalidate_room_clamp_cache()
 
@@ -1494,7 +1500,7 @@ class Controller:
         else:
             self._active_lights.discard(entity_id)
 
-        if new_state_str == "off":
+        if new_state_str == "off" or not light.is_available:
             light.cancel_inflight()
 
         self._update_timer()
