@@ -27,12 +27,6 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # Home Assistant must initialize its httpx alias before respx is imported.
 addopts = "-p no:respx"
-filterwarnings = [
-    # Upstream HA: HomeAssistantApplication(web.Application) — fix belongs in core, not here.
-    "ignore:Inheritance class HomeAssistantApplication from web.Application is discouraged:DeprecationWarning",
-    # pytest-homeassistant imports HA's frontend, which still pulls in backoff 2.2.1.
-    "ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:backoff\\._(async|decorator)$",
-]
 
 [tool.pyright]
 include = ["custom_components/adaptive_lighting_redux", "tests"]
