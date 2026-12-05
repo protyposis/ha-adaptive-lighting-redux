@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.2.1 (2026-12-05)
+
+### Bug Fixes
+
+- **ci**: Publish PR previews when CI completes (#6)
+  ([#6](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/6),
+  [`699a8e8`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/699a8e868ee7a508f428c2c01162ee487b2b7dbe))
+
+
 ## v0.2.0 (2026-12-05)
 
 ### Bug Fixes
