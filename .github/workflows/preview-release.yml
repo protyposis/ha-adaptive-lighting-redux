@@ -3,8 +3,9 @@ name: PR Preview Release
 # enabling HACS installation of in-progress work via "Show beta versions".
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -12,106 +13,135 @@ on:
         required: true
         type: string
 
-permissions:
-  actions: read
-  contents: write
-  pull-requests: write
-
-concurrency:
-  group: pr-release-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
-  verify-ci:
-    name: verify-ci
+  resolve-preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    permissions:
+      actions: read
+      pull-requests: read
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        !endsWith(github.actor, '[bot]')
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        !endsWith(github.event.workflow_run.actor.login, '[bot]')
       )
     outputs:
-      verified: ${{ steps.check.outputs.verified }}
-      pr_number: ${{ steps.check.outputs.pr_number }}
-      head_sha: ${{ steps.check.outputs.head_sha }}
-      short_sha: ${{ steps.check.outputs.short_sha }}
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      short_sha: ${{ steps.resolve.outputs.short_sha }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
-      - name: Verify CI
-        id: check
+      - name: Resolve the open PR for the tested commit
+        id: resolve
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUM: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          CI_PRS: ${{ toJSON(github.event.workflow_run.pull_requests.*.number) }}
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            PR_NUM="${{ github.event.inputs.pr_number }}"
-            HEAD_SHA=$(gh pr view "$PR_NUM" --json headRefOid -q .headRefOid)
-          else
-            PR_NUM="${{ github.event.pull_request.number }}"
-            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
-          fi
-          SHORT_SHA="${HEAD_SHA:0:7}"
-
-          # CI starts alongside this workflow. Wait for the PR run for this exact commit.
-          CI_RUNS="repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=1"
-          for attempt in {1..168}; do
-            CI_RESULT=$(gh api "$CI_RUNS" -q '.workflow_runs[0] | select(.status == "completed") | .conclusion')
-            if [[ -n "$CI_RESULT" ]]; then
-              break
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ ! "$PR_NUM" =~ ^[1-9][0-9]*$ ]]; then
+              echo "Expected a pull request number."
+              exit 1
             fi
-            sleep 5
-          done
-
-          # The workflow conclusion accounts for required jobs and continue-on-error.
-          # A failed check blocks publishing without failing this preview workflow.
-          if [[ "$CI_RESULT" != "success" ]]; then
-            echo "CI for $HEAD_SHA: ${CI_RESULT:-timed out waiting for completion}"
-            echo "verified=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            PR=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUM")
+            if [[ $(jq -r '.state' <<< "$PR") != "open" ]]; then
+              echo "PR #$PR_NUM is no longer open."
+              exit 0
+            fi
+            HEAD_SHA=$(jq -r '.head.sha' <<< "$PR")
+            HEAD_BRANCH=$(jq -r '.head.ref' <<< "$PR")
+            HEAD_REPO=$(jq -r '.head.repo.full_name // empty' <<< "$PR")
+            CI_RESULT=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -f branch="$HEAD_BRANCH" -f event=pull_request -f per_page=100 \
+              | jq -r --arg sha "$HEAD_SHA" --arg repo "$HEAD_REPO" --argjson pr "$PR_NUM" \
+                '[.workflow_runs[] | select(.head_sha == $sha and .head_repository.full_name == $repo
+                  and (.pull_requests | length == 0 or any(.[]; .number == $pr)))][0]
+                 | select(.status == "completed") | .conclusion')
+            if [[ "$CI_RESULT" != "success" ]]; then
+              echo "CI for PR #$PR_NUM at $HEAD_SHA: ${CI_RESULT:-not completed}. Skipping preview."
+              exit 0
+            fi
+          else
+            # workflow_run may have an empty pull_requests array, even for same-repo runs.
+            PR_NUM=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" \
+              | jq -r --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" --argjson prs "$CI_PRS" \
+                '[.[] | .number as $pr | select(.head.sha == $sha and .head.repo.full_name == $repo
+                  and ($prs | length == 0 or index($pr) != null))]
+                 | if length == 1 then .[0].number else empty end')
+            if [[ -z "$PR_NUM" ]]; then
+              echo "No unique open PR for $HEAD_BRANCH at $HEAD_SHA. Skipping preview."
+              exit 0
+            fi
           fi
 
           {
-            echo "verified=true"
             echo "pr_number=$PR_NUM"
             echo "head_sha=$HEAD_SHA"
-            echo "short_sha=$SHORT_SHA"
+            echo "short_sha=${HEAD_SHA:0:7}"
           } >> "$GITHUB_OUTPUT"
 
   create-preview:
     name: create-preview
-    needs: [verify-ci]
+    needs: [resolve-preview]
     runs-on: ubuntu-latest
-    if: needs.verify-ci.outputs.verified == 'true'
+    if: needs.resolve-preview.outputs.pr_number != ''
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: pr-release-${{ needs.resolve-preview.outputs.pr_number }}
+      cancel-in-progress: false
+    env:
+      PR: ${{ needs.resolve-preview.outputs.pr_number }}
+      HEAD_SHA: ${{ needs.resolve-preview.outputs.head_sha }}
+      SHORT_SHA: ${{ needs.resolve-preview.outputs.short_sha }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          fetch-depth: 0
-          ref: ${{ needs.verify-ci.outputs.head_sha }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Cleanup prior preview
+      - name: Confirm the PR is still current
+        id: current
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          PR="${{ needs.verify-ci.outputs.pr_number }}"
+          # The PR may have changed while this job was queued.
+          if gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" \
+            | jq -e --arg sha "$HEAD_SHA" '.state == "open" and .head.sha == $sha' > /dev/null; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Could not confirm PR #$PR is still open at $HEAD_SHA. Skipping preview."
+          fi
+
+      - name: Checkout
+        if: steps.current.outputs.publish == 'true'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.resolve-preview.outputs.head_sha }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cleanup prior preview
+        if: steps.current.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
           for tag in $(gh release list --limit 500 --json tagName -q '.[].tagName' \
             | grep "^v0\.0\.0-pr\.${PR}\." || true); do
             gh release delete "$tag" --cleanup-tag --yes
           done
 
       - name: Patch manifest.json
+        if: steps.current.outputs.publish == 'true'
         run: |
           set -euo pipefail
-          PR="${{ needs.verify-ci.outputs.pr_number }}"
-          SHORT_SHA="${{ needs.verify-ci.outputs.short_sha }}"
           PREVIEW_VERSION="0.0.0-pr.${PR}.${SHORT_SHA}"
-          python3 -c "
+          python3 -I -c "
           import json, pathlib
           p = pathlib.Path('custom_components/adaptive_lighting_redux/manifest.json')
           m = json.loads(p.read_text())
@@ -120,26 +150,23 @@ jobs:
           "
 
       - name: Tag and push
+        if: steps.current.outputs.publish == 'true'
         id: push_tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          PR="${{ needs.verify-ci.outputs.pr_number }}"
-          SHORT_SHA="${{ needs.verify-ci.outputs.short_sha }}"
           TAG="v0.0.0-pr.${PR}.${SHORT_SHA}"
           git tag "$TAG"
           git push origin "$TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub release
+        if: steps.current.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          PR="${{ needs.verify-ci.outputs.pr_number }}"
-          SHORT_SHA="${{ needs.verify-ci.outputs.short_sha }}"
-          HEAD_SHA="${{ needs.verify-ci.outputs.head_sha }}"
           TAG="${{ steps.push_tag.outputs.tag }}"
           REPO="${{ github.repository }}"
           PREVIEW_VERSION="0.0.0-pr.${PR}.${SHORT_SHA}"
@@ -152,11 +179,11 @@ jobs:
             --prerelease
 
       - name: Comment on PR
+        if: steps.current.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          PR="${{ needs.verify-ci.outputs.pr_number }}"
           TAG="${{ steps.push_tag.outputs.tag }}"
           REPO="${{ github.repository }}"
           BODY="> **Preview release available:** [\`${TAG}\`](https://github.com/${REPO}/releases/tag/${TAG}). Enable \"Show beta versions\" in HACS to install. Auto-deleted when this PR closes."
