@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import datetime
 import logging
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.core import HomeAssistant
@@ -88,12 +89,8 @@ _CONTROLLER_OPTIONS: dict[str, object] = {
 }
 
 
-def _make_location(latitude: float = 52.0, longitude: float = 4.0) -> MagicMock:
-    loc = MagicMock()
-    loc.observer.latitude = latitude
-    loc.observer.longitude = longitude
-    loc.timezone = "UTC"
-    return loc
+def _make_location(latitude: float = 52.0, longitude: float = 4.0) -> Observer:
+    return Observer(latitude, longitude)
 
 
 def _make_demo_light(unique_id: str, name: str) -> DemoLight:
@@ -109,7 +106,7 @@ async def _setup_integration(
     hass: HomeAssistant,
     lights: list[DemoLight],
     options: dict[str, object] | None = None,
-    location: MagicMock | None = None,
+    location: Observer | None = None,
 ) -> tuple[MockConfigEntry, list[str]]:
     setup_test_component_platform(hass, "light", lights)
     await async_setup_component(hass, "light", {"light": {"platform": "test"}})
@@ -144,8 +141,8 @@ async def _setup_integration(
 
     mock_loc = location or _make_location()
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_loc,
     ):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
@@ -169,8 +166,8 @@ async def test_tick_payload_has_7_fields_and_daylight_windows(hass: HomeAssistan
     mock_loc = _make_location()
 
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_loc,
     ):
         controller._async_handle_interval(now)
         await hass.async_block_till_done()
@@ -232,8 +229,8 @@ async def test_day_rollover_recomputes_cache(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_loc, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_loc,
         ),
         patch(
             "custom_components.adaptive_lighting_redux.controller.dt_util.now",
@@ -246,8 +243,8 @@ async def test_day_rollover_recomputes_cache(hass: HomeAssistant) -> None:
 
     with (
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_loc, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_loc,
         ),
         patch(
             "custom_components.adaptive_lighting_redux.controller.dt_util.now",
@@ -279,8 +276,8 @@ async def test_options_update_clears_daylight_window_cache(hass: HomeAssistant) 
     new_options = dict(_CONTROLLER_OPTIONS)
     new_options[CONF_TRANSITION] = DEFAULT_TRANSITION + 5
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_loc,
     ):
         hass.config_entries.async_update_entry(entry, options=new_options)
         await hass.async_block_till_done()
@@ -306,8 +303,8 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
 
     with (
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_loc, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_loc,
         ),
         patch(
             "custom_components.adaptive_lighting_redux.controller.astral_dawn",
@@ -357,8 +354,8 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
 
     with (
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_loc, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_loc,
         ),
         patch(
             "custom_components.adaptive_lighting_redux.controller.astral_dawn",
@@ -425,8 +422,8 @@ async def test_inverted_input_dedup_warning_logged_once_per_day(
 
     with (
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_loc, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_loc,
         ),
         patch(
             "custom_components.adaptive_lighting_redux.controller.synthesize_daylight_window",

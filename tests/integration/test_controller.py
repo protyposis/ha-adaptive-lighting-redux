@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import datetime
 from types import MappingProxyType
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
+from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.config_entries import ConfigSubentry
@@ -59,10 +60,7 @@ _CONTROLLER_OPTIONS = {
     CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
 }
 
-_MOCK_LOCATION = MagicMock()
-_MOCK_LOCATION.observer.latitude = 52.0
-_MOCK_LOCATION.observer.longitude = 4.0
-_MOCK_LOCATION.timezone = "UTC"
+_MOCK_LOCATION = Observer(52.0, 4.0)
 
 
 def _make_demo_light(unique_id: str, name: str) -> DemoLight:
@@ -111,8 +109,8 @@ async def _setup_integration(
     entry.add_to_hass(hass)
 
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(_MOCK_LOCATION, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=_MOCK_LOCATION,
     ):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
@@ -202,8 +200,8 @@ async def test_async_refresh_applies_to_on_light(hass: HomeAssistant) -> None:
     light_entity_id = entity_ids[0]
 
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(_MOCK_LOCATION, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=_MOCK_LOCATION,
     ):
         await hass.services.async_call(
             "light",
@@ -221,8 +219,8 @@ async def test_async_refresh_applies_to_on_light(hass: HomeAssistant) -> None:
     with (
         patch.object(LightAdapter, "async_apply", apply_mock),
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(_MOCK_LOCATION, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=_MOCK_LOCATION,
         ),
     ):
         controller = entry.runtime_data
@@ -245,8 +243,8 @@ async def test_async_refresh_skips_off_light(hass: HomeAssistant) -> None:
     apply_mock.reset_mock()
 
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(_MOCK_LOCATION, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=_MOCK_LOCATION,
     ):
         controller = entry.runtime_data
         await controller.async_refresh([light_entity_id])
@@ -267,8 +265,8 @@ async def test_set_sleep_mode_dispatches_and_refreshes(hass: HomeAssistant) -> N
     controller.dispatcher.subscribe(SleepModeChanged, dispatched.append)
 
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(_MOCK_LOCATION, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=_MOCK_LOCATION,
     ):
         await controller.set_sleep_mode(light_entity_id, enabled=True)
         await hass.async_block_till_done()
@@ -333,8 +331,8 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
             AsyncMock(return_value=AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.0)),
         ),
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(_MOCK_LOCATION, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=_MOCK_LOCATION,
         ),
     ):
         controller.dispatcher.dispatch(

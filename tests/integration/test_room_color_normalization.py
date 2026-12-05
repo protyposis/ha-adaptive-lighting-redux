@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
+from astral import Observer
 from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_COLOR_TEMP_KELVIN, LightEntity
 from homeassistant.components.light.const import ColorMode
 from homeassistant.config_entries import ConfigEntryState
@@ -92,12 +93,8 @@ class _CTLight(LightEntity):
         self.async_write_ha_state()
 
 
-def _mock_location() -> MagicMock:
-    location = MagicMock()
-    location.observer.latitude = 52.0
-    location.observer.longitude = 4.0
-    location.timezone = "UTC"
-    return location
+def _mock_location() -> Observer:
+    return Observer(52.0, 4.0)
 
 
 def _controller_entry(
@@ -130,8 +127,8 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry, lights: list[_CTLi
     assert await async_setup_component(hass, "light", {"light": [{"platform": "test"}]})
     await hass.async_block_till_done()
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(_mock_location(), 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=_mock_location(),
     ):
         if entry.state is ConfigEntryState.NOT_LOADED:
             await hass.config_entries.async_setup(entry.entry_id)

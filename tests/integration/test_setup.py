@@ -70,7 +70,7 @@ def controller_entry(hass: HomeAssistant) -> MockConfigEntry:
 
 
 async def test_entry_loads_successfully(hass: HomeAssistant, controller_entry: MockConfigEntry) -> None:
-    with patch("homeassistant.helpers.sun.get_astral_location"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
         await hass.config_entries.async_setup(controller_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -78,7 +78,7 @@ async def test_entry_loads_successfully(hass: HomeAssistant, controller_entry: M
 
 
 async def test_entry_unloads_successfully(hass: HomeAssistant, controller_entry: MockConfigEntry) -> None:
-    with patch("homeassistant.helpers.sun.get_astral_location"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
         await hass.config_entries.async_setup(controller_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -87,7 +87,7 @@ async def test_entry_unloads_successfully(hass: HomeAssistant, controller_entry:
 
 
 async def test_domain_data_registered(hass: HomeAssistant, controller_entry: MockConfigEntry) -> None:
-    with patch("homeassistant.helpers.sun.get_astral_location"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
         await hass.config_entries.async_setup(controller_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -123,7 +123,7 @@ def controller_entry_with_light(hass: HomeAssistant) -> MockConfigEntry:
 
 
 async def test_subentry_structure(hass: HomeAssistant, controller_entry_with_light: MockConfigEntry) -> None:
-    with patch("homeassistant.helpers.sun.get_astral_location"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
         await hass.config_entries.async_setup(controller_entry_with_light.entry_id)
         await hass.async_block_till_done()
 
@@ -162,7 +162,7 @@ async def test_controller_keeps_light_device_with_original_owner(
         device_id=fake_device.id,
     )
 
-    with patch("homeassistant.helpers.sun.get_astral_location"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
         await hass.config_entries.async_setup(controller_entry_with_light.entry_id)
         await hass.async_block_till_done()
 
@@ -190,7 +190,7 @@ async def test_removing_one_controller_does_not_delete_other_controller_devices(
     entry_a.add_to_hass(hass)
     entry_b.add_to_hass(hass)
 
-    with patch("homeassistant.helpers.sun.get_astral_location"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
         await hass.config_entries.async_setup(entry_a.entry_id)
         await hass.async_block_till_done()
 
@@ -201,7 +201,7 @@ async def test_removing_one_controller_does_not_delete_other_controller_devices(
     assert device_a is not None, "Controller A device should exist after setup"
     assert device_b is not None, "Controller B device should exist after setup"
 
-    with patch("homeassistant.helpers.sun.get_astral_location"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
         await hass.config_entries.async_remove(entry_a.entry_id)
         await hass.async_block_till_done()
 

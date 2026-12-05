@@ -5,6 +5,7 @@ import logging
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from typing import Literal, Protocol
 
+from astral import Observer
 from homeassistant.core import (
     EntityServiceResponse,
     HomeAssistant,
@@ -14,6 +15,12 @@ from homeassistant.core import (
 from homeassistant.helpers.typing import VolSchemaType
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def get_solar_observer(hass: HomeAssistant) -> Observer:
+    """Keep the sea-level geometry used by the lighting curves."""
+    return Observer(hass.config.latitude, hass.config.longitude)
+
 
 type InterceptResult = Literal["pass", "suppress"]
 

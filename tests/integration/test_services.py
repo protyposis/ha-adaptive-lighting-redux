@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
+from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.const import ATTR_ENTITY_ID
@@ -54,10 +55,7 @@ _CONTROLLER_OPTIONS = {
     CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
 }
 
-_MOCK_LOCATION = MagicMock()
-_MOCK_LOCATION.observer.latitude = 52.0
-_MOCK_LOCATION.observer.longitude = 4.0
-_MOCK_LOCATION.timezone = "UTC"
+_MOCK_LOCATION = Observer(52.0, 4.0)
 
 
 def _make_demo_light(unique_id: str, name: str) -> DemoLight:
@@ -105,8 +103,8 @@ async def _setup_integration(
     entry.add_to_hass(hass)
 
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(_MOCK_LOCATION, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=_MOCK_LOCATION,
     ):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
+from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.const import (
@@ -108,12 +109,8 @@ _FULL_CONTROLLER_OPTIONS: dict[str, object] = {
 }
 
 
-def _make_mock_location(latitude: float = 52.0, longitude: float = 4.0) -> MagicMock:
-    loc = MagicMock()
-    loc.observer.latitude = latitude
-    loc.observer.longitude = longitude
-    loc.timezone = "UTC"
-    return loc
+def _make_mock_location(latitude: float = 52.0, longitude: float = 4.0) -> Observer:
+    return Observer(latitude, longitude)
 
 
 async def _wait_for_barrier(event: asyncio.Event, label: str) -> None:
@@ -170,7 +167,7 @@ def entry_with_two_workaround_lights(hass: HomeAssistant) -> MockConfigEntry:
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> str:
-    with patch("homeassistant.helpers.sun.get_astral_location"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer"):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     return f"switch.{entry.title.lower().replace(' ', '_')}_sleep_mode"
@@ -320,8 +317,8 @@ async def test_al_supersede_during_workaround(
 
     mock_loc = _make_mock_location()
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_loc,
     ):
         await hass.config_entries.async_setup(al_entry.entry_id)
         await hass.async_block_till_done()
@@ -374,8 +371,8 @@ async def test_al_supersede_during_workaround(
 
     with (
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_loc, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_loc,
         ),
         patch(
             "custom_components.adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
@@ -463,8 +460,8 @@ async def test_off_cancels_workaround_mid_sequence(
 
     mock_loc = _make_mock_location()
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_loc,
     ):
         await hass.config_entries.async_setup(al_entry.entry_id)
         await hass.async_block_till_done()
@@ -520,8 +517,8 @@ async def test_off_cancels_workaround_mid_sequence(
 
     with (
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_loc, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_loc,
         ),
         patch(
             "custom_components.adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
@@ -592,8 +589,8 @@ async def test_external_manual_turn_on_cancels_workaround(
 
     mock_loc = _make_mock_location()
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_loc,
     ):
         await hass.config_entries.async_setup(al_entry.entry_id)
         await hass.async_block_till_done()
@@ -639,8 +636,8 @@ async def test_external_manual_turn_on_cancels_workaround(
 
     with (
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_loc, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_loc,
         ),
         patch(
             "custom_components.adaptive_lighting_redux.light_workarounds._helpers._async_sleep",

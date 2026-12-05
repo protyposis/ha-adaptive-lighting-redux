@@ -28,7 +28,14 @@ def _as_hass_like(hass: HomeAssistant) -> _HassLike:
     return cast(_HassLike, hass)
 
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [
+    pytest.mark.asyncio,
+    # Core's MQTT dependency initializes HTTP and writes the legacy app["hass"] key.
+    pytest.mark.filterwarnings(
+        "ignore:It is recommended to use web.AppKey instances for keys:"
+        "aiohttp.web_exceptions.NotAppKeyWarning:homeassistant.components.http.server"
+    ),
+]
 
 
 @pytest.fixture(autouse=True)
