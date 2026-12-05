@@ -78,6 +78,54 @@ def make_service_call(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["toggle", "stale_owner", "missing_light", "already_on", "no_patch"])
+async def test_single_light_interceptor_passes_through_without_adaptation(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    hass = make_hass()
+    entity_id = "light.kitchen"
+    data = {"entity_id": entity_id}
+    service = "toggle" if case == "toggle" else "turn_on"
+    light = make_light()
+    controller = make_controller(hass, "entry-1", {entity_id: light}, {entity_id: {"brightness": 200}})
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
+    hass.data[DOMAIN]["light_owners"] = {entity_id: "missing-entry" if case == "stale_owner" else "entry-1"}
+    if case == "missing_light":
+        controller._lights.clear()
+    elif case == "already_on":
+        hass.states.get.return_value = SimpleNamespace(state=STATE_ON)
+    elif case == "no_patch":
+        controller.async_compute_adaptive_patch = AsyncMock(return_value=None)
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: [entity_id])
+    monkeypatch.setattr(integration, "is_light_group", lambda *_args: False)
+    call = make_service_call(hass, service, data)
+
+    assert await integration._async_intercept_light_service(hass, service, call, data) == INTERCEPT_PASS
+    assert call.data == data
+    hass.services.async_call.assert_not_called()
+    light.record_applied.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_group_passes_through_lights_with_stale_ownership(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass = make_hass()
+    controller = make_controller(hass, "entry-1", {}, {})
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
+    hass.data[DOMAIN]["light_owners"] = {"light.a": "missing-entry", "light.b": "entry-1"}
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: ["light.a", "light.b"])
+    monkeypatch.setattr(integration, "is_light_group", lambda *_args: True)
+    data = {"entity_id": "light.group"}
+    call = make_service_call(hass, "turn_on", data)
+
+    assert await integration._async_intercept_light_service(hass, "turn_on", call, data) == INTERCEPT_SUPPRESS
+    assert [child.args[2] for child in hass.services.async_call.await_args_list] == [
+        {"entity_id": "light.a"},
+        {"entity_id": "light.b"},
+    ]
+    controller.async_compute_adaptive_patch.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_passes_through_alx_context_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
     data = {"entity_id": "light.kitchen", "params": {"brightness": 123}}
@@ -426,3 +474,13 @@ async def test_global_interceptor_refcount_install_uninstall(monkeypatch: pytest
     ]
     assert hass.data[DOMAIN]["interceptor_refcount"] == 0
     assert hass.data[DOMAIN]["interceptor_unsubs"] is None
+
+    await integration.uninstall_global_interceptor(hass)
+    assert hass.data[DOMAIN]["interceptor_refcount"] == 0
+
+
+@pytest.mark.asyncio
+async def test_uninstall_service_dispatcher_without_install_is_safe() -> None:
+    hass = make_hass()
+    await integration.uninstall_global_service_call_dispatcher(hass)
+    assert hass.data[DOMAIN]["service_call_dispatcher_refcount"] == 0
