@@ -3,7 +3,7 @@
 <!-- ha-marketplace:exclude-start -->
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz)
 <!-- ha-marketplace:exclude-end -->
-[![Home Assistant 2026.3+](https://img.shields.io/badge/HA-2026.3%2B-blue.svg)](https://www.home-assistant.io)
+[![Home Assistant 2026.11+](https://img.shields.io/badge/HA-2026.11%2B-blue.svg)](https://www.home-assistant.io)
 
 Home Assistant custom integration that automatically adjusts the brightness and color temperature of your lights to follow the sun — cool and bright by day, warm and dim at night.
 
