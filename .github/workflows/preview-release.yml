@@ -125,66 +125,62 @@ jobs:
           ref: ${{ needs.resolve-preview.outputs.head_sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Create GitHub release
+        if: steps.current.outputs.publish == 'true'
+        id: preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          component=custom_components/adaptive_lighting_redux
+          manifest="$component/manifest.json"
+          version=$(jq -er '.version | strings | select(test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' "$manifest")
+          preview_version="${version}-pr.${PR}.g${SHORT_SHA}"
+          tag="v$preview_version"
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            if git show-ref --verify --quiet "refs/tags/$tag"; then
+              git switch --detach "$tag"
+            else
+              # HACS downloads from the tag, so the manifest change must be committed.
+              jq --arg version "$preview_version" '.version = $version' "$manifest" > "$manifest.tmp"
+              mv "$manifest.tmp" "$manifest"
+              git -c user.name='github-actions[bot]' \
+                -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+                commit -m "chore(preview): stamp $preview_version" -- "$manifest"
+              git tag "$tag"
+              git push origin "refs/tags/$tag"
+            fi
+            asset="adaptive_lighting_redux-${preview_version}.zip"
+            python3 -I -c 'import shutil, sys; shutil.make_archive(sys.argv[1], "zip", base_dir=sys.argv[2])' \
+              "${asset%.zip}" "$component"
+            gh release create "$tag" "$asset" --verify-tag \
+              --title "Preview for PR #${PR} (${SHORT_SHA})" \
+              --notes "Preview build for [#${PR}](https://github.com/${GITHUB_REPOSITORY}/pull/${PR}) at commit \`${HEAD_SHA}\`. Install via HACS with 'Show beta versions' enabled. Auto-deleted when the PR closes." \
+              --prerelease
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - name: Cleanup prior preview
         if: steps.current.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.preview.outputs.tag }}
         run: |
           set -euo pipefail
           for tag in $(gh release list --limit 500 --json tagName -q '.[].tagName' \
-            | grep "^v0\.0\.0-pr\.${PR}\." || true); do
-            gh release delete "$tag" --cleanup-tag --yes
+            | grep -E "^v[0-9]+\.[0-9]+\.[0-9]+-pr\.${PR}\.g?[0-9a-f]{7}$" || true); do
+            if [[ "$tag" != "$TAG" ]]; then
+              gh release delete "$tag" --cleanup-tag --yes
+            fi
           done
-
-      - name: Patch manifest.json
-        if: steps.current.outputs.publish == 'true'
-        run: |
-          set -euo pipefail
-          PREVIEW_VERSION="0.0.0-pr.${PR}.${SHORT_SHA}"
-          python3 -I -c "
-          import json, pathlib
-          p = pathlib.Path('custom_components/adaptive_lighting_redux/manifest.json')
-          m = json.loads(p.read_text())
-          m['version'] = '${PREVIEW_VERSION}'
-          p.write_text(json.dumps(m, indent=2) + '\n')
-          "
-
-      - name: Tag and push
-        if: steps.current.outputs.publish == 'true'
-        id: push_tag
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG="v0.0.0-pr.${PR}.${SHORT_SHA}"
-          git tag "$TAG"
-          git push origin "$TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-
-      - name: Create GitHub release
-        if: steps.current.outputs.publish == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG="${{ steps.push_tag.outputs.tag }}"
-          REPO="${{ github.repository }}"
-          PREVIEW_VERSION="0.0.0-pr.${PR}.${SHORT_SHA}"
-          zip -r "adaptive_lighting_redux-${PREVIEW_VERSION}.zip" custom_components/adaptive_lighting_redux/
-          gh release create "$TAG" \
-            "adaptive_lighting_redux-${PREVIEW_VERSION}.zip" \
-            --target "$HEAD_SHA" \
-            --title "Preview for PR #${PR} (${SHORT_SHA})" \
-            --notes "Preview build for [#${PR}](https://github.com/${REPO}/pull/${PR}) at commit \`${HEAD_SHA}\`. Install via HACS with 'Show beta versions' enabled. Auto-deleted when the PR closes." \
-            --prerelease
 
       - name: Comment on PR
         if: steps.current.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.preview.outputs.tag }}
         run: |
           set -euo pipefail
-          TAG="${{ steps.push_tag.outputs.tag }}"
           REPO="${{ github.repository }}"
           BODY="> **Preview release available:** [\`${TAG}\`](https://github.com/${REPO}/releases/tag/${TAG}). Enable \"Show beta versions\" in HACS to install. Auto-deleted when this PR closes."
           gh pr comment "$PR" --edit-last --body "$BODY" 2>/dev/null \

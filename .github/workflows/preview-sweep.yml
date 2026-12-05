@@ -62,8 +62,7 @@ jobs:
 
           # Find PRs with preview releases
           TAG_PRS=$(gh release list --limit 500 --json tagName \
-            -q '.[].tagName' | grep -oE '^v0\.0\.0-pr\.[0-9]+\.' \
-            | grep -oE '[0-9]+' \
+            -q '.[].tagName' | sed -nE 's/^v[0-9]+\.[0-9]+\.[0-9]+-pr\.([0-9]+)\.g?[0-9a-f]{7}$/\1/p' \
             | sort -u || true)
 
           # Find PRs with doc preview directories
@@ -131,7 +130,7 @@ jobs:
 
           for pr in $TARGET_PRS; do
             for tag in $(gh release list --limit 500 --json tagName \
-              -q '.[].tagName' | grep "^v0\.0\.0-pr\.${pr}\." || true); do
+              -q '.[].tagName' | grep -E "^v[0-9]+\.[0-9]+\.[0-9]+-pr\.${pr}\.g?[0-9a-f]{7}$" || true); do
               if [[ "${{ inputs.dry_run }}" == "true" ]]; then
                 echo "[DRY-RUN] Would delete release/tag: $tag"
               else

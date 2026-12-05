@@ -53,7 +53,7 @@ Existing controllers and lights are preserved across updates — your configurat
 
 ## Preview releases
 
-PRs may have preview releases attached as GitHub pre-releases (`v0.0.0-pr.<N>.<shortsha>`).
+PRs may have preview releases attached as GitHub pre-releases. The tag starts with the version in the PR's manifest, followed by the PR number and commit, for example `v2.0.0-pr.23.g1a2b3c4`.
 
 To enable preview visibility in HACS:
 1. Open the integration in HACS.
@@ -67,7 +67,7 @@ Previews are for manual testing only. They are deleted automatically when the PR
 :::
 
 To install a specific preview:
-1. In the HACS version dropdown, select the `0.0.0-pr.N.*` entry.
+1. In the HACS version dropdown, select the entry matching the tag linked in the PR.
 2. Click **Install**.
 3. **Restart Home Assistant**.
 

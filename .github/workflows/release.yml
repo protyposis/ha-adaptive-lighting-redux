@@ -1,5 +1,5 @@
-# Monthly stable release: first and third Monday after main CI passes and
-# python-semantic-release finds version-worthy commits. Deploys docs to gh-pages.
+# Publish a new manifest version after main CI passes, or let
+# python-semantic-release find version-worthy commits on the usual schedule.
 name: Release (stable)
 
 on:
@@ -33,67 +33,88 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check-schedule:
-    name: Check schedule
-    runs-on: ubuntu-latest
-    outputs:
-      proceed: ${{ steps.decide.outputs.proceed }}
-    steps:
-      - name: Decide whether to proceed
-        id: decide
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "proceed=true" >> "$GITHUB_OUTPUT"
-          else
-            week_of_month=$(( (10#$(date -u +%-d) - 1) / 7 + 1 ))
-            if [ "$week_of_month" -eq 1 ] || [ "$week_of_month" -eq 3 ]; then
-              echo "proceed=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "proceed=false" >> "$GITHUB_OUTPUT"
-            fi
-          fi
-
   release:
     name: Release
-    needs: [check-schedule]
     if: >-
-      needs.check-schedule.outputs.proceed == 'true' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
+         github.event.workflow_run.event != 'pull_request'))
     runs-on: ubuntu-latest
     outputs:
-      released: ${{ steps.release.outputs.released }}
-      tag: ${{ steps.release.outputs.tag }}
-      version: ${{ steps.release.outputs.version }}
+      released: ${{ steps.manifest_release.outputs.released || steps.release.outputs.released }}
+      tag: ${{ steps.manifest_release.outputs.tag || steps.release.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: main
 
-      - name: Compute version bump options
-        id: bump_opts
-        shell: bash
+      - name: Select release version
+        id: plan
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          BUMP="${{ github.event.inputs.bump }}"
-          if [ -n "$BUMP" ] && [ "$BUMP" != "auto" ]; then
-            echo "opts=--$BUMP" >> "$GITHUB_OUTPUT"
-          else
-            echo "opts=" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run && "$TESTED_SHA" != "$(git rev-parse HEAD)" ]]; then
+            echo "Main has moved since this CI run. Skipping release."
+            exit 0
           fi
 
+          version=$(jq -er '.version | strings | select(test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' \
+            custom_components/adaptive_lighting_redux/manifest.json)
+          tag="v$version"
+          latest=$(git tag --list --sort=-version:refname | sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/p' | sed -n '1p')
+          if [[ "$tag" != "$latest" ]]; then
+            if [[ "$(printf '%s\n' "$latest" "$tag" | sort -V | tail -n 1)" != "$tag" ]]; then
+              echo "Manifest version $version is older than stable tag $latest."
+              exit 1
+            fi
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "previous_tag=$latest" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          week_of_month=$(( (10#$(date -u +%-d) - 1) / 7 + 1 ))
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$week_of_month" == 1 || "$week_of_month" == 3 ]]; then
+            echo "automatic=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish new manifest version
+        id: manifest_release
+        if: steps.plan.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          PREVIOUS_TAG: ${{ steps.plan.outputs.previous_tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [[ "$DRY_RUN" == true ]]; then
+            echo "Would publish $TAG at $(git rev-parse HEAD)."
+            exit 0
+          fi
+          notes_options=()
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            notes_options+=(--notes-start-tag "$PREVIOUS_TAG")
+          fi
+          gh release create "$TAG" --target "$(git rev-parse HEAD)" --generate-notes "${notes_options[@]}"
+          echo "released=true" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Run python-semantic-release
+        if: steps.plan.outputs.automatic == 'true'
         id: release
         uses: python-semantic-release/python-semantic-release@350c48fcb3ffcdfd2e0a235206bc2ecea6b69df0 # v10.5.3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           no_operation_mode: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
-          root_options: ${{ steps.bump_opts.outputs.opts }}
+          force: ${{ inputs.bump != 'auto' && inputs.bump || '' }}
 
       - name: Publish release assets
-        if: steps.release.outputs.released == 'true'
+        if: steps.release.outputs.released == 'true' && inputs.dry_run != true
         uses: python-semantic-release/publish-action@310a9983a0ae878b29f3aac778d7c77c1db27378 # v10.5.3
         with:
           tag: ${{ steps.release.outputs.tag }}
