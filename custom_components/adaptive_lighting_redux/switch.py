@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.config_entries import ConfigSubentry
@@ -43,20 +43,16 @@ _SLEEP_MODE_DESCRIPTION = SwitchEntityDescription(
 )
 
 
-def _domain_data(hass: HomeAssistant) -> dict[str, Any]:
-    if DOMAIN not in hass.data:
-        hass.data[DOMAIN] = {}
-    return hass.data[DOMAIN]  # type: ignore[return-value]
+def _enabled_states(hass: HomeAssistant, key: str) -> dict[str, bool]:
+    return cast("dict[str, bool]", hass.data.setdefault(DOMAIN, {}).setdefault(key, {}))
 
 
 def is_controller_enabled(hass: HomeAssistant, entry_id: str) -> bool:
-    controllers: dict[str, bool] = _domain_data(hass).get(_CONTROLLER_ENABLED_KEY, {})
-    return controllers.get(entry_id, True)
+    return _enabled_states(hass, _CONTROLLER_ENABLED_KEY).get(entry_id, True)
 
 
 def is_light_enabled(hass: HomeAssistant, subentry_id: str) -> bool:
-    lights: dict[str, bool] = _domain_data(hass).get(_LIGHT_ENABLED_KEY, {})
-    return lights.get(subentry_id, True)
+    return _enabled_states(hass, _LIGHT_ENABLED_KEY).get(subentry_id, True)
 
 
 def is_adaptation_enabled(hass: HomeAssistant, entry_id: str, subentry_id: str) -> bool:
@@ -126,7 +122,7 @@ class ControllerSwitch(RestoreEntity, SwitchEntity):
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
         enabled = last.state != "off" if last is not None else True
-        controllers: dict[str, bool] = _domain_data(self._hass).setdefault(_CONTROLLER_ENABLED_KEY, {})
+        controllers = _enabled_states(self._hass, _CONTROLLER_ENABLED_KEY)
         controllers[self._entry_id] = enabled
         self.async_write_ha_state()
 
@@ -135,13 +131,13 @@ class ControllerSwitch(RestoreEntity, SwitchEntity):
         return is_controller_enabled(self._hass, self._entry_id)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        controllers: dict[str, bool] = _domain_data(self._hass).setdefault(_CONTROLLER_ENABLED_KEY, {})
+        controllers = _enabled_states(self._hass, _CONTROLLER_ENABLED_KEY)
         controllers[self._entry_id] = True
         self.async_write_ha_state()
         self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        controllers: dict[str, bool] = _domain_data(self._hass).setdefault(_CONTROLLER_ENABLED_KEY, {})
+        controllers = _enabled_states(self._hass, _CONTROLLER_ENABLED_KEY)
         controllers[self._entry_id] = False
         self.async_write_ha_state()
         self._controller.dispatcher.dispatch(ControllerEnabledChanged())
@@ -169,7 +165,7 @@ class LightSwitch(RestoreEntity, SwitchEntity):
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
         enabled = last.state != "off" if last is not None else True
-        lights: dict[str, bool] = _domain_data(self._hass).setdefault(_LIGHT_ENABLED_KEY, {})
+        lights = _enabled_states(self._hass, _LIGHT_ENABLED_KEY)
         lights[self._subentry_id] = enabled
         self.async_write_ha_state()
         bind_to_light_device(self._hass, self.entity_id, self._light_entity_id)
@@ -179,13 +175,13 @@ class LightSwitch(RestoreEntity, SwitchEntity):
         return is_light_enabled(self._hass, self._subentry_id)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        lights: dict[str, bool] = _domain_data(self._hass).setdefault(_LIGHT_ENABLED_KEY, {})
+        lights = _enabled_states(self._hass, _LIGHT_ENABLED_KEY)
         lights[self._subentry_id] = True
         self.async_write_ha_state()
         self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        lights: dict[str, bool] = _domain_data(self._hass).setdefault(_LIGHT_ENABLED_KEY, {})
+        lights = _enabled_states(self._hass, _LIGHT_ENABLED_KEY)
         lights[self._subentry_id] = False
         self.async_write_ha_state()
         self._controller.dispatcher.dispatch(ControllerEnabledChanged())

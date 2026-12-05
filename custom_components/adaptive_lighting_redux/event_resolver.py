@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
-from astral import Observer
-from astral.sun import SunDirection, blue_hour, dawn, dusk, golden_hour, sunrise, sunset
+from astral import Observer, SunDirection
+from astral.sun import blue_hour, dawn, dusk, golden_hour, sunrise, sunset
 
 from .sun_events import MORNING_EVENTS, SunEventId
 

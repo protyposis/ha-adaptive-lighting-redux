@@ -24,7 +24,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from .adaptation_engine import KelvinToRgb, color_attrs_for_kelvin
 from .capability_checker import LightCapabilities
@@ -380,7 +380,7 @@ class ManagedLight:
 def from_subentry(subentry_data: Mapping[str, object], entity_id: str) -> ManagedLight:
     """Construct a ManagedLight from a subentry data dict."""
     overrides = LightOverrides.from_subentry_data(subentry_data)
-    workaround = WorkaroundType(subentry_data.get(CONF_WORKAROUND, WorkaroundType.AUTO))
+    workaround = WorkaroundType(cast(str, subentry_data.get(CONF_WORKAROUND, WorkaroundType.AUTO)))
     return ManagedLight(entity_id=entity_id, overrides=overrides, workaround=workaround)
 
 

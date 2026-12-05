@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import cast
 
 from .const import COLOR_ATTRS, COLOR_ATTRS_LEGACY
 
@@ -28,8 +28,8 @@ class ExternalTurnOnDecision:
 
 
 def classify_external_turn_on(
-    reported_attrs: Mapping[str, Any],
-    last_applied: Mapping[str, Any] | None,
+    reported_attrs: Mapping[str, object],
+    last_applied: Mapping[str, object] | None,
 ) -> ExternalTurnOnDecision:
     if last_applied is None:
         return ExternalTurnOnDecision(brightness_manual=False, color_manual=False)
@@ -39,17 +39,17 @@ def classify_external_turn_on(
     return ExternalTurnOnDecision(brightness_manual=brightness_manual, color_manual=color_manual)
 
 
-def _classify_brightness(reported: Mapping[str, Any], cached: Mapping[str, Any]) -> bool:
-    reported_b = reported.get("brightness")
+def _classify_brightness(reported: Mapping[str, object], cached: Mapping[str, object]) -> bool:
+    reported_b = cast("int | float | None", reported.get("brightness"))
     if reported_b is None:
         return False
-    cached_b = cached.get("brightness")
+    cached_b = cast("int | float | None", cached.get("brightness"))
     if cached_b is None:
         return True
     return abs(reported_b - cached_b) > BRIGHTNESS_TOLERANCE
 
 
-def _classify_color(reported: Mapping[str, Any], cached: Mapping[str, Any]) -> bool:
+def _classify_color(reported: Mapping[str, object], cached: Mapping[str, object]) -> bool:
     cached_color = {k: v for k, v in cached.items() if k in _TRACKED_COLOR_ATTRS and v is not None}
     cached_has_non_ct = any(k != "color_temp_kelvin" for k in cached_color)
 
@@ -71,12 +71,12 @@ def _classify_color(reported: Mapping[str, Any], cached: Mapping[str, Any]) -> b
     reported_ct = reported.get("color_temp_kelvin")
     if reported_ct is None:
         return False
-    return abs(int(reported_ct) - int(cached_color["color_temp_kelvin"])) > COLOR_TEMP_TOLERANCE_KELVIN
+    return not _color_value_matches("color_temp_kelvin", reported_ct, cached_color["color_temp_kelvin"])
 
 
-def _color_value_matches(key: str, reported: Any, cached: Any) -> bool:
+def _color_value_matches(key: str, reported: object, cached: object) -> bool:
     if key == "color_temp_kelvin":
-        return abs(int(reported) - int(cached)) <= COLOR_TEMP_TOLERANCE_KELVIN
+        return abs(int(cast("str | float", reported)) - int(cast("str | float", cached))) <= COLOR_TEMP_TOLERANCE_KELVIN
     if key in ("rgb_color", "rgbw_color", "rgbww_color"):
         return _channels_within(reported, cached, RGB_CHANNEL_TOLERANCE)
     if key == "hs_color":
@@ -86,7 +86,7 @@ def _color_value_matches(key: str, reported: Any, cached: Any) -> bool:
     return reported == cached
 
 
-def _channels_within(a: Any, b: Any, tolerance: float) -> bool:
+def _channels_within(a: object, b: object, tolerance: float) -> bool:
     if not isinstance(a, Sequence) or not isinstance(b, Sequence):
         return False
     if len(a) != len(b):

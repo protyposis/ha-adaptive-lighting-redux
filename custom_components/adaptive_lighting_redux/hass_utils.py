@@ -2,17 +2,11 @@ from __future__ import annotations
 
 import inspect
 import logging
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
-from typing import Literal, Protocol
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Literal
 
 from astral import Observer
-from homeassistant.core import (
-    EntityServiceResponse,
-    HomeAssistant,
-    ServiceCall,
-    ServiceResponse,
-)
-from homeassistant.helpers.typing import VolSchemaType
+from homeassistant.core import HomeAssistant, ServiceCall
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,21 +25,6 @@ InterceptFunc = Callable[
     [ServiceCall, Mapping[str, object]], Awaitable[InterceptResult | None] | InterceptResult | None
 ]
 
-_ServiceFunc = Callable[
-    [ServiceCall],
-    Coroutine[object, object, ServiceResponse | EntityServiceResponse | None]
-    | ServiceResponse
-    | EntityServiceResponse
-    | None,
-]
-
-
-class _HAServiceEntry(Protocol):
-    class job:
-        target: _ServiceFunc
-
-    schema: VolSchemaType | None
-
 
 def setup_service_call_interceptor(
     hass: HomeAssistant,
@@ -57,8 +36,7 @@ def setup_service_call_interceptor(
 
     Returns an unsubscribe callable that restores the original handler.
     """
-    registered: dict[str, dict[str, _HAServiceEntry]] = hass.services._services  # type: ignore[attr-defined]
-    domain_services = registered.get(domain)
+    domain_services = hass.services._services.get(domain)
     if domain_services is None or service not in domain_services:
         _LOGGER.debug(
             "setup_service_call_interceptor: %s.%s not registered, deferring",
@@ -68,8 +46,8 @@ def setup_service_call_interceptor(
         return lambda: None
 
     existing = domain_services[service]
-    original_target: _ServiceFunc = existing.job.target
-    original_schema: VolSchemaType | None = existing.schema
+    original_target = existing.job.target
+    original_schema = existing.schema
 
     # Resolve sync-vs-async dispatch once at registration so the per-call
     # proxy avoids inspect.iscoroutinefunction on every service invocation.

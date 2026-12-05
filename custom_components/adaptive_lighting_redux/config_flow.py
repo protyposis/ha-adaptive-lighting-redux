@@ -10,6 +10,7 @@ A light entity can only belong to ONE controller (enforced by checking all exist
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from datetime import timedelta
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
@@ -114,7 +115,7 @@ _LOGGER = logging.getLogger(__name__)
 CONTROLLER_SUBENTRY_TITLE = " Controller"
 
 
-def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False) -> probatio.Schema:
+def _controller_schema(defaults: Mapping[str, object] | None = None, *, sectioned: bool = False) -> probatio.Schema:
     d = defaults or {}
 
     general_fields: dict[object, object] = {
@@ -245,10 +246,10 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
     _sleep_time_val = d.get(CONF_SLEEP_TIME)
     daily_cycle_fields: dict[object, object] = {
         probatio.Optional(
-            CONF_WAKE_TIME, **({} if _wake_time_val is None else {"default": _wake_time_val})
+            CONF_WAKE_TIME, default=probatio.UNDEFINED if _wake_time_val is None else _wake_time_val
         ): selector.TimeSelector(selector.TimeSelectorConfig()),
         probatio.Optional(
-            CONF_SLEEP_TIME, **({} if _sleep_time_val is None else {"default": _sleep_time_val})
+            CONF_SLEEP_TIME, default=probatio.UNDEFINED if _sleep_time_val is None else _sleep_time_val
         ): selector.TimeSelector(selector.TimeSelectorConfig()),
     }
 
@@ -295,7 +296,8 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
     _turn_on_transition_val = d.get(CONF_TURN_ON_TRANSITION)
     turn_on_behavior_fields: dict[object, object] = {
         probatio.Optional(
-            CONF_TURN_ON_TRANSITION, **({} if _turn_on_transition_val is None else {"default": _turn_on_transition_val})
+            CONF_TURN_ON_TRANSITION,
+            default=probatio.UNDEFINED if _turn_on_transition_val is None else _turn_on_transition_val,
         ): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 min=0, max=100, step=0.1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
@@ -342,7 +344,7 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
 
 def _light_subentry_schema(
     hass: HomeAssistant,
-    defaults: dict | None = None,
+    defaults: Mapping[str, object] | None = None,
     exclude_entity_ids: list[str] | None = None,
     *,
     multiple: bool = False,
@@ -915,11 +917,11 @@ def _duration_dict_to_seconds(value: object) -> float | None:
 
 
 def _validate_daylight_control(flat: dict[str, object], errors: dict[str, str]) -> None:
-    for key, max_secs in _DAYLIGHT_CONTROL_MAX_SECONDS.items():
+    for key, limit in _DAYLIGHT_CONTROL_MAX_SECONDS.items():
         secs = _duration_dict_to_seconds(flat.get(key))
         if secs is None:
             continue
-        if secs < 0 or secs > max_secs:
+        if secs < 0 or secs > limit:
             errors[key] = "daylight_duration_out_of_range"
 
     for min_key, max_key in _DAYLIGHT_CONTROL_PAIRS:
