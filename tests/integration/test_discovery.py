@@ -1,0 +1,107 @@
+"""Exercise Home Assistant's discovery flow for newly registered lights."""
+
+from __future__ import annotations
+
+import pytest
+from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_IMPORT, SOURCE_INTEGRATION_DISCOVERY, SOURCE_USER
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockConfigEntry
+
+from custom_components.adaptive_lighting_redux.const import (
+    CONF_LIGHT_ENTITY_ID,
+    DOMAIN,
+    ENTRY_TYPE_SIMULATED,
+    SUBENTRY_TYPE_LIGHT,
+)
+
+
+async def test_new_light_discovery_adds_to_selected_controller(hass: HomeAssistant) -> None:
+    first = MockConfigEntry(domain=DOMAIN, title="First")
+    second = MockConfigEntry(domain=DOMAIN, title="Second")
+    first.add_to_hass(hass)
+    second.add_to_hass(hass)
+    registry = er.async_get(hass)
+    registry.async_get_or_create("light", "test", "existing")
+    await hass.async_block_till_done()
+    assert await async_setup_component(hass, DOMAIN, {})
+
+    registry.async_get_or_create("light", "group", "group")
+    registry.async_get_or_create("light", "test", "disabled", disabled_by=er.RegistryEntryDisabler.USER)
+    registry.async_get_or_create("switch", "test", "switch")
+    light = registry.async_get_or_create("light", "test", "new", original_name="Desk Lamp")
+    await hass.async_block_till_done()
+
+    (flow,) = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    context = flow.get("context", {})
+    assert context.get("source") == SOURCE_INTEGRATION_DISCOVERY
+    assert context.get("title_placeholders") == {"name": "Desk Lamp"}
+    assert not first.subentries
+    assert not second.subentries
+
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"controller": second.entry_id})
+    await hass.async_block_till_done()
+
+    assert result.get("reason") == "discovered_light_added"
+    assert not first.subentries
+    (subentry,) = second.subentries.values()
+    assert subentry.subentry_type == SUBENTRY_TYPE_LIGHT
+    assert subentry.data[CONF_LIGHT_ENTITY_ID] == light.entity_id
+    assert subentry.title == "Desk Lamp"
+    assert light.entity_id in second.runtime_data.managed_entity_ids
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 2
+
+
+@pytest.mark.parametrize("change", ["remove", "attach", "ignore"])
+async def test_new_light_discovery_rechecks_eligibility(hass: HomeAssistant, change: str) -> None:
+    controller = MockConfigEntry(domain=DOMAIN, title="Controller")
+    controller.add_to_hass(hass)
+    assert await async_setup_component(hass, DOMAIN, {})
+    registry = er.async_get(hass)
+    light = registry.async_get_or_create("light", "test", "new")
+    await hass.async_block_till_done()
+    (flow,) = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+    if change == "ignore":
+        unique_id = flow.get("context", {}).get("unique_id")
+        assert unique_id is not None
+        await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": SOURCE_IGNORE},
+            data={"title": "Ignored light", "unique_id": unique_id},
+        )
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_INTEGRATION_DISCOVERY}, data=light.id
+        )
+        assert result.get("type") == FlowResultType.ABORT
+        assert not controller.subentries
+        return
+
+    if change == "remove":
+        registry.async_remove(light.entity_id)
+        expected_reason = "discovered_light_unavailable"
+    else:
+        manual_flow = await hass.config_entries.subentries.async_init(
+            (controller.entry_id, SUBENTRY_TYPE_LIGHT), context={"source": SOURCE_USER}
+        )
+        result = await hass.config_entries.subentries.async_configure(
+            manual_flow["flow_id"],
+            {"light": {CONF_LIGHT_ENTITY_ID: [light.entity_id]}, "control_mode": {}, "manual_adjust": {}},
+        )
+        assert result.get("type") is FlowResultType.CREATE_ENTRY
+        expected_reason = "discovered_light_already_attached"
+
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"controller": controller.entry_id})
+    assert result.get("reason") == expected_reason
+    assert len(controller.subentries) == (1 if change == "attach" else 0)
+
+
+async def test_new_light_discovery_requires_a_ui_controller(hass: HomeAssistant) -> None:
+    MockConfigEntry(domain=DOMAIN, title="YAML controller", source=SOURCE_IMPORT).add_to_hass(hass)
+    MockConfigEntry(domain=DOMAIN, title="Simulated", data={"entry_type": ENTRY_TYPE_SIMULATED}).add_to_hass(hass)
+    assert await async_setup_component(hass, DOMAIN, {})
+    er.async_get(hass).async_get_or_create("light", "test", "new")
+    await hass.async_block_till_done()
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)

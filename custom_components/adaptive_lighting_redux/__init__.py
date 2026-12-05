@@ -84,6 +84,7 @@ from .const import (
     WorkaroundType,
 )
 from .device_helpers import get_controller_device
+from .discovery import async_register_discovery
 from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
 from .horizon import HorizonError
@@ -240,6 +241,7 @@ CONFIG_SCHEMA = probatio.Schema(
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await async_register_services(hass)
+    async_register_discovery(hass)
     raw = config.get(DOMAIN, [])
     if isinstance(raw, list):
         controllers = raw

@@ -1,6 +1,14 @@
 {
   "config": {
+    "flow_title": "Light: {name}",
     "step": {
+      "add_discovered_light": {
+        "title": "Add discovered light",
+        "description": "Choose the Adaptive Lighting controller that should manage **{name}**. The light will use the controller's defaults.",
+        "data": {
+          "controller": "Controller"
+        }
+      },
       "user": {
         "title": "Create Adaptive Lighting Controller",
         "description": "Set up a new adaptive lighting controller. Add individual lights to it after creation.",
@@ -114,10 +122,15 @@
     },
     "abort": {
       "already_configured": "A controller with this name already exists.",
-      "reconfigure_successful": "Controller updated."
+      "reconfigure_successful": "Controller updated.",
+      "discovered_light_added": "**{name}** was added to **{controller}**.",
+      "discovered_light_already_attached": "This light is already attached to an Adaptive Lighting controller.",
+      "discovered_light_unavailable": "This light is no longer available to add.",
+      "no_discovery_controllers": "There are no enabled controllers configured through the UI."
     },
     "error": {
       "name_required": "Controller name cannot be empty.",
+      "discovery_controller_unavailable": "This controller is no longer available. Choose another controller.",
       "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value.",
       "daylight_duration_out_of_range": "Duration is outside the allowed range."
     }
