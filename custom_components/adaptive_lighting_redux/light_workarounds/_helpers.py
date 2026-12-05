@@ -208,13 +208,15 @@ async def apply_two_step_turn_on(
 
 def _is_connected_via_zigbee2mqtt(device_reg: dr.DeviceRegistry, device: dr.DeviceEntry) -> bool:
     seen: set[str] = set()
-    current: dr.DeviceEntry | None = device
-    while current is not None and current.id not in seen:
-        seen.add(current.id)
-        for domain, identifier in current.identifiers:
+    while device.id not in seen:
+        seen.add(device.id)
+        for domain, identifier in device.identifiers:
             if domain == "mqtt" and identifier.startswith("zigbee2mqtt_bridge_"):
                 return True
-        if current.via_device_id is None:
+        if device.via_device_id is None:
             return False
-        current = device_reg.async_get(current.via_device_id)
+        via_device = device_reg.async_get(device.via_device_id)
+        if not isinstance(via_device, dr.DeviceEntry):
+            return False
+        device = via_device
     return False

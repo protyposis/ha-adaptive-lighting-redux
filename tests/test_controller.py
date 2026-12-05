@@ -483,7 +483,6 @@ async def test_async_add_light_registers_owner_in_global_index() -> None:
             "custom_components.adaptive_lighting_redux.controller.async_track_state_change_event",
             return_value=MagicMock(),
         ),
-        patch("custom_components.adaptive_lighting_redux.controller.attach_subentry_to_light_device"),
         patch(
             "custom_components.adaptive_lighting_redux.controller.resolve_workaround_type",
             return_value=WorkaroundType.NONE,

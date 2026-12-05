@@ -124,8 +124,7 @@ async def test_m002_removes_stale_none_controller_subentry(hass: HomeAssistant) 
 
     migrated = device_reg.async_get(stale_device.id)
     assert migrated is not None
-    subentries = migrated.config_entries_subentries.get(entry.entry_id, set())
-    assert None not in subentries
     controller_subentry = next(iter(entry.subentries.values()))
-    assert controller_subentry.subentry_id in subentries
+    assert migrated.config_entry_id == entry.entry_id
+    assert migrated.config_subentry_id == controller_subentry.subentry_id
     assert entry.minor_version == 2

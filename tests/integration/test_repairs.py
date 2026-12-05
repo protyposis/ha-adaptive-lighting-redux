@@ -154,12 +154,8 @@ async def test_attached_light_creates_no_issue(hass: HomeAssistant) -> None:
     assert not any(i.issue_id.startswith(ISSUE_PREFIX) for i in ir.async_get(hass).issues.values())
 
 
-async def test_fix_flow_clears_subentry_from_device_registry(hass: HomeAssistant) -> None:
-    """Removing an orphaned subentry must detach it from the underlying light's device.
-
-    Gold-scale stale-devices rule: subentry removal must not leave dangling
-    config_subentry_id references on the light's device-registry entry.
-    """
+async def test_fix_flow_preserves_original_light_device(hass: HomeAssistant) -> None:
+    """Removing an orphaned subentry leaves the original light device with its owner."""
     light_entry = MockConfigEntry(domain="test_light_owner", title="Light Owner")
     light_entry.add_to_hass(hass)
     device_reg = dr.async_get(hass)
@@ -197,8 +193,7 @@ async def test_fix_flow_clears_subentry_from_device_registry(hass: HomeAssistant
 
     attached = device_reg.async_get(light_device.id)
     assert attached is not None
-    assert entry.entry_id in attached.config_entries
-    assert subentry_id in attached.config_entries_subentries.get(entry.entry_id, set())
+    assert attached.config_entry_id == light_entry.entry_id
 
     er.async_get(hass).async_remove("light.real")
     await hass.async_block_till_done()
@@ -219,4 +214,5 @@ async def test_fix_flow_clears_subentry_from_device_registry(hass: HomeAssistant
 
     cleaned = device_reg.async_get(light_device.id)
     assert cleaned is not None
-    assert subentry_id not in cleaned.config_entries_subentries.get(entry.entry_id, set())
+    assert cleaned.config_entry_id == light_entry.entry_id
+    assert subentry_id not in entry.subentries
