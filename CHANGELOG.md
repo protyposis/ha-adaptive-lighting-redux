@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.2.3 (2026-12-05)
+
+### Bug Fixes
+
+- **diagnostics**: Redact home coordinates from exports (#8)
+  ([#8](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/8),
+  [`27fda55`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/27fda55c8fd286b9978eccfdc45b2b5a227b863a))
+
+
 ## v0.2.2 (2026-12-05)
 
 ### Bug Fixes
