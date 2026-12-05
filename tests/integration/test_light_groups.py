@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry, setup_test_component_platform
+from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
 
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,

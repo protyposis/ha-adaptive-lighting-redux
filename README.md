@@ -47,7 +47,7 @@ See the [Setup guide](https://protyposis.github.io/ha-adaptive-lighting-redux/gu
 
 ## Requirements
 
-- Home Assistant ≥ 2026.3.0
+- Home Assistant ≥ 2026.11.0
 - Python ≥ 3.14 (HA Core)
 - No additional Python dependencies (uses `astral` and `voluptuous` already shipped with HA)
 

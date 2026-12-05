@@ -3,7 +3,7 @@
 # Run `scripts/setup` first if the venv does not exist yet.
 #
 # Disables expensive third-party pytest plugin autoload (especially
-# pytest-homeassistant-custom-component) for faster, deterministic unit-test
+# pytest-homeassistant) for faster, deterministic unit-test
 # startup. Explicitly loads pytest_asyncio.plugin because autoload is off and
 # our async unit tests still need it.
 #

@@ -108,7 +108,7 @@ Details: [`docs/agent/config-contracts.md`](docs/agent/config-contracts.md).
 - Config architecture is two-level: controller `ConfigEntry` plus light `ConfigSubentry`.
 - Light groups selected in the add-light flow auto-split into leaf light subentries; reconfigure does not auto-split.
 - Service: `adaptive_lighting_redux.set_manual_control` enables/disables manual-control locks for specific lights or all lights of given controllers.
-- Runtime dependencies must already be bundled with HA (`homeassistant`, `astral`, `voluptuous`). Dev-only packages belong in `pyproject.toml` under `[dependency-groups] dev`.
+- Runtime dependencies must already be bundled with HA (`homeassistant`, `astral`, `probatio`). Dev-only packages belong in `pyproject.toml` under `[dependency-groups] dev`.
 
 ## Dev Instance Contract
 

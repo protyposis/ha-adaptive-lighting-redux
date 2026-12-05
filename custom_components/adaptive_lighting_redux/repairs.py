@@ -7,10 +7,10 @@ orphaned subentry.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
-from homeassistant import data_entry_flow
+import probatio as vol
 from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -97,15 +97,15 @@ class MissingLightRepairFlow(RepairsFlow):
     @callback
     def _async_get_placeholders(self) -> dict[str, str]:
         issue_registry = ir.async_get(self.hass)
-        issue = issue_registry.async_get_issue(self.handler, self.issue_id)
+        issue = issue_registry.async_get_issue(DOMAIN, _issue_id(self._entry_id, self._subentry_id))
         if issue is None or issue.translation_placeholders is None:
             return {}
         return dict(issue.translation_placeholders)
 
-    async def async_step_init(self, user_input: dict[str, str] | None = None) -> data_entry_flow.FlowResult:
+    async def async_step_init(self, user_input: dict[str, str] | None = None) -> Mapping[str, object]:
         return await self.async_step_confirm()
 
-    async def async_step_confirm(self, user_input: dict[str, str] | None = None) -> data_entry_flow.FlowResult:
+    async def async_step_confirm(self, user_input: dict[str, str] | None = None) -> Mapping[str, object]:
         entry: ConfigEntry | None = self.hass.config_entries.async_get_entry(self._entry_id)
         if entry is None:
             return self.async_abort(reason="entry_gone")

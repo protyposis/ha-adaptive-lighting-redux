@@ -7,7 +7,7 @@ Use this for environment setup, Home Assistant development instance management, 
 ```bash
 # Install required system packages (reduced set from HA's Ubuntu/Debian development docs)
 sudo apt-get update
-sudo apt-get install -y build-essential python3-dev
+sudo apt-get install -y build-essential python3-dev libturbojpeg0
 
 # Setup venv and install project dependencies
 scripts/setup

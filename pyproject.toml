@@ -6,14 +6,16 @@ description = "Adaptive Lighting Redux — circadian lighting for Home Assistant
 
 [dependency-groups]
 dev = [
-    "pytest-homeassistant-custom-component==0.13.338",
-    "homeassistant==2026.6.2",
+    "pytest-homeassistant==2026.12.0",
+    "homeassistant==2026.12.0",
+    "aiohasupervisor==0.11.0",
+    "paho-mqtt==2.1.0",
     "pymicro-vad==1.0.1",
     "pyspeex-noise==1.0.2",
-    "PyTurboJPEG",
+    "PyTurboJPEG==1.8.3",
     "colorlog>=6",
-    "ruff>=0.9",
-    "pyright>=1.1.410",
+    "ruff==0.15.12",
+    "pyright==1.1.410",
     "pytest>=8",
     "pytest-asyncio>=0.24",
     "matplotlib>=3.9",
@@ -22,6 +24,9 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Home Assistant must initialize its httpx alias before respx is imported.
+addopts = "-p no:respx"
 filterwarnings = [
     # Upstream HA: HomeAssistantApplication(web.Application) — fix belongs in core, not here.
     "ignore:Inheritance class HomeAssistantApplication from web.Application is discouraged:DeprecationWarning",

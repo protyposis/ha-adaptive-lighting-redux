@@ -9,12 +9,11 @@ from homeassistant.core import HomeAssistant
 from custom_components.adaptive_lighting_redux.const import DOMAIN, ENTRY_TYPE_SIMULATED
 from custom_components.adaptive_lighting_redux.horizon import HorizonRequestError
 
-pytest_plugins = ["pytest_homeassistant_custom_component"]
 
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations) -> None:
-    return
+@pytest.fixture
+def hass_config_dir(hass_tmp_config_dir: str) -> str:
+    """Keep Home Assistant's on-disk state isolated per test."""
+    return hass_tmp_config_dir
 
 
 @pytest.fixture(autouse=True)

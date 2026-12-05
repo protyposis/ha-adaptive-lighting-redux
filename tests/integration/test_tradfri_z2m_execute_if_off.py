@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_fire_mqtt_message
+from pytest_homeassistant.common import async_fire_mqtt_message
 
 from custom_components.adaptive_lighting_redux.light_workarounds._helpers import _HassLike
 from custom_components.adaptive_lighting_redux.light_workarounds._mqtt_json_light_capture import (

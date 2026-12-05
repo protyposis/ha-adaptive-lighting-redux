@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.const import (
     CONF_CONTROLLER_NAME,
@@ -91,7 +91,7 @@ async def test_fix_flow_removes_subentry_and_clears_issue(
     assert isinstance(flow, MissingLightRepairFlow)
     flow.hass = hass
     flow.handler = DOMAIN
-    flow.issue_id = issue_id
+    flow.context = {"issue_id": issue_id}
 
     show_form = await flow.async_step_init()
     assert show_form.get("type") == "form"
@@ -212,7 +212,7 @@ async def test_fix_flow_clears_subentry_from_device_registry(hass: HomeAssistant
     assert isinstance(flow, MissingLightRepairFlow)
     flow.hass = hass
     flow.handler = DOMAIN
-    flow.issue_id = issue_id
+    flow.context = {"issue_id": issue_id}
     await flow.async_step_init()
     await flow.async_step_confirm(user_input={})
     await hass.async_block_till_done()
