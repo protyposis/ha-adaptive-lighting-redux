@@ -212,7 +212,7 @@ async def test_sensor_updates_to_manual_after_brightness_change(
         assert state.state == "idle"
 
 
-async def test_interceptor_injects_adaptive_values_on_turn_on(
+async def test_interceptor_clamps_adaptive_color_temp_on_turn_on(
     hass: HomeAssistant,
 ) -> None:
     bulb = DemoLight(
@@ -234,7 +234,7 @@ async def test_interceptor_injects_adaptive_values_on_turn_on(
         domain=DOMAIN,
         title="Demo Controller",
         data={CONF_CONTROLLER_NAME: "Demo Controller"},
-        options=_CONTROLLER_OPTIONS,
+        options={**_CONTROLLER_OPTIONS, CONF_MIN_COLOR_TEMP: 1800, CONF_MAX_COLOR_TEMP: 1810},
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_LIGHT,
@@ -269,6 +269,12 @@ async def test_interceptor_injects_adaptive_values_on_turn_on(
     state = hass.states.get(light_entity_id)
     assert state is not None
     assert state.state == STATE_ON
+    assert state.attributes["color_temp_kelvin"] == bulb.min_color_temp_kelvin
+    light = al_entry.runtime_data.get_light(light_entity_id)
+    assert light is not None
+    assert light.last_applied_attrs is not None
+    assert light.last_applied_attrs["color_temp_kelvin"] == bulb.min_color_temp_kelvin
+    assert not light.manual.color_manual
 
 
 async def test_interceptor_respects_explicit_brightness_on_turn_on(

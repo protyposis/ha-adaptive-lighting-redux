@@ -149,12 +149,19 @@ def color_attrs_for_kelvin(
     """
     Pick the right service-data key(s) to express ``kelvin`` for this light.
 
-    Native ``color_temp`` and ``rgbww`` lights take ``color_temp_kelvin`` —
-    HA converts it correctly for both. RGB/RGBW/HS/XY-only lights instead
+    Clamp native ``color_temp`` requests to the reported range when available.
+    RGBWW lights also take ``color_temp_kelvin`` for HA to convert.
+    RGB/RGBW/HS/XY-only lights instead
     receive a pre-synthesized ``rgb_color`` because HA's emulated
     CT→HS→RGB→RGBW path collapses to white at daylight kelvins.
     """
-    if CM_COLOR_TEMP in capabilities.supported_color_modes or CM_RGBWW in capabilities.supported_color_modes:
+    if CM_COLOR_TEMP in capabilities.supported_color_modes:
+        min_kelvin = capabilities.min_color_temp_kelvin
+        max_kelvin = capabilities.max_color_temp_kelvin
+        if min_kelvin is not None and max_kelvin is not None:
+            kelvin = _clamp(kelvin, (min_kelvin, max_kelvin))
+        return {"color_temp_kelvin": kelvin}
+    if CM_RGBWW in capabilities.supported_color_modes:
         return {"color_temp_kelvin": kelvin}
     return {"rgb_color": kelvin_to_rgb(kelvin)}
 

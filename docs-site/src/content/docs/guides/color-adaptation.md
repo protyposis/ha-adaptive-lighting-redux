@@ -18,6 +18,8 @@ Open **Settings → Devices & Services → Adaptive Lighting Redux → \<control
 
 The color temperature follows the synthesized [Daily cycle](../daily-cycle/) schedule. It performs a linear ramp from `min_color_temp` (at Effective Dawn) to `max_color_temp` (at Effective Sunrise), holds that cool temperature throughout the day, and then ramps back down to warm (from Effective Sunset to Effective Dusk).
 
+For lights that support color temperature natively and report a range, Redux clamps the final adaptive request to that light's range. This also applies in Sleep mode and leaves the controller's temperature settings available to other lights.
+
 ## Room color normalization
 
 If you enable **Match colors across lights in the same room** (`room_color_normalization`) in the [General settings](../controllers/#general), the adaptation engine applies an additional step:
