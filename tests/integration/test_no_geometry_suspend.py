@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import datetime
 import logging
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STARTED
@@ -83,12 +84,8 @@ _CONTROLLER_OPTIONS: dict[str, object] = {
 }
 
 
-def _make_location(latitude: float = 52.0, longitude: float = 4.0) -> MagicMock:
-    loc = MagicMock()
-    loc.observer.latitude = latitude
-    loc.observer.longitude = longitude
-    loc.timezone = "UTC"
-    return loc
+def _make_location(latitude: float = 52.0, longitude: float = 4.0) -> Observer:
+    return Observer(latitude, longitude)
 
 
 def _make_demo_light(unique_id: str, name: str) -> DemoLight:
@@ -103,7 +100,7 @@ def _make_demo_light(unique_id: str, name: str) -> DemoLight:
 async def _setup_integration(
     hass: HomeAssistant,
     lights: list[DemoLight],
-    location: MagicMock | None = None,
+    location: Observer | None = None,
 ) -> tuple[MockConfigEntry, list[str]]:
     setup_test_component_platform(hass, "light", lights)
     await async_setup_component(hass, "light", {"light": {"platform": "test"}})
@@ -138,8 +135,8 @@ async def _setup_integration(
 
     mock_loc = location or _make_location()
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_loc,
     ):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
@@ -160,8 +157,8 @@ async def test_suspend_on_geometry_loss(hass: HomeAssistant, caplog: pytest.LogC
         # Sanity check: first tick with valid geometry does not suspend.
         mock_loc = _make_location()
         with patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_loc, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_loc,
         ):
             controller._async_handle_interval(datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC))
             await hass.async_block_till_done()
@@ -218,8 +215,8 @@ async def test_resume_on_geometry_recovery(hass: HomeAssistant, caplog: pytest.L
     with (
         caplog.at_level(logging.INFO, logger="custom_components.adaptive_lighting_redux"),
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_loc, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_loc,
         ),
     ):
         hass.bus.async_fire(EVENT_CORE_CONFIG_UPDATE, {})
@@ -265,7 +262,7 @@ async def test_resume_via_homeassistant_started(
     # Set up with no location so solar events are unavailable.
     with (
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
             side_effect=ValueError("no location"),
         ),
         patch.object(LightAdapter, "async_apply", AsyncMock()),
@@ -282,8 +279,8 @@ async def test_resume_via_homeassistant_started(
     # Restore location and fire EVENT_HOMEASSISTANT_STARTED.
     mock_loc = _make_location()
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_loc, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_loc,
     ):
         hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED, {})
         await hass.async_block_till_done()

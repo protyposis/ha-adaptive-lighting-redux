@@ -148,7 +148,7 @@ async def test_refresh_solar_events_preserves_unresolved_user_anchors() -> None:
     controller = Controller(make_hass(), make_entry())
 
     with (
-        patch("custom_components.adaptive_lighting_redux.controller.sun_helper.get_astral_location") as mock_loc,
+        patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer") as mock_loc,
         patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", return_value=base.replace(hour=3)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
@@ -159,7 +159,7 @@ async def test_refresh_solar_events_preserves_unresolved_user_anchors() -> None:
         patch.object(controller, "_async_get_visible_sun_events", AsyncMock(return_value=(None, None))),
         patch.object(controller, "_schedule_next_midnight_refresh"),
     ):
-        mock_loc.return_value = (SimpleNamespace(observer=object(), timezone=UTC), 0)
+        mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
     events = controller._solar_events
@@ -182,7 +182,7 @@ async def test_refresh_solar_events_populates_daylight_windows() -> None:
     )
 
     with (
-        patch("custom_components.adaptive_lighting_redux.controller.sun_helper.get_astral_location") as mock_loc,
+        patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer") as mock_loc,
         patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", return_value=base.replace(hour=3)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
@@ -196,7 +196,7 @@ async def test_refresh_solar_events_populates_daylight_windows() -> None:
         patch.object(controller, "_async_get_visible_sun_events", AsyncMock(return_value=(None, None))),
         patch.object(controller, "_schedule_next_midnight_refresh"),
     ):
-        mock_loc.return_value = (SimpleNamespace(observer=object(), timezone=UTC), 0)
+        mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
     assert controller._daylight_window_real is not None
@@ -219,7 +219,7 @@ async def test_refresh_solar_events_daylight_user_window_falls_back_to_real_on_v
     )
 
     with (
-        patch("custom_components.adaptive_lighting_redux.controller.sun_helper.get_astral_location") as mock_loc,
+        patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer") as mock_loc,
         patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", return_value=base.replace(hour=3)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
@@ -238,7 +238,7 @@ async def test_refresh_solar_events_daylight_user_window_falls_back_to_real_on_v
         patch.object(controller, "_schedule_next_midnight_refresh"),
         caplog.at_level("WARNING"),
     ):
-        mock_loc.return_value = (SimpleNamespace(observer=object(), timezone=UTC), 0)
+        mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
     assert controller._daylight_window_real is real_window
@@ -252,7 +252,7 @@ async def test_refresh_solar_events_sets_none_when_required_raw_event_missing() 
     controller = Controller(make_hass(), make_entry())
 
     with (
-        patch("custom_components.adaptive_lighting_redux.controller.sun_helper.get_astral_location") as mock_loc,
+        patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer") as mock_loc,
         patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", side_effect=ValueError),
         patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
@@ -263,7 +263,7 @@ async def test_refresh_solar_events_sets_none_when_required_raw_event_missing() 
         patch.object(controller, "_async_get_visible_sun_events", AsyncMock(return_value=(None, None))),
         patch.object(controller, "_schedule_next_midnight_refresh"),
     ):
-        mock_loc.return_value = (SimpleNamespace(observer=object(), timezone=UTC), 0)
+        mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
     assert controller._solar_events is None
@@ -1207,7 +1207,7 @@ async def test_async_refresh_solar_events_updates_controller_state() -> None:
     controller = Controller(make_hass(), make_entry())
 
     with (
-        patch("custom_components.adaptive_lighting_redux.controller.sun_helper.get_astral_location") as mock_loc,
+        patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer") as mock_loc,
         patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", return_value=base.replace(hour=3)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
@@ -1218,7 +1218,7 @@ async def test_async_refresh_solar_events_updates_controller_state() -> None:
         patch.object(controller, "_async_get_visible_sun_events", AsyncMock(return_value=(None, None))),
         patch.object(controller, "_schedule_next_midnight_refresh"),
     ):
-        mock_loc.return_value = (SimpleNamespace(observer=object(), timezone=UTC), 0)
+        mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
     assert controller._solar_events is not None
@@ -1231,7 +1231,7 @@ async def test_async_refresh_solar_events_clears_state_on_no_location() -> None:
 
     with (
         patch(
-            "custom_components.adaptive_lighting_redux.controller.sun_helper.get_astral_location",
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
             side_effect=ValueError("no location"),
         ),
         patch.object(controller, "_schedule_next_midnight_refresh"),

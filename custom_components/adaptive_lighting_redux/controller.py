@@ -21,7 +21,6 @@ from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_ST
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import sun as sun_helper
 from homeassistant.helpers.area_registry import EVENT_AREA_REGISTRY_UPDATED
 from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
 from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
@@ -123,6 +122,7 @@ from .dispatcher import (
 from .event_resolver import resolve_anchor
 from .external_turn_on import classify_external_turn_on
 from .group_expansion import expand_light_groups
+from .hass_utils import get_solar_observer
 from .horizon import (
     HorizonError,
     visible_sun_events_from_horizon,
@@ -866,7 +866,7 @@ class Controller:
         """Recompute solar events and daylight windows for today, then schedule next midnight refresh."""
         self._invalidate_shared_adaptive_values_cache()
         try:
-            location, _elevation = sun_helper.get_astral_location(self.hass)
+            observer = get_solar_observer(self.hass)
         except ValueError:
             _LOGGER.debug("No location configured, solar events unavailable for %s", self.entry_id)
             self._solar_events = None
@@ -876,7 +876,6 @@ class Controller:
             return
         tzinfo = self._get_tzinfo() or UTC
         today = dt_util.now(tzinfo).date()
-        observer = location.observer
         options = self.entry.options
 
         sunrise_event = _coerce_sun_event(options.get(CONF_SUNRISE_EVENT), DEFAULT_SUNRISE_EVENT)
@@ -1017,8 +1016,7 @@ class Controller:
         cached = self._sun_elevation_cache
         if cached is not None and abs(now_ts - cached[0]) < 60.0:
             return cached[1]
-        location, _elevation = sun_helper.get_astral_location(self.hass)
-        observer = location.observer
+        observer = get_solar_observer(self.hass)
         # astral_elevation takes an absolute instant; `now` is UTC (dt_util.utcnow / HA scheduler).
         elevation = await self.hass.async_add_executor_job(lambda: float(astral_elevation(observer, now)))
         self._sun_elevation_cache = (now_ts, elevation)
@@ -1048,16 +1046,17 @@ class Controller:
 
     async def _async_get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
         try:
-            location, _elevation = sun_helper.get_astral_location(self.hass)
-            latitude = float(location.observer.latitude)
-            longitude = float(location.observer.longitude)
+            observer = get_solar_observer(self.hass)
+            latitude = float(observer.latitude)
+            longitude = float(observer.longitude)
+            timezone_name = str(self.hass.config.time_zone)
             horizon = await get_horizon_cache(self.hass).async_get_horizon(latitude, longitude)
             visible = await self.hass.async_add_executor_job(
                 lambda: visible_sun_events_from_horizon(
                     latitude=latitude,
                     longitude=longitude,
                     day=day,
-                    timezone_name=str(location.timezone),
+                    timezone_name=timezone_name,
                     horizon=horizon,
                     step_seconds=60,
                 )

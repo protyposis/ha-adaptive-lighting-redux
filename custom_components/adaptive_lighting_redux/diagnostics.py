@@ -8,13 +8,13 @@ from astral import Observer
 from astral.sun import midnight, noon
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import sun as sun_helper
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_SLEEP_TIME, CONF_WAKE_TIME, ENTRY_TYPE_SIMULATED
 from .controller import Controller
 from .daylight_control import DaylightWindow
 from .event_resolver import _compute_primitive
+from .hass_utils import get_solar_observer
 from .horizon import (
     HorizonError,
     HorizonProfile,
@@ -169,14 +169,13 @@ async def _build_today_sun_events(
     """
 
     try:
-        location, _elevation = sun_helper.get_astral_location(hass)
+        observer = get_solar_observer(hass)
     except Exception as exc:
         return [], {"available": False, "error": f"location_unavailable: {exc}"}
 
-    observer = location.observer
     latitude = float(observer.latitude)
     longitude = float(observer.longitude)
-    tz_name = str(location.timezone)
+    tz_name = str(hass.config.time_zone)
     tz = ZoneInfo(tz_name)
     today = dt_util.now(tz).date()
     horizon_block: dict[str, Any] = {"latitude": latitude, "longitude": longitude}

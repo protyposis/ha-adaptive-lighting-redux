@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
-from astral import LocationInfo
+from astral import Observer
 from freezegun import freeze_time
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
@@ -159,17 +159,8 @@ async def test_circadian_brightness_and_color_temp_follow_30h_day_cycle(
         al_entry.add_to_hass(hass)
 
         with patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(
-                LocationInfo(
-                    name="test",
-                    region="test",
-                    timezone=_TIMEZONE,
-                    latitude=_LATITUDE,
-                    longitude=_LONGITUDE,
-                ),
-                0,
-            ),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=Observer(_LATITUDE, _LONGITUDE),
         ):
             await hass.config_entries.async_setup(al_entry.entry_id)
             await hass.async_block_till_done()

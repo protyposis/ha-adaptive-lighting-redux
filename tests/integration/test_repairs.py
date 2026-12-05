@@ -52,7 +52,7 @@ def entry_with_orphaned_light(hass: HomeAssistant) -> MockConfigEntry:
 
 
 async def _load(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-    with patch("homeassistant.helpers.sun.get_astral_location"):
+    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", side_effect=ValueError):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED

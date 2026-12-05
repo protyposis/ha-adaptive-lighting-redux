@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.const import (
@@ -154,13 +155,10 @@ async def test_sensor_updates_to_manual_after_brightness_change(
     entry_two_lights: MockConfigEntry,
 ) -> None:
 
-    mock_location = MagicMock()
-    mock_location.observer.latitude = 52.0
-    mock_location.observer.longitude = 4.0
-    mock_location.timezone = "UTC"
+    mock_location = Observer(52.0, 4.0)
 
     with (
-        patch("homeassistant.helpers.sun.get_astral_location", return_value=(mock_location, 0)),
+        patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", return_value=mock_location),
         patch.object(LightAdapter, "async_apply", AsyncMock()),
     ):
         await hass.config_entries.async_setup(entry_two_lights.entry_id)
@@ -246,14 +244,11 @@ async def test_interceptor_clamps_adaptive_color_temp_on_turn_on(
     )
     al_entry.add_to_hass(hass)
 
-    mock_location = MagicMock()
-    mock_location.observer.latitude = 52.0
-    mock_location.observer.longitude = 4.0
-    mock_location.timezone = "UTC"
+    mock_location = Observer(52.0, 4.0)
 
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_location, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_location,
     ):
         await hass.config_entries.async_setup(al_entry.entry_id)
         await hass.async_block_till_done()
@@ -311,16 +306,13 @@ async def test_interceptor_respects_explicit_brightness_on_turn_on(
     )
     al_entry.add_to_hass(hass)
 
-    mock_location = MagicMock()
-    mock_location.observer.latitude = 52.0
-    mock_location.observer.longitude = 4.0
-    mock_location.timezone = "UTC"
+    mock_location = Observer(52.0, 4.0)
 
     requested_brightness = 77
 
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_location, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_location,
     ):
         await hass.config_entries.async_setup(al_entry.entry_id)
         await hass.async_block_till_done()
@@ -384,10 +376,7 @@ async def test_tradfri_turn_on_with_transition_emits_two_calls(
     )
     al_entry.add_to_hass(hass)
 
-    mock_location = MagicMock()
-    mock_location.observer.latitude = 52.0
-    mock_location.observer.longitude = 4.0
-    mock_location.timezone = "UTC"
+    mock_location = Observer(52.0, 4.0)
 
     captured: list[dict[str, object]] = []
 
@@ -404,8 +393,8 @@ async def test_tradfri_turn_on_with_transition_emits_two_calls(
 
     with (
         patch(
-            "homeassistant.helpers.sun.get_astral_location",
-            return_value=(mock_location, 0),
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=mock_location,
         ),
         patch(
             "custom_components.adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
@@ -471,14 +460,11 @@ async def _setup_demo_ct_light_with_al(
     )
     al_entry.add_to_hass(hass)
 
-    mock_location = MagicMock()
-    mock_location.observer.latitude = 52.0
-    mock_location.observer.longitude = 4.0
-    mock_location.timezone = "UTC"
+    mock_location = Observer(52.0, 4.0)
 
     with patch(
-        "homeassistant.helpers.sun.get_astral_location",
-        return_value=(mock_location, 0),
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_location,
     ):
         await hass.config_entries.async_setup(al_entry.entry_id)
         await hass.async_block_till_done()
