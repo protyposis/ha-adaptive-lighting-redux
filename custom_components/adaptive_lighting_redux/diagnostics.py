@@ -6,7 +6,9 @@ from zoneinfo import ZoneInfo
 
 from astral import Observer
 from astral.sun import midnight, noon
+from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -29,6 +31,8 @@ from .sun_events import (
 )
 from .sun_tracker import SolarEvents
 
+_LOCATION_KEYS = {CONF_LATITUDE, CONF_LONGITUDE}
+
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
@@ -39,7 +43,7 @@ async def async_get_config_entry_diagnostics(
             "entry_id": entry.entry_id,
             "title": entry.title,
             "entry_type": ENTRY_TYPE_SIMULATED,
-            "simulated_devices": list(entry.data.get("simulated_devices", [])),
+            "simulated_devices": async_redact_data(list(entry.data.get("simulated_devices", [])), _LOCATION_KEYS),
         }
     controller: Controller | None = getattr(entry, "runtime_data", None)
     subentries = {
@@ -50,13 +54,16 @@ async def async_get_config_entry_diagnostics(
         }
         for subentry_id, subentry in entry.subentries.items()
     }
-    base: dict[str, Any] = {
-        "entry_id": entry.entry_id,
-        "title": entry.title,
-        "data": dict(entry.data),
-        "options": dict(entry.options),
-        "subentries": subentries,
-    }
+    base = async_redact_data(
+        {
+            "entry_id": entry.entry_id,
+            "title": entry.title,
+            "data": dict(entry.data),
+            "options": dict(entry.options),
+            "subentries": subentries,
+        },
+        _LOCATION_KEYS,
+    )
     if controller is None:
         base["error"] = "controller_not_initialized"
         return base
@@ -64,7 +71,7 @@ async def async_get_config_entry_diagnostics(
     try:
         base["sun_elevation_deg"] = await controller.async_get_current_sun_elevation_deg()
     except Exception as exc:
-        base["sun_elevation_deg_error"] = str(exc)
+        base["sun_elevation_deg_error"] = type(exc).__name__
     base["solar_events"] = _serialize_solar_events(controller._solar_events)
     base["daylight_window_real"] = _serialize_daylight_window(getattr(controller, "_daylight_window_real", None))
     base["daylight_window_user"] = _serialize_daylight_window(getattr(controller, "_daylight_window_user", None))
@@ -170,21 +177,22 @@ async def _build_today_sun_events(
 
     try:
         observer = get_solar_observer(hass)
-    except Exception as exc:
-        return [], {"available": False, "error": f"location_unavailable: {exc}"}
+    except Exception:
+        return [], {"available": False, "error": "location_unavailable"}
 
     latitude = float(observer.latitude)
     longitude = float(observer.longitude)
     tz_name = str(hass.config.time_zone)
     tz = ZoneInfo(tz_name)
     today = dt_util.now(tz).date()
-    horizon_block: dict[str, Any] = {"latitude": latitude, "longitude": longitude}
+    horizon_block: dict[str, object] = {}
     horizon: HorizonProfile | None = None
     try:
         horizon = await get_horizon_cache(hass).async_get_horizon(latitude, longitude)
     except HorizonError as exc:
         horizon_block["available"] = False
-        horizon_block["error"] = str(exc)
+        # PVGIS error messages can include the request URL and its coordinates.
+        horizon_block["error"] = type(exc).__name__
     else:
         horizon_block["available"] = True
         horizon_block["point_count"] = len(horizon.azimuths_deg)
