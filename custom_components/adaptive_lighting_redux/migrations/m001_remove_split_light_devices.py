@@ -44,6 +44,7 @@ async def _run(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 MIGRATION = Migration(
+    # Existing installs on main already have minor version 2.
     target_minor_version=3,
     description="Remove duplicate light devices created by Core's registry upgrade",
     run=_run,

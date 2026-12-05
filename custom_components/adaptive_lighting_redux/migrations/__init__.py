@@ -20,7 +20,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from ._types import Migration
-from .m003_remove_split_light_devices import MIGRATION as M003
+from .m001_remove_split_light_devices import MIGRATION as M001
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -30,7 +30,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 # Ordered list of migrations. Append new ones; delete obsolete ones.
-_MIGRATIONS: tuple[Migration, ...] = (M003,)
+_MIGRATIONS: tuple[Migration, ...] = (M001,)
 
 
 async def async_apply_migrations(hass: HomeAssistant, entry: ConfigEntry) -> bool:

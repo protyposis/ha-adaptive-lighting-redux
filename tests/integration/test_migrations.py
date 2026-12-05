@@ -23,7 +23,7 @@ from custom_components.adaptive_lighting_redux.const import (
 
 
 @pytest.mark.parametrize("load_registries", [False])
-async def test_m003_removes_split_light_device(hass: HomeAssistant, hass_storage: dict[str, object]) -> None:
+async def test_m001_removes_split_light_device(hass: HomeAssistant, hass_storage: dict[str, object]) -> None:
     light_owner = MockConfigEntry(domain="mqtt")
     light_owner.add_to_hass(hass)
     controller = MockConfigEntry(
