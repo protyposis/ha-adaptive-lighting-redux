@@ -105,3 +105,34 @@ async def test_new_light_discovery_requires_a_ui_controller(hass: HomeAssistant)
     er.async_get(hass).async_get_or_create("light", "test", "new")
     await hass.async_block_till_done()
     assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+
+async def test_manual_confirmation_skips_light_attached_through_discovery(hass: HomeAssistant) -> None:
+    first = MockConfigEntry(domain=DOMAIN, title="First")
+    second = MockConfigEntry(domain=DOMAIN, title="Second")
+    first.add_to_hass(hass)
+    second.add_to_hass(hass)
+    assert await async_setup_component(hass, DOMAIN, {})
+
+    discovered = er.async_get(hass).async_get_or_create("light", "test", "new")
+    await hass.async_block_till_done()
+    (discovery_flow,) = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+    manual = await hass.config_entries.subentries.async_init(
+        (first.entry_id, SUBENTRY_TYPE_LIGHT), context={"source": SOURCE_USER}
+    )
+    manual = await hass.config_entries.subentries.async_configure(
+        manual["flow_id"],
+        {
+            "light": {CONF_LIGHT_ENTITY_ID: [discovered.entity_id, "light.other"]},
+            "control_mode": {},
+            "manual_adjust": {},
+        },
+    )
+    assert manual.get("type") == FlowResultType.MENU
+
+    result = await hass.config_entries.flow.async_configure(discovery_flow["flow_id"], {"controller": second.entry_id})
+    assert result.get("reason") == "discovered_light_added"
+    result = await hass.config_entries.subentries.async_configure(manual["flow_id"], {"next_step_id": "confirm"})
+    assert result.get("reason") == "auto_split_complete"
+    assert [subentry.data[CONF_LIGHT_ENTITY_ID] for subentry in first.subentries.values()] == ["light.other"]
