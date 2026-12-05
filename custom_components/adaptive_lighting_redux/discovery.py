@@ -44,7 +44,7 @@ def async_register_discovery(hass: HomeAssistant) -> None:
         light = async_get_discoverable_light(hass, entity_id)
         if light is not None and async_get_discovery_controllers(hass):
             discovery_flow.async_create_flow(
-                hass, DOMAIN, context={"source": SOURCE_INTEGRATION_DISCOVERY}, data=light.id
+                hass, DOMAIN, context={"source": SOURCE_INTEGRATION_DISCOVERY}, data={"entity_registry_id": light.id}
             )
 
     hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _on_entity_created)

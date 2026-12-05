@@ -506,9 +506,12 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
     VERSION = 1
     MINOR_VERSION = 3
 
-    async def async_step_integration_discovery(self, discovery_info: str) -> ConfigFlowResult:
-        self._discovered_light_id = discovery_info
-        await self.async_set_unique_id(f"al_light_{discovery_info}")
+    async def async_step_integration_discovery(self, discovery_info: dict[str, object]) -> ConfigFlowResult:
+        light_id = discovery_info.get("entity_registry_id")
+        if not isinstance(light_id, str):
+            return self.async_abort(reason="discovered_light_unavailable")
+        self._discovered_light_id = light_id
+        await self.async_set_unique_id(f"al_light_{light_id}")
         self._abort_if_unique_id_configured()
         return await self.async_step_add_discovered_light()
 

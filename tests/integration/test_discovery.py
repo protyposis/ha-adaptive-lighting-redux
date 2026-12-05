@@ -73,7 +73,7 @@ async def test_new_light_discovery_rechecks_eligibility(hass: HomeAssistant, cha
             data={"title": "Ignored light", "unique_id": unique_id},
         )
         result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_INTEGRATION_DISCOVERY}, data=light.id
+            DOMAIN, context={"source": SOURCE_INTEGRATION_DISCOVERY}, data={"entity_registry_id": light.id}
         )
         assert result.get("type") == FlowResultType.ABORT
         assert not controller.subentries
