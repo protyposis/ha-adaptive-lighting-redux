@@ -3,10 +3,12 @@ from __future__ import annotations
 from datetime import time
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
@@ -38,6 +40,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SLEEP_COLOR_TEMP,
     DEFAULT_TRANSITION,
     DOMAIN,
+    SERVICE_SET_MANUAL_CONTROL,
     SERVICE_SET_SCHEDULE,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
@@ -59,6 +62,22 @@ _CONTROLLER_OPTIONS = {
 }
 
 _MOCK_LOCATION = Observer(52.0, 4.0)
+
+
+@pytest.mark.parametrize(
+    ("service", "fields"),
+    [(SERVICE_SET_SCHEDULE, {"wake_time": "07:00"}), (SERVICE_SET_MANUAL_CONTROL, {"manual_control": True})],
+)
+async def test_actions_reject_unmanaged_light_targets(
+    hass: HomeAssistant, service: str, fields: dict[str, object]
+) -> None:
+    assert await async_setup_component(hass, DOMAIN, {})
+
+    with pytest.raises(ServiceValidationError) as error:
+        await hass.services.async_call(DOMAIN, service, {"entity_id": ["light.unmanaged"], **fields}, blocking=True)
+
+    assert error.value.translation_domain == DOMAIN
+    assert error.value.translation_key == "no_managed_target"
 
 
 def _make_demo_light(unique_id: str, name: str) -> DemoLight:

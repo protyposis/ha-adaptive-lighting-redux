@@ -63,6 +63,8 @@ Mark lights as manually controlled (pausing adaptation) or return them to automa
 
 You must specify `entity_id`, `controller_id`, or both. When both are given, the targets are unioned.
 
+Both `set_schedule` and `set_manual_control` require at least one target managed by Adaptive Lighting Redux. Unmanaged targets in a mixed selection are ignored; a selection with no managed lights returns an error.
+
 ### Fields
 
 | Field | Type | Required | Description |

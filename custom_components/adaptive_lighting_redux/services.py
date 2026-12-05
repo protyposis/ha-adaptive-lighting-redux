@@ -83,14 +83,18 @@ async def async_register_services(hass: HomeAssistant) -> None:
                         bucket.append(entity_id)
                         seen.add(entity_id)
 
+        applied = False
         for entry_id, target_entity_ids in grouped.items():
             target_controller = controllers.get(entry_id)
-            if target_controller is None:
+            if target_controller is None or not target_entity_ids:
                 continue
             await target_controller.async_set_manual_control(
                 target_entity_ids,
                 manual_control,
             )
+            applied = True
+        if not applied:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_managed_target")
 
     hass.services.async_register(
         DOMAIN,
@@ -124,6 +128,8 @@ async def async_register_services(hass: HomeAssistant) -> None:
                 auto_sleep_mode=auto_sleep_mode,
                 permanent=permanent,
             )
+        if not seen_entry_ids:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_managed_target")
 
     hass.services.async_register(
         DOMAIN,
