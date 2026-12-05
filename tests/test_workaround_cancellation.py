@@ -173,3 +173,20 @@ async def test_apply_two_step_turn_on_runs_to_completion() -> None:
         },
         "blocking": False,
     }
+
+
+@pytest.mark.asyncio
+async def test_two_step_turn_on_does_not_split_a_color_only_command() -> None:
+    services = RecordingServices()
+    hass = cast(_HassLike, FakeHass(services))
+
+    await apply_two_step_turn_on(hass, "light.test", {"color_temp_kelvin": 4000, "transition": 2})
+
+    assert services.calls == [
+        {
+            "domain": "light",
+            "service": "turn_on",
+            "data": {"entity_id": "light.test", "color_temp_kelvin": 4000, "transition": 2},
+            "blocking": False,
+        },
+    ]

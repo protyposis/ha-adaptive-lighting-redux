@@ -11,7 +11,15 @@ from custom_components.adaptive_lighting_redux.capability_checker import (
     CM_COLOR_TEMP,
     LightCapabilities,
 )
-from custom_components.adaptive_lighting_redux.const import AdaptMode, WorkaroundType
+from custom_components.adaptive_lighting_redux.const import (
+    CONF_OVERRIDE_MAX_BRIGHTNESS,
+    CONF_OVERRIDE_MAX_COLOR_TEMP,
+    CONF_OVERRIDE_MIN_BRIGHTNESS,
+    CONF_OVERRIDE_MIN_COLOR_TEMP,
+    CONF_OVERRIDE_TURN_ON_TRANSITION,
+    AdaptMode,
+    WorkaroundType,
+)
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight, from_subentry
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
 from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues
@@ -35,6 +43,23 @@ def _values(brightness_pct: int = 70, color_temp_kelvin: int = 4000) -> Adaptive
 
 def _stub_kelvin_to_rgb(kelvin: int) -> tuple[int, int, int]:
     return (kelvin, 128, 0)
+
+
+def test_stored_light_overrides_normalize_numeric_values_and_ignore_invalid_values() -> None:
+    overrides = LightOverrides.from_subentry_data(
+        {
+            CONF_OVERRIDE_MIN_BRIGHTNESS: "20",
+            CONF_OVERRIDE_MAX_BRIGHTNESS: 80.0,
+            CONF_OVERRIDE_MIN_COLOR_TEMP: "invalid",
+            CONF_OVERRIDE_MAX_COLOR_TEMP: [],
+            CONF_OVERRIDE_TURN_ON_TRANSITION: "1.5",
+        }
+    )
+    assert overrides.min_brightness == 20
+    assert overrides.max_brightness == 80
+    assert overrides.min_color_temp is None
+    assert overrides.max_color_temp is None
+    assert overrides.turn_on_transition == 1.5
 
 
 def test_build_turn_on_patch_returns_none_when_no_capabilities() -> None:

@@ -487,8 +487,9 @@ async def test_fallback_when_not_confirmed_immediately(
 
 
 @pytest.mark.asyncio
-async def test_fallback_when_helper_returns_none(
-    no_split_sleep: None,
+@pytest.mark.parametrize("mqtt_error", [None, RuntimeError("MQTT command unavailable")])
+async def test_fallback_when_color_command_cannot_be_built(
+    no_split_sleep: None, mqtt_error: RuntimeError | None
 ) -> None:
     hass = make_hass()
     plugin = TradfriZ2MWorkaround(split_delay_ms=0)
@@ -498,6 +499,7 @@ async def test_fallback_when_helper_returns_none(
             "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
             new_callable=AsyncMock,
             return_value=None,
+            side_effect=mqtt_error,
         ),
         patch(
             "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
