@@ -360,7 +360,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
         return await hass.config_entries.async_unload_platforms(entry, [Platform.LIGHT])
 
-    await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH])
+    if not await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH]):
+        return False
+
     controller = entry.runtime_data
     try:
         await controller.async_unload()

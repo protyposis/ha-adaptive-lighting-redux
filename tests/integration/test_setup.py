@@ -98,6 +98,18 @@ async def test_domain_data_registered(hass: HomeAssistant, controller_entry: Moc
     assert controller_entry.entry_id in hass.data[DOMAIN]["controllers"]
 
 
+async def test_failed_platform_unload_keeps_controller_registered(
+    hass: HomeAssistant, controller_entry: MockConfigEntry
+) -> None:
+    assert await hass.config_entries.async_setup(controller_entry.entry_id)
+
+    with patch.object(hass.config_entries, "async_unload_platforms", return_value=False):
+        assert not await hass.config_entries.async_unload(controller_entry.entry_id)
+
+    assert controller_entry.state is ConfigEntryState.FAILED_UNLOAD
+    assert controller_entry.entry_id in hass.data[DOMAIN]["controllers"]
+
+
 async def test_failed_setup_releases_global_interceptors(
     hass: HomeAssistant, controller_entry: MockConfigEntry
 ) -> None:
