@@ -13,9 +13,9 @@ import asyncio
 import logging
 from collections.abc import Coroutine
 from dataclasses import replace as dc_replace
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -40,7 +40,12 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_LIGHT,
     WorkaroundType,
 )
-from custom_components.adaptive_lighting_redux.controller import Controller
+from custom_components.adaptive_lighting_redux.controller import (
+    Controller,
+    ScheduleOverride,
+    _coerce_sun_event,
+    _daylight_duration_from_options,
+)
 from custom_components.adaptive_lighting_redux.daylight_control import BrightnessRampOverrides, DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import (
     ConfigUpdated,
@@ -52,10 +57,11 @@ from custom_components.adaptive_lighting_redux.dispatcher import (
     ManualStateChanged,
     ManualTransition,
 )
-from custom_components.adaptive_lighting_redux.horizon import HorizonRequestError
+from custom_components.adaptive_lighting_redux.horizon import HorizonProfile, HorizonRequestError
 from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
+from custom_components.adaptive_lighting_redux.sun_events import SunEventId
 from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues, SolarEvents, SunTracker
 from custom_components.adaptive_lighting_redux.switch import _CONTROLLER_ENABLED_KEY
 
@@ -1314,6 +1320,35 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
     assert apply_tick.call_args.args[0] == "light.enabled"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["disabled", "transitioning", "no_geometry"])
+async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.kitchen", is_on=True)
+    tick = ControllerTick(
+        now=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        solar_events=make_solar_events(),
+        transition=30,
+        sun_position=0.5,
+        sun_elevation_deg=45.0,
+        daylight_window_user=None,
+    )
+    if reason == "transitioning":
+        light.mark_transition(tick.now, transition_s=10, safety_margin_s=0)
+
+    with (
+        patch.object(controller, "_is_enabled", return_value=reason != "disabled"),
+        patch.object(
+            controller, "_async_get_shared_adaptive_values", new_callable=AsyncMock, return_value=None
+        ) as compute,
+        patch.object(controller, "_async_apply_light", new_callable=AsyncMock) as apply,
+    ):
+        await controller._async_apply_tick(light.entity_id, light, tick, controller._snapshot_runtime_options())
+
+    assert compute.await_count == (1 if reason == "no_geometry" else 0)
+    apply.assert_not_awaited()
+
+
 def test_runtime_options_cache_invalidates_on_controller_config_update() -> None:
     entry = make_entry(options={CONF_TRANSITION: 10})
     controller = Controller(make_hass(), entry)
@@ -1437,6 +1472,107 @@ def test_arm_schedule_timers_advances_past_morning_start() -> None:
 
     assert len(scheduled_at) == 1
     assert scheduled_at[0] == expected_morning_start
+
+
+@pytest.mark.asyncio
+async def test_schedule_boundaries_clear_overrides_and_toggle_sleep() -> None:
+    now = datetime(2024, 6, 21, 22, tzinfo=UTC)
+    morning = now.replace(hour=6)
+    evening = now.replace(hour=20)
+    evening_end = now.replace(hour=21)
+    day = timedelta(days=1)
+    hass = make_hass()
+    hass.async_create_task = asyncio.create_task
+    controller = Controller(hass, make_entry())
+    controller._lights["light.kitchen"] = make_managed_light("light.kitchen")
+    override = ScheduleOverride(time(7), time(21), auto_sleep_mode=True)
+    controller._schedule_override = override
+    times = BrightnessRampOverrides(morning, morning + timedelta(hours=1), evening, evening_end)
+
+    with (
+        patch("custom_components.adaptive_lighting_redux.controller.dt_util.utcnow", return_value=now),
+        patch.object(controller, "_current_brightness_overrides", return_value=times),
+        patch("custom_components.adaptive_lighting_redux.controller.async_track_point_in_time") as track,
+        patch.object(controller, "_async_update_schedule_override", new_callable=AsyncMock) as update,
+        patch.object(controller, "set_sleep_mode", new_callable=AsyncMock) as sleep,
+    ):
+        controller._arm_schedule_timers()
+        assert [item.args[2] for item in track.call_args_list] == [
+            morning + day,
+            evening + day,
+            evening_end + day,
+            morning + day,
+        ]
+        for item in track.call_args_list:
+            item.args[1](item.args[2])
+        await asyncio.sleep(0)
+
+    assert update.await_args_list == [
+        call(dc_replace(override, wake_time=None)),
+        call(dc_replace(override, sleep_time=None)),
+        call(dc_replace(override, auto_sleep_mode=False)),
+    ]
+    assert sleep.await_args_list == [call("light.kitchen", True), call("light.kitchen", False)]
+
+
+@pytest.mark.asyncio
+async def test_invalid_stored_schedule_leaves_override_empty() -> None:
+    controller = Controller(make_hass(), make_entry())
+
+    with patch.object(controller._override_store, "async_load", return_value={"wake_time": "invalid"}):
+        await controller._async_load_schedule_override()
+    assert controller._schedule_override == ScheduleOverride(None, None)
+
+    with patch.object(controller._override_store, "async_load", side_effect=OSError("cannot read schedule")):
+        await controller._async_load_schedule_override()
+    assert controller._schedule_override == ScheduleOverride(None, None)
+
+
+@pytest.mark.asyncio
+async def test_reported_adaptive_values_apply_light_overrides() -> None:
+    controller = Controller(make_hass(), make_entry())
+    light = make_managed_light("light.kitchen")
+    light.overrides = LightOverrides(max_brightness=30, min_color_temp=3300)
+    controller._lights[light.entity_id] = light
+    shared = AdaptiveValues(brightness_pct=70, color_temp_kelvin=2800, sun_position=0.5)
+
+    with patch.object(controller, "_async_get_shared_adaptive_values", new_callable=AsyncMock, return_value=shared):
+        assert await controller.async_get_current_adaptive_values("light.unknown") == shared
+        assert await controller.async_get_current_adaptive_values(light.entity_id) == dc_replace(
+            shared, brightness_pct=30, color_temp_kelvin=3300
+        )
+
+    with patch.object(controller, "_async_get_shared_adaptive_values", new_callable=AsyncMock, return_value=None):
+        assert await controller.async_get_current_adaptive_values(light.entity_id) is None
+
+
+@pytest.mark.asyncio
+async def test_controller_gets_visible_sun_events_for_configured_location() -> None:
+    hass = make_hass()
+    hass.config.latitude = 52.0
+    hass.config.longitude = 4.0
+    controller = Controller(hass, make_entry())
+    with patch.object(HorizonCache, "async_get_horizon", return_value=HorizonProfile((0.0, 180.0), (1.0, 2.0))):
+        sunrise, sunset = await controller._async_get_visible_sun_events(date(2024, 6, 21))
+    assert sunrise is not None
+    assert sunset is not None
+    assert sunrise < sunset
+    with patch(
+        "custom_components.adaptive_lighting_redux.controller.dt_util.utcnow",
+        return_value=sunrise + (sunset - sunrise) / 2,
+    ):
+        assert await controller.async_get_current_sun_elevation_deg() > 0
+
+
+@pytest.mark.parametrize("value", [{"minutes": "bad"}, "bad", None])
+def test_invalid_daylight_settings_use_safe_defaults(value: object) -> None:
+    default = timedelta(hours=8)
+    assert _daylight_duration_from_options({CONF_DAYLIGHT_MIN: value}, CONF_DAYLIGHT_MIN, default) == default
+
+
+def test_configured_sun_event_uses_valid_value_or_fallback() -> None:
+    assert _coerce_sun_event(SunEventId.CIVIL_DAWN, SunEventId.SUNRISE) is SunEventId.CIVIL_DAWN
+    assert _coerce_sun_event("bad", SunEventId.SUNRISE) is SunEventId.SUNRISE
 
 
 @pytest.mark.asyncio
