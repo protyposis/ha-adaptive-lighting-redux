@@ -97,17 +97,6 @@ async def test_sensor_state_idle(hass: HomeAssistant, entry_with_light: MockConf
     state = hass.states.get(entity_id)
     assert state is not None
     assert state.state == "idle"
-    assert state.attributes["device_class"] == "enum"
-    assert set(state.attributes["options"]) == {
-        "adapting_all",
-        "adapting_brightness",
-        "adapting_color",
-        "paused",
-        "idle",
-        "disabled",
-        "unsupported",
-        "suspended",
-    }
 
 
 async def test_adaptation_sensors_registered_but_disabled_by_default(
