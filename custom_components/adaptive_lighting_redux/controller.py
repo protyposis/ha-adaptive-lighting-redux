@@ -727,18 +727,30 @@ class Controller:
         overrides = self._current_brightness_overrides()
         now_utc = dt_util.utcnow()
 
-        if override.wake_time is not None and overrides is not None and overrides.morning_start is not None:
+        auto_sleep_active = override.auto_sleep_mode or bool(
+            self.entry.options.get(CONF_AUTO_SLEEP_MODE, DEFAULT_AUTO_SLEEP_MODE)
+        )
+        if (
+            (override.wake_time is not None or auto_sleep_active)
+            and overrides is not None
+            and overrides.morning_start is not None
+        ):
             morning_start = overrides.morning_start
             while morning_start < now_utc:
                 morning_start += timedelta(days=1)
 
             @callback
-            def _on_wake_clear(_now: datetime) -> None:
-                self.hass.async_create_task(
-                    self._async_update_schedule_override(replace(self._schedule_override, wake_time=None))
-                )
+            def _on_morning_start(_now: datetime) -> None:
+                if auto_sleep_active:
+                    for eid in list(self._lights):
+                        self.hass.async_create_task(self.set_sleep_mode(eid, False))
+                current = self._schedule_override
+                if current.wake_time is not None or current.auto_sleep_mode:
+                    self.hass.async_create_task(
+                        self._async_update_schedule_override(replace(current, wake_time=None, auto_sleep_mode=False))
+                    )
 
-            self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_wake_clear, morning_start))
+            self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_morning_start, morning_start))
 
         if override.sleep_time is not None and overrides is not None and overrides.evening_start is not None:
             evening_start = overrides.evening_start
@@ -753,43 +765,19 @@ class Controller:
 
             self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_sleep_clear, evening_start))
 
-        auto_sleep_active = override.auto_sleep_mode or bool(
-            self.entry.options.get(CONF_AUTO_SLEEP_MODE, DEFAULT_AUTO_SLEEP_MODE)
-        )
-        if auto_sleep_active:
-            if overrides is not None and overrides.evening_end is not None:
-                evening_end_auto = overrides.evening_end
-                while evening_end_auto < now_utc:
-                    evening_end_auto += timedelta(days=1)
+        if auto_sleep_active and overrides is not None and overrides.evening_end is not None:
+            evening_end_auto = overrides.evening_end
+            while evening_end_auto < now_utc:
+                evening_end_auto += timedelta(days=1)
 
-                @callback
-                def _on_auto_sleep_on(_now: datetime) -> None:
-                    for eid in list(self._lights):
-                        self.hass.async_create_task(self.set_sleep_mode(eid, True))
+            @callback
+            def _on_auto_sleep_on(_now: datetime) -> None:
+                for eid in list(self._lights):
+                    self.hass.async_create_task(self.set_sleep_mode(eid, True))
 
-                self._schedule_timer_unsubs.append(
-                    async_track_point_in_time(self.hass, _on_auto_sleep_on, evening_end_auto)
-                )
-
-            if overrides is not None and overrides.morning_start is not None:
-                morning_start_auto = overrides.morning_start
-                while morning_start_auto < now_utc:
-                    morning_start_auto += timedelta(days=1)
-
-                @callback
-                def _on_auto_sleep_off(_now: datetime) -> None:
-                    for eid in list(self._lights):
-                        self.hass.async_create_task(self.set_sleep_mode(eid, False))
-                    if self._schedule_override.auto_sleep_mode:
-                        self.hass.async_create_task(
-                            self._async_update_schedule_override(
-                                replace(self._schedule_override, auto_sleep_mode=False)
-                            )
-                        )
-
-                self._schedule_timer_unsubs.append(
-                    async_track_point_in_time(self.hass, _on_auto_sleep_off, morning_start_auto)
-                )
+            self._schedule_timer_unsubs.append(
+                async_track_point_in_time(self.hass, _on_auto_sleep_on, evening_end_auto)
+            )
 
     async def set_sleep_mode(self, entity_id: str, enabled: bool) -> None:
         """Set sleep mode for a specific light and apply immediately."""
