@@ -19,6 +19,7 @@ from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentry,
@@ -543,20 +544,24 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             self._abort_if_unique_id_configured()
             return self.async_create_entry(title="Simulated Lights", data=import_data)
         name = import_data[CONF_CONTROLLER_NAME]
-        lights = import_data.get(CONF_LIGHTS, [])
+        data = {CONF_CONTROLLER_NAME: name, CONF_LIGHTS: import_data.get(CONF_LIGHTS, [])}
         options = {
             k: v for k, v in import_data.items() if k not in {CONF_CONTROLLER_NAME, CONF_LIGHTS} and v is not None
         }
-        await self.async_set_unique_id(f"al_controller_{name}")
-        for entry in self.hass.config_entries.async_entries(DOMAIN):
-            if entry.unique_id == f"al_controller_{name}" and entry.source != SOURCE_IMPORT:
-                return self.async_abort(reason="already_configured")
-        self._abort_if_unique_id_configured(
-            updates={"data": {CONF_CONTROLLER_NAME: name, CONF_LIGHTS: lights}, "options": options}
-        )
+        entry = await self.async_set_unique_id(f"al_controller_{name}")
+        if entry is not None:
+            if entry.source == SOURCE_IMPORT and (entry.data != data or entry.options != options):
+                # Unload before updating so the old controller's update listener cannot start work during reload.
+                reload = entry.state in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY) and (
+                    await self.hass.config_entries.async_unload(entry.entry_id)
+                )
+                self.hass.config_entries.async_update_entry(entry, data=data, options=options)
+                if reload:
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+            return self.async_abort(reason="already_configured")
         return self.async_create_entry(
             title=name,
-            data={CONF_CONTROLLER_NAME: name, CONF_LIGHTS: lights},
+            data=data,
             options=options,
             subentries=[
                 ConfigSubentryData(
