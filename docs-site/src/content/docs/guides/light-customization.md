@@ -7,6 +7,8 @@ Each light attached to a controller is a **subentry**. You can set per-light ove
 
 The light’s device page stays under the integration that owns it. The Adaptive Lighting subentry still controls the light.
 
+When upgrading an existing controller, Adaptive Lighting removes matching duplicate light devices created by Home Assistant’s registry upgrade. Its per-light entities keep their IDs and settings.
+
 The reconfiguration dialog is divided into six sections.
 
 ## Light
