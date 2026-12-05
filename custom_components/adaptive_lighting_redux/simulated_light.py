@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import probatio as vol
+import probatio
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
@@ -26,16 +26,20 @@ from .const import DOMAIN
 CONF_SIMULATED_LIGHTS = "simulated_lights"
 CONF_SIMULATED_DEVICES = "simulated_devices"
 
-_DEVICE_SCHEMA = vol.Schema(
+_DEVICE_SCHEMA = probatio.Schema(
     {
-        vol.Required("name"): cv.string,
-        vol.Required("unique_id"): cv.string,
-        vol.Required("color_modes"): vol.All(
+        probatio.Required("name"): cv.string,
+        probatio.Required("unique_id"): cv.string,
+        probatio.Required("color_modes"): probatio.All(
             cv.ensure_list,
-            [vol.In([m.value for m in ColorMode])],
+            [probatio.In([m.value for m in ColorMode])],
         ),
-        vol.Optional("min_color_temp_kelvin"): vol.All(vol.Coerce(int), vol.Range(min=1000, max=10000)),
-        vol.Optional("max_color_temp_kelvin"): vol.All(vol.Coerce(int), vol.Range(min=1000, max=10000)),
+        probatio.Optional("min_color_temp_kelvin"): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1000, max=10000)
+        ),
+        probatio.Optional("max_color_temp_kelvin"): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1000, max=10000)
+        ),
     }
 )
 

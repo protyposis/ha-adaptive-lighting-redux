@@ -7,7 +7,7 @@ import logging
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-import probatio as vol
+import probatio
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
@@ -107,113 +107,133 @@ _LOGGER = logging.getLogger(__name__)
 
 type AdaptiveLightingConfigEntry = ConfigEntry
 
-_LIGHT_YAML_SCHEMA = vol.Schema(
+_LIGHT_YAML_SCHEMA = probatio.Schema(
     {
-        vol.Required(CONF_LIGHT_ENTITY_ID): cv.entity_id,
-        vol.Optional(CONF_WORKAROUND, default=WorkaroundType.AUTO): vol.In([e.value for e in WorkaroundType]),
-        vol.Optional(CONF_OVERRIDE_MIN_COLOR_TEMP): vol.All(vol.Coerce(int), vol.Range(min=1000, max=10000)),
-        vol.Optional(CONF_OVERRIDE_MAX_COLOR_TEMP): vol.All(vol.Coerce(int), vol.Range(min=1000, max=10000)),
-        vol.Optional(CONF_OVERRIDE_MIN_BRIGHTNESS): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
-        vol.Optional(CONF_OVERRIDE_MAX_BRIGHTNESS): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
-        vol.Optional(CONF_OVERRIDE_ADAPT_MODE): vol.In([e.value for e in AdaptMode]),
-        vol.Optional(CONF_OVERRIDE_TURN_ON_TRANSITION): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+        probatio.Required(CONF_LIGHT_ENTITY_ID): cv.entity_id,
+        probatio.Optional(CONF_WORKAROUND, default=WorkaroundType.AUTO): probatio.In([e.value for e in WorkaroundType]),
+        probatio.Optional(CONF_OVERRIDE_MIN_COLOR_TEMP): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1000, max=10000)
+        ),
+        probatio.Optional(CONF_OVERRIDE_MAX_COLOR_TEMP): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1000, max=10000)
+        ),
+        probatio.Optional(CONF_OVERRIDE_MIN_BRIGHTNESS): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1, max=100)
+        ),
+        probatio.Optional(CONF_OVERRIDE_MAX_BRIGHTNESS): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1, max=100)
+        ),
+        probatio.Optional(CONF_OVERRIDE_ADAPT_MODE): probatio.In([e.value for e in AdaptMode]),
+        probatio.Optional(CONF_OVERRIDE_TURN_ON_TRANSITION): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=0, max=100)
+        ),
     }
 )
 
-_CONTROLLER_YAML_SCHEMA = vol.Schema(
+_CONTROLLER_YAML_SCHEMA = probatio.Schema(
     {
-        vol.Required(CONF_CONTROLLER_NAME): cv.string,
-        vol.Optional(CONF_ROOM_COLOR_NORMALIZATION, default=DEFAULT_ROOM_COLOR_NORMALIZATION): cv.boolean,
-        vol.Optional(CONF_SUNRISE_EVENT, default=DEFAULT_SUNRISE_EVENT.value): vol.In([e.value for e in SunEventId]),
-        vol.Optional(CONF_SUNSET_EVENT, default=DEFAULT_SUNSET_EVENT.value): vol.In([e.value for e in SunEventId]),
-        vol.Optional(CONF_MIN_COLOR_TEMP, default=DEFAULT_MIN_COLOR_TEMP): vol.All(
-            vol.Coerce(int), vol.Range(min=1000, max=10000)
+        probatio.Required(CONF_CONTROLLER_NAME): cv.string,
+        probatio.Optional(CONF_ROOM_COLOR_NORMALIZATION, default=DEFAULT_ROOM_COLOR_NORMALIZATION): cv.boolean,
+        probatio.Optional(CONF_SUNRISE_EVENT, default=DEFAULT_SUNRISE_EVENT.value): probatio.In(
+            [e.value for e in SunEventId]
         ),
-        vol.Optional(CONF_MAX_COLOR_TEMP, default=DEFAULT_MAX_COLOR_TEMP): vol.All(
-            vol.Coerce(int), vol.Range(min=1000, max=10000)
+        probatio.Optional(CONF_SUNSET_EVENT, default=DEFAULT_SUNSET_EVENT.value): probatio.In(
+            [e.value for e in SunEventId]
         ),
-        vol.Optional(CONF_MIN_BRIGHTNESS, default=DEFAULT_MIN_BRIGHTNESS): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=100)
+        probatio.Optional(CONF_MIN_COLOR_TEMP, default=DEFAULT_MIN_COLOR_TEMP): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1000, max=10000)
         ),
-        vol.Optional(CONF_MAX_BRIGHTNESS, default=DEFAULT_MAX_BRIGHTNESS): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=100)
+        probatio.Optional(CONF_MAX_COLOR_TEMP, default=DEFAULT_MAX_COLOR_TEMP): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1000, max=10000)
         ),
-        vol.Optional(CONF_SUNRISE_OFFSET_MINUTES, default=DEFAULT_OFFSET_MINUTES): vol.All(
-            vol.Coerce(int), vol.Range(min=OFFSET_MIN_MINUTES, max=OFFSET_MAX_MINUTES)
+        probatio.Optional(CONF_MIN_BRIGHTNESS, default=DEFAULT_MIN_BRIGHTNESS): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1, max=100)
         ),
-        vol.Optional(CONF_SUNSET_OFFSET_MINUTES, default=DEFAULT_OFFSET_MINUTES): vol.All(
-            vol.Coerce(int), vol.Range(min=OFFSET_MIN_MINUTES, max=OFFSET_MAX_MINUTES)
+        probatio.Optional(CONF_MAX_BRIGHTNESS, default=DEFAULT_MAX_BRIGHTNESS): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1, max=100)
         ),
-        vol.Optional(CONF_SLEEP_COLOR_TEMP, default=DEFAULT_SLEEP_COLOR_TEMP): vol.All(
-            vol.Coerce(int), vol.Range(min=500, max=5000)
+        probatio.Optional(CONF_SUNRISE_OFFSET_MINUTES, default=DEFAULT_OFFSET_MINUTES): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=OFFSET_MIN_MINUTES, max=OFFSET_MAX_MINUTES)
         ),
-        vol.Optional(CONF_SLEEP_BRIGHTNESS, default=DEFAULT_SLEEP_BRIGHTNESS): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=100)
+        probatio.Optional(CONF_SUNSET_OFFSET_MINUTES, default=DEFAULT_OFFSET_MINUTES): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=OFFSET_MIN_MINUTES, max=OFFSET_MAX_MINUTES)
         ),
-        vol.Optional(CONF_WAKE_TIME): cv.time,
-        vol.Optional(CONF_SLEEP_TIME): cv.time,
-        vol.Optional(CONF_TRANSITION, default=DEFAULT_TRANSITION): vol.All(vol.Coerce(int), vol.Range(min=0, max=300)),
-        vol.Optional(CONF_TURN_ON_TRANSITION): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
-        vol.Optional(CONF_SLEEP_TRANSITION, default=DEFAULT_SLEEP_TRANSITION): vol.All(
-            vol.Coerce(int), vol.Range(min=0, max=300)
+        probatio.Optional(CONF_SLEEP_COLOR_TEMP, default=DEFAULT_SLEEP_COLOR_TEMP): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=500, max=5000)
         ),
-        vol.Optional(CONF_AUTO_SLEEP_MODE, default=DEFAULT_AUTO_SLEEP_MODE): cv.boolean,
-        vol.Optional(CONF_INTERVAL, default=DEFAULT_INTERVAL): vol.All(vol.Coerce(int), vol.Range(min=10, max=3600)),
-        vol.Optional(CONF_ADAPT_MODE, default=DEFAULT_ADAPT_MODE): vol.In([e.value for e in AdaptMode]),
-        vol.Optional(CONF_DAYLIGHT_MIN, default=DEFAULT_DAYLIGHT_MIN): vol.All(
+        probatio.Optional(CONF_SLEEP_BRIGHTNESS, default=DEFAULT_SLEEP_BRIGHTNESS): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1, max=100)
+        ),
+        probatio.Optional(CONF_WAKE_TIME): cv.time,
+        probatio.Optional(CONF_SLEEP_TIME): cv.time,
+        probatio.Optional(CONF_TRANSITION, default=DEFAULT_TRANSITION): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=0, max=300)
+        ),
+        probatio.Optional(CONF_TURN_ON_TRANSITION): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=0, max=100)
+        ),
+        probatio.Optional(CONF_SLEEP_TRANSITION, default=DEFAULT_SLEEP_TRANSITION): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=0, max=300)
+        ),
+        probatio.Optional(CONF_AUTO_SLEEP_MODE, default=DEFAULT_AUTO_SLEEP_MODE): cv.boolean,
+        probatio.Optional(CONF_INTERVAL, default=DEFAULT_INTERVAL): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=10, max=3600)
+        ),
+        probatio.Optional(CONF_ADAPT_MODE, default=DEFAULT_ADAPT_MODE): probatio.In([e.value for e in AdaptMode]),
+        probatio.Optional(CONF_DAYLIGHT_MIN, default=DEFAULT_DAYLIGHT_MIN): probatio.All(
             cv.time_period,
             lambda td: td.total_seconds() / 60,
-            vol.Range(min=0, max=1440),
+            probatio.Range(min=0, max=1440),
         ),
-        vol.Optional(CONF_DAYLIGHT_MAX, default=DEFAULT_DAYLIGHT_MAX): vol.All(
+        probatio.Optional(CONF_DAYLIGHT_MAX, default=DEFAULT_DAYLIGHT_MAX): probatio.All(
             cv.time_period,
             lambda td: td.total_seconds() / 60,
-            vol.Range(min=0, max=1440),
+            probatio.Range(min=0, max=1440),
         ),
-        vol.Optional(CONF_MORNING_RAMP_MIN, default=DEFAULT_MORNING_RAMP_MIN): vol.All(
+        probatio.Optional(CONF_MORNING_RAMP_MIN, default=DEFAULT_MORNING_RAMP_MIN): probatio.All(
             cv.time_period,
             lambda td: td.total_seconds() / 60,
-            vol.Range(min=0, max=720),
+            probatio.Range(min=0, max=720),
         ),
-        vol.Optional(CONF_MORNING_RAMP_MAX, default=DEFAULT_MORNING_RAMP_MAX): vol.All(
+        probatio.Optional(CONF_MORNING_RAMP_MAX, default=DEFAULT_MORNING_RAMP_MAX): probatio.All(
             cv.time_period,
             lambda td: td.total_seconds() / 60,
-            vol.Range(min=0, max=720),
+            probatio.Range(min=0, max=720),
         ),
-        vol.Optional(CONF_EVENING_RAMP_MIN, default=DEFAULT_EVENING_RAMP_MIN): vol.All(
+        probatio.Optional(CONF_EVENING_RAMP_MIN, default=DEFAULT_EVENING_RAMP_MIN): probatio.All(
             cv.time_period,
             lambda td: td.total_seconds() / 60,
-            vol.Range(min=0, max=720),
+            probatio.Range(min=0, max=720),
         ),
-        vol.Optional(CONF_EVENING_RAMP_MAX, default=DEFAULT_EVENING_RAMP_MAX): vol.All(
+        probatio.Optional(CONF_EVENING_RAMP_MAX, default=DEFAULT_EVENING_RAMP_MAX): probatio.All(
             cv.time_period,
             lambda td: td.total_seconds() / 60,
-            vol.Range(min=0, max=720),
+            probatio.Range(min=0, max=720),
         ),
-        vol.Optional(CONF_LIGHTS, default=list): vol.All(cv.ensure_list, [_LIGHT_YAML_SCHEMA]),
+        probatio.Optional(CONF_LIGHTS, default=list): probatio.All(cv.ensure_list, [_LIGHT_YAML_SCHEMA]),
     }
 )
 
-_DOMAIN_YAML_SCHEMA = vol.Schema(
+_DOMAIN_YAML_SCHEMA = probatio.Schema(
     {
-        vol.Optional(CONF_LIGHTS, default=list): vol.All(cv.ensure_list, [_CONTROLLER_YAML_SCHEMA]),
-        vol.Optional("development", default=dict): vol.Schema(
+        probatio.Optional(CONF_LIGHTS, default=list): probatio.All(cv.ensure_list, [_CONTROLLER_YAML_SCHEMA]),
+        probatio.Optional("development", default=dict): probatio.Schema(
             {
-                vol.Optional(CONF_SIMULATED_LIGHTS, default=False): cv.boolean,
-                vol.Optional(CONF_SIMULATED_DEVICES): vol.All(cv.ensure_list, [_DEVICE_SCHEMA]),
+                probatio.Optional(CONF_SIMULATED_LIGHTS, default=False): cv.boolean,
+                probatio.Optional(CONF_SIMULATED_DEVICES): probatio.All(cv.ensure_list, [_DEVICE_SCHEMA]),
             }
         ),
     }
 )
 
-CONFIG_SCHEMA = vol.Schema(
+CONFIG_SCHEMA = probatio.Schema(
     {
-        DOMAIN: vol.Any(
-            vol.All(cv.ensure_list, [_CONTROLLER_YAML_SCHEMA]),
+        DOMAIN: probatio.Any(
+            probatio.All(cv.ensure_list, [_CONTROLLER_YAML_SCHEMA]),
             _DOMAIN_YAML_SCHEMA,
         )
     },
-    extra=vol.ALLOW_EXTRA,
+    extra=probatio.ALLOW_EXTRA,
 )
 
 
