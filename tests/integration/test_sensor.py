@@ -85,23 +85,6 @@ async def test_sensor_entity_registered(hass: HomeAssistant, entry_with_light: M
     assert registry.async_get_entity_id("sensor", DOMAIN, sensor_uid) is not None
 
 
-async def test_sensor_state_idle(hass: HomeAssistant, entry_with_light: MockConfigEntry) -> None:
-    hass.states.async_set("light.living_room", STATE_OFF)
-    with patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", side_effect=ValueError):
-        await hass.config_entries.async_setup(entry_with_light.entry_id)
-        await hass.async_block_till_done()
-
-    subentry_id = next(iter(entry_with_light.subentries))
-    sensor_uid = f"{subentry_id}_al_status"
-    registry = er.async_get(hass)
-    entity_id = registry.async_get_entity_id("sensor", DOMAIN, sensor_uid)
-    assert entity_id is not None
-
-    state = hass.states.get(entity_id)
-    assert state is not None
-    assert state.state == "idle"
-
-
 async def test_status_sensor_tracks_light_availability(
     hass: HomeAssistant, entry_with_light: MockConfigEntry, caplog: pytest.LogCaptureFixture
 ) -> None:

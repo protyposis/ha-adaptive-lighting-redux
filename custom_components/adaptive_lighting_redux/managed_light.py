@@ -246,6 +246,7 @@ class ManagedLight:
         cache invalidation in the controller; it is only true when the new
         attributes produce a different ``LightCapabilities`` than before.
         """
+        was_available = self.is_available
         self.is_available = new_state_str not in (None, "unavailable")
         if not self.is_available:
             self.is_on = False
@@ -258,8 +259,7 @@ class ManagedLight:
 
         just_turned_on = self.is_on and not was_on
 
-        just_turned_off = not self.is_on and was_on
-        if just_turned_off:
+        if new_state_str == "off" and (was_on or not was_available):
             _LOGGER.debug("state: %s turned off — clearing manual state and last-applied attrs", self.entity_id)
             self._manual.reset()
             self._last_applied_attrs = None

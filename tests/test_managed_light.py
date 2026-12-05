@@ -193,10 +193,15 @@ def test_handle_state_changed_marks_offline_light_unavailable(offline_state: str
     light = _light()
     light.is_available = True
     light.is_on = True
+    light.mark_manual(brightness=True, color=False)
     result = light.handle_state_changed(offline_state, "on", {})
     assert result.just_turned_on is False
     assert light.is_available is False
     assert light.is_on is False
+    assert light.manual.brightness_manual
+
+    light.handle_state_changed("off", offline_state, {})
+    assert not light.manual.brightness_manual
 
 
 def test_handle_state_changed_reports_capability_change_first_time() -> None:
