@@ -13,7 +13,7 @@ Override today's wake and/or sleep time for the brightness ramp. Each field clea
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `entity_id` | list of controller config-entry ids | **yes** | The controllers to apply the schedule override to. |
+| `entity_id` | light entity ID or list | **yes** | Select managed lights. The action updates each selected light's controller once. |
 | `wake_time` | time (HH:MM:SS) | no | Shift the morning brightness ramp to target this time. Pass `null` to clear. |
 | `sleep_time` | time (HH:MM:SS) | no | Shift the evening brightness ramp to target this time. Pass `null` to clear. |
 | `auto_sleep_mode` | boolean | no | When `true`, automatically switches to sleep mode at `sleep_time` and back at the shifted morning ramp start. Clears with the wake override. |
@@ -26,7 +26,7 @@ Override tonight's sleep time and enable automatic sleep mode:
 ```yaml
 service: adaptive_lighting_redux.set_schedule
 data:
-  entity_id: 01HZK4N9V8JBQ1S5W7XYZ0EXAMPLE
+  entity_id: light.living_room
   sleep_time: "23:30:00"
   auto_sleep_mode: true
 ```
@@ -36,7 +36,7 @@ Clear a wake override:
 ```yaml
 service: adaptive_lighting_redux.set_schedule
 data:
-  entity_id: 01HZK4N9V8JBQ1S5W7XYZ0EXAMPLE
+  entity_id: light.living_room
   wake_time: null
 ```
 
@@ -45,7 +45,7 @@ Permanently update the controller's daily wake time:
 ```yaml
 service: adaptive_lighting_redux.set_schedule
 data:
-  entity_id: 01HZK4N9V8JBQ1S5W7XYZ0EXAMPLE
+  entity_id: light.living_room
   wake_time: "07:30:00"
   permanent: true
 ```
