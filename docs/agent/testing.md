@@ -13,7 +13,7 @@ scripts/check
 It runs, in order:
 
 1. Lint (`ruff check`)
-2. Type check (`pyright`)
+2. Type check (`pyright` on source and tests; strict `mypy` on integration source)
 3. Format check (`ruff format --check`)
 4. JSON format check (`scripts/format-json --check`)
 5. Unit tests (`scripts/test-unit`)

@@ -14,6 +14,7 @@ uv run ruff check custom_components/ tests/
 
 echo "=== 2. Type check ==="
 uv run python -m pyright custom_components/ tests/
+uv run python -m mypy
 
 echo "=== 3. Format ==="
 uv run ruff format --check custom_components/ tests/

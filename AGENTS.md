@@ -6,7 +6,7 @@ Use this file as the compact routing contract. It intentionally uses semantic an
 
 Home Assistant custom integration: `custom_components/adaptive_lighting_redux`.
 
-Stack: Python ≥ 3.14.2 · uv · ruff · pyright · pytest.
+Stack: Python ≥ 3.14.2 · uv · ruff · pyright · mypy · pytest.
 
 Key paths:
 
@@ -73,7 +73,7 @@ Do not declare work complete until:
 scripts/check
 ```
 
-passes with zero errors. It runs ruff check, pyright, ruff format check, JSON format check, unit tests, and integration tests.
+passes with zero errors. It runs ruff check, pyright, strict mypy on integration source, ruff format check, JSON format check, unit tests, and integration tests.
 
 When fixing or writing a test, run the targeted test first:
 

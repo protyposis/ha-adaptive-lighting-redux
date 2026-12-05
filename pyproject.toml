@@ -16,6 +16,7 @@ dev = [
     "colorlog>=6",
     "ruff==0.15.12",
     "pyright==1.1.410",
+    "mypy==2.4.1",
     "pytest>=8",
     "pytest-asyncio>=0.24",
     "matplotlib>=3.9",
@@ -40,6 +41,15 @@ venv = ".venv"
 pythonVersion = "3.14"
 typeCheckingMode = "basic"
 reportMissingImports = false
+
+[tool.mypy]
+strict = true
+files = ["custom_components/adaptive_lighting_redux"]
+
+[[tool.mypy.overrides]]
+module = ["astral", "astral.*"]
+# Astral annotates its public API but does not ship a py.typed marker.
+follow_untyped_imports = true
 
 [tool.ruff]
 required-version = ">=0.9.0"
