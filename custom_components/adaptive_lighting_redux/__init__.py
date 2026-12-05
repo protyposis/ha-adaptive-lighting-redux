@@ -86,8 +86,6 @@ from .const import (
 from .device_helpers import get_controller_device
 from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
-from .horizon import HorizonError
-from .horizon_cache import get_horizon_cache
 from .interceptor import (
     ensure_global_state,
     install_global_interceptor,
@@ -324,7 +322,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ensure_global_state(hass)
     await install_global_interceptor(hass)
     install_global_service_call_dispatcher(hass)
-    _async_schedule_horizon_preload(hass)
     controller = Controller(hass, entry)
     entry.runtime_data = controller
     try:
@@ -381,23 +378,6 @@ async def async_remove_config_subentry(
     _subentry: ConfigSubentry,
 ) -> None:
     pass
-
-
-@callback
-def _async_schedule_horizon_preload(hass: HomeAssistant) -> None:
-    latitude = hass.config.latitude
-    longitude = hass.config.longitude
-    if latitude is None or longitude is None:
-        return
-    cache = get_horizon_cache(hass)
-
-    async def _preload() -> None:
-        try:
-            await cache.async_get_horizon(latitude, longitude)
-        except HorizonError as err:
-            _LOGGER.debug("PVGIS horizon preload failed: %s", err)
-
-    hass.async_create_background_task(_preload(), "adaptive_lighting_redux_horizon_preload")
 
 
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
