@@ -66,15 +66,19 @@ _MOCK_LOCATION = Observer(52.0, 4.0)
 
 @pytest.mark.parametrize(
     ("service", "fields"),
-    [(SERVICE_SET_SCHEDULE, {"wake_time": "07:00"}), (SERVICE_SET_MANUAL_CONTROL, {"manual_control": True})],
+    [
+        (SERVICE_SET_SCHEDULE, {"entity_id": ["light.unmanaged"], "wake_time": "07:00"}),
+        (SERVICE_SET_MANUAL_CONTROL, {"entity_id": ["light.unmanaged"], "manual_control": True}),
+        (SERVICE_SET_MANUAL_CONTROL, {"controller_id": ["entry-does-not-exist"], "manual_control": True}),
+    ],
 )
-async def test_actions_reject_unmanaged_light_targets(
+async def test_actions_reject_unmanaged_targets(
     hass: HomeAssistant, service: str, fields: dict[str, object]
 ) -> None:
     assert await async_setup_component(hass, DOMAIN, {})
 
     with pytest.raises(ServiceValidationError) as error:
-        await hass.services.async_call(DOMAIN, service, {"entity_id": ["light.unmanaged"], **fields}, blocking=True)
+        await hass.services.async_call(DOMAIN, service, fields, blocking=True)
 
     assert error.value.translation_domain == DOMAIN
     assert error.value.translation_key == "no_managed_target"
