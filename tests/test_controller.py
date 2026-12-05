@@ -40,7 +40,12 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_LIGHT,
     WorkaroundType,
 )
-from custom_components.adaptive_lighting_redux.controller import Controller, ScheduleOverride
+from custom_components.adaptive_lighting_redux.controller import (
+    Controller,
+    ScheduleOverride,
+    _coerce_sun_event,
+    _daylight_duration_from_options,
+)
 from custom_components.adaptive_lighting_redux.daylight_control import BrightnessRampOverrides, DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import (
     ConfigUpdated,
@@ -56,6 +61,7 @@ from custom_components.adaptive_lighting_redux.horizon import HorizonProfile, Ho
 from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
+from custom_components.adaptive_lighting_redux.sun_events import SunEventId
 from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues, SolarEvents, SunTracker
 from custom_components.adaptive_lighting_redux.switch import _CONTROLLER_ENABLED_KEY
 
@@ -1522,6 +1528,22 @@ async def test_controller_gets_visible_sun_events_for_configured_location() -> N
     assert sunrise is not None
     assert sunset is not None
     assert sunrise < sunset
+    with patch(
+        "custom_components.adaptive_lighting_redux.controller.dt_util.utcnow",
+        return_value=sunrise + (sunset - sunrise) / 2,
+    ):
+        assert await controller.async_get_current_sun_elevation_deg() > 0
+
+
+@pytest.mark.parametrize("value", [{"minutes": "bad"}, "bad", None])
+def test_invalid_daylight_settings_use_safe_defaults(value: object) -> None:
+    default = timedelta(hours=8)
+    assert _daylight_duration_from_options({CONF_DAYLIGHT_MIN: value}, CONF_DAYLIGHT_MIN, default) == default
+
+
+def test_configured_sun_event_uses_valid_value_or_fallback() -> None:
+    assert _coerce_sun_event(SunEventId.CIVIL_DAWN, SunEventId.SUNRISE) is SunEventId.CIVIL_DAWN
+    assert _coerce_sun_event("bad", SunEventId.SUNRISE) is SunEventId.SUNRISE
 
 
 @pytest.mark.asyncio
