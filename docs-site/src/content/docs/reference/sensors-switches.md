@@ -38,7 +38,7 @@ Disabling this switch pauses adaptation for that one light only. The controller'
 
 ### `sensor.alx_<light>` — adaptation status
 
-Diagnostic sensor showing what the integration is currently doing for this light. The state is one of:
+Diagnostic sensor showing what the integration is currently doing for this light. Home Assistant exposes the following states as options for automations:
 
 | State | Meaning |
 |---|---|
