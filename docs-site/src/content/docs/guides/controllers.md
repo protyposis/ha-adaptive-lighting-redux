@@ -96,6 +96,8 @@ Optional transition applied specifically when a light is turned on by the user (
 
 When left empty, the controller's regular **Transition duration** is used for turn-on events too. When set, it only applies to the transition when the light is off → on; already-on periodic refreshes continue using the regular transition.
 
+An explicit `transition` in a `light.turn_on` call can use fractional seconds, such as `0.5`.
+
 ## Defaults at a glance
 
 ```yaml
