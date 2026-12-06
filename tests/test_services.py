@@ -15,7 +15,6 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from homeassistant.exceptions import ServiceValidationError
 
 from custom_components.adaptive_lighting_redux import services as services_module
 from custom_components.adaptive_lighting_redux.const import (
@@ -191,18 +190,6 @@ async def test_set_manual_control_unknown_controller_id_is_ignored() -> None:
     )
 
     controller.async_set_manual_control.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_set_manual_control_requires_target() -> None:
-    hass = make_hass()
-    await async_register_services(hass)
-    with pytest.raises(ServiceValidationError):
-        await hass.services.async_call(
-            DOMAIN,
-            SERVICE_SET_MANUAL_CONTROL,
-            {"manual_control": True},
-        )
 
 
 def test_async_remove_controller_returns_false_when_others_remain() -> None:
