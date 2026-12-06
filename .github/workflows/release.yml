@@ -3,10 +3,12 @@
 name: Release (stable)
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      release_date:
+        description: "Eligible UTC date from scheduled CI"
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       dry_run:
@@ -35,7 +37,6 @@ concurrency:
 jobs:
   release:
     name: Release
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     outputs:
       released: ${{ steps.release.outputs.released }}
@@ -48,16 +49,17 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Check automatic release window
+      - name: Check automatic release date and tags
         id: window
-        if: github.event_name == 'workflow_run'
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          RELEASE_DATE: ${{ inputs.release_date }}
         shell: bash
         run: |
           set -euo pipefail
-          read -r today weekday day <<< "$(date -u '+%F %u %-d')"
-          week_of_month=$(( (day - 1) / 7 + 1 ))
-          if [[ "$weekday" != 1 || ( "$week_of_month" != 1 && "$week_of_month" != 3 ) ]]; then
-            echo "Outside the automatic release window."
+          today=$(date -u +%F)
+          if [[ "$today" != "$RELEASE_DATE" ]]; then
+            echo "The automatic release date has passed."
             exit 0
           fi
 
