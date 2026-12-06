@@ -2,24 +2,33 @@
 
 [![Home Assistant 2026.11+](https://img.shields.io/badge/HA-2026.11%2B-blue.svg)](https://www.home-assistant.io)
 
-Home Assistant custom integration that automatically adjusts the brightness and color temperature of your lights to follow the sun — cool and bright by day, warm and dim at night.
+Adaptive Lighting Redux (ALX) does what [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) does: it adjusts your lights’ brightness and color temperature throughout the day, so they’re cool and bright by day and warm and dim at night. Ideally, you won’t notice much difference in how your lights behave day to day. ALX is a fresh implementation with an architecture that makes it easier to test, maintain, and extend, whether you’re working on it yourself or with a coding agent.
 
 > **Full documentation:** [Adaptive Lighting Redux documentation](https://protyposis.github.io/ha-adaptive-lighting-redux/)
 
-## Features
+## What you get
 
-- Push-based adaptation applies brightness and color temperature at `light.turn_on` time.
-- Multiple controllers with independent settings and per-light overrides.
-- 18 selectable solar anchors (civil/nautical/astronomical dawn-dusk, blue/golden hour, visible sunrise/sunset).
-- Smooth circadian brightness and color-temperature curves anchored on the daily cycle.
-- Per-attribute manual-control detection (brightness and color tracked separately).
-- Sleep mode with dedicated brightness/temperature, exposed as a switch entity.
-- Per-light control modes for IKEA Tradfri firmware quirks.
-- Cross-controller light-group support (turning on a group adapts each member through its owning controller).
-- Optional room-based color-temperature normalization.
-- Diagnostic tools, including per-light status sensors and debug logs, help you find and fix adaptation issues.
+- **An easy start.** Create a controller, attach a light, and start with sensible defaults. When new lights appear in Home Assistant, ALX can suggest attaching them to a controller.
+- **Configuration designed around the Home Assistant UI.** Setup is as simple as Home Assistant allows, and you can tune everything from the UI. Give different rooms their own settings or override them for individual lights when you need to.
+- **A lighting rhythm built around dawn and dusk.** Lights brighten and cool gradually in the morning, hold steady through the day, then dim and warm gradually in the evening. Pick from 18 solar anchors, from astronomical twilight to the moment the sun clears your local horizon. You can also align the brightness ramps with your wake and sleep times while keeping color temperature on the solar schedule.
+- **A daily cycle anywhere in the world.** Even when the sun never rises or sets, ALX uses configurable daylight limits to give your lights a daily rhythm through polar night and midnight sun.
+- **Adaptive settings from turn-on.** ALX applies the current brightness and color temperature as part of Home Assistant’s turn-on command, then keeps them in step with the daily cycle while the light is on.
+- **Manual control that respects what you changed.** Adjust brightness without pausing color adaptation, or change the color without freezing brightness.
+- **A dedicated sleep mode.** Use a switch to apply your preferred nighttime brightness and color temperature.
+- **Light groups that work across rooms.** Turn on a group and each light adapts according to its own controller. Optional room-based color-temperature normalization helps lights with different capabilities look more consistent together.
+- **Built-in fixes for device quirks.** ALX recognizes lights with known firmware quirks, such as IKEA Tradfri and Kajplats bulbs, and automatically applies the right workaround to those lights only.
+- **Tools to find and fix problems.** Per-light status sensors show what’s being adapted, while debug logs and downloadable diagnostics help explain why a light isn’t behaving as expected.
 
 <!-- ha-marketplace:exclude-start -->
+## Why I built ALX
+
+I’m a huge fan of the original Adaptive Lighting and have contributed to it on several occasions. Unfortunately the project grew beyond the simple design it started with, and I repeatedly spent more time tracing interactions and fixing unintended side effects than making the improvement I wanted to make. After several attempts to refactor parts of it, I decided a fresh start was worth trying. ALX is that fresh start: keep the everyday lighting experience familiar and make the code easier to understand and change.
+
+- **Clear boundaries make changes easier to implement and test.** Lighting calculations are separate from Home Assistant’s event handling and device control. That lets us test the calculations in isolation and verify how the pieces work together in Home Assistant.
+- **Event driven.** ALX reacts to turn-on commands and state changes as they happen, without waiting for a polling cycle. Periodic updates keep the lighting curve moving without polling lights for their state, keeping background work and resource use low.
+- **Platinum quality.** The project’s audit found that ALX meets the applicable rules through Platinum on the [Home Assistant Integration Quality Scale](https://contributors.home-assistant.io/core/quality-scale/rules/). CI runs strict type checks on the integration and enforces more than 95% line coverage in every integration module.
+- **A modern baseline.** ALX starts with Home Assistant 2026.11 and uses its APIs directly, without compatibility shims for older releases.
+
 ## Installation
 
 [![Open Adaptive Lighting Redux in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=protyposis&repository=ha-adaptive-lighting-redux&category=integration)
