@@ -37,7 +37,9 @@ async def test_pvgis_only_receives_coordinates_for_visible_anchors(hass: HomeAss
         assert await hass.config_entries.async_setup(entry.entry_id)
         dump = await async_get_config_entry_diagnostics(hass, entry)
 
-    assert dump["horizon_profile"]["available"] is visible_anchor
+    horizon = dump["horizon_profile"]
+    assert isinstance(horizon, dict)
+    assert horizon["available"] is visible_anchor
     if visible_anchor:
         fetch.assert_awaited_once()
         assert fetch.await_args is not None
@@ -66,15 +68,17 @@ async def test_diagnostics_redacts_location(hass: HomeAssistant, pvgis_fails: bo
         assert await hass.config_entries.async_setup(entry.entry_id)
         dump = await async_get_config_entry_diagnostics(hass, entry)
 
-    assert dump["data"]["latitude"] == REDACTED
-    assert dump["options"]["longitude"] == REDACTED
-    assert "latitude" not in dump["horizon_profile"]
-    assert "longitude" not in dump["horizon_profile"]
-    assert dump["horizon_profile"]["available"] is not pvgis_fails
+    data, options, horizon = dump["data"], dump["options"], dump["horizon_profile"]
+    assert isinstance(data, dict) and isinstance(options, dict) and isinstance(horizon, dict)
+    assert data["latitude"] == REDACTED
+    assert options["longitude"] == REDACTED
+    assert "latitude" not in horizon
+    assert "longitude" not in horizon
+    assert horizon["available"] is not pvgis_fails
     if pvgis_fails:
-        assert dump["horizon_profile"]["error"] == "HorizonRequestError"
+        assert horizon["error"] == "HorizonRequestError"
     else:
-        assert dump["horizon_profile"]["heights_deg"] == [1.0, 2.0]
+        assert horizon["heights_deg"] == [1.0, 2.0]
 
 
 async def test_diagnostics_reports_uncomputable_sun_events(hass: HomeAssistant) -> None:
