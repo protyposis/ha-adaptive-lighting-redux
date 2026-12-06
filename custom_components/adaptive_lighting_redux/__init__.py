@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import probatio
@@ -16,7 +15,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.typing import ConfigType
 
-from .config_flow import _friendly_title
+from .config_flow import _async_add_light_subentry, _friendly_title
 from .const import (
     CONF_ADAPT_MODE,
     CONF_AUTO_SLEEP_MODE,
@@ -415,15 +414,7 @@ async def _async_reconcile_yaml_lights(
             if is_light_group(hass, eid):
                 _LOGGER.warning("Refusing to attach light group %s to controller %s", eid, entry.title)
                 continue
-            hass.config_entries.async_add_subentry(
-                entry,
-                ConfigSubentry(
-                    data=MappingProxyType(light_cfg),
-                    subentry_type=SUBENTRY_TYPE_LIGHT,
-                    title=_friendly_title(hass, eid),
-                    unique_id=None,
-                ),
-            )
+            _async_add_light_subentry(hass, entry, _friendly_title(hass, eid), light_cfg)
 
     for eid, subentry in existing_by_id.items():
         if eid not in yaml_by_id:

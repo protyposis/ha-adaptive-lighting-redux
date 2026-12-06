@@ -10,6 +10,7 @@ A light entity can only belong to ONE controller (enforced by checking all exist
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from datetime import timedelta
 from types import MappingProxyType
 from typing import Any
@@ -457,6 +458,19 @@ def _friendly_title(hass: HomeAssistant, entity_id: str) -> str:
     return name
 
 
+@callback
+def _async_add_light_subentry(hass: HomeAssistant, entry: ConfigEntry, title: str, data: Mapping[str, object]) -> None:
+    hass.config_entries.async_add_subentry(
+        entry,
+        ConfigSubentry(
+            subentry_type=SUBENTRY_TYPE_LIGHT,
+            title=title,
+            data=MappingProxyType(data),
+            unique_id=None,
+        ),
+    )
+
+
 def _get_all_attached_light_ids(hass: HomeAssistant, exclude_subentry_id: str | None = None) -> set[str]:
     """Return all light entity IDs already attached to any AL controller."""
     attached: set[str] = set()
@@ -514,15 +528,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
         errors: dict[str, str] = {}
         if user_input is not None:
             if (controller := controllers.get(user_input["controller"])) is not None:
-                self.hass.config_entries.async_add_subentry(
-                    controller,
-                    ConfigSubentry(
-                        subentry_type=SUBENTRY_TYPE_LIGHT,
-                        title=title,
-                        data=MappingProxyType({CONF_LIGHT_ENTITY_ID: light.entity_id}),
-                        unique_id=None,
-                    ),
-                )
+                _async_add_light_subentry(self.hass, controller, title, {CONF_LIGHT_ENTITY_ID: light.entity_id})
                 return self.async_abort(
                     reason="discovered_light_added",
                     description_placeholders={"name": title, "controller": controller.title},
@@ -706,11 +712,10 @@ class LightSubentryFlow(ConfigSubentryFlow):
             else:
                 strings = await self._get_common_strings()
                 expanded = expand_light_groups(self.hass, picked)
-                attached = _get_all_attached_light_ids(self.hass)
                 owners = _get_attached_light_owners(self.hass)
-                to_add = [m for m in expanded if m not in attached]
-                skipped = [m for m in expanded if m in attached]
-                skipped_owners = {m: owners[m] for m in skipped if m in owners}
+                to_add = [m for m in expanded if m not in owners]
+                skipped = [m for m in expanded if m in owners]
+                skipped_owners = {m: owners[m] for m in skipped}
                 selected_count = strings.get("selected_count", "")
                 source_label = picked[0] if len(picked) == 1 else selected_count.format(count=len(picked))
 
@@ -831,16 +836,12 @@ class LightSubentryFlow(ConfigSubentryFlow):
             return self.async_abort(reason="auto_split_no_new_members")
 
         entry = self._get_entry()
-        base_data = dict(self._split_user_input)
         for member in members_to_add:
-            self.hass.config_entries.async_add_subentry(
+            _async_add_light_subentry(
+                self.hass,
                 entry,
-                ConfigSubentry(
-                    data=MappingProxyType({**base_data, CONF_LIGHT_ENTITY_ID: member}),
-                    subentry_type=SUBENTRY_TYPE_LIGHT,
-                    title=_friendly_title(self.hass, member),
-                    unique_id=None,
-                ),
+                _friendly_title(self.hass, member),
+                {**self._split_user_input, CONF_LIGHT_ENTITY_ID: member},
             )
         return self.async_abort(
             reason="auto_split_complete",
