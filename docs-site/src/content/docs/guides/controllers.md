@@ -13,7 +13,7 @@ For a controller imported from YAML, Home Assistant reapplies its YAML settings 
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| **Controller name** | string | `ALX` | Identifies the controller. Used in switch/sleep entity IDs and as the device name. |
+| **Controller name** | string | `ALX` | A unique name for this controller in **Settings → Devices & services**. Renaming a controller frees the old name without changing existing entity IDs. |
 | **When you adjust a light manually…** (`adapt_mode`) | enum | *Pause only the adjusted attribute* | What happens after a manual brightness/color change. See [Manual control](../manual-control/). |
 | **Match colors across lights in the same room** (`room_color_normalization`) | bool | `false` | When on, lights sharing a Home Assistant **area** are clamped to a color temperature all of them can reach, so they look the same. Lights must be assigned to areas. |
 

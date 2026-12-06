@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, time, timedelta
-from typing import TYPE_CHECKING, Any
+from datetime import UTC, date, datetime, time, timedelta
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from astral import Observer
@@ -18,6 +18,7 @@ from .hass_utils import get_solar_observer
 from .horizon import (
     HorizonError,
     HorizonProfile,
+    VisibleSunEvent,
     VisibleSunEvents,
     visible_sun_events_from_horizon,
 )
@@ -38,7 +39,7 @@ _LOCATION_KEYS = {CONF_LATITUDE, CONF_LONGITUDE}
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
     entry: AdaptiveLightingConfigEntry,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
         return {
             "entry_id": entry.entry_id,
@@ -55,7 +56,7 @@ async def async_get_config_entry_diagnostics(
         }
         for subentry_id, subentry in entry.subentries.items()
     }
-    base = async_redact_data(
+    base: dict[str, object] = async_redact_data(
         {
             "entry_id": entry.entry_id,
             "title": entry.title,
@@ -77,7 +78,7 @@ async def async_get_config_entry_diagnostics(
     base["daylight_window_real"] = _serialize_daylight_window(getattr(controller, "_daylight_window_real", None))
     base["daylight_window_user"] = _serialize_daylight_window(getattr(controller, "_daylight_window_user", None))
     base["today_sun_events"], base["horizon_profile"] = await _build_today_sun_events(hass)
-    lights: dict[str, Any] = {}
+    lights: dict[str, object] = {}
     for entity_id in controller.managed_entity_ids:
         light = controller.get_light(entity_id)
         if light is None:
@@ -118,7 +119,7 @@ async def async_get_config_entry_diagnostics(
 
 
 def _add_schedule_time_diag(
-    base: dict[str, Any],
+    base: dict[str, object],
     key: str,
     service_override: time | None,
     settings_value: str | None,
@@ -167,7 +168,7 @@ def _serialize_daylight_window(window: DaylightWindow | None) -> dict[str, str] 
 
 async def _build_today_sun_events(
     hass: HomeAssistant,
-) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+) -> tuple[list[dict[str, object]], dict[str, object]]:
     """Build today's full sun-event list plus the local horizon profile.
 
     Mirrors the data the runtime uses to anchor adaptation. Each event row
@@ -214,7 +215,7 @@ async def _build_today_sun_events(
         except HorizonError as exc:
             horizon_block["visible_events_error"] = str(exc)
 
-    rows: list[dict[str, Any]] = []
+    rows: list[dict[str, object]] = []
     for event_id in MORNING_EVENTS_CHRONOLOGICAL:
         rows.append(_event_row(event_id, observer, today, tz, visible))
     rows.append(_synthetic_row("solar_noon", noon(observer, today, tzinfo=UTC), tz))
@@ -234,11 +235,11 @@ async def _build_today_sun_events(
 def _event_row(
     event_id: SunEventId,
     observer: Observer,
-    day: Any,
+    day: date,
     tz: ZoneInfo,
     visible: VisibleSunEvents | None,
-) -> dict[str, Any]:
-    row: dict[str, Any] = {"event": event_id.value}
+) -> dict[str, object]:
+    row: dict[str, object] = {"event": event_id.value}
     if event_id is SunEventId.VISIBLE_SUNRISE:
         return row | _visible_event_fields(visible.sunrise if visible else None, tz)
     if event_id is SunEventId.VISIBLE_SUNSET:
@@ -252,7 +253,7 @@ def _event_row(
     return row | _time_fields(moment, tz)
 
 
-def _visible_event_fields(event: Any, tz: ZoneInfo) -> dict[str, Any]:
+def _visible_event_fields(event: VisibleSunEvent | None, tz: ZoneInfo) -> dict[str, object]:
     if event is None or event.visible_time is None:
         return {"available": False, "reason": "horizon_data_unavailable_or_no_intersection"}
     # event.ideal_time is built via astral with the local tz (see horizon.py),
@@ -269,11 +270,11 @@ def _visible_event_fields(event: Any, tz: ZoneInfo) -> dict[str, Any]:
     }
 
 
-def _synthetic_row(name: str, moment: datetime, tz: ZoneInfo) -> dict[str, Any]:
+def _synthetic_row(name: str, moment: datetime, tz: ZoneInfo) -> dict[str, object]:
     return {"event": name} | _time_fields(moment, tz)
 
 
-def _time_fields(moment: datetime, tz: ZoneInfo) -> dict[str, Any]:
+def _time_fields(moment: datetime, tz: ZoneInfo) -> dict[str, object]:
     return {
         "available": True,
         "time_utc": moment.astimezone(UTC).isoformat(),
@@ -281,7 +282,7 @@ def _time_fields(moment: datetime, tz: ZoneInfo) -> dict[str, Any]:
     }
 
 
-def _sort_key(row: dict[str, Any]) -> tuple[int, str]:
+def _sort_key(row: dict[str, object]) -> tuple[int, str]:
     # Unavailable rows sort to the end while preserving their declared order
     # within their group via the event name.
-    return (0, row["time_utc"]) if row.get("available") else (1, str(row.get("event", "")))
+    return (0, str(row["time_utc"])) if row.get("available") else (1, str(row.get("event", "")))

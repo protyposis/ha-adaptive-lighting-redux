@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
+from typing import cast
+from unittest.mock import MagicMock
 from zoneinfo import ZoneInfo
 
 import pytest
+from homeassistant.core import HomeAssistant
 
+from custom_components.adaptive_lighting_redux import AdaptiveLightingConfigEntry
 from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
 from custom_components.adaptive_lighting_redux.const import WorkaroundType
 from custom_components.adaptive_lighting_redux.controller import ScheduleOverride
@@ -14,9 +18,16 @@ from custom_components.adaptive_lighting_redux.diagnostics import (
     _visible_event_fields,
     async_get_config_entry_diagnostics,
 )
+from custom_components.adaptive_lighting_redux.horizon import VisibleSunEvent
 from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
 from custom_components.adaptive_lighting_redux.manual_control import ManualState
 from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues, SolarEvents
+
+
+async def _dump(entry: SimpleNamespace) -> dict:
+    return await async_get_config_entry_diagnostics(
+        MagicMock(spec=HomeAssistant), cast("AdaptiveLightingConfigEntry", entry)
+    )
 
 
 def _make_light(
@@ -90,7 +101,7 @@ def _make_entry(
 @pytest.mark.asyncio
 async def test_diagnostics_returns_entry_metadata() -> None:
     entry = _make_entry("entry-1", "Living Room", {"interval": 90}, {})
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
 
     assert result["entry_id"] == "entry-1"
     assert result["title"] == "Living Room"
@@ -102,7 +113,7 @@ async def test_diagnostics_returns_entry_metadata() -> None:
 async def test_diagnostics_light_with_no_capabilities() -> None:
     light = _make_light("light.kitchen", is_on=True)
     entry = _make_entry("e1", "T", {}, {"light.kitchen": light})
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
 
     info = result["lights"]["light.kitchen"]
     assert info["is_on"] is True
@@ -126,7 +137,7 @@ async def test_diagnostics_light_with_capabilities() -> None:
     caps = LightCapabilities(entity_id="light.bedroom", supported_color_modes=frozenset({CM_BRIGHTNESS, CM_COLOR_TEMP}))
     light = _make_light("light.bedroom", is_on=False, caps=caps, brightness_manual=True)
     entry = _make_entry("e1", "T", {}, {"light.bedroom": light})
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
 
     info = result["lights"]["light.bedroom"]
     assert info["capabilities"] is not None
@@ -176,7 +187,7 @@ async def test_diagnostics_serializes_solar_events_and_daylight_windows() -> Non
         daylight_window_user=user_window,
     )
 
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
 
     assert result["solar_events"] == {
         "dawn": moment.isoformat(),
@@ -233,7 +244,7 @@ async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
         subentries={},
         runtime_data=FakeController(),
     )
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
     assert result["lights"]["light.ghost"] == {"managed": False}
 
 
@@ -246,7 +257,7 @@ async def test_diagnostics_sleep_mode_and_workaround() -> None:
         color_manual=True,
     )
     entry = _make_entry("e1", "T", {}, {"light.hall": light})
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
 
     info = result["lights"]["light.hall"]
     assert info["sleep_mode"] is True
@@ -263,7 +274,7 @@ async def test_diagnostics_simulated_entry_returns_marker() -> None:
         options={},
         data={"entry_type": "simulated_lights", "simulated_devices": devices},
     )
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
     assert result["entry_type"] == "simulated_lights"
     assert result["simulated_devices"] == devices
     assert "lights" not in result
@@ -278,7 +289,7 @@ async def test_diagnostics_missing_runtime_data_returns_error_marker() -> None:
         data={},
         subentries={},
     )
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
     assert result["error"] == "controller_not_initialized"
     assert result["options"] == {"interval": 90}
     assert "lights" not in result
@@ -299,7 +310,7 @@ async def test_diagnostics_includes_entry_data_and_subentries() -> None:
         subentries={"sub-1": subentry},
         runtime_data=None,
     )
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
     assert result["data"] == {"name": "Living Room"}
     assert result["subentries"]["sub-1"] == {
         "subentry_type": "light",
@@ -312,7 +323,7 @@ async def test_diagnostics_includes_entry_data_and_subentries() -> None:
 async def test_diagnostics_schedule_time_service_override() -> None:
     override = ScheduleOverride(wake_time=time(7, 30, 0), sleep_time=time(22, 15, 0))
     entry = _make_entry("e1", "T", {}, {}, schedule_override=override)
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
 
     assert result["next_wake_time"] == "07:30:00 (service/once)"
     assert result["next_sleep_time"] == "22:15:00 (service/once)"
@@ -322,7 +333,7 @@ async def test_diagnostics_schedule_time_service_override() -> None:
 async def test_diagnostics_schedule_time_settings_only() -> None:
     options = {"wake_time": "06:00:00", "sleep_time": "23:00:00"}
     entry = _make_entry("e1", "T", options, {})
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
 
     assert result["next_wake_time"] == "06:00:00 (settings)"
     assert result["next_sleep_time"] == "23:00:00 (settings)"
@@ -331,7 +342,7 @@ async def test_diagnostics_schedule_time_settings_only() -> None:
 @pytest.mark.asyncio
 async def test_diagnostics_schedule_time_absent_when_neither() -> None:
     entry = _make_entry("e1", "T", {}, {})
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
 
     assert "next_wake_time" not in result
     assert "next_sleep_time" not in result
@@ -342,7 +353,7 @@ async def test_diagnostics_schedule_time_service_override_takes_precedence() -> 
     override = ScheduleOverride(wake_time=time(8, 0, 0), sleep_time=None)
     options = {"wake_time": "06:00:00", "sleep_time": "23:00:00"}
     entry = _make_entry("e1", "T", options, {}, schedule_override=override)
-    result = await async_get_config_entry_diagnostics(None, entry)  # type: ignore[arg-type]
+    result = await _dump(entry)
 
     assert result["next_wake_time"] == "08:00:00 (service/once)"
     assert result["next_sleep_time"] == "23:00:00 (settings)"
@@ -355,9 +366,11 @@ def test_visible_event_fields_ideal_time_is_utc_regardless_of_input_tz() -> None
     berlin = ZoneInfo("Europe/Berlin")
     ideal_local = datetime(2026, 7, 1, 12, 0, 0, tzinfo=berlin)
     visible_local = datetime(2026, 7, 1, 5, 30, 0, tzinfo=berlin)
-    event = SimpleNamespace(
+    event = VisibleSunEvent(
         visible_time=visible_local,
         ideal_time=ideal_local,
+        ideal_azimuth_deg=None,
+        ideal_solar_elevation_deg=None,
         horizon_height_deg=12.0,
         visible_solar_elevation_deg=2.5,
         visible_azimuth_deg=70.0,
@@ -376,9 +389,11 @@ def test_visible_event_fields_ideal_time_is_utc_regardless_of_input_tz() -> None
 def test_visible_event_fields_handles_missing_ideal_time() -> None:
     berlin = ZoneInfo("Europe/Berlin")
     visible_local = datetime(2026, 7, 1, 5, 30, 0, tzinfo=berlin)
-    event = SimpleNamespace(
+    event = VisibleSunEvent(
         visible_time=visible_local,
         ideal_time=None,
+        ideal_azimuth_deg=None,
+        ideal_solar_elevation_deg=None,
         horizon_height_deg=12.0,
         visible_solar_elevation_deg=2.5,
         visible_azimuth_deg=70.0,
@@ -394,8 +409,6 @@ def test_visible_event_fields_handles_missing_ideal_time() -> None:
 
 def test_visible_event_fields_unavailable_when_visible_time_none() -> None:
     berlin = ZoneInfo("Europe/Berlin")
-    event = SimpleNamespace(visible_time=None)
-
-    fields = _visible_event_fields(event, berlin)
+    fields = _visible_event_fields(None, berlin)
 
     assert fields == {"available": False, "reason": "horizon_data_unavailable_or_no_intersection"}

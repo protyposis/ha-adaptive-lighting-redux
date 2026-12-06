@@ -113,7 +113,10 @@ async def test_new_light_discovery_requires_a_ui_controller(hass: HomeAssistant)
     assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
 
 
-async def test_manual_confirmation_skips_light_attached_through_discovery(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize("all_attached", [False, True])
+async def test_manual_confirmation_skips_light_attached_through_discovery(
+    hass: HomeAssistant, all_attached: bool
+) -> None:
     first = MockConfigEntry(domain=DOMAIN, title="First")
     second = MockConfigEntry(domain=DOMAIN, title="Second")
     first.add_to_hass(hass)
@@ -139,9 +142,47 @@ async def test_manual_confirmation_skips_light_attached_through_discovery(hass: 
 
     result = await hass.config_entries.flow.async_configure(discovery_flow["flow_id"], {"controller": second.entry_id})
     assert result.get("reason") == "discovered_light_added"
+    if all_attached:
+        other = await hass.config_entries.subentries.async_init(
+            (second.entry_id, SUBENTRY_TYPE_LIGHT), context={"source": SOURCE_USER}
+        )
+        other = await hass.config_entries.subentries.async_configure(
+            other["flow_id"],
+            {"light": {CONF_LIGHT_ENTITY_ID: ["light.other"]}, "control_mode": {}, "manual_adjust": {}},
+        )
+        assert other.get("type") == FlowResultType.CREATE_ENTRY
+
     manual = await hass.config_entries.subentries.async_configure(manual["flow_id"], {"next_step_id": "confirm"})
-    assert manual.get("reason") == "auto_split_complete"
-    assert [subentry.data[CONF_LIGHT_ENTITY_ID] for subentry in first.subentries.values()] == ["light.other"]
+    assert manual.get("reason") == ("auto_split_no_new_members" if all_attached else "auto_split_complete")
+    assert [subentry.data[CONF_LIGHT_ENTITY_ID] for subentry in first.subentries.values()] == (
+        [] if all_attached else ["light.other"]
+    )
+
+
+async def test_discovery_recovers_after_selected_controller_is_disabled(hass: HomeAssistant) -> None:
+    first = MockConfigEntry(domain=DOMAIN, title="First")
+    second = MockConfigEntry(domain=DOMAIN, title="Second")
+    first.add_to_hass(hass)
+    second.add_to_hass(hass)
+    registry = er.async_get(hass)
+    light = registry.async_get_or_create("light", "test", "desk")
+    await hass.async_block_till_done()
+    assert await async_setup_component(hass, DOMAIN, {})
+
+    malformed = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_INTEGRATION_DISCOVERY}, data={"entity_registry_id": 1}
+    )
+    assert malformed.get("reason") == "discovered_light_unavailable"
+    flow = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_INTEGRATION_DISCOVERY}, data={"entity_registry_id": light.id}
+    )
+    assert await hass.config_entries.async_set_disabled_by(first.entry_id, ConfigEntryDisabler.USER)
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"controller": first.entry_id})
+    assert result.get("errors") == {"controller": "discovery_controller_unavailable"}
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"controller": second.entry_id})
+    assert result.get("reason") == "discovered_light_added"
+    assert not first.subentries
+    assert len(second.subentries) == 1
 
 
 @pytest.mark.parametrize("disable", [False, True])

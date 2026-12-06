@@ -22,7 +22,10 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.config_flow import (
     CONTROLLER_SUBENTRY_TITLE,
+    LightSubentryFlow,
     _duration_selector_default,
+    _flatten_sections,
+    _validate_daylight_control,
 )
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
@@ -224,6 +227,46 @@ async def test_config_flow_duplicate_name_aborts(hass: HomeAssistant) -> None:
     result2 = await hass.config_entries.flow.async_configure(result2["flow_id"], user_input=CONTROLLER_INPUT)
     assert result2.get("type") == FlowResultType.ABORT
     assert result2.get("reason") == "already_configured"
+
+
+@pytest.mark.parametrize("import_original_name", [False, True])
+async def test_controller_name_can_be_reused_after_rename(hass: HomeAssistant, import_original_name: bool) -> None:
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    original = _created_entry(await hass.config_entries.flow.async_configure(flow["flow_id"], CONTROLLER_INPUT))
+    options = await hass.config_entries.options.async_init(original.entry_id)
+    rename = {**_OPTIONS_SECTIONED, "general": {**_OPTIONS_SECTIONED["general"], CONF_CONTROLLER_NAME: "Dining"}}
+    await hass.config_entries.options.async_configure(options["flow_id"], rename)
+    assert original.title == "Dining"
+    assert original.unique_id == "al_controller_Living Room"
+
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    blocked = await hass.config_entries.flow.async_configure(flow["flow_id"], rename)
+    assert blocked.get("reason") == "already_configured"
+
+    if import_original_name:
+        config = {CONF_CONTROLLER_NAME: "Living Room", CONF_LIGHTS: [], CONF_INTERVAL: 45}
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=config)
+        replacement = _created_entry(result)
+        repeat = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=config)
+        assert repeat.get("reason") == "already_configured"
+    else:
+        flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        replacement = _created_entry(await hass.config_entries.flow.async_configure(flow["flow_id"], CONTROLLER_INPUT))
+    assert replacement.unique_id == "al_controller_id:Living Room"
+
+    for manager, edit in (
+        (hass.config_entries.options, await hass.config_entries.options.async_init(original.entry_id)),
+        (
+            hass.config_entries.flow,
+            await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": original.entry_id}
+            ),
+        ),
+    ):
+        blocked = await manager.async_configure(edit["flow_id"], _OPTIONS_SECTIONED)
+        assert blocked.get("errors") == {CONF_CONTROLLER_NAME: "name_in_use"}
+        recovered = await manager.async_configure(edit["flow_id"], rename)
+        assert recovered.get("type") in (FlowResultType.CREATE_ENTRY, FlowResultType.ABORT)
 
 
 async def test_import_flow_creates_yaml_entry(hass: HomeAssistant) -> None:
@@ -1068,3 +1111,22 @@ async def test_reconfigure_flow_old_minute_float_options_normalized_to_dict(hass
 )
 def test_duration_selector_accepts_timedelta_or_uses_fallback(value: object, minutes: int) -> None:
     assert _duration_selector_default(value, timedelta(minutes=5)) == {"hours": 0, "minutes": minutes, "seconds": 0}
+
+
+@pytest.mark.parametrize("value", [float("inf"), {"seconds": float("nan")}, {"minutes": "bad"}, 10**400])
+def test_invalid_legacy_duration_can_be_replaced(value: object) -> None:
+    errors: dict[str, str] = {}
+    settings = _flatten_sections({CONF_DAYLIGHT_MIN: value})
+    _validate_daylight_control(settings, errors)
+    assert errors == {CONF_DAYLIGHT_MIN: "daylight_duration_out_of_range"}
+    errors.clear()
+    _validate_daylight_control({CONF_DAYLIGHT_MIN: {"hours": 2}}, errors)
+    assert not errors
+
+
+async def test_confirmation_menu_without_light_selection_aborts() -> None:
+    flow = LightSubentryFlow()
+    flow.flow_id = "confirm-without-selection"
+    flow.handler = ("controller", SUBENTRY_TYPE_LIGHT)
+    result = await flow.async_step_confirm_split()
+    assert result.get("reason") == "auto_split_no_new_members"

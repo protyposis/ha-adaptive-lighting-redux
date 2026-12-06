@@ -1125,7 +1125,7 @@ async def test_horizon_cache_marks_unavailable_on_request_error(monkeypatch: pyt
     cache = HorizonCache(hass)
 
     key = (48.0, 16.0)
-    assert key not in cache._unavailable
+    assert key not in cache._retry_after
 
     async def _raise(*_a: object, **_kw: object) -> None:
         raise HorizonRequestError("HTTP 400: BAD REQUEST")
@@ -1142,7 +1142,7 @@ async def test_horizon_cache_marks_unavailable_on_request_error(monkeypatch: pyt
     with pytest.raises(HorizonRequestError):
         await cache.async_get_horizon(48.0, 16.0)
 
-    assert key in cache._unavailable
+    assert key in cache._retry_after
 
 
 @pytest.mark.asyncio
@@ -1153,7 +1153,8 @@ async def test_horizon_cache_repeated_unavailable_raises_without_fetch() -> None
     cache = HorizonCache(hass)
 
     key = (48.0, 16.0)
-    cache._unavailable.add(key)
+    interval = timedelta(minutes=15)
+    cache._retry_after[key] = (datetime.now(UTC) + interval, interval)
 
     fetch_called = False
 
@@ -1176,12 +1177,12 @@ def test_horizon_cache_core_config_update_clears_state() -> None:
 
     profile = MagicMock()
     cache._cache[(48.0, 16.0)] = profile
-    cache._unavailable.add((48.0, 16.0))
+    cache._retry_after[(48.0, 16.0)] = (datetime.now(UTC), timedelta(minutes=15))
 
     cache._async_handle_core_config_update(MagicMock())
 
     assert len(cache._cache) == 0
-    assert len(cache._unavailable) == 0
+    assert len(cache._retry_after) == 0
 
 
 @pytest.mark.asyncio

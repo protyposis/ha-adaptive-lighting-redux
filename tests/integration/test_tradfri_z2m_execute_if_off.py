@@ -6,6 +6,7 @@ from typing import cast
 from unittest.mock import patch
 
 import pytest
+from homeassistant.components.http import HomeAssistantHTTP
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import async_fire_mqtt_message
@@ -30,11 +31,11 @@ pytestmark = pytest.mark.asyncio
 
 
 @pytest.fixture(autouse=True)
-def no_mqtt_misc_timer() -> Generator[None]:
-    """Prevent the MQTT misc periodic timer — we only need discovered entities, not a live connection."""
-    with patch(
-        "homeassistant.components.mqtt.client.MQTT._async_start_misc_periodic",
-        lambda self: None,
+def mqtt_discovery_without_network_servers() -> Generator[None]:
+    """Run real MQTT light discovery without starting HTTP or MQTT network work."""
+    with (
+        patch.object(HomeAssistantHTTP, "async_initialize"),
+        patch("homeassistant.components.mqtt.client.MQTT._async_start_misc_periodic", lambda self: None),
     ):
         yield
 

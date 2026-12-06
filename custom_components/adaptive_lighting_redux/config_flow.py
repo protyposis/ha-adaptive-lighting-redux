@@ -10,10 +10,11 @@ A light entity can only belong to ONE controller (enforced by checking all exist
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+import math
+from collections.abc import Iterable, Mapping
 from datetime import timedelta
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 import probatio
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
@@ -36,6 +37,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import ensure_unique_string
 
 from .const import (
     CONF_ADAPT_MODE,
@@ -502,11 +504,26 @@ def _is_group_entity(hass: HomeAssistant, entity_id: str) -> bool:
     return is_light_group(hass, entity_id)
 
 
+def _controller_name_in_use(hass: HomeAssistant, name: str, *, exclude: ConfigEntry | None = None) -> bool:
+    return any(
+        entry is not exclude and entry.title == name and entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED
+        for entry in hass.config_entries.async_entries(DOMAIN, include_ignore=False)
+    )
+
+
 class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
     """Config flow for creating a new Adaptive Lighting controller."""
 
     VERSION = 1
     MINOR_VERSION = 3
+
+    async def _async_set_new_controller_id(self, name: str) -> None:
+        unique_id = f"al_controller_{name}"
+        # A renamed controller keeps its ID, so the former name may need a new ID.
+        used_ids = self._async_current_ids()
+        if unique_id in used_ids:
+            unique_id = ensure_unique_string(f"al_controller_id:{name}", (uid for uid in used_ids if uid is not None))
+        await self.async_set_unique_id(unique_id)
 
     async def async_step_integration_discovery(self, discovery_info: dict[str, object]) -> ConfigFlowResult:
         light_id = discovery_info.get("entity_registry_id")
@@ -554,18 +571,19 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"name": title},
         )
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+    async def async_step_user(self, user_input: Mapping[str, object] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
 
         if user_input is not None:
             flat = _flatten_sections(user_input)
-            name = flat.get(CONF_CONTROLLER_NAME, "").strip()
+            name = cast("str", flat.get(CONF_CONTROLLER_NAME, "")).strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
             _validate_daylight_control(flat, errors)
             if not errors:
-                await self.async_set_unique_id(f"al_controller_{name}")
-                self._abort_if_unique_id_configured()
+                if _controller_name_in_use(self.hass, name):
+                    return self.async_abort(reason="already_configured")
+                await self._async_set_new_controller_id(name)
                 return self.async_create_entry(
                     title=name,
                     data={CONF_CONTROLLER_NAME: name},
@@ -586,19 +604,29 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
+    async def async_step_import(self, import_data: Mapping[str, object]) -> ConfigFlowResult:
         if import_data.get("entry_type") == ENTRY_TYPE_SIMULATED:
             await self.async_set_unique_id(ENTRY_TYPE_SIMULATED)
             self._abort_if_unique_id_configured()
             return self.async_create_entry(title="Simulated Lights", data=import_data)
-        name = import_data[CONF_CONTROLLER_NAME]
+        name = cast("str", import_data[CONF_CONTROLLER_NAME])
         data = {CONF_CONTROLLER_NAME: name, CONF_LIGHTS: import_data.get(CONF_LIGHTS, [])}
         options = {
             k: v for k, v in import_data.items() if k not in {CONF_CONTROLLER_NAME, CONF_LIGHTS} and v is not None
         }
-        entry = await self.async_set_unique_id(f"al_controller_{name}")
+        entry = next(
+            (
+                entry
+                for entry in self._async_current_entries(include_ignore=False)
+                if entry.source == SOURCE_IMPORT
+                and entry.data.get(CONF_CONTROLLER_NAME) == name
+                and entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED
+            ),
+            None,
+        )
         if entry is not None:
-            if entry.source == SOURCE_IMPORT and (entry.data != data or entry.options != options):
+            await self.async_set_unique_id(entry.unique_id)
+            if entry.data != data or entry.options != options:
                 # Unload before updating so the old controller's update listener cannot start work during reload.
                 reload = entry.state in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY) and (
                     await self.hass.config_entries.async_unload(entry.entry_id)
@@ -607,6 +635,9 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
                 if reload:
                     self.hass.config_entries.async_schedule_reload(entry.entry_id)
             return self.async_abort(reason="already_configured")
+        if _controller_name_in_use(self.hass, name):
+            return self.async_abort(reason="already_configured")
+        await self._async_set_new_controller_id(name)
         return self.async_create_entry(
             title=name,
             data=data,
@@ -626,25 +657,27 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_supports_options_flow(cls, config_entry: AdaptiveLightingConfigEntry) -> bool:
         return config_entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED
 
-    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+    async def async_step_reconfigure(self, user_input: Mapping[str, object] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
 
         if user_input is not None:
             flat = _flatten_sections(user_input)
-            name = flat.get(CONF_CONTROLLER_NAME, "").strip()
+            name = cast("str", flat.get(CONF_CONTROLLER_NAME, "")).strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
+            elif name != entry.title and _controller_name_in_use(self.hass, name, exclude=entry):
+                errors[CONF_CONTROLLER_NAME] = "name_in_use"
             _validate_daylight_control(flat, errors)
             if not errors:
-                if name != self._get_reconfigure_entry().title:
-                    self.hass.config_entries.async_update_entry(self._get_reconfigure_entry(), title=name)
                 return self.async_update_reload_and_abort(
-                    self._get_reconfigure_entry(),
+                    entry,
+                    title=name,
                     options=_options_from_input(flat),
                 )
 
-        current = dict(self._get_reconfigure_entry().options)
-        current.setdefault(CONF_CONTROLLER_NAME, self._get_reconfigure_entry().title)
+        current = dict(entry.options)
+        current.setdefault(CONF_CONTROLLER_NAME, entry.title)
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_controller_schema(current),
@@ -668,14 +701,18 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
 class AdaptiveLightingOptionsFlow(OptionsFlow):
     """Options flow for editing an existing Adaptive Lighting controller."""
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+    async def async_step_init(self, user_input: Mapping[str, object] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
 
         if user_input is not None:
             flat = _flatten_sections(user_input)
-            name = flat.get(CONF_CONTROLLER_NAME, "").strip()
+            name = cast("str", flat.get(CONF_CONTROLLER_NAME, "")).strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
+            elif name != self.config_entry.title and _controller_name_in_use(
+                self.hass, name, exclude=self.config_entry
+            ):
+                errors[CONF_CONTROLLER_NAME] = "name_in_use"
             _validate_daylight_control(flat, errors)
             if not errors:
                 if name != self.config_entry.title:
@@ -697,7 +734,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
     _split_source_label: str | None = None
     _split_members_to_add: list[str] = []
     _split_members_skipped: list[str] = []
-    _split_user_input: dict[str, Any] = {}
+    _split_user_input: dict[str, object] = {}
     _split_skipped_owners: dict[str, str] = {}
 
     async def _get_common_strings(self) -> dict[str, str]:
@@ -706,13 +743,13 @@ class LightSubentryFlow(ConfigSubentryFlow):
         prefix = f"component.{DOMAIN}.common."
         return {key.removeprefix(prefix): value for key, value in translations.items() if key.startswith(prefix)}
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+    async def async_step_user(self, user_input: Mapping[str, object] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
 
         if user_input is not None:
             flat = _flatten_sections(user_input)
             raw = flat.get(CONF_LIGHT_ENTITY_ID, [])
-            picked: list[str] = [raw] if isinstance(raw, str) else list(raw)
+            picked = [raw] if isinstance(raw, str) else list(cast("Iterable[str]", raw))
             if not picked:
                 errors[CONF_LIGHT_ENTITY_ID] = "no_lights_selected"
             else:
@@ -765,13 +802,13 @@ class LightSubentryFlow(ConfigSubentryFlow):
             errors=errors,
         )
 
-    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+    async def async_step_reconfigure(self, user_input: Mapping[str, object] | None = None) -> SubentryFlowResult:
         """Reconfigure (edit) an existing light subentry."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
             flat = _flatten_sections(user_input)
-            entity_id = flat.get(CONF_LIGHT_ENTITY_ID, "")
+            entity_id = cast("str", flat.get(CONF_LIGHT_ENTITY_ID, ""))
             attached = _get_all_attached_light_ids(self.hass, self._get_reconfigure_subentry().subentry_id)
             if _is_group_entity(self.hass, entity_id):
                 errors[CONF_LIGHT_ENTITY_ID] = "light_is_group"
@@ -827,13 +864,15 @@ class LightSubentryFlow(ConfigSubentryFlow):
             description_placeholders=placeholders,
         )
 
-    async def async_step_confirm_split(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+    async def async_step_confirm_split(self, user_input: Mapping[str, object] | None = None) -> SubentryFlowResult:
         return await self._async_show_confirm_menu("confirm_split")
 
-    async def async_step_confirm_split_no_group(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+    async def async_step_confirm_split_no_group(
+        self, user_input: Mapping[str, object] | None = None
+    ) -> SubentryFlowResult:
         return await self._async_show_confirm_menu("confirm_split_no_group")
 
-    async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+    async def async_step_confirm(self, user_input: Mapping[str, object] | None = None) -> SubentryFlowResult:
         source_label = self._split_source_label
         attached = _get_all_attached_light_ids(self.hass)
         members_to_add = [member for member in self._split_members_to_add if member not in attached]
@@ -857,7 +896,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
             },
         )
 
-    async def async_step_abort(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+    async def async_step_abort(self, user_input: Mapping[str, object] | None = None) -> SubentryFlowResult:
         return self.async_abort(reason="split_aborted")
 
 
@@ -875,8 +914,8 @@ _SECTION_KEYS = {
 }
 
 
-def _flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
-    flat: dict[str, Any] = {}
+def _flatten_sections(user_input: Mapping[str, object]) -> dict[str, object]:
+    flat: dict[str, object] = {}
     for key, value in user_input.items():
         if key in _SECTION_KEYS and isinstance(value, dict):
             flat.update(value)
@@ -902,42 +941,9 @@ _DAYLIGHT_CONTROL_MAX_SECONDS: dict[str, int] = {
 
 
 def _duration_selector_default(value: object, fallback: timedelta) -> dict[str, int]:
-    """Normalize a stored duration value to a DurationSelector-compatible dict.
-
-    Handles three legacy/current shapes:
-    - dict with hours/minutes/seconds keys (from DurationSelector) — returned as-is
-      with values coerced to int.
-    - int/float — treated as minutes (old storage format before DurationSelector).
-    - timedelta — converted to hours/minutes/seconds.
-    Falls back to ``fallback`` timedelta on any parse error.
-    """
-    if isinstance(value, dict):
-        try:
-            return {
-                "hours": int(float(value.get("hours", 0) or 0)),
-                "minutes": int(float(value.get("minutes", 0) or 0)),
-                "seconds": int(float(value.get("seconds", 0) or 0)),
-            }
-        except TypeError, ValueError:
-            pass
-    elif isinstance(value, int | float):
-        try:
-            total_seconds = int(float(value) * 60)
-            return {
-                "hours": total_seconds // 3600,
-                "minutes": (total_seconds % 3600) // 60,
-                "seconds": total_seconds % 60,
-            }
-        except TypeError, ValueError:
-            pass
-    elif isinstance(value, timedelta):
-        total_seconds = int(value.total_seconds())
-        return {
-            "hours": total_seconds // 3600,
-            "minutes": (total_seconds % 3600) // 60,
-            "seconds": total_seconds % 60,
-        }
-    total_seconds = int(fallback.total_seconds())
+    """Normalize stored and legacy duration values for the selector."""
+    seconds = value.total_seconds() if isinstance(value, timedelta) else _duration_dict_to_seconds(value)
+    total_seconds = int(seconds if seconds is not None else fallback.total_seconds())
     return {
         "hours": total_seconds // 3600,
         "minutes": (total_seconds % 3600) // 60,
@@ -946,26 +952,28 @@ def _duration_selector_default(value: object, fallback: timedelta) -> dict[str, 
 
 
 def _duration_dict_to_seconds(value: object) -> float | None:
-    if isinstance(value, dict):
-        try:
-            return (
+    try:
+        if isinstance(value, dict):
+            seconds = (
                 float(value.get("hours", 0) or 0) * 3600
                 + float(value.get("minutes", 0) or 0) * 60
                 + float(value.get("seconds", 0) or 0)
             )
-        except TypeError, ValueError:
+        elif isinstance(value, int | float):
+            seconds = float(value) * 60
+        else:
             return None
-    if isinstance(value, int | float):
-        return float(value) * 60
-    return None
+    except TypeError, ValueError, OverflowError:
+        return None
+    return seconds if math.isfinite(seconds) else None
 
 
 def _validate_daylight_control(flat: dict[str, object], errors: dict[str, str]) -> None:
     for key, limit in _DAYLIGHT_CONTROL_MAX_SECONDS.items():
-        secs = _duration_dict_to_seconds(flat.get(key))
-        if secs is None:
+        if (value := flat.get(key)) is None:
             continue
-        if secs < 0 or secs > limit:
+        secs = _duration_dict_to_seconds(value)
+        if secs is None or not 0 <= secs <= limit:
             errors[key] = "daylight_duration_out_of_range"
 
     for min_key, max_key in _DAYLIGHT_CONTROL_PAIRS:
@@ -980,6 +988,6 @@ def _validate_daylight_control(flat: dict[str, object], errors: dict[str, str]) 
             errors[max_key] = "daylight_min_exceeds_max"
 
 
-def _options_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
+def _options_from_input(user_input: Mapping[str, object]) -> dict[str, object]:
     skip = {CONF_CONTROLLER_NAME}
     return {k: v for k, v in user_input.items() if k not in skip and v is not None}

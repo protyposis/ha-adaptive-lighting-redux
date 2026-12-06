@@ -25,7 +25,6 @@ from custom_components.adaptive_lighting_redux.services import (
     _get_controllers,
     async_add_controller,
     async_register_services,
-    async_unload_services,
 )
 
 
@@ -218,25 +217,6 @@ def test_async_remove_controller_noop_for_unknown_controller() -> None:
     c1 = make_controller("entry-1", [])
     empty = _async_remove_controller(hass, c1)
     assert empty is True
-
-
-@pytest.mark.asyncio
-async def test_async_unload_services_removes_set_manual_control() -> None:
-    hass = make_hass()
-    await async_register_services(hass)
-
-    assert hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
-
-    await async_unload_services(hass)
-
-    assert not hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
-
-
-@pytest.mark.asyncio
-async def test_async_unload_services_is_idempotent() -> None:
-    hass = make_hass()
-    await async_unload_services(hass)
-    await async_unload_services(hass)
 
 
 def test_get_controllers_returns_empty_when_none_registered() -> None:

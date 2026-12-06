@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.config_entries import ConfigSubentry
@@ -130,13 +130,13 @@ class ControllerSwitch(RestoreEntity, SwitchEntity):
     def is_on(self) -> bool:
         return is_controller_enabled(self._hass, self._entry_id)
 
-    async def async_turn_on(self, **kwargs: Any) -> None:
+    async def async_turn_on(self, **kwargs: object) -> None:
         controllers = _enabled_states(self._hass, _CONTROLLER_ENABLED_KEY)
         controllers[self._entry_id] = True
         self.async_write_ha_state()
         self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
-    async def async_turn_off(self, **kwargs: Any) -> None:
+    async def async_turn_off(self, **kwargs: object) -> None:
         controllers = _enabled_states(self._hass, _CONTROLLER_ENABLED_KEY)
         controllers[self._entry_id] = False
         self.async_write_ha_state()
@@ -172,19 +172,19 @@ class LightSwitch(RestoreEntity, SwitchEntity):
         lights = _enabled_states(self._hass, _LIGHT_ENABLED_KEY)
         lights[self._subentry_id] = enabled
         self.async_write_ha_state()
-        bind_to_light_device(self._hass, self.entity_id, self._light_entity_id)
+        self.async_on_remove(bind_to_light_device(self._hass, self.entity_id, self._light_entity_id))
 
     @property
     def is_on(self) -> bool:
         return is_light_enabled(self._hass, self._subentry_id)
 
-    async def async_turn_on(self, **kwargs: Any) -> None:
+    async def async_turn_on(self, **kwargs: object) -> None:
         lights = _enabled_states(self._hass, _LIGHT_ENABLED_KEY)
         lights[self._subentry_id] = True
         self.async_write_ha_state()
         self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
-    async def async_turn_off(self, **kwargs: Any) -> None:
+    async def async_turn_off(self, **kwargs: object) -> None:
         lights = _enabled_states(self._hass, _LIGHT_ENABLED_KEY)
         lights[self._subentry_id] = False
         self.async_write_ha_state()
@@ -217,10 +217,10 @@ class SleepModeSwitch(SwitchEntity):
             if light is not None
         )
 
-    async def async_turn_on(self, **kwargs: Any) -> None:
+    async def async_turn_on(self, **kwargs: object) -> None:
         for entity_id in self._controller.managed_entity_ids:
             await self._controller.set_sleep_mode(entity_id, True)
 
-    async def async_turn_off(self, **kwargs: Any) -> None:
+    async def async_turn_off(self, **kwargs: object) -> None:
         for entity_id in self._controller.managed_entity_ids:
             await self._controller.set_sleep_mode(entity_id, False)

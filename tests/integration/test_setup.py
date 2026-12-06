@@ -164,6 +164,24 @@ async def test_subentry_structure(hass: HomeAssistant, controller_entry_with_lig
     assert subentries[0].subentry_type == SUBENTRY_TYPE_CONTROLLER
 
 
+async def test_deferred_light_callbacks_do_not_run_after_unload(
+    hass: HomeAssistant, controller_entry_with_light: MockConfigEntry
+) -> None:
+    entry = controller_entry_with_light
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    with (
+        patch("custom_components.adaptive_lighting_redux._friendly_title") as title,
+        patch("custom_components.adaptive_lighting_redux.device_helpers._try_bind") as bind,
+    ):
+        hass.states.async_set("light.test", "off", {"friendly_name": "Late light"})
+        await hass.async_block_till_done()
+    title.assert_not_called()
+    bind.assert_not_called()
+
+
 async def test_yaml_setup_reconciles_light_subentries(
     hass: HomeAssistant, controller_entry_with_light: MockConfigEntry
 ) -> None:

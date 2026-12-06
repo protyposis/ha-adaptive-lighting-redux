@@ -19,6 +19,8 @@ Toggles sleep mode for every attached light at once.
 
 Two additional sensors are created for every controller. They are disabled by default and must be enabled individually in Home Assistant if you want to see them.
 
+Both sensors become unavailable when the controller suspends adaptation because it cannot calculate solar geometry. They report fresh values after it resumes.
+
 | Sensor | Unit | What it shows |
 |---|---|---|
 | **Adaptation brightness** | `%` | The shared brightness percentage the controller computed for the current moment, before per-light overrides and sleep mode are applied. |

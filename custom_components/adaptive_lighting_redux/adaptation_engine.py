@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
 
 from .capability_checker import CM_COLOR_TEMP, CM_RGBWW, LightCapabilities
 from .const import AdaptMode
@@ -31,7 +30,7 @@ class AdaptationDecision:
     """
 
     entity_id: str
-    service_data: dict[str, Any]
+    service_data: dict[str, object]
 
     @property
     def has_changes(self) -> bool:
@@ -83,7 +82,7 @@ class AdaptationEngine:
         ideal Kelvin is computed and BEFORE color attrs are derived. Used by
         room color normalization to keep sibling lights at a shared Kelvin.
         """
-        service_data: dict[str, Any] = {}
+        service_data: dict[str, object] = {}
 
         if sleep_mode:
             brightness_pct = sleep_brightness_pct
@@ -121,7 +120,7 @@ class AdaptationEngine:
         Sleep toggle always adapts everything regardless of manual state.
         ``kelvin_clamp`` is applied after the ideal kelvin is selected.
         """
-        service_data: dict[str, Any] = {}
+        service_data: dict[str, object] = {}
 
         if sleep_mode:
             bpct = sleep_brightness_pct
@@ -145,7 +144,7 @@ def color_attrs_for_kelvin(
     capabilities: LightCapabilities,
     kelvin: int,
     kelvin_to_rgb: KelvinToRgb,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """
     Pick the right service-data key(s) to express ``kelvin`` for this light.
 

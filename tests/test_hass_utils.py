@@ -1,6 +1,6 @@
 # _FakeHass and the _Call Protocol intentionally diverge from HomeAssistant and
-# ServiceCall: this file exercises the interceptor wrapper against the private
-# hass.services._services dict shape, deliberately bypassing the real HA service
+# ServiceCall: this file exercises the interceptor wrapper against a minimal
+# service registry, deliberately bypassing the real HA service
 # registry. Migrating to the real `hass` fixture would defeat the purpose of the
 # test. See AGENTS.md.
 from __future__ import annotations
@@ -8,6 +8,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Protocol
+
+from homeassistant.core import SupportsResponse
 
 from custom_components.adaptive_lighting_redux.hass_utils import (
     INTERCEPT_PASS,
@@ -24,11 +26,15 @@ class _ServiceEntry:
     def __init__(self, target: Callable[[_Call], None]) -> None:
         self.job = SimpleNamespace(target=target)
         self.schema: object | None = None
+        self.supports_response = SupportsResponse.NONE
 
 
 class _FakeServices:
     def __init__(self, original_target: Callable[[_Call], None]) -> None:
         self._services = {"light": {"turn_on": _ServiceEntry(original_target)}}
+
+    def async_services_for_domain(self, domain: str) -> dict[str, _ServiceEntry]:
+        return self._services.get(domain, {}).copy()
 
     def async_register(
         self,
@@ -36,9 +42,11 @@ class _FakeServices:
         service: str,
         target: Callable[[_Call], None],
         schema: object | None,
+        supports_response: SupportsResponse,
     ) -> None:
         self._services.setdefault(domain, {})[service] = _ServiceEntry(target)
         self._services[domain][service].schema = schema
+        self._services[domain][service].supports_response = supports_response
 
 
 class _FakeHass:

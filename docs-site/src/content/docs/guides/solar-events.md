@@ -54,7 +54,7 @@ Subsequent restarts read from the disk cache and do **not** make outbound reques
 
 ### Failure handling
 
-If the PVGIS request fails (no internet, service down, location unsupported) **visible sunrise/sunset are simply unavailable**. Picking either as your anchor in that situation falls back to the plain geometric sunrise/sunset — your lights still adapt against the geometric event. The diagnostics dump reports whether a readable profile is cached ([Debugging](../debugging/)).
+If the PVGIS request fails (no internet, service down, location unsupported), visible sunrise and sunset fall back to their geometric equivalents. While a visible anchor is configured, the first retry is after 15 minutes. The delay doubles after each failure, up to 6 hours, and resets when a terrain profile is available. The Home Assistant log shows when the first retry is due; enable debug logging to see later retry times. The diagnostics dump reports whether a readable profile is cached ([Debugging](../debugging/)).
 
 ## Polar conditions
 

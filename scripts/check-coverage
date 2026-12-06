@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Check Home Assistant's line-coverage targets for each integration module."""
+
+from pathlib import Path
+
+from coverage import Coverage
+
+coverage = Coverage()
+coverage.load()
+failed = []
+for file in sorted(Path("custom_components/adaptive_lighting_redux").rglob("*.py")):
+    _, statements, _, missing, _ = coverage.analysis2(str(file))
+    if not statements:
+        continue
+    percent = 100 * (len(statements) - len(missing)) / len(statements)
+    if percent <= 95 or (file.name == "config_flow.py" and missing):
+        failed.append(f"{file}: {percent:.2f}%, missing lines {missing}")
+
+for failure in failed:
+    print(failure)
+raise SystemExit(bool(failed))

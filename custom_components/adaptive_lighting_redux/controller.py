@@ -7,7 +7,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal, Never
 from zoneinfo import ZoneInfo
 
 from astral.sun import dawn as astral_dawn
@@ -132,7 +132,7 @@ from .light_adapter import LightAdapter
 from .light_workarounds import resolve_workaround_type
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
-from .services import _async_remove_controller, async_add_controller, async_unload_services
+from .services import _async_remove_controller, async_add_controller
 from .sun_events import SunEventId
 from .sun_tracker import AdaptiveValues, CurveConfig, LightClamp, SolarEvents, SunTracker, clamp_adaptive_values
 from .switch import is_adaptation_enabled, is_controller_enabled
@@ -232,8 +232,9 @@ class Controller:
         self._entity_ids_list: list[str] | None = None
 
         self._schedule_override: ScheduleOverride = ScheduleOverride(wake_time=None, sleep_time=None)
+        self._schedule_lock = asyncio.Lock()
         self._schedule_timer_unsubs: list[_Unsub] = []
-        self._override_store: Store[dict[str, Any]] = Store(
+        self._override_store: Store[dict[str, str | bool | None]] = Store(
             hass,
             _SCHEDULE_OVERRIDE_STORAGE_VERSION,
             _SCHEDULE_OVERRIDE_STORAGE_KEY_FMT.format(entry_id=entry.entry_id),
@@ -283,6 +284,8 @@ class Controller:
             timedelta(seconds=interval_seconds),
         )
         self.dispatcher.dispatch(ControllerSuspensionChanged(entity_id=self.entry.entry_id, suspended=False))
+        if self._adaptation_sensors_enabled:
+            await self._async_seed_adaptive_values()
         on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
         if on_entity_ids:
             await self.async_refresh(on_entity_ids, transition_override=0)
@@ -447,7 +450,6 @@ class Controller:
         self.dispatcher.clear()
 
         if _async_remove_controller(self.hass, self):
-            await async_unload_services(self.hass)
             teardown_horizon_cache(self.hass)
 
     async def async_refresh(
@@ -623,26 +625,23 @@ class Controller:
         auto_sleep_mode: bool | None = None,
         permanent: bool = False,
     ) -> None:
-        if permanent:
-            await self._async_set_schedule_permanent(
-                wake_time=wake_time,
-                sleep_time=sleep_time,
-                auto_sleep_mode=auto_sleep_mode,
-            )
-            return
+        async with self._schedule_lock:
+            if permanent:
+                await self._async_set_schedule_permanent(
+                    wake_time=wake_time,
+                    sleep_time=sleep_time,
+                    auto_sleep_mode=auto_sleep_mode,
+                )
+                return
 
-        new_wake = _resolve_clearable(wake_time, self._schedule_override.wake_time)
-        new_sleep = _resolve_clearable(sleep_time, self._schedule_override.sleep_time)
-        new_auto = self._schedule_override.auto_sleep_mode if auto_sleep_mode is None else auto_sleep_mode
+            current = self._schedule_override
+            new_wake = _resolve_clearable(wake_time, current.wake_time)
+            new_sleep = _resolve_clearable(sleep_time, current.sleep_time)
+            new_auto = current.auto_sleep_mode if auto_sleep_mode is None else auto_sleep_mode
 
-        await self._async_update_schedule_override(
-            replace(
-                self._schedule_override,
-                wake_time=new_wake,
-                sleep_time=new_sleep,
-                auto_sleep_mode=new_auto,
+            await self._async_update_schedule_override(
+                replace(current, wake_time=new_wake, sleep_time=new_sleep, auto_sleep_mode=new_auto)
             )
-        )
 
     async def _async_set_schedule_permanent(
         self,
@@ -652,7 +651,7 @@ class Controller:
         auto_sleep_mode: bool | None,
     ) -> None:
         """Write schedule values into entry.options. Clear matching overrides so the new permanent values take effect immediately."""
-        new_options: dict[str, Any] = dict(self.entry.options)
+        new_options: dict[str, object] = dict(self.entry.options)
 
         if wake_time is not _UNSET:
             if wake_time is None:
@@ -686,8 +685,8 @@ class Controller:
     async def _async_update_schedule_override(self, new_override: ScheduleOverride, *, arm_timers: bool = True) -> None:
         if new_override == self._schedule_override:
             return
+        await self._async_save_schedule_override(new_override)
         self._schedule_override = new_override
-        await self._async_save_schedule_override()
         self.dispatcher.publish_schedule_override_changed(ScheduleOverrideChanged(entity_id=self.entry_id))
         if arm_timers:
             self._arm_schedule_timers()
@@ -712,14 +711,26 @@ class Controller:
         except ValueError:
             _LOGGER.exception("Invalid schedule override payload for %s; ignoring", self.entry_id)
 
-    async def _async_save_schedule_override(self) -> None:
-        override = self._schedule_override
-        payload: dict[str, Any] = {
+    async def _async_save_schedule_override(self, override: ScheduleOverride) -> None:
+        payload: dict[str, str | bool | None] = {
             "wake_time": override.wake_time.isoformat() if override.wake_time is not None else None,
             "sleep_time": override.sleep_time.isoformat() if override.sleep_time is not None else None,
             "auto_sleep_mode": override.auto_sleep_mode,
         }
         await self._override_store.async_save(payload)
+
+    async def _async_clear_schedule_boundary(self, expected: ScheduleOverride, *, morning: bool) -> None:
+        async with self._schedule_lock:
+            current = self._schedule_override
+            if morning:
+                if (current.wake_time, current.auto_sleep_mode) != (expected.wake_time, expected.auto_sleep_mode):
+                    return
+                updated = replace(current, wake_time=None, auto_sleep_mode=False)
+            else:
+                if current.sleep_time != expected.sleep_time:
+                    return
+                updated = replace(current, sleep_time=None)
+            await self._async_update_schedule_override(updated)
 
     def _arm_schedule_timers(self) -> None:
         for unsub in self._schedule_timer_unsubs:
@@ -749,9 +760,7 @@ class Controller:
                         self.hass.async_create_task(self.set_sleep_mode(eid, False))
                 current = self._schedule_override
                 if current.wake_time is not None or current.auto_sleep_mode:
-                    self.hass.async_create_task(
-                        self._async_update_schedule_override(replace(current, wake_time=None, auto_sleep_mode=False))
-                    )
+                    self.hass.async_create_task(self._async_clear_schedule_boundary(override, morning=True))
 
             self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_morning_start, morning_start))
 
@@ -762,9 +771,7 @@ class Controller:
 
             @callback
             def _on_sleep_clear(_now: datetime) -> None:
-                self.hass.async_create_task(
-                    self._async_update_schedule_override(replace(self._schedule_override, sleep_time=None))
-                )
+                self.hass.async_create_task(self._async_clear_schedule_boundary(override, morning=False))
 
             self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_sleep_clear, evening_start))
 
@@ -820,17 +827,17 @@ class Controller:
         return self._tz_cache
 
     @callback
-    def _on_core_config_update(self, _event: Event[Mapping[str, Any]]) -> None:
+    def _on_core_config_update(self, _event: Event[Mapping[str, object]]) -> None:
         self._tz_cache = None
         self.hass.async_create_task(self._async_refresh_solar_events())
         self.hass.async_create_task(self._async_try_resume())
 
     @callback
-    def _on_hass_started(self, _event: Event[Mapping[str, Any]]) -> None:
+    def _on_hass_started(self, _event: Event[Mapping[str, Never]]) -> None:
         self.hass.async_create_task(self._async_try_resume())
 
     @callback
-    def _on_hass_stopped(self, _event: Event[Mapping[str, Any]]) -> None:
+    def _on_hass_stopped(self, _event: Event[Mapping[str, Never]]) -> None:
         self._cancel_timers()
 
     def _cancel_timers(self) -> None:
@@ -889,9 +896,13 @@ class Controller:
         raw_dusk = await self._astral_utc(lambda: astral_dusk(observer, today, depression=6, tzinfo=tzinfo))
 
         visible_sunrise = visible_sunset = None
+        retry_horizon_at = None
         visible_events = (SunEventId.VISIBLE_SUNRISE, SunEventId.VISIBLE_SUNSET)
         if sunrise_event in visible_events or sunset_event in visible_events:
-            visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
+            try:
+                visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
+            except HorizonError:
+                retry_horizon_at = get_horizon_cache(self.hass).retry_at(observer.latitude, observer.longitude)
 
         resolved_sunrise = await self.hass.async_add_executor_job(
             lambda: resolve_anchor(
@@ -937,7 +948,7 @@ class Controller:
             self._daylight_window_real = None
             self._daylight_window_user = None
             self._solar_events = None
-            self._schedule_next_midnight_refresh()
+            self._schedule_next_midnight_refresh(retry_horizon_at=retry_horizon_at)
             return
         try:
             daylight_window_user = synthesize_daylight_window(
@@ -980,10 +991,10 @@ class Controller:
                 evening_ramp_end=raw_dusk,
             )
 
-        self._schedule_next_midnight_refresh()
+        self._schedule_next_midnight_refresh(retry_horizon_at=retry_horizon_at)
 
-    def _schedule_next_midnight_refresh(self) -> None:
-        """Schedule the next solar-events refresh when the configured local date changes."""
+    def _schedule_next_midnight_refresh(self, *, retry_horizon_at: datetime | None = None) -> None:
+        """Refresh at local midnight or sooner while waiting for PVGIS."""
         if self._midnight_unsub is not None:
             self._midnight_unsub()
             self._midnight_unsub = None
@@ -993,6 +1004,8 @@ class Controller:
         next_day = now_local.date() + timedelta(days=1)
         target_local = datetime.combine(next_day, time.min, tzinfo=tzinfo)
         target_time = dt_util.as_utc(target_local)
+        if retry_horizon_at is not None:
+            target_time = min(target_time, retry_horizon_at)
 
         self._midnight_unsub = async_track_point_in_time(self.hass, self._async_midnight_refresh, target_time)
 
@@ -1039,29 +1052,25 @@ class Controller:
         )
 
     async def _async_get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
-        try:
-            observer = get_solar_observer(self.hass)
-            latitude = float(observer.latitude)
-            longitude = float(observer.longitude)
-            timezone_name = str(self.hass.config.time_zone)
-            horizon = await get_horizon_cache(self.hass).async_get_horizon(latitude, longitude)
-            visible = await self.hass.async_add_executor_job(
-                lambda: visible_sun_events_from_horizon(
-                    latitude=latitude,
-                    longitude=longitude,
-                    day=day,
-                    timezone_name=timezone_name,
-                    horizon=horizon,
-                    step_seconds=60,
-                )
+        observer = get_solar_observer(self.hass)
+        latitude = float(observer.latitude)
+        longitude = float(observer.longitude)
+        timezone_name = str(self.hass.config.time_zone)
+        horizon = await get_horizon_cache(self.hass).async_get_horizon(latitude, longitude)
+        visible = await self.hass.async_add_executor_job(
+            lambda: visible_sun_events_from_horizon(
+                latitude=latitude,
+                longitude=longitude,
+                day=day,
+                timezone_name=timezone_name,
+                horizon=horizon,
+                step_seconds=60,
             )
-            return (
-                dt_util.as_utc(visible.sunrise.visible_time) if visible.sunrise.visible_time is not None else None,
-                dt_util.as_utc(visible.sunset.visible_time) if visible.sunset.visible_time is not None else None,
-            )
-        except HorizonError as exc:
-            _LOGGER.debug("Visible sunrise/sunset unavailable for %s: %s", self.entry_id, exc)
-            return None, None
+        )
+        return (
+            dt_util.as_utc(visible.sunrise.visible_time) if visible.sunrise.visible_time is not None else None,
+            dt_util.as_utc(visible.sunset.visible_time) if visible.sunset.visible_time is not None else None,
+        )
 
     def get_curve_config(self) -> CurveConfig:
         return self._snapshot_runtime_options().curve_config
@@ -1190,18 +1199,18 @@ class Controller:
         return changed
 
     @callback
-    def _on_adaptation_sensor_registry_updated(self, event: Event[Mapping[str, Any]]) -> None:
+    def _on_adaptation_sensor_registry_updated(self, event: Event[Mapping[str, object]]) -> None:
         if event.data.get("action") != "update":
             return
         entity_id = event.data.get("entity_id")
-        if entity_id is None:
+        if not isinstance(entity_id, str):
             return
         registry = er.async_get(self.hass)
         reg_entry = registry.async_get(entity_id)
         if reg_entry is None or reg_entry.unique_id not in self._adaptation_sensor_unique_ids:
             return
-        changes = event.data.get("changes") or {}
-        if "disabled_by" not in changes:
+        changes = event.data.get("changes")
+        if not isinstance(changes, Mapping) or "disabled_by" not in changes:
             return
         if self._refresh_adaptation_sensors_enabled():
             self._update_timer()
@@ -1239,7 +1248,7 @@ class Controller:
         self._update_timer()
 
     @callback
-    def _on_registry_updated(self, _event: Event[Mapping[str, Any]]) -> None:
+    def _on_registry_updated(self, _event: Event[Mapping[str, object]]) -> None:
         self._invalidate_room_clamp_cache()
 
     def _invalidate_room_clamp_cache(self) -> None:

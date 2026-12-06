@@ -4,15 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from typing import Any
 
 import probatio
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.typing import ConfigType
 
 from .config_flow import _async_add_light_subentry, _friendly_title
@@ -82,7 +80,7 @@ from .const import (
     WorkaroundType,
 )
 from .controller import Controller
-from .device_helpers import get_controller_device
+from .device_helpers import async_on_first_light_state, get_controller_device
 from .discovery import async_register_discovery
 from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
@@ -241,7 +239,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     if isinstance(raw, list):
         controllers = raw
         simulated = False
-        sim_devices: list[dict[str, Any]] = []
+        sim_devices: list[dict[str, object]] = []
     else:
         controllers = raw.get(CONF_LIGHTS, [])
         dev = raw.get("development", {})
@@ -262,7 +260,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == ENTRY_TYPE_SIMULATED
         ]
         if not existing:
-            entry_data: dict[str, Any] = {"entry_type": ENTRY_TYPE_SIMULATED}
+            entry_data: dict[str, object] = {"entry_type": ENTRY_TYPE_SIMULATED}
             if sim_devices:
                 entry_data[CONF_SIMULATED_DEVICES] = sim_devices
             hass.async_create_task(
@@ -276,7 +274,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             for entry in existing:
                 current = entry.data.get(CONF_SIMULATED_DEVICES)
                 if current != sim_devices:
-                    new_data: dict[str, Any] = {k: v for k, v in entry.data.items() if k != CONF_SIMULATED_DEVICES}
+                    new_data: dict[str, object] = {k: v for k, v in entry.data.items() if k != CONF_SIMULATED_DEVICES}
                     if sim_devices:
                         new_data[CONF_SIMULATED_DEVICES] = sim_devices
                     hass.config_entries.async_update_entry(entry, data=new_data)
@@ -298,12 +296,13 @@ def _async_update_subentry_title(
         return
 
     @callback
-    def _on_state_change(_event: Event[EventStateChangedData]) -> None:
-        cancel()
+    def _on_state_change() -> None:
+        if subentry.subentry_id not in entry.subentries or subentry.data.get(CONF_LIGHT_ENTITY_ID) != entity_id:
+            return
         updated_title = _friendly_title(hass, entity_id)
         hass.config_entries.async_update_subentry(entry, subentry, title=updated_title)
 
-    cancel = async_track_state_change_event(hass, [entity_id], _on_state_change)
+    entry.async_on_unload(async_on_first_light_state(hass, entity_id, _on_state_change))
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> bool:
@@ -334,7 +333,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AdaptiveLightingConfigEn
                 if entity_id:
                     _async_update_subentry_title(hass, entry, subentry, entity_id)
 
-        yaml_lights: list[dict[str, Any]] = list(entry.data.get(CONF_LIGHTS, []))
+        yaml_lights: list[dict[str, object]] = list(entry.data.get(CONF_LIGHTS, []))
         if CONF_LIGHTS in entry.data:
             hass.async_create_task(_async_reconcile_yaml_lights(hass, entry, yaml_lights))
 
@@ -393,9 +392,11 @@ async def async_update_listener(hass: HomeAssistant, entry: AdaptiveLightingConf
 async def _async_reconcile_yaml_lights(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    yaml_lights: list[dict[str, Any]],
+    yaml_lights: list[dict[str, object]],
 ) -> None:
-    yaml_by_id = {light[CONF_LIGHT_ENTITY_ID]: light for light in yaml_lights}
+    yaml_by_id = {
+        entity_id: light for light in yaml_lights if isinstance(entity_id := light[CONF_LIGHT_ENTITY_ID], str)
+    }
 
     existing_by_id: dict[str, ConfigSubentry] = {}
     for subentry in entry.subentries.values():

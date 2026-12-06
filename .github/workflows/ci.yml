@@ -46,6 +46,10 @@ jobs:
   checks:
     name: "HA ${{ matrix.ha-label }}"
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      coverage: ${{ steps.coverage.outputs.percent }}
 
     strategy:
       fail-fast: false
@@ -67,6 +71,7 @@ jobs:
       UV_PROJECT_ENVIRONMENT: .venv
       # Keep uv run from replacing the matrix environment with the dev lockfile.
       UV_NO_SYNC: 1
+      TEST_COVERAGE: ${{ matrix.ha-version == 'latest_stable' && '1' || '0' }}
 
     steps:
       - name: Checkout
@@ -116,6 +121,49 @@ jobs:
 
       - name: 6. Integration tests
         run: scripts/test-integration
+
+      - name: 7. Combined line coverage
+        id: coverage
+        if: matrix.ha-version == 'latest_stable'
+        run: |
+          uv run coverage combine
+          uv run coverage report --show-missing --precision=2
+          {
+            echo '## Combined unit and integration line coverage'
+            uv run coverage report --format=markdown --precision=2
+          } >> "$GITHUB_STEP_SUMMARY"
+          uv run python scripts/check-coverage
+          echo "percent=$(uv run coverage report --format=total --precision=2)" >> "$GITHUB_OUTPUT"
+
+  coverage-comment:
+    name: PR coverage report
+    needs: checks
+    if: >-
+      github.server_url == 'https://github.com' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.checks.outputs.coverage != ''
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Publish coverage on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COVERAGE: ${{ needs.checks.outputs.coverage }}
+        run: |
+          marker='<!-- redux-coverage -->'
+          report="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          body=$(printf '%s\n**Combined line coverage: %s%%** · [Per-module report](%s)\n' "$marker" "$COVERAGE" "$report")
+          comments="repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments"
+          comment_id=$(gh api --paginate "$comments" --jq \
+            '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- redux-coverage -->"))) | .id')
+          if [[ -n "$comment_id" ]]; then
+            gh api --silent --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -f body="$body"
+          else
+            gh api --silent --method POST "$comments" -f body="$body"
+          fi
 
   hassfest:
     name: hassfest

@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from datetime import UTC, datetime
 from functools import partial
 from unittest.mock import patch
 
 import pytest
+from freezegun import freeze_time
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.adaptive_lighting_redux import horizon_cache
+from custom_components.adaptive_lighting_redux.const import CONF_SUNRISE_EVENT, DOMAIN
 from custom_components.adaptive_lighting_redux.horizon import HorizonProfile, HorizonRequestError
+from custom_components.adaptive_lighting_redux.sun_events import SunEventId
 
 _LOCATION = (52.0, 4.0)
 _PROFILE = HorizonProfile((0.0, 180.0), (1.0, 2.0))
@@ -52,7 +59,7 @@ async def test_horizon_cache_retries_after_core_config_update(hass: HomeAssistan
     ) as fetch:
         with pytest.raises(HorizonRequestError, match="PVGIS offline"):
             await cache.async_get_horizon(*_LOCATION)
-        with pytest.raises(HorizonRequestError, match="previously marked unavailable"):
+        with pytest.raises(HorizonRequestError, match="temporarily unavailable"):
             await cache.async_get_horizon(*_LOCATION)
         fetch.assert_awaited_once()
 
@@ -60,3 +67,50 @@ async def test_horizon_cache_retries_after_core_config_update(hass: HomeAssistan
         await hass.async_block_till_done()
         assert await cache.async_get_horizon(*_LOCATION) == _PROFILE
         assert fetch.await_count == 2
+
+
+async def test_visible_anchor_recovers_on_scheduled_retry(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_SUNRISE_EVENT: SunEventId.VISIBLE_SUNRISE.value})
+    entry.add_to_hass(hass)
+    caplog.set_level(logging.DEBUG, logger=horizon_cache.__name__)
+    with (
+        freeze_time("2026-06-01 12:00:00") as freezer,
+        patch.object(
+            horizon_cache,
+            "async_fetch_pvgis_horizon",
+            side_effect=[HorizonRequestError("offline"), HorizonRequestError("still offline"), _PROFILE],
+        ) as fetch,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        assert fetch.await_count == 1
+        interval = horizon_cache.HORIZON_RETRY_INTERVAL
+        now = datetime.now(UTC) + interval
+        assert (
+            horizon_cache.__name__,
+            logging.INFO,
+            f"PVGIS horizon data is unavailable; using solar fallbacks. Next retry at "
+            f"{dt_util.as_local(now).isoformat(timespec='seconds')}",
+        ) in caplog.record_tuples
+        freezer.move_to(now)
+        async_fire_time_changed(hass, now)
+        await hass.async_block_till_done()
+        assert fetch.await_count == 2
+        assert (
+            horizon_cache.__name__,
+            logging.DEBUG,
+            f"PVGIS horizon retry failed. Next retry at {dt_util.as_local(now + interval * 2).isoformat(timespec='seconds')}",
+        ) in caplog.record_tuples
+
+        freezer.move_to(now + interval)
+        async_fire_time_changed(hass, now + interval)
+        await hass.async_block_till_done()
+        assert fetch.await_count == 2
+
+        freezer.move_to(now + interval * 2)
+        async_fire_time_changed(hass, now + interval * 2)
+        await hass.async_block_till_done()
+        assert fetch.await_count == 3
+    assert sum("PVGIS horizon data is unavailable" in message for message in caplog.messages) == 1
+    assert sum("PVGIS horizon data is available again" in message for message in caplog.messages) == 1

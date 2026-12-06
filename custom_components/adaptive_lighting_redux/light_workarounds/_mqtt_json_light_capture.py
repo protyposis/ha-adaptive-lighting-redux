@@ -51,6 +51,7 @@ async def build_color_only_mqtt_command(
         return None
 
     try:
+        # shortcut: HA has no public MQTT JSON light encoder; use the standard turn-on fallback if this capture breaks.
         capture = object.__new__(type(entity))
         capture._topic = entity._topic
         capture._config = entity._config
@@ -87,6 +88,9 @@ async def build_color_only_mqtt_command(
     try:
         payload_dict = json.loads(captured_payload)
     except Exception:
+        return None
+
+    if not isinstance(payload_dict, dict):
         return None
 
     payload_dict.pop("state", None)

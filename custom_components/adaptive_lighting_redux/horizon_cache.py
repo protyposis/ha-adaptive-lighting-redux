@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .horizon import (
@@ -22,6 +24,8 @@ from .horizon import (
 _LOGGER = logging.getLogger(__name__)
 
 _HASS_DATA_KEY = "horizon_cache"
+HORIZON_RETRY_INTERVAL = timedelta(minutes=15)
+HORIZON_MAX_RETRY_INTERVAL = timedelta(hours=6)
 
 type _CacheKey = tuple[float, float]
 
@@ -30,9 +34,9 @@ class HorizonCache:
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
         self._cache: dict[_CacheKey, HorizonProfile] = {}
-        self._unavailable: set[_CacheKey] = set()
+        self._retry_after: dict[_CacheKey, tuple[datetime, timedelta]] = {}
         self._locks: dict[_CacheKey, asyncio.Lock] = {}
-        self._unsub: object | None = None
+        self._unsub: Callable[[], None] | None = None
 
     def async_setup(self) -> None:
         self._unsub = self._hass.bus.async_listen(
@@ -42,15 +46,19 @@ class HorizonCache:
 
     def async_teardown(self) -> None:
         if self._unsub is not None:
-            self._unsub()  # type: ignore[operator]
+            self._unsub()
             self._unsub = None
 
     def _async_handle_core_config_update(self, _event: Event[Mapping[str, object]]) -> None:
         self._cache.clear()
-        self._unavailable.clear()
+        self._retry_after.clear()
 
     def _cache_file(self, key: _CacheKey) -> Path:
         return Path(self._hass.config.path(".storage", "adaptive_lighting_redux")) / f"pvgis_{key[0]}_{key[1]}.csv"
+
+    def retry_at(self, latitude: float, longitude: float) -> datetime | None:
+        retry = self._retry_after.get((round(latitude, 6), round(longitude, 6)))
+        return retry[0] if retry is not None else None
 
     async def async_get_horizon(self, latitude: float, longitude: float, *, cache_only: bool = False) -> HorizonProfile:
         key: _CacheKey = (round(latitude, 6), round(longitude, 6))
@@ -64,36 +72,57 @@ class HorizonCache:
         async with self._locks[key]:
             if key in self._cache:
                 return self._cache[key]
-            if not cache_only and key in self._unavailable:
-                raise HorizonRequestError("PVGIS horizon previously marked unavailable for this location.")
+            retry = self._retry_after.get(key)
+            if not cache_only and retry is not None and dt_util.utcnow() < retry[0]:
+                raise HorizonRequestError("PVGIS horizon is temporarily unavailable.")
 
             cache_file = self._cache_file(key)
-            if cache_file.exists():
-                try:
-                    text = await self._hass.async_add_executor_job(cache_file.read_text, "utf-8")
-                    profile = deserialize_horizon_profile(text)
-                    self._cache[key] = profile
-                    return profile
-                except HorizonDataError, OSError:
-                    _LOGGER.debug("Horizon disk cache unreadable: %s", cache_file)
-
-            if cache_only:
-                raise HorizonDataError("No readable cached PVGIS horizon profile for this location.")
-
             try:
-                session = async_get_clientsession(self._hass)
-                profile = await async_fetch_pvgis_horizon(session, latitude, longitude)
-            except HorizonRequestError:
-                self._unavailable.add(key)
-                raise
-
-            try:
-                await self._hass.async_add_executor_job(self._write_cache_file, cache_file, profile)
-            except OSError:
-                _LOGGER.debug("Could not write horizon disk cache: %s", cache_file)
-
+                profile = await self._hass.async_add_executor_job(self._read_cache_file, cache_file)
+            except HorizonDataError, OSError, UnicodeError:
+                _LOGGER.debug("Horizon disk cache unreadable")
+                profile = None
+            if profile is None:
+                if cache_only:
+                    raise HorizonDataError("No readable cached PVGIS horizon profile for this location.")
+                profile = await self._async_fetch_profile(key, latitude, longitude, cache_file)
+            if self._retry_after.pop(key, None) is not None:
+                _LOGGER.info("PVGIS horizon data is available again")
             self._cache[key] = profile
             return profile
+
+    async def _async_fetch_profile(
+        self, key: _CacheKey, latitude: float, longitude: float, cache_file: Path
+    ) -> HorizonProfile:
+        try:
+            profile = await async_fetch_pvgis_horizon(async_get_clientsession(self._hass), latitude, longitude)
+        except HorizonRequestError, HorizonDataError:
+            previous = self._retry_after.get(key)
+            interval = HORIZON_RETRY_INTERVAL if previous is None else min(previous[1] * 2, HORIZON_MAX_RETRY_INTERVAL)
+            retry_at = dt_util.utcnow() + interval
+            self._retry_after[key] = (retry_at, interval)
+            local_retry = dt_util.as_local(retry_at).isoformat(timespec="seconds")
+            if previous is None:
+                _LOGGER.info(
+                    "PVGIS horizon data is unavailable; using solar fallbacks. Next retry at %s",
+                    local_retry,
+                )
+            else:
+                _LOGGER.debug("PVGIS horizon retry failed. Next retry at %s", local_retry)
+            raise
+
+        try:
+            await self._hass.async_add_executor_job(self._write_cache_file, cache_file, profile)
+        except OSError:
+            _LOGGER.debug("Could not write horizon disk cache")
+        return profile
+
+    @staticmethod
+    def _read_cache_file(cache_file: Path) -> HorizonProfile | None:
+        try:
+            return deserialize_horizon_profile(cache_file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
 
     @staticmethod
     def _write_cache_file(cache_file: Path, profile: HorizonProfile) -> None:

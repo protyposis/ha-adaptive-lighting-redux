@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Any, cast
+from collections.abc import Mapping, Sequence
+from typing import cast
 
 import probatio
 from homeassistant.components.light import (
@@ -45,7 +46,7 @@ _DEVICE_SCHEMA = probatio.Schema(
     }
 )
 
-DEFAULT_DEVICES: list[dict[str, Any]] = [
+DEFAULT_DEVICES: list[dict[str, object]] = [
     {
         "name": "Demo White Only",
         "unique_id": "demo_white_only",
@@ -114,7 +115,7 @@ async def async_setup_entry(
     entry: SimulatedConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    device_cfgs: list[dict[str, Any]] = entry.data.get(CONF_SIMULATED_DEVICES) or DEFAULT_DEVICES
+    device_cfgs: list[dict[str, object]] = entry.data.get(CONF_SIMULATED_DEVICES) or DEFAULT_DEVICES
     async_add_entities(
         [SimulatedLightDevice.from_config(cfg) for cfg in device_cfgs],
         update_before_add=False,
@@ -122,6 +123,8 @@ async def async_setup_entry(
 
 
 class SimulatedLightDevice(LightEntity, RestoreEntity):
+    _attr_has_entity_name = True
+    _attr_name = None
     _attr_should_poll = False
 
     def __init__(
@@ -132,7 +135,6 @@ class SimulatedLightDevice(LightEntity, RestoreEntity):
         min_color_temp_kelvin: int | None = None,
         max_color_temp_kelvin: int | None = None,
     ) -> None:
-        self._attr_name = name
         self._attr_unique_id = unique_id
         self._color_modes = frozenset(color_modes)
         self._attr_supported_color_modes = set(color_modes)
@@ -159,13 +161,13 @@ class SimulatedLightDevice(LightEntity, RestoreEntity):
         )
 
     @classmethod
-    def from_config(cls, cfg: dict[str, Any]) -> SimulatedLightDevice:
+    def from_config(cls, cfg: Mapping[str, object]) -> SimulatedLightDevice:
         return cls(
-            name=cfg["name"],
-            unique_id=cfg["unique_id"],
-            color_modes=[ColorMode(m) for m in cfg["color_modes"]],
-            min_color_temp_kelvin=cfg.get("min_color_temp_kelvin"),
-            max_color_temp_kelvin=cfg.get("max_color_temp_kelvin"),
+            name=cast("str", cfg["name"]),
+            unique_id=cast("str", cfg["unique_id"]),
+            color_modes=[ColorMode(m) for m in cast("Sequence[str]", cfg["color_modes"])],
+            min_color_temp_kelvin=cast("int | None", cfg.get("min_color_temp_kelvin")),
+            max_color_temp_kelvin=cast("int | None", cfg.get("max_color_temp_kelvin")),
         )
 
     async def async_added_to_hass(self) -> None:
@@ -186,29 +188,29 @@ class SimulatedLightDevice(LightEntity, RestoreEntity):
         if (rgbww := attrs.get(ATTR_RGBWW_COLOR)) is not None:
             self._attr_rgbww_color = cast("tuple[int, int, int, int, int]", tuple(rgbww))
 
-    async def async_turn_on(self, **kwargs: Any) -> None:
+    async def async_turn_on(self, **kwargs: object) -> None:
         self._attr_is_on = True
         if ATTR_BRIGHTNESS in kwargs:
-            self._attr_brightness = int(kwargs[ATTR_BRIGHTNESS])
+            self._attr_brightness = int(cast("int | float | str", kwargs[ATTR_BRIGHTNESS]))
         if ATTR_COLOR_TEMP_KELVIN in kwargs and ColorMode.COLOR_TEMP in self._color_modes:
-            self._attr_color_temp_kelvin = int(kwargs[ATTR_COLOR_TEMP_KELVIN])
+            self._attr_color_temp_kelvin = int(cast("int | float | str", kwargs[ATTR_COLOR_TEMP_KELVIN]))
         if ATTR_HS_COLOR in kwargs and ColorMode.HS in self._color_modes:
-            self._attr_hs_color = kwargs[ATTR_HS_COLOR]
+            self._attr_hs_color = cast("tuple[float, float]", kwargs[ATTR_HS_COLOR])
         if ATTR_RGBW_COLOR in kwargs and ColorMode.RGBW in self._color_modes:
-            self._attr_rgbw_color = kwargs[ATTR_RGBW_COLOR]
+            self._attr_rgbw_color = cast("tuple[int, int, int, int]", kwargs[ATTR_RGBW_COLOR])
         if ATTR_RGBWW_COLOR in kwargs and ColorMode.RGBWW in self._color_modes:
-            self._attr_rgbww_color = kwargs[ATTR_RGBWW_COLOR]
+            self._attr_rgbww_color = cast("tuple[int, int, int, int, int]", kwargs[ATTR_RGBWW_COLOR])
         _ = kwargs.get(ATTR_TRANSITION)
         self._attr_color_mode = self._active_color_mode
         if self.hass is not None:
             self.async_write_ha_state()
 
-    async def async_turn_off(self, **kwargs: Any) -> None:
+    async def async_turn_off(self, **kwargs: object) -> None:
         self._attr_is_on = False
         if self.hass is not None:
             self.async_write_ha_state()
 
-    async def async_toggle(self, **kwargs: Any) -> None:
+    async def async_toggle(self, **kwargs: object) -> None:
         if self._attr_is_on:
             await self.async_turn_off(**kwargs)
         else:
