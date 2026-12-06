@@ -6,6 +6,10 @@ on:
   workflow_call:
   workflow_dispatch:
     inputs:
+      docs_only:
+        description: "Deploy docs from main without creating a release"
+        type: boolean
+        default: false
       dry_run:
         description: "Run in no-op mode (no release created)"
         required: false
@@ -32,6 +36,7 @@ concurrency:
 jobs:
   release:
     name: Release
+    if: ${{ !inputs.docs_only }}
     runs-on: ubuntu-latest
     outputs:
       released: ${{ steps.release.outputs.released }}
@@ -102,7 +107,10 @@ jobs:
   deploy-docs:
     name: Deploy docs
     needs: [release]
-    if: needs.release.outputs.released == 'true' && inputs.dry_run != true
+    if: >-
+      !cancelled() && inputs.dry_run != true &&
+      ((needs.release.result == 'success' && needs.release.outputs.released == 'true') ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.docs_only))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -110,10 +118,10 @@ jobs:
       group: gh-pages-write
       cancel-in-progress: false
     steps:
-      - name: Checkout tagged commit
+      - name: Checkout docs source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.release.outputs.tag }}
+          ref: ${{ needs.release.outputs.tag || github.sha }}
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -137,4 +145,4 @@ jobs:
           keep_files: true
           user_name: 'github-actions[bot]'
           user_email: 'github-actions[bot]@users.noreply.github.com'
-          commit_message: 'docs: deploy ${{ needs.release.outputs.tag }} to gh-pages'
+          commit_message: 'docs: deploy ${{ needs.release.outputs.tag || github.sha }} to gh-pages'
