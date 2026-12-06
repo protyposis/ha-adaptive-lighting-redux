@@ -620,8 +620,8 @@ class Controller:
     async def async_set_schedule(
         self,
         *,
-        wake_time: time | None | object = _UNSET,
-        sleep_time: time | None | object = _UNSET,
+        wake_time: time | object | None = _UNSET,
+        sleep_time: time | object | None = _UNSET,
         auto_sleep_mode: bool | None = None,
         permanent: bool = False,
     ) -> None:
@@ -646,8 +646,8 @@ class Controller:
     async def _async_set_schedule_permanent(
         self,
         *,
-        wake_time: time | None | object,
-        sleep_time: time | None | object,
+        wake_time: time | object | None,
+        sleep_time: time | object | None,
         auto_sleep_mode: bool | None,
     ) -> None:
         """Write schedule values into entry.options. Clear matching overrides so the new permanent values take effect immediately."""
