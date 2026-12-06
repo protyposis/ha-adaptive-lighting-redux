@@ -16,9 +16,13 @@ export default defineConfig({
         dark: "./src/assets/icon-dark.png",
         replacesTitle: false,
       },
-      social: {
-        github: "https://github.com/protyposis/ha-adaptive-lighting-redux",
-      },
+      social: [
+        {
+          icon: "github",
+          label: "GitHub",
+          href: "https://github.com/protyposis/ha-adaptive-lighting-redux",
+        },
+      ],
       editLink: {
         baseUrl:
           "https://github.com/protyposis/ha-adaptive-lighting-redux/edit/main/docs-site/",
