@@ -28,6 +28,8 @@ Environment activation: source `scripts/env` before running Python/uv commands d
 
 Documentation rule: user-visible behavior, semantics, entities, services, or configuration changes require the matching published page under `docs-site/src/content/docs/`. Internal notes go under `docs/`, never `docs-site/`.
 
+User-facing terminology: users create Adaptive Lighting controllers and attach lights to them. Use “controller” and “attached light” in UI text and documentation. Use “subentry” for implementation details or when quoting a Home Assistant UI label.
+
 ## Core Operating Contract
 
 - Use **Definition of Done**: `scripts/check` must pass before completion. Details: [`docs/agent/testing.md`](docs/agent/testing.md).

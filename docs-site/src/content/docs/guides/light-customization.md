@@ -3,9 +3,9 @@ title: Light customization
 description: Per-light overrides and control modes.
 ---
 
-Each light attached to a controller is a **subentry**. You can set per-light overrides that take precedence over the controller's defaults, and you can pick a per-light **control mode** for hardware quirks. Open the controller's device page and click the three-dot menu next to a light subentry to **Reconfigure** it.
+You can set overrides for each light attached to a controller. These take precedence over the controller's defaults. You can also pick a per-light **control mode** for hardware quirks. Open the controller's device page and click the three-dot menu next to the light to **Reconfigure** it.
 
-The light’s device page stays under the integration that owns it. The Adaptive Lighting subentry still controls the light.
+The light’s device page stays under the integration that owns it. The Adaptive Lighting controller still manages the light.
 
 The reconfiguration dialog is divided into six sections.
 
@@ -74,5 +74,5 @@ Capabilities are cached and refreshed on every state change. A `None`/missing `s
 
 ## Lights you cannot attach
 
-- **Light groups.** The flow rejects `light` entities that are themselves groups (with the error *"You tried to add a light group, which is not supported"*) and instead [auto-splits](../light-groups/) them into per-member subentries during the **Add lights** flow.
-- **Lights already attached.** A light can only be used by one subentry. Reconfigure or delete the existing subentry first.
+- **Light groups.** Reconfigure only accepts individual lights. To attach a light group, use **Add lights**, which [attaches each group member individually](../light-groups/).
+- **Lights already attached to a controller.** Each light can be attached only once. To move it to a different controller, remove it from its current controller first.
