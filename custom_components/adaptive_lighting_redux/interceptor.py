@@ -7,12 +7,6 @@ import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from homeassistant.components.light import (
-    ATTR_BRIGHTNESS,
-    ATTR_BRIGHTNESS_PCT,
-    ATTR_BRIGHTNESS_STEP,
-    ATTR_BRIGHTNESS_STEP_PCT,
-)
 from homeassistant.const import (
     ATTR_AREA_ID,
     ATTR_DEVICE_ID,
@@ -30,7 +24,7 @@ from homeassistant.core import Event, HomeAssistant, ServiceCall, State, callbac
 from homeassistant.util import dt as dt_util
 from homeassistant.util.read_only_dict import ReadOnlyDict
 
-from .const import COLOR_ATTRS, DOMAIN, TRANSITION_SAFETY_MARGIN_S, WorkaroundType
+from .const import BRIGHTNESS_ATTRS, COLOR_ATTRS, DOMAIN, TRANSITION_SAFETY_MARGIN_S, WorkaroundType
 from .context import is_alx_context, make_alx_context
 from .dispatcher import ManualStateChanged, ManualTransition
 from .group_expansion import expand_light_groups, extract_target_entity_ids, is_light_group
@@ -44,8 +38,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _INTERCEPT_TARGET_KEYS = {ATTR_ENTITY_ID, ATTR_AREA_ID, ATTR_DEVICE_ID, ATTR_LABEL_ID, ATTR_FLOOR_ID}
-_BRIGHTNESS_ATTRS = frozenset({ATTR_BRIGHTNESS, ATTR_BRIGHTNESS_PCT, ATTR_BRIGHTNESS_STEP, ATTR_BRIGHTNESS_STEP_PCT})
-_ADJUSTMENT_KEYS = _BRIGHTNESS_ATTRS | COLOR_ATTRS | {"transition"}
+_ADJUSTMENT_KEYS = BRIGHTNESS_ATTRS | COLOR_ATTRS | {"transition"}
 
 
 @callback
@@ -430,7 +423,7 @@ async def _async_prepare_adjustment_passthrough(
     has_brightness, has_color = _manual_attr_flags(adjustment)
     # Home Assistant's white-mode setting can also carry a brightness value.
     changes_brightness = has_brightness or "white" in adjustment
-    adjusted_attrs = _BRIGHTNESS_ATTRS if changes_brightness else frozenset()
+    adjusted_attrs = BRIGHTNESS_ATTRS if changes_brightness else frozenset()
     if has_color:
         adjusted_attrs |= COLOR_ATTRS
 
@@ -501,7 +494,7 @@ def _mutable_call_data(call: ServiceCall, data: Mapping[str, object]) -> dict[st
 
 def _manual_attr_flags(data: Mapping[str, object]) -> tuple[bool, bool]:
     combined_keys = set(data) | _params_dict(data).keys()
-    return not _BRIGHTNESS_ATTRS.isdisjoint(combined_keys), not COLOR_ATTRS.isdisjoint(combined_keys)
+    return not BRIGHTNESS_ATTRS.isdisjoint(combined_keys), not COLOR_ATTRS.isdisjoint(combined_keys)
 
 
 def _lookup_owner_controller(
