@@ -1,4 +1,4 @@
-# At most one automatic stable release on the first and third Monday (UTC),
+# Automatic bimonthly stable release on the first and third Monday (UTC),
 # after main CI passes and python-semantic-release finds version-worthy commits.
 name: Release (stable)
 

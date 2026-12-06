@@ -13,7 +13,7 @@ Adaptive Lighting Redux is a Home Assistant **custom integration**. It is instal
 No extra Python packages are required — Adaptive Lighting Redux only depends on libraries that already ship with Home Assistant (`astral`, `voluptuous`).
 
 :::info[Release cadence]
-Automatic stable releases run on the **1st and 3rd Monday (UTC)** after the daily CI run passes, at most once that day, when there are new features or fixes to ship. Urgent fixes may be released sooner.
+Stable releases come out on the **first and third Monday of each month (UTC)** when there are new features or fixes to ship. Urgent fixes may be released sooner.
 :::
 
 ## Install via HACS (recommended)
