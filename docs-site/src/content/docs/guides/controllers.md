@@ -7,6 +7,8 @@ A **controller** holds the global behavior shared by all lights attached to it. 
 
 The configuration dialog is divided into six sections to help you find settings quickly.
 
+For a controller imported from YAML, Home Assistant reapplies its YAML settings and light list on startup. A YAML entry with the same name as a controller created in the UI does not overwrite that controller.
+
 ## General settings
 
 | Option | Type | Default | Description |

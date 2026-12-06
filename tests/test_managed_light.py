@@ -213,12 +213,24 @@ def test_handle_state_changed_turn_off_resets_manual() -> None:
     assert light._manual.color_manual is False
 
 
-def test_handle_state_changed_none_marks_unavailable() -> None:
+@pytest.mark.parametrize(("offline_state", "reports_unknown"), [(None, False), ("unavailable", True)])
+def test_handle_state_changed_marks_offline_light_unavailable(offline_state: str | None, reports_unknown: bool) -> None:
     light = _light()
     light.is_available = True
-    result = light.handle_state_changed(None, None, {})
+    light.is_on = True
+    light.mark_manual(brightness=True, color=False)
+    result = light.handle_state_changed(offline_state, "on", {})
     assert result.just_turned_on is False
     assert light.is_available is False
+    assert light.is_on is False
+    assert light.manual.brightness_manual
+
+    if reports_unknown:
+        light.handle_state_changed("unknown", offline_state, {})
+        assert light.manual.brightness_manual
+
+    light.handle_state_changed("off", "unknown" if reports_unknown else offline_state, {})
+    assert not light.manual.brightness_manual
 
 
 def test_handle_state_changed_reports_capability_change_first_time() -> None:

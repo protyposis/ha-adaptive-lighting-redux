@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import probatio
@@ -16,7 +15,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.typing import ConfigType
 
-from .config_flow import _friendly_title
+from .config_flow import _async_add_light_subentry, _friendly_title
 from .const import (
     CONF_ADAPT_MODE,
     CONF_AUTO_SLEEP_MODE,
@@ -84,10 +83,9 @@ from .const import (
     WorkaroundType,
 )
 from .device_helpers import get_controller_device
+from .discovery import async_register_discovery
 from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
-from .horizon import HorizonError
-from .horizon_cache import get_horizon_cache
 from .interceptor import (
     ensure_global_state,
     install_global_interceptor,
@@ -240,6 +238,7 @@ CONFIG_SCHEMA = probatio.Schema(
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await async_register_services(hass)
+    async_register_discovery(hass)
     raw = config.get(DOMAIN, [])
     if isinstance(raw, list):
         controllers = raw
@@ -324,7 +323,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ensure_global_state(hass)
     await install_global_interceptor(hass)
     install_global_service_call_dispatcher(hass)
-    _async_schedule_horizon_preload(hass)
     controller = Controller(hass, entry)
     entry.runtime_data = controller
     try:
@@ -342,7 +340,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     _async_update_subentry_title(hass, entry, subentry, entity_id)
 
         yaml_lights: list[dict[str, Any]] = list(entry.data.get(CONF_LIGHTS, []))
-        if yaml_lights:
+        if CONF_LIGHTS in entry.data:
             hass.async_create_task(_async_reconcile_yaml_lights(hass, entry, yaml_lights))
 
         async_register_repairs_listener(hass, entry)
@@ -360,7 +358,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
         return await hass.config_entries.async_unload_platforms(entry, [Platform.LIGHT])
 
-    await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH])
+    if not await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH]):
+        return False
+
     controller = entry.runtime_data
     try:
         await controller.async_unload()
@@ -383,23 +383,6 @@ async def async_remove_config_subentry(
     pass
 
 
-@callback
-def _async_schedule_horizon_preload(hass: HomeAssistant) -> None:
-    latitude = hass.config.latitude
-    longitude = hass.config.longitude
-    if latitude is None or longitude is None:
-        return
-    cache = get_horizon_cache(hass)
-
-    async def _preload() -> None:
-        try:
-            await cache.async_get_horizon(latitude, longitude)
-        except HorizonError as err:
-            _LOGGER.debug("PVGIS horizon preload failed: %s", err)
-
-    hass.async_create_background_task(_preload(), "adaptive_lighting_redux_horizon_preload")
-
-
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     device_reg = dr.async_get(hass)
     device = get_controller_device(device_reg, entry.entry_id)
@@ -408,7 +391,8 @@ async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None
     controller = entry.runtime_data
     await _async_sync_light_subentries(controller, entry)
     controller.dispatcher.dispatch(ControllerConfigUpdated())
-    async_check_repairs_entry(hass, entry)
+    if hass.config_entries.async_get_entry(entry.entry_id) is entry:
+        async_check_repairs_entry(hass, entry)
 
 
 async def _async_reconcile_yaml_lights(
@@ -431,15 +415,7 @@ async def _async_reconcile_yaml_lights(
             if is_light_group(hass, eid):
                 _LOGGER.warning("Refusing to attach light group %s to controller %s", eid, entry.title)
                 continue
-            hass.config_entries.async_add_subentry(
-                entry,
-                ConfigSubentry(
-                    data=MappingProxyType(light_cfg),
-                    subentry_type=SUBENTRY_TYPE_LIGHT,
-                    title=_friendly_title(hass, eid),
-                    unique_id=None,
-                ),
-            )
+            _async_add_light_subentry(hass, entry, _friendly_title(hass, eid), light_cfg)
 
     for eid, subentry in existing_by_id.items():
         if eid not in yaml_by_id:

@@ -7,7 +7,7 @@ set_schedule:
   fields:
     entity_id:
       name: Controllers
-      description: The Adaptive Lighting controller switch entities to update.
+      description: Select the Adaptive Lighting controller switches to update.
       required: true
       selector:
         entity:

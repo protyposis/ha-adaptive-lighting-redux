@@ -146,6 +146,10 @@ class ControllerSwitch(RestoreEntity, SwitchEntity):
         self.async_write_ha_state()
         self._controller.dispatcher.dispatch(ControllerEnabledChanged())
 
+    @property
+    def entry_id(self) -> str:
+        return self._entry_id
+
 
 class LightSwitch(RestoreEntity, SwitchEntity):
     entity_description = _LIGHT_DESCRIPTION
