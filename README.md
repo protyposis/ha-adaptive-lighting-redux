@@ -30,7 +30,7 @@ Home Assistant custom integration that automatically adjusts the brightness and 
 
 If the button doesn't open your instance, go to **Settings → Marketplace → Add from link** and enter `https://github.com/protyposis/ha-adaptive-lighting-redux`. Choose **Integration** if asked for the type.
 
-See the [installation guide](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/installation/) for manual installation and updates.
+See the [installation guide](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/installation/) for installation and updates.
 <!-- ha-marketplace:exclude-end -->
 
 ## First setup
@@ -59,7 +59,7 @@ A new stable release is published twice a month, on the **1st and 3rd Monday**, 
 
 | Page | What it covers |
 |---|---|
-| [Installation](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/installation/) | Marketplace and manual install paths |
+| [Installation](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/installation/) | Marketplace installation and updates |
 | [Setup](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/setup/) | Controller and light walkthrough |
 | [Controllers](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/controllers/) | Every controller-level option |
 | [Light customization](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/light-customization/) | Per-light overrides and control modes |
