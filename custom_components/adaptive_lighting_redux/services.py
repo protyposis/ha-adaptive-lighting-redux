@@ -6,13 +6,14 @@ from datetime import time
 from typing import TYPE_CHECKING
 
 import probatio
+from homeassistant.components.switch.const import DATA_COMPONENT as SWITCH_COMPONENT
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers import entity_registry as er
 
-from .const import _UNSET, CONTROLLER_SWITCH_ID_SUFFIX, DOMAIN, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
+from .const import _UNSET, DOMAIN, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
 from .group_expansion import expand_light_groups
+from .switch import ControllerSwitch
 
 if TYPE_CHECKING:
     from .controller import Controller
@@ -115,17 +116,13 @@ async def async_register_services(hass: HomeAssistant) -> None:
         owner_map = owners if isinstance(owners, dict) else {}
 
         seen_entry_ids: set[str] = set()
+        switches = hass.data.get(SWITCH_COMPONENT)
         for entity_id in raw_entity_ids:
             entry_id = owner_map.get(entity_id)
-            if entry_id is None and entity_id.startswith("switch."):
-                entity = er.async_get(hass).async_get(entity_id)
-                if (
-                    entity is not None
-                    and entity.platform == DOMAIN
-                    and entity.config_entry_id is not None
-                    and entity.unique_id == entity.config_entry_id + CONTROLLER_SWITCH_ID_SUFFIX
-                ):
-                    entry_id = entity.config_entry_id
+            if entry_id is None and switches is not None:
+                switch = switches.get_entity(entity_id)
+                if isinstance(switch, ControllerSwitch):
+                    entry_id = switch.entry_id
             if entry_id is None or entry_id in seen_entry_ids:
                 continue
             controller = controllers.get(entry_id)

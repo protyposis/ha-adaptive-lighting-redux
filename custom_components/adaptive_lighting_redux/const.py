@@ -168,7 +168,6 @@ class WorkaroundType(StrEnum):
 SERVICE_SET_MANUAL_CONTROL = "set_manual_control"
 SERVICE_SET_SCHEDULE = "set_schedule"
 SERVICE_TURN_ON = "turn_on"
-CONTROLLER_SWITCH_ID_SUFFIX = "_controller"
 
 # ── Misc ──────────────────────────────────────────────────────────────────────
 SUBENTRY_TYPE_LIGHT = "light"

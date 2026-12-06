@@ -141,19 +141,26 @@ async def _call_set_schedule(hass: HomeAssistant, entity_id: str, **kwargs: obje
     await hass.async_block_till_done()
 
 
-@pytest.mark.parametrize("target_controller", [False, True])
-async def test_set_wake_time_only(hass: HomeAssistant, target_controller: bool) -> None:
+@pytest.mark.parametrize("target", ["light", "controller", "sleep_mode"])
+async def test_set_wake_time_only(hass: HomeAssistant, target: str) -> None:
+    lights = [_make_demo_light("ss_wake_only", "SS Wake Only")] if target == "light" else []
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_wake_only", "SS Wake Only")])
+        entry, entity_ids = await _setup_integration(hass, lights)
 
     controller = entry.runtime_data
     assert controller._schedule_override.wake_time is None
 
-    entity_id = entity_ids[0]
-    if target_controller:
-        controller_switch = er.async_get(hass).async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_controller")
-        assert controller_switch is not None
-        entity_id = controller_switch
+    if target == "light":
+        entity_id = entity_ids[0]
+    else:
+        entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        entity_id = next(entity.entity_id for entity in entities if entity.translation_key == target)
+    if target == "sleep_mode":
+        with pytest.raises(ServiceValidationError) as error:
+            await _call_set_schedule(hass, entity_id, wake_time=time(7, 0))
+        assert error.value.translation_key == "no_managed_target"
+        assert controller._schedule_override.wake_time is None
+        return
     await _call_set_schedule(hass, entity_id, wake_time=time(7, 0))
 
     assert controller._schedule_override.wake_time == time(7, 0)

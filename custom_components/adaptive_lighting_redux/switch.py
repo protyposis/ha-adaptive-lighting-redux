@@ -10,13 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import (
-    CONF_LIGHT_ENTITY_ID,
-    CONTROLLER_SWITCH_ID_SUFFIX,
-    DOMAIN,
-    SUBENTRY_TYPE_CONTROLLER,
-    SUBENTRY_TYPE_LIGHT,
-)
+from .const import CONF_LIGHT_ENTITY_ID, DOMAIN, SUBENTRY_TYPE_CONTROLLER, SUBENTRY_TYPE_LIGHT
 from .device_helpers import bind_to_light_device, controller_device_info
 from .dispatcher import ControllerEnabledChanged, SleepModeChanged
 
@@ -126,7 +120,7 @@ class ControllerSwitch(RestoreEntity, SwitchEntity):
         self._hass = hass
         self._controller: Controller = entry.runtime_data
         self._entry_id = entry.entry_id
-        self._attr_unique_id = entry.entry_id + CONTROLLER_SWITCH_ID_SUFFIX
+        self._attr_unique_id = f"{entry.entry_id}_controller"
         self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
 
     async def async_added_to_hass(self) -> None:
@@ -151,6 +145,10 @@ class ControllerSwitch(RestoreEntity, SwitchEntity):
         controllers[self._entry_id] = False
         self.async_write_ha_state()
         self._controller.dispatcher.dispatch(ControllerEnabledChanged())
+
+    @property
+    def entry_id(self) -> str:
+        return self._entry_id
 
 
 class LightSwitch(RestoreEntity, SwitchEntity):
