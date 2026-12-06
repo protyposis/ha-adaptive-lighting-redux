@@ -3,10 +3,12 @@ from __future__ import annotations
 from datetime import time
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
@@ -38,6 +40,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SLEEP_COLOR_TEMP,
     DEFAULT_TRANSITION,
     DOMAIN,
+    SERVICE_SET_MANUAL_CONTROL,
     SERVICE_SET_SCHEDULE,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
@@ -59,6 +62,23 @@ _CONTROLLER_OPTIONS = {
 }
 
 _MOCK_LOCATION = Observer(52.0, 4.0)
+
+
+@pytest.mark.parametrize(
+    ("service", "fields"),
+    [
+        (SERVICE_SET_SCHEDULE, {"entity_id": ["light.unmanaged"], "wake_time": "07:00"}),
+        (SERVICE_SET_MANUAL_CONTROL, {"entity_id": ["light.unmanaged"], "manual_control": True}),
+    ],
+)
+async def test_actions_reject_unmanaged_targets(hass: HomeAssistant, service: str, fields: dict[str, object]) -> None:
+    assert await async_setup_component(hass, DOMAIN, {})
+
+    with pytest.raises(ServiceValidationError) as error:
+        await hass.services.async_call(DOMAIN, service, fields, blocking=True)
+
+    assert error.value.translation_domain == DOMAIN
+    assert error.value.translation_key == "no_managed_target"
 
 
 def _make_demo_light(unique_id: str, name: str) -> DemoLight:
@@ -121,14 +141,27 @@ async def _call_set_schedule(hass: HomeAssistant, entity_id: str, **kwargs: obje
     await hass.async_block_till_done()
 
 
-async def test_set_wake_time_only(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize("target", ["light", "controller", "sleep_mode"])
+async def test_set_wake_time_only(hass: HomeAssistant, target: str) -> None:
+    lights = [_make_demo_light("ss_wake_only", "SS Wake Only")] if target == "light" else []
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_wake_only", "SS Wake Only")])
+        entry, entity_ids = await _setup_integration(hass, lights)
 
     controller = entry.runtime_data
     assert controller._schedule_override.wake_time is None
 
-    await _call_set_schedule(hass, entity_ids[0], wake_time=time(7, 0))
+    if target == "light":
+        entity_id = entity_ids[0]
+    else:
+        entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        entity_id = next(entity.entity_id for entity in entities if entity.translation_key == target)
+    if target == "sleep_mode":
+        with pytest.raises(ServiceValidationError) as error:
+            await _call_set_schedule(hass, entity_id, wake_time=time(7, 0))
+        assert error.value.translation_key == "no_managed_target"
+        assert controller._schedule_override.wake_time is None
+        return
+    await _call_set_schedule(hass, entity_id, wake_time=time(7, 0))
 
     assert controller._schedule_override.wake_time == time(7, 0)
     assert controller._schedule_override.sleep_time is None

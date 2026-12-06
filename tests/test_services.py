@@ -15,7 +15,6 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from homeassistant.exceptions import ServiceValidationError
 
 from custom_components.adaptive_lighting_redux import services as services_module
 from custom_components.adaptive_lighting_redux.const import (
@@ -178,31 +177,21 @@ async def test_set_manual_control_unions_entity_id_and_controller_id(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_set_manual_control_unknown_controller_id_is_ignored() -> None:
+async def test_set_manual_control_rejects_unknown_controller_id() -> None:
     hass = make_hass()
     controller = make_controller("entry-1", ["light.a"])
 
     await async_register_services(hass)
     async_add_controller(hass, controller)
-    await hass.services.async_call(
-        DOMAIN,
-        SERVICE_SET_MANUAL_CONTROL,
-        {"controller_id": ["entry-does-not-exist"], "manual_control": True},
-    )
-
-    controller.async_set_manual_control.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_set_manual_control_requires_target() -> None:
-    hass = make_hass()
-    await async_register_services(hass)
-    with pytest.raises(ServiceValidationError):
+    with pytest.raises(services_module.ServiceValidationError) as error:
         await hass.services.async_call(
             DOMAIN,
             SERVICE_SET_MANUAL_CONTROL,
-            {"manual_control": True},
+            {"controller_id": ["entry-does-not-exist"], "manual_control": True},
         )
+
+    assert error.value.translation_key == "no_managed_target"
+    controller.async_set_manual_control.assert_not_awaited()
 
 
 def test_async_remove_controller_returns_false_when_others_remain() -> None:

@@ -87,8 +87,6 @@ from .device_helpers import get_controller_device
 from .discovery import async_register_discovery
 from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
-from .horizon import HorizonError
-from .horizon_cache import get_horizon_cache
 from .interceptor import (
     ensure_global_state,
     install_global_interceptor,
@@ -326,7 +324,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ensure_global_state(hass)
     await install_global_interceptor(hass)
     install_global_service_call_dispatcher(hass)
-    _async_schedule_horizon_preload(hass)
     controller = Controller(hass, entry)
     entry.runtime_data = controller
     try:
@@ -344,7 +341,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     _async_update_subentry_title(hass, entry, subentry, entity_id)
 
         yaml_lights: list[dict[str, Any]] = list(entry.data.get(CONF_LIGHTS, []))
-        if yaml_lights:
+        if CONF_LIGHTS in entry.data:
             hass.async_create_task(_async_reconcile_yaml_lights(hass, entry, yaml_lights))
 
         async_register_repairs_listener(hass, entry)
@@ -362,7 +359,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
         return await hass.config_entries.async_unload_platforms(entry, [Platform.LIGHT])
 
-    await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH])
+    if not await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH]):
+        return False
+
     controller = entry.runtime_data
     try:
         await controller.async_unload()
@@ -383,23 +382,6 @@ async def async_remove_config_subentry(
     _subentry: ConfigSubentry,
 ) -> None:
     pass
-
-
-@callback
-def _async_schedule_horizon_preload(hass: HomeAssistant) -> None:
-    latitude = hass.config.latitude
-    longitude = hass.config.longitude
-    if latitude is None or longitude is None:
-        return
-    cache = get_horizon_cache(hass)
-
-    async def _preload() -> None:
-        try:
-            await cache.async_get_horizon(latitude, longitude)
-        except HorizonError as err:
-            _LOGGER.debug("PVGIS horizon preload failed: %s", err)
-
-    hass.async_create_background_task(_preload(), "adaptive_lighting_redux_horizon_preload")
 
 
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:

@@ -15,6 +15,8 @@ Deleting a controller automatically:
 
 Your underlying `light.*` entities are **not** affected — they belong to their original integrations (Hue, Zigbee2MQTT, Tradfri, etc.).
 
+If Home Assistant reports that Adaptive Lighting Redux could not unload, restart Home Assistant to clear the failed unload state.
+
 ## 2. Restore manual control state
 
 If you used `set_manual_control` to flag specific lights, those flags live in memory only and are cleared when the controller is removed. Nothing else to do.
@@ -43,7 +45,7 @@ The PVGIS horizon profile is cached at:
 <config>/.storage/adaptive_lighting_redux/pvgis_<lat>_<lon>.csv
 ```
 
-This cache is small (a few KB) and not sensitive, but if you want a completely clean uninstall:
+This cache is small (a few KB), and its filename includes your coordinates. To remove it:
 
 ```bash
 rm -rf <config>/.storage/adaptive_lighting_redux/

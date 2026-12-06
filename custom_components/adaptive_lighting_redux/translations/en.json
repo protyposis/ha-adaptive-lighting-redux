@@ -419,7 +419,7 @@
       },
       "error": {
         "light_is_group": "You tried to add a light group, which is not supported. Adaptive Lighting only adapts lights. To get your desired behavior, add all lights of the group individually.",
-        "light_already_attached": "This light is already managed by another Adaptive Lighting controller.",
+        "light_already_attached": "This light is already attached to an Adaptive Lighting controller.",
         "no_lights_selected": "Select at least one light."
       },
       "abort": {
@@ -466,6 +466,9 @@
     }
   },
   "exceptions": {
+    "manual_control_target_required": {
+      "message": "Specify at least one light (entity_id) or controller (controller_id)."
+    },
     "entity_not_managed": {
       "message": "The following lights are not managed by any Adaptive Lighting controller: {entity_ids}."
     },
@@ -474,6 +477,9 @@
     },
     "repair_missing_data": {
       "message": "Repair issue {issue_id} is missing required data."
+    },
+    "no_managed_target": {
+      "message": "None of the selected targets can be changed by this Adaptive Lighting Redux action."
     },
     "repair_invalid_data": {
       "message": "Repair issue {issue_id} has invalid data."
