@@ -20,7 +20,7 @@ from homeassistant.const import (
     SERVICE_TURN_ON,
     STATE_ON,
 )
-from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
+from homeassistant.core import Event, HomeAssistant, ServiceCall, State, callback
 from homeassistant.util import dt as dt_util
 from homeassistant.util.read_only_dict import ReadOnlyDict
 
@@ -33,10 +33,13 @@ from .light_workarounds import _coerce_transition
 
 if TYPE_CHECKING:
     from .controller import Controller
+    from .managed_light import ManagedLight
 
 _LOGGER = logging.getLogger(__name__)
 
 _INTERCEPT_TARGET_KEYS = {ATTR_ENTITY_ID, ATTR_AREA_ID, ATTR_DEVICE_ID, ATTR_LABEL_ID, ATTR_FLOOR_ID}
+_BRIGHTNESS_ATTRS = frozenset({"brightness", "brightness_pct", "brightness_step", "brightness_step_pct"})
+_ADJUSTMENT_KEYS = _BRIGHTNESS_ATTRS | COLOR_ATTRS | {"transition"}
 
 
 @callback
@@ -108,10 +111,17 @@ def install_global_service_call_dispatcher(hass: HomeAssistant) -> None:
     refcount = int(store["service_call_dispatcher_refcount"])
     if refcount == 0:
 
+        @callback
+        def _is_light_turn_on(data: Mapping[str, object]) -> bool:
+            return data.get(ATTR_DOMAIN) == "light" and data.get(ATTR_SERVICE) == SERVICE_TURN_ON
+
+        @callback
         def _on_event(event: Event) -> None:
             _async_dispatch_service_call(hass, event)
 
-        store["service_call_dispatcher_unsub"] = hass.bus.async_listen(EVENT_CALL_SERVICE, _on_event)
+        store["service_call_dispatcher_unsub"] = hass.bus.async_listen(
+            EVENT_CALL_SERVICE, _on_event, event_filter=_is_light_turn_on
+        )
     store["service_call_dispatcher_refcount"] = refcount + 1
 
 
@@ -136,11 +146,6 @@ async def uninstall_global_service_call_dispatcher(hass: HomeAssistant) -> None:
 
 
 def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
-    if event.data.get(ATTR_DOMAIN) != "light":
-        return
-    if event.data.get(ATTR_SERVICE) != SERVICE_TURN_ON:
-        return
-
     context_id: str = event.context.id if event.context else ""
     if is_alx_context(hass, context_id):
         return
@@ -161,8 +166,7 @@ def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
     if not entity_ids:
         return
 
-    has_brightness = "brightness" in service_data or "brightness_pct" in service_data
-    has_color = any(attr in service_data for attr in COLOR_ATTRS)
+    has_brightness, has_color = _manual_attr_flags(service_data)
 
     ensure_global_state(hass)
     store = hass.data[DOMAIN]
@@ -171,7 +175,6 @@ def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
     if not isinstance(controllers_obj, dict):
         return
 
-    affected: list[tuple[Controller, str, ManualTransition]] = []
     for leaf_entity_id in expand_light_groups(hass, entity_ids):
         owner_entry_id = owners.get(leaf_entity_id)
         if owner_entry_id is None:
@@ -186,11 +189,7 @@ def _async_dispatch_service_call(hass: HomeAssistant, event: Event) -> None:
             has_color=has_color,
         )
         if transition is not None:
-            affected.append((controller, leaf_entity_id, transition))
-
-    for controller, leaf_entity_id, transition in affected:
-        manual_event = ManualStateChanged(entity_id=leaf_entity_id, transition=transition)
-        controller.hass.loop.call_soon_threadsafe(controller.dispatcher.dispatch, manual_event)
+            controller.dispatcher.dispatch(ManualStateChanged(entity_id=leaf_entity_id, transition=transition))
 
 
 async def _async_intercept_light_service(
@@ -311,6 +310,20 @@ async def _async_intercept_light_service(
     has_brightness, has_color = _manual_attr_flags(data)
     user_transition = _user_transition_or_none(data)
 
+    if (
+        service == SERVICE_TURN_ON
+        and not has_target_selector
+        and (has_brightness or has_color)
+        and _ADJUSTMENT_KEYS.issuperset(base_service_data)
+        and await _async_prepare_adjustment_passthrough(
+            hass, controllers, owners, managed_leaves, base_service_data, user_transition
+        )
+    ):
+        if was_group_call:
+            # Keep the same deduplicated leaf targets as the split path.
+            call.data = ReadOnlyDict({**data, ATTR_ENTITY_ID: targets})
+        return INTERCEPT_PASS
+
     for entity_id in managed_leaves:
         owner_entry_id = owners.get(entity_id)
         if owner_entry_id is None or not isinstance(controllers, dict):
@@ -400,6 +413,53 @@ async def _async_intercept_light_service(
     return INTERCEPT_SUPPRESS
 
 
+async def _async_prepare_adjustment_passthrough(
+    hass: HomeAssistant,
+    controllers: object,
+    owners: dict[str, str],
+    entity_ids: list[str],
+    adjustment: Mapping[str, object],
+    transition: int | None,
+) -> bool:
+    has_brightness, has_color = _manual_attr_flags(adjustment)
+    # Home Assistant's white-mode setting can also carry a brightness value.
+    adjusted_attrs = _BRIGHTNESS_ATTRS if has_brightness or "white" in adjustment else frozenset()
+    if has_color:
+        adjusted_attrs |= COLOR_ATTRS
+
+    checked: list[tuple[ManagedLight, State]] = []
+    for entity_id in entity_ids:
+        controller = _lookup_owner_controller(controllers, owners, entity_id)
+        state = hass.states.get(entity_id)
+        if controller is None or state is None or state.state != STATE_ON:
+            return False
+        light = controller.get_light(entity_id)
+        # Home Assistant fires the service event before running the interceptor.
+        if (
+            light is None
+            or (has_brightness and not light.manual.brightness_manual)
+            or (has_color and not light.manual.color_manual)
+        ):
+            return False
+        if controller.light_controller.get_workaround_type(entity_id) != WorkaroundType.NONE:
+            return False
+        patch = await controller.async_compute_adaptive_patch(entity_id)
+        if patch and any(
+            attr in adjusted_attrs or state.attributes.get(attr) != value for attr, value in patch.items()
+        ):
+            return False
+        checked.append((light, state))
+
+    # Computing a patch can yield; only pass through if the checked states are still current.
+    if any(hass.states.get(state.entity_id) is not state for _, state in checked):
+        return False
+    now = dt_util.utcnow()
+    for light, _ in checked:
+        light.cancel_inflight()
+        light.mark_transition(now, transition or 0, TRANSITION_SAFETY_MARGIN_S)
+    return True
+
+
 def _entity_ids_from_value(value: object) -> list[str]:
     if isinstance(value, str):
         return [value]
@@ -432,12 +492,8 @@ def _mutable_call_data(call: ServiceCall, data: Mapping[str, object]) -> dict[st
 
 
 def _manual_attr_flags(data: Mapping[str, object]) -> tuple[bool, bool]:
-    params = _params_dict(data)
-    combined_keys = set(data) | set(params)
-    return (
-        "brightness" in combined_keys or "brightness_pct" in combined_keys,
-        any(attr in combined_keys for attr in COLOR_ATTRS),
-    )
+    combined_keys = set(data) | _params_dict(data).keys()
+    return not _BRIGHTNESS_ATTRS.isdisjoint(combined_keys), not COLOR_ATTRS.isdisjoint(combined_keys)
 
 
 def _lookup_owner_controller(
