@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import patch
 
 import pytest
@@ -72,9 +73,13 @@ async def test_diagnostics_redacts_location(hass: HomeAssistant, pvgis_fails: bo
     assert isinstance(data, dict) and isinstance(options, dict) and isinstance(horizon, dict)
     assert data["latitude"] == REDACTED
     assert options["longitude"] == REDACTED
+    assert data[CONF_CONTROLLER_NAME] == "Living Room"
+    assert dump["today_sun_events"]
     assert "latitude" not in horizon
     assert "longitude" not in horizon
     assert horizon["available"] is not pvgis_fails
+    serialized = json.dumps(dump)
+    assert str(latitude) not in serialized and str(longitude) not in serialized
     if pvgis_fails:
         assert horizon["error"] == "HorizonRequestError"
     else:
