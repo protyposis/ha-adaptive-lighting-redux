@@ -133,7 +133,7 @@ svg:where(.astro-c6vsoqas){color:var(--sl-icon-color);font-size:var(--sl-icon-si
 <h3 id="behavior">Behavior</h3>
 <ul>
 <li><strong>Persistence:</strong> Schedule overrides (when <code dir="auto">permanent</code> is <code dir="auto">false</code>) persist across Home Assistant restarts. They are stored to disk and reloaded on startup, and still auto-clear at the next morning or evening boundary.</li>
-<li><strong>Auto-clearing:</strong> <code dir="auto">wake_time</code> clears once the overridden wake time is reached. <code dir="auto">sleep_time</code> clears once the overridden sleep time is reached.</li>
+<li><strong>Auto-clearing:</strong> The temporary <code dir="auto">wake_time</code> and <code dir="auto">auto_sleep_mode</code> clear together at the morning ramp start. The temporary <code dir="auto">sleep_time</code> clears at the evening ramp start.</li>
 <li><strong>Auto sleep mode:</strong> If <code dir="auto">auto_sleep_mode</code> is enabled, the integration will toggle the controller’s sleep mode switch for you at the overridden times.</li>
 <li><strong>Config priority:</strong> These values override the <code dir="auto">wake_time</code> and <code dir="auto">sleep_time</code> set in the controller configuration for the current day only.</li>
 </ul>

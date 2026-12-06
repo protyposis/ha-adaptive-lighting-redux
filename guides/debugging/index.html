@@ -124,9 +124,9 @@ svg:where(.astro-c6vsoqas){color:var(--sl-icon-color);font-size:var(--sl-icon-si
 <p>This is the manual-control system at work. By default, manually changing brightness pauses <strong>only brightness</strong>; color continues to adapt. To stop the light from being touched at all, call <code dir="auto">set_manual_control</code> with <code dir="auto">manual_control: true</code>, or turn the per-light switch off.</p>
 <p>See the <a href="/ha-adaptive-lighting-redux/guides/manual-control/">manual control guide</a> for how detection works.</p>
 <h3 id="visible-sunrise--visible-sunset-is-missing-or-wrong">”Visible sunrise / visible sunset is missing or wrong”</h3>
-<p>The integration fetches a horizon profile from PVGIS the first time the controller starts, then caches it under <code dir="auto">&#x3C;config>/.storage/adaptive_lighting_redux/</code>. Look at <code dir="auto">horizon_profile</code> in the diagnostics dump:</p>
+<p>The integration fetches a horizon profile when a controller needs a visible sunrise or sunset anchor, then caches it under <code dir="auto">&#x3C;config>/.storage/adaptive_lighting_redux/</code>. Diagnostics read that cache without making a network request. Look at <code dir="auto">horizon_profile</code> in the diagnostics dump:</p>
 <ul>
-<li><code dir="auto">available: false</code> — PVGIS could not be reached or returned an error. Check your internet connection. The cache is permanent; once written, the integration never re-fetches.</li>
+<li><code dir="auto">available: false</code> — no readable profile is cached for the current location. This is expected when no controller uses a visible anchor.</li>
 <li><code dir="auto">available: true</code> but <code dir="auto">visible_events_error</code> is set — the sun never rises above your local horizon at this date/latitude (e.g. polar winter). The integration falls back to standard sunrise/sunset.</li>
 </ul>
 <p>See the <a href="/ha-adaptive-lighting-redux/guides/solar-events/">solar events guide</a> for the full fallback chain.</p>

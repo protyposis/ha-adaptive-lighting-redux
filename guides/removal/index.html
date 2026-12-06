@@ -86,6 +86,7 @@ svg:where(.astro-c6vsoqas){color:var(--sl-icon-color);font-size:var(--sl-icon-si
 <li>Releases the lights so another integration (or another Redux controller) can claim them.</li>
 </ul>
 <p>Your underlying <code dir="auto">light.*</code> entities are <strong>not</strong> affected — they belong to their original integrations (Hue, Zigbee2MQTT, Tradfri, etc.).</p>
+<p>If Home Assistant reports that Adaptive Lighting Redux could not unload, restart Home Assistant to clear the failed unload state.</p>
 <h2 id="2-restore-manual-control-state">2. Restore manual control state</h2>
 <p>If you used <code dir="auto">set_manual_control</code> to flag specific lights, those flags live in memory only and are cleared when the controller is removed. Nothing else to do.</p>
 <h2 id="3-remove-the-integration-files">3. Remove the integration files</h2>
@@ -98,7 +99,7 @@ svg:where(.astro-c6vsoqas){color:var(--sl-icon-color);font-size:var(--sl-icon-si
 <h2 id="4-optional-clear-the-horizon-cache">4. Optional: clear the horizon cache</h2>
 <p>The PVGIS horizon profile is cached at:</p>
 <div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">&#x3C;config>/.storage/adaptive_lighting_redux/pvgis_&#x3C;lat>_&#x3C;lon>.csv</span></div></div></code></pre><div class="copy"><button title="Copy to clipboard" data-copied="Copied!" data-code="<config>/.storage/adaptive_lighting_redux/pvgis_<lat>_<lon>.csv"><div></div></button></div></figure></div>
-<p>This cache is small (a few KB) and not sensitive, but if you want a completely clean uninstall:</p>
+<p>This cache is small (a few KB), and its filename includes your coordinates. To remove it:</p>
 <div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3C63B3">rm</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3C63B3">-rf</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3C63B3">&#x3C;config>/.storage/adaptive_lighting_redux/</span></div></div></code></pre><div class="copy"><button title="Copy to clipboard" data-copied="Copied!" data-code="rm -rf <config>/.storage/adaptive_lighting_redux/"><div></div></button></div></figure></div>
 <h2 id="5-verify">5. Verify</h2>
 <p>After restart, check that:</p>
