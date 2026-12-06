@@ -406,7 +406,7 @@
       },
       "error": {
         "light_is_group": "You tried to add a light group, which is not supported. Adaptive Lighting only adapts lights. To get your desired behavior, add all lights of the group individually.",
-        "light_already_attached": "This light is already managed by another Adaptive Lighting controller.",
+        "light_already_attached": "This light is already attached to an Adaptive Lighting controller.",
         "no_lights_selected": "Select at least one light."
       },
       "abort": {

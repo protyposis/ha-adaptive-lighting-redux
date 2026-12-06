@@ -113,7 +113,7 @@ _LOGGER = logging.getLogger(__name__)
 CONTROLLER_SUBENTRY_TITLE = " Controller"
 
 
-def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False) -> probatio.Schema:
+def _controller_schema(defaults: dict | None = None) -> probatio.Schema:
     d = defaults or {}
 
     general_fields: dict[object, object] = {
@@ -302,21 +302,6 @@ def _controller_schema(defaults: dict | None = None, *, sectioned: bool = False)
         ),
     }
 
-    if not sectioned:
-        return probatio.Schema(
-            {
-                **general_fields,
-                **daily_cycle_sun_fields,
-                **daily_cycle_fields,
-                **daylight_control_fields,
-                **brightness_adaptation_fields,
-                **color_adaptation_fields,
-                **sleep_fields,
-                **turn_on_behavior_fields,
-                **timing_fields,
-            }
-        )
-
     return probatio.Schema(
         {
             probatio.Required("general"): section(probatio.Schema(general_fields), SectionConfig(collapsed=False)),
@@ -471,14 +456,12 @@ def _friendly_title(hass: HomeAssistant, entity_id: str) -> str:
     return name
 
 
-def _get_all_attached_light_ids(hass: HomeAssistant, exclude_entry_id: str | None = None) -> set[str]:
+def _get_all_attached_light_ids(hass: HomeAssistant, exclude_subentry_id: str | None = None) -> set[str]:
     """Return all light entity IDs already attached to any AL controller."""
     attached: set[str] = set()
     for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.entry_id == exclude_entry_id:
-            continue
         for subentry in entry.subentries.values():
-            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
+            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT and subentry.subentry_id != exclude_subentry_id:
                 light_id = subentry.data.get(CONF_LIGHT_ENTITY_ID)
                 if light_id:
                     attached.add(light_id)
@@ -534,7 +517,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_controller_schema(user_input, sectioned=True),
+            data_schema=_controller_schema(user_input),
             errors=errors,
         )
 
@@ -599,7 +582,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
         current.setdefault(CONF_CONTROLLER_NAME, self._get_reconfigure_entry().title)
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_controller_schema(current, sectioned=True),
+            data_schema=_controller_schema(current),
             errors=errors,
         )
 
@@ -636,7 +619,7 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
         current.setdefault(CONF_CONTROLLER_NAME, self.config_entry.title)
         return self.async_show_form(
             step_id="init",
-            data_schema=_controller_schema(current, sectioned=True),
+            data_schema=_controller_schema(current),
             errors=errors,
         )
 
@@ -724,7 +707,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             flat = _flatten_sections(user_input)
             entity_id = flat.get(CONF_LIGHT_ENTITY_ID, "")
-            attached = _get_all_attached_light_ids(self.hass, self._get_entry().entry_id)
+            attached = _get_all_attached_light_ids(self.hass, self._get_reconfigure_subentry().subentry_id)
             if _is_group_entity(self.hass, entity_id):
                 errors[CONF_LIGHT_ENTITY_ID] = "light_is_group"
             elif entity_id in attached:
