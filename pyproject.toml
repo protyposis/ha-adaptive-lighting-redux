@@ -30,6 +30,8 @@ addopts = "-p no:respx"
 filterwarnings = [
     # Upstream HA: HomeAssistantApplication(web.Application) — fix belongs in core, not here.
     "ignore:Inheritance class HomeAssistantApplication from web.Application is discouraged:DeprecationWarning",
+    # Upstream backoff still calls this deprecated asyncio API.
+    "ignore:^'asyncio\\.iscoroutinefunction' is deprecated:DeprecationWarning:^backoff(\\.|$)",
 ]
 
 [tool.pyright]
