@@ -11,7 +11,7 @@ dev = [
     "aiohasupervisor==0.11.0",
     "paho-mqtt==2.1.0",
     "pymicro-vad==1.0.1",
-    "pyspeex-noise==1.0.2",
+    "pyspeex-noise==2.0.1",
     "PyTurboJPEG==1.8.3",
     "colorlog>=6",
     "coverage==7.18.0",
