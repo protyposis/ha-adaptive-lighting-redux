@@ -175,7 +175,7 @@ async def test_room_clamp_disabled_when_flag_off(hass: HomeAssistant) -> None:
     wide = _CTLight("light.wide_off", min_kelvin=2000, max_kelvin=6500)
     entry = _controller_entry(
         hass,
-        options=_base_options(normalization=False),
+        options={**_base_options(normalization=False), CONF_MIN_COLOR_TEMP: 4500},
         entity_ids=["light.narrow_off", "light.wide_off"],
     )
     await _setup(hass, entry, [narrow, wide])
@@ -186,16 +186,13 @@ async def test_room_clamp_disabled_when_flag_off(hass: HomeAssistant) -> None:
     assert patch_wide is not None
     kelvin_wide = patch_wide.get(ATTR_COLOR_TEMP_KELVIN)
     assert isinstance(kelvin_wide, int)
-    # With normalization OFF, the engine applies only the controller-level
-    # CONF_MAX_COLOR_TEMP ceiling (default 6500), NOT each light's per-bulb cap.
-    # Both lights therefore receive the same controller-driven kelvin and must fall
-    # within the controller's [min, max] range.
+    # Disabling normalization keeps each light's own limits without imposing a shared cap.
     patch_narrow = await entry.runtime_data.async_compute_adaptive_patch("light.narrow_off")
     assert patch_narrow is not None
     kelvin_narrow = patch_narrow.get(ATTR_COLOR_TEMP_KELVIN)
     assert isinstance(kelvin_narrow, int)
-    assert kelvin_narrow == kelvin_wide
-    assert DEFAULT_MIN_COLOR_TEMP <= kelvin_wide <= DEFAULT_MAX_COLOR_TEMP
+    assert kelvin_narrow == 4000
+    assert 4500 <= kelvin_wide <= DEFAULT_MAX_COLOR_TEMP
 
 
 async def test_room_clamp_independent_per_room(hass: HomeAssistant) -> None:
