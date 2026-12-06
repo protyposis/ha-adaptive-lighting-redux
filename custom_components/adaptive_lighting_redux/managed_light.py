@@ -120,7 +120,7 @@ class ManagedLight:
         self.workaround = workaround
 
         self.is_on: bool = False
-        self.is_available: bool = True
+        self.is_available: bool = False
         self.sleep_mode: bool = False
 
         self._capabilities: LightCapabilities | None = None
@@ -246,11 +246,11 @@ class ManagedLight:
         cache invalidation in the controller; it is only true when the new
         attributes produce a different ``LightCapabilities`` than before.
         """
-        if new_state_str is None:
-            self.is_available = False
+        self.is_available = new_state_str not in (None, "unavailable")
+        if not self.is_available:
+            self.is_on = False
             return StateChangeResult(just_turned_on=False, capabilities_changed=False)
 
-        self.is_available = True
         was_on = self.is_on
         self.is_on = new_state_str == "on"
 
@@ -258,8 +258,7 @@ class ManagedLight:
 
         just_turned_on = self.is_on and not was_on
 
-        just_turned_off = not self.is_on and was_on
-        if just_turned_off:
+        if new_state_str == "off" and old_state_str != "off":
             _LOGGER.debug("state: %s turned off — clearing manual state and last-applied attrs", self.entity_id)
             self._manual.reset()
             self._last_applied_attrs = None
@@ -340,8 +339,8 @@ class ManagedLight:
     def seed_from_ha_state(self, state_str: str | None, attributes: dict[str, object]) -> None:
         """Seed is_on and capabilities from the current HA state at attach time."""
         if state_str is not None:
+            self.is_available = state_str != "unavailable"
             self.is_on = state_str == "on"
-            self.is_available = True
         self.update_capabilities_from_attributes(attributes)
 
     # ── Cleanup ────────────────────────────────────────────────────────────────

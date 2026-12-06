@@ -246,6 +246,11 @@ class StatusSensor(SensorEntity):
         self.async_write_ha_state()
 
     @property
+    def available(self) -> bool:
+        light = self._controller.get_light(self._light_entity_id)
+        return super().available and light is not None and light.is_available
+
+    @property
     def native_value(self) -> str:
         # State semantics: `adapting_*` means the adaptation engine is in control of the
         # light, regardless of whether it is targeting the daytime curve or sleep-mode
