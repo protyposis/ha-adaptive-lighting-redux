@@ -189,10 +189,10 @@ async def test_set_manual_control_false_clears_manual_flags(hass: HomeAssistant)
     assert managed.manual.color_manual is False
 
 
-async def test_set_manual_control_unknown_entity_is_ignored(hass: HomeAssistant) -> None:
+async def test_set_manual_control_ignores_unknown_entity_in_mixed_targets(hass: HomeAssistant) -> None:
 
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
-        await _setup_integration(
+        entry, entity_ids = await _setup_integration(
             hass,
             [_make_demo_light("svc_mc_unk", "Service MC Unknown")],
         )
@@ -200,10 +200,13 @@ async def test_set_manual_control_unknown_entity_is_ignored(hass: HomeAssistant)
     await hass.services.async_call(
         DOMAIN,
         SERVICE_SET_MANUAL_CONTROL,
-        {ATTR_ENTITY_ID: ["light.not_managed"], "manual_control": True},
+        {ATTR_ENTITY_ID: ["light.not_managed", *entity_ids], "manual_control": True},
         blocking=True,
     )
     await hass.async_block_till_done()
+    managed = entry.runtime_data.get_light(entity_ids[0])
+    assert managed is not None
+    assert managed.manual.brightness_manual
 
 
 async def test_set_manual_control_two_lights_independent(hass: HomeAssistant) -> None:
