@@ -7,6 +7,12 @@ import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+from homeassistant.components.light import (
+    ATTR_BRIGHTNESS,
+    ATTR_BRIGHTNESS_PCT,
+    ATTR_BRIGHTNESS_STEP,
+    ATTR_BRIGHTNESS_STEP_PCT,
+)
 from homeassistant.const import (
     ATTR_AREA_ID,
     ATTR_DEVICE_ID,
@@ -38,7 +44,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _INTERCEPT_TARGET_KEYS = {ATTR_ENTITY_ID, ATTR_AREA_ID, ATTR_DEVICE_ID, ATTR_LABEL_ID, ATTR_FLOOR_ID}
-_BRIGHTNESS_ATTRS = frozenset({"brightness", "brightness_pct", "brightness_step", "brightness_step_pct"})
+_BRIGHTNESS_ATTRS = frozenset({ATTR_BRIGHTNESS, ATTR_BRIGHTNESS_PCT, ATTR_BRIGHTNESS_STEP, ATTR_BRIGHTNESS_STEP_PCT})
 _ADJUSTMENT_KEYS = _BRIGHTNESS_ATTRS | COLOR_ATTRS | {"transition"}
 
 
