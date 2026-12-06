@@ -3,7 +3,7 @@ from __future__ import annotations
 import inspect
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Literal
+from typing import Literal, cast
 
 from astral import Observer
 from homeassistant.core import EntityServiceResponse, HomeAssistant, ServiceCall, ServiceResponse, async_noop, callback
@@ -62,8 +62,7 @@ def setup_service_call_interceptor(
         _sync_target = original_target
 
         async def _invoke_original(call: ServiceCall) -> ServiceResponse | EntityServiceResponse | None:
-            response: ServiceResponse | EntityServiceResponse | None = _sync_target(call)
-            return response
+            return cast("ServiceResponse | EntityServiceResponse | None", _sync_target(call))
 
     async def _proxy(call: ServiceCall) -> ServiceResponse | EntityServiceResponse | None:
         if active_interceptor is not None:

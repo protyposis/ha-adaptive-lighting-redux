@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from typing import Any, Protocol
+from typing import Protocol
 
 from homeassistant.helpers import device_registry as dr
 
@@ -40,7 +40,9 @@ class _StatesLike(Protocol):
 
 
 class _BusLike(Protocol):
-    def async_listen(self, event_type: str, callback: Callable[..., Any], **kwargs: object) -> Callable[[], None]: ...
+    def async_listen(
+        self, event_type: str, callback: Callable[..., object], **kwargs: object
+    ) -> Callable[[], None]: ...
 
 
 class _HassLike(Protocol):

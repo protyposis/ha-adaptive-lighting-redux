@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from inspect import isawaitable
 
 from homeassistant.core import HomeAssistant, ServiceCall
 
@@ -22,7 +23,9 @@ async def test_unloading_interceptor_preserves_later_wrapper(hass: HomeAssistant
 
     async def later_wrapper(call: ServiceCall) -> None:
         calls.append("later")
-        await redux.job.target(call)
+        result = redux.job.target(call)
+        assert isawaitable(result)
+        await result
 
     hass.services.async_register("light", "turn_on", later_wrapper)
     await hass.services.async_call("light", "turn_on", blocking=True)

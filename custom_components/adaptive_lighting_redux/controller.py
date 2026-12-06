@@ -7,7 +7,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal, Never
 from zoneinfo import ZoneInfo
 
 from astral.sun import dawn as astral_dawn
@@ -234,7 +234,7 @@ class Controller:
         self._schedule_override: ScheduleOverride = ScheduleOverride(wake_time=None, sleep_time=None)
         self._schedule_lock = asyncio.Lock()
         self._schedule_timer_unsubs: list[_Unsub] = []
-        self._override_store: Store[dict[str, Any]] = Store(
+        self._override_store: Store[dict[str, str | bool | None]] = Store(
             hass,
             _SCHEDULE_OVERRIDE_STORAGE_VERSION,
             _SCHEDULE_OVERRIDE_STORAGE_KEY_FMT.format(entry_id=entry.entry_id),
@@ -651,7 +651,7 @@ class Controller:
         auto_sleep_mode: bool | None,
     ) -> None:
         """Write schedule values into entry.options. Clear matching overrides so the new permanent values take effect immediately."""
-        new_options: dict[str, Any] = dict(self.entry.options)
+        new_options: dict[str, object] = dict(self.entry.options)
 
         if wake_time is not _UNSET:
             if wake_time is None:
@@ -827,17 +827,17 @@ class Controller:
         return self._tz_cache
 
     @callback
-    def _on_core_config_update(self, _event: Event[Mapping[str, Any]]) -> None:
+    def _on_core_config_update(self, _event: Event[Mapping[str, object]]) -> None:
         self._tz_cache = None
         self.hass.async_create_task(self._async_refresh_solar_events())
         self.hass.async_create_task(self._async_try_resume())
 
     @callback
-    def _on_hass_started(self, _event: Event[Mapping[str, Any]]) -> None:
+    def _on_hass_started(self, _event: Event[Mapping[str, Never]]) -> None:
         self.hass.async_create_task(self._async_try_resume())
 
     @callback
-    def _on_hass_stopped(self, _event: Event[Mapping[str, Any]]) -> None:
+    def _on_hass_stopped(self, _event: Event[Mapping[str, Never]]) -> None:
         self._cancel_timers()
 
     def _cancel_timers(self) -> None:
@@ -1199,18 +1199,18 @@ class Controller:
         return changed
 
     @callback
-    def _on_adaptation_sensor_registry_updated(self, event: Event[Mapping[str, Any]]) -> None:
+    def _on_adaptation_sensor_registry_updated(self, event: Event[Mapping[str, object]]) -> None:
         if event.data.get("action") != "update":
             return
         entity_id = event.data.get("entity_id")
-        if entity_id is None:
+        if not isinstance(entity_id, str):
             return
         registry = er.async_get(self.hass)
         reg_entry = registry.async_get(entity_id)
         if reg_entry is None or reg_entry.unique_id not in self._adaptation_sensor_unique_ids:
             return
-        changes = event.data.get("changes") or {}
-        if "disabled_by" not in changes:
+        changes = event.data.get("changes")
+        if not isinstance(changes, Mapping) or "disabled_by" not in changes:
             return
         if self._refresh_adaptation_sensors_enabled():
             self._update_timer()
@@ -1248,7 +1248,7 @@ class Controller:
         self._update_timer()
 
     @callback
-    def _on_registry_updated(self, _event: Event[Mapping[str, Any]]) -> None:
+    def _on_registry_updated(self, _event: Event[Mapping[str, object]]) -> None:
         self._invalidate_room_clamp_cache()
 
     def _invalidate_room_clamp_cache(self) -> None:

@@ -210,7 +210,7 @@ def test_default_devices_have_required_keys() -> None:
         assert "name" in device
         assert "unique_id" in device
         assert "color_modes" in device
-        assert len(device["color_modes"]) > 0
+        assert isinstance(device["color_modes"], list) and device["color_modes"]
 
 
 def test_default_devices_unique_ids_are_unique() -> None:
