@@ -110,8 +110,8 @@ async def async_register_services(hass: HomeAssistant) -> None:
 
     async def async_set_schedule(call: ServiceCall) -> None:
         raw_entity_ids: list[str] = list(call.data["entity_id"])
-        wake_time: time | None | object = call.data.get("wake_time", _UNSET)
-        sleep_time: time | None | object = call.data.get("sleep_time", _UNSET)
+        wake_time: time | object | None = call.data.get("wake_time", _UNSET)
+        sleep_time: time | object | None = call.data.get("sleep_time", _UNSET)
         auto_sleep_mode: bool | None = call.data.get("auto_sleep_mode")
         permanent: bool = bool(call.data.get("permanent", False))
         controllers = _get_controllers(store)
