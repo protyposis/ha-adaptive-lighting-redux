@@ -73,6 +73,16 @@ jobs:
             echo "opts=" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Install uv
+        if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Make uv available in the release container
+        if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
+        run: |
+          mkdir -p .release-tools
+          cp "$(command -v uv)" .release-tools/
+
       - name: Run python-semantic-release
         id: release
         if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
