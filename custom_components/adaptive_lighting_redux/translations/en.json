@@ -541,12 +541,14 @@
         "step": {
           "confirm": {
             "title": "Remove orphaned light subentry",
-            "description": "The light \"{entity_id}\" attached to controller \"{controller_name}\" no longer exists in Home Assistant. Submit to remove the orphaned subentry. Re-add the light from the controller device page once it is back."
+            "description": "The light \"{entity_id}\" attached to controller \"{controller_name}\" no longer exists in Home Assistant. Submit to remove it from this controller. If the light is listed in YAML, remove it there as well."
           }
         },
         "abort": {
           "entry_gone": "The controller has already been removed.",
-          "subentry_gone": "The orphaned subentry has already been removed."
+          "subentry_gone": "The orphaned subentry has already been removed.",
+          "light_changed": "This subentry now points to a different light. Reopen the repair to review it.",
+          "light_returned": "The light is present in Home Assistant again and remains attached to its controller."
         }
       }
     }
