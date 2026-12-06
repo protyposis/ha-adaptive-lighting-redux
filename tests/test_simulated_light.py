@@ -167,7 +167,10 @@ def test_from_config_ct() -> None:
         "max_color_temp_kelvin": 6500,
     }
     light = SimulatedLightDevice.from_config(cfg)
-    assert light.name == "My CT"
+    assert light.has_entity_name
+    assert light.name is None
+    assert light.device_info is not None
+    assert light.device_info["name"] == "My CT"
     assert light.unique_id == "my_ct"
     assert ColorMode.COLOR_TEMP in (light.supported_color_modes or set())
     assert light.min_color_temp_kelvin == 2700
@@ -218,7 +221,8 @@ def test_default_devices_unique_ids_are_unique() -> None:
 def test_default_devices_all_instantiable() -> None:
     for cfg in DEFAULT_DEVICES:
         light = SimulatedLightDevice.from_config(cfg)
-        assert light.name == cfg["name"]
+        assert light.device_info is not None
+        assert light.device_info["name"] == cfg["name"]
 
 
 def test_supported_features_includes_transition() -> None:

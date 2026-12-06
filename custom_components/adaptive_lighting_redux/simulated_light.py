@@ -122,6 +122,8 @@ async def async_setup_entry(
 
 
 class SimulatedLightDevice(LightEntity, RestoreEntity):
+    _attr_has_entity_name = True
+    _attr_name = None
     _attr_should_poll = False
 
     def __init__(
@@ -132,7 +134,6 @@ class SimulatedLightDevice(LightEntity, RestoreEntity):
         min_color_temp_kelvin: int | None = None,
         max_color_temp_kelvin: int | None = None,
     ) -> None:
-        self._attr_name = name
         self._attr_unique_id = unique_id
         self._color_modes = frozenset(color_modes)
         self._attr_supported_color_modes = set(color_modes)
