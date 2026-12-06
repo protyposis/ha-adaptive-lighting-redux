@@ -17,7 +17,7 @@ Home Assistant custom integration that automatically adjusts the brightness and 
 - Per-light control modes for IKEA Tradfri firmware quirks.
 - Cross-controller light-group support (turning on a group adapts each member through its owning controller).
 - Optional room-based color-temperature normalization.
-- Downloadable diagnostics for troubleshooting.
+- Diagnostic tools, including per-light status sensors and debug logs, help you find and fix adaptation issues.
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
