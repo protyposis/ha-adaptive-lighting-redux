@@ -1,0 +1,63 @@
+name: Dependabot auto-merge
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: dependabot-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge:
+    if: >-
+      github.server_url == 'https://github.com' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    steps:
+      # This job runs with write access; never check out the PR or use its artifacts.
+      - name: Verify Dependabot update type
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Merge after CI succeeds for this commit
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-patch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # This repository has no required branch checks, so enforce CI here.
+          for attempt in {1..60}; do
+            result=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -f event=pull_request -f branch="$HEAD_REF" -f head_sha="$HEAD_SHA" \
+              -F per_page=1 --jq '.workflow_runs[0].conclusion // ""')
+            case "$result" in
+              success) break ;;
+              "") sleep 15 ;;
+              *) echo "CI concluded with $result; leaving the PR open."; exit 0 ;;
+            esac
+          done
+          if [[ "$result" != success ]]; then
+            echo "::error::Timed out waiting for CI on $HEAD_SHA"
+            exit 1
+          fi
+
+          pr="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          gh api "$pr" | jq -e --arg sha "$HEAD_SHA" '
+            .state == "open" and (.draft | not) and .base.ref == "main" and .head.sha == $sha
+          ' >/dev/null
+          gh api --method PUT "$pr/merge" -f sha="$HEAD_SHA" -f merge_method=squash \
+            | jq -e '.merged'
