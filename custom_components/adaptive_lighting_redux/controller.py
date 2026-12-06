@@ -132,7 +132,7 @@ from .light_adapter import LightAdapter
 from .light_workarounds import resolve_workaround_type
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
-from .services import _async_remove_controller, async_add_controller, async_unload_services
+from .services import _async_remove_controller, async_add_controller
 from .sun_events import SunEventId
 from .sun_tracker import AdaptiveValues, CurveConfig, LightClamp, SolarEvents, SunTracker, clamp_adaptive_values
 from .switch import is_adaptation_enabled, is_controller_enabled
@@ -447,7 +447,6 @@ class Controller:
         self.dispatcher.clear()
 
         if _async_remove_controller(self.hass, self):
-            await async_unload_services(self.hass)
             teardown_horizon_cache(self.hass)
 
     async def async_refresh(

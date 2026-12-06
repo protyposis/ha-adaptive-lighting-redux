@@ -149,14 +149,6 @@ async def async_register_services(hass: HomeAssistant) -> None:
     )
 
 
-async def async_unload_services(hass: HomeAssistant) -> None:
-    """Remove registered Adaptive Lighting services."""
-    if hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL):
-        hass.services.async_remove(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
-    if hass.services.has_service(DOMAIN, SERVICE_SET_SCHEDULE):
-        hass.services.async_remove(DOMAIN, SERVICE_SET_SCHEDULE)
-
-
 def _async_remove_controller(hass: HomeAssistant, controller: Controller) -> bool:
     """Remove a controller and return True when no controllers remain."""
     store = hass.data.setdefault(DOMAIN, {})

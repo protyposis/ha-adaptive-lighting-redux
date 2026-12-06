@@ -39,6 +39,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_TRANSITION,
     DOMAIN,
     SERVICE_SET_MANUAL_CONTROL,
+    SERVICE_SET_SCHEDULE,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
 )
@@ -248,8 +249,7 @@ async def test_services_registered_after_setup(hass: HomeAssistant) -> None:
     assert hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
 
 
-async def test_services_removed_after_unload(hass: HomeAssistant) -> None:
-
+async def test_services_survive_last_controller_unload(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
@@ -261,4 +261,21 @@ async def test_services_removed_after_unload(hass: HomeAssistant) -> None:
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert not hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
+    assert hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL)
+    assert hass.services.has_service(DOMAIN, SERVICE_SET_SCHEDULE)
+    with pytest.raises(ServiceValidationError) as error:
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_SET_MANUAL_CONTROL,
+            {"controller_id": entry.entry_id, "manual_control": True},
+            blocking=True,
+        )
+    assert error.value.translation_key == "no_managed_target"
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SET_MANUAL_CONTROL,
+        {"controller_id": entry.entry_id, "manual_control": True},
+        blocking=True,
+    )
