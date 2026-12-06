@@ -121,9 +121,8 @@ jobs:
         if: steps.current.outputs.publish == 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          fetch-depth: 0
           ref: ${{ needs.resolve-preview.outputs.head_sha }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
       - name: Create GitHub release
         if: steps.current.outputs.publish == 'true'
@@ -138,22 +137,9 @@ jobs:
           preview_version="${version}-pr.${PR}.g${SHORT_SHA}"
           tag="v$preview_version"
           if ! gh release view "$tag" > /dev/null 2>&1; then
-            if git show-ref --verify --quiet "refs/tags/$tag"; then
-              git switch --detach "$tag"
-            else
-              # HACS downloads from the tag, so the manifest change must be committed.
-              jq --arg version "$preview_version" '.version = $version' "$manifest" > "$manifest.tmp"
-              mv "$manifest.tmp" "$manifest"
-              git -c user.name='github-actions[bot]' \
-                -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-                commit -m "chore(preview): stamp $preview_version" -- "$manifest"
-              git tag "$tag"
-              git push origin "refs/tags/$tag"
-            fi
             asset="adaptive_lighting_redux-${preview_version}.zip"
-            python3 -I -c 'import shutil, sys; shutil.make_archive(sys.argv[1], "zip", base_dir=sys.argv[2])' \
-              "${asset%.zip}" "$component"
-            gh release create "$tag" "$asset" --verify-tag \
+            git archive --format=zip --output="$asset" "$HEAD_SHA" "$component"
+            gh release create "$tag" "$asset" --target "$HEAD_SHA" \
               --title "Preview for PR #${PR} (${SHORT_SHA})" \
               --notes "Preview build for [#${PR}](https://github.com/${GITHUB_REPOSITORY}/pull/${PR}) at commit \`${HEAD_SHA}\`. Install via HACS with 'Show beta versions' enabled. Auto-deleted when the PR closes." \
               --prerelease

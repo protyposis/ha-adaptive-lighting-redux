@@ -54,6 +54,7 @@ Existing controllers and lights are preserved across updates — your configurat
 ## Preview releases
 
 PRs may have preview releases attached as GitHub pre-releases. The tag starts with the version in the PR's manifest, followed by the PR number and commit, for example `v2.0.0-pr.23.g1a2b3c4`.
+HACS shows the preview tag as the installed version. Home Assistant still sees the version declared in the manifest.
 
 To enable preview visibility in HACS:
 1. Open the integration in HACS.
