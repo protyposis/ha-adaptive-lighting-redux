@@ -1,12 +1,9 @@
-# Monthly stable release: first and third Monday after main CI passes and
-# python-semantic-release finds version-worthy commits. Deploys docs to gh-pages.
+# Automatic bimonthly stable release on the first and third Monday (UTC),
+# after main CI passes and python-semantic-release finds version-worthy commits.
 name: Release (stable)
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
     inputs:
       dry_run:
@@ -33,34 +30,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check-schedule:
-    name: Check schedule
-    runs-on: ubuntu-latest
-    outputs:
-      proceed: ${{ steps.decide.outputs.proceed }}
-    steps:
-      - name: Decide whether to proceed
-        id: decide
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "proceed=true" >> "$GITHUB_OUTPUT"
-          else
-            week_of_month=$(( (10#$(date -u +%-d) - 1) / 7 + 1 ))
-            if [ "$week_of_month" -eq 1 ] || [ "$week_of_month" -eq 3 ]; then
-              echo "proceed=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "proceed=false" >> "$GITHUB_OUTPUT"
-            fi
-          fi
-
   release:
     name: Release
-    needs: [check-schedule]
-    if: >-
-      needs.check-schedule.outputs.proceed == 'true' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     outputs:
       released: ${{ steps.release.outputs.released }}
@@ -73,8 +44,26 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Check for a stable release today
+        id: window
+        if: github.event_name != 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          today=$(date -u +%F)
+          # Include tags created by release runs that finished while this run was queued.
+          midnight=$(date -u -d "$today" +%s)
+          stable_tags_today=$(git for-each-ref --format='%(creatordate:unix) %(refname:strip=2)' refs/tags |
+            awk -v midnight="$midnight" '$1 >= midnight && $2 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ { print $2 }')
+          if [[ -n "$stable_tags_today" ]]; then
+            echo "A stable release already exists for $today: $stable_tags_today"
+            exit 0
+          fi
+          echo "proceed=true" >> "$GITHUB_OUTPUT"
+
       - name: Compute version bump options
         id: bump_opts
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           BUMP="${{ github.event.inputs.bump }}"
@@ -86,6 +75,7 @@ jobs:
 
       - name: Run python-semantic-release
         id: release
+        if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
         uses: python-semantic-release/python-semantic-release@350c48fcb3ffcdfd2e0a235206bc2ecea6b69df0 # v10.5.3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
