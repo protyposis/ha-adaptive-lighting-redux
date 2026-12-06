@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import probatio
 from homeassistant.components.switch.const import DATA_COMPONENT as SWITCH_COMPONENT
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
 from .const import _UNSET, DOMAIN, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
@@ -132,12 +132,15 @@ async def async_register_services(hass: HomeAssistant) -> None:
             if controller is None:
                 continue
             seen_entry_ids.add(entry_id)
-            await controller.async_set_schedule(
-                wake_time=wake_time,
-                sleep_time=sleep_time,
-                auto_sleep_mode=auto_sleep_mode,
-                permanent=permanent,
-            )
+            try:
+                await controller.async_set_schedule(
+                    wake_time=wake_time,
+                    sleep_time=sleep_time,
+                    auto_sleep_mode=auto_sleep_mode,
+                    permanent=permanent,
+                )
+            except OSError as err:
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="schedule_save_failed") from err
         if not seen_entry_ids:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_managed_target")
 

@@ -483,6 +483,9 @@
     "no_managed_target": {
       "message": "None of the selected targets can be changed by this Adaptive Lighting Redux action."
     },
+    "schedule_save_failed": {
+      "message": "The schedule could not be saved. Check Home Assistant's storage and try again."
+    },
     "repair_invalid_data": {
       "message": "Repair issue {issue_id} has invalid data."
     }

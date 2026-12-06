@@ -232,6 +232,7 @@ class Controller:
         self._entity_ids_list: list[str] | None = None
 
         self._schedule_override: ScheduleOverride = ScheduleOverride(wake_time=None, sleep_time=None)
+        self._schedule_lock = asyncio.Lock()
         self._schedule_timer_unsubs: list[_Unsub] = []
         self._override_store: Store[dict[str, Any]] = Store(
             hass,
@@ -624,26 +625,23 @@ class Controller:
         auto_sleep_mode: bool | None = None,
         permanent: bool = False,
     ) -> None:
-        if permanent:
-            await self._async_set_schedule_permanent(
-                wake_time=wake_time,
-                sleep_time=sleep_time,
-                auto_sleep_mode=auto_sleep_mode,
-            )
-            return
+        async with self._schedule_lock:
+            if permanent:
+                await self._async_set_schedule_permanent(
+                    wake_time=wake_time,
+                    sleep_time=sleep_time,
+                    auto_sleep_mode=auto_sleep_mode,
+                )
+                return
 
-        new_wake = _resolve_clearable(wake_time, self._schedule_override.wake_time)
-        new_sleep = _resolve_clearable(sleep_time, self._schedule_override.sleep_time)
-        new_auto = self._schedule_override.auto_sleep_mode if auto_sleep_mode is None else auto_sleep_mode
+            current = self._schedule_override
+            new_wake = _resolve_clearable(wake_time, current.wake_time)
+            new_sleep = _resolve_clearable(sleep_time, current.sleep_time)
+            new_auto = current.auto_sleep_mode if auto_sleep_mode is None else auto_sleep_mode
 
-        await self._async_update_schedule_override(
-            replace(
-                self._schedule_override,
-                wake_time=new_wake,
-                sleep_time=new_sleep,
-                auto_sleep_mode=new_auto,
+            await self._async_update_schedule_override(
+                replace(current, wake_time=new_wake, sleep_time=new_sleep, auto_sleep_mode=new_auto)
             )
-        )
 
     async def _async_set_schedule_permanent(
         self,
@@ -687,8 +685,8 @@ class Controller:
     async def _async_update_schedule_override(self, new_override: ScheduleOverride, *, arm_timers: bool = True) -> None:
         if new_override == self._schedule_override:
             return
+        await self._async_save_schedule_override(new_override)
         self._schedule_override = new_override
-        await self._async_save_schedule_override()
         self.dispatcher.publish_schedule_override_changed(ScheduleOverrideChanged(entity_id=self.entry_id))
         if arm_timers:
             self._arm_schedule_timers()
@@ -713,14 +711,26 @@ class Controller:
         except ValueError:
             _LOGGER.exception("Invalid schedule override payload for %s; ignoring", self.entry_id)
 
-    async def _async_save_schedule_override(self) -> None:
-        override = self._schedule_override
-        payload: dict[str, Any] = {
+    async def _async_save_schedule_override(self, override: ScheduleOverride) -> None:
+        payload: dict[str, str | bool | None] = {
             "wake_time": override.wake_time.isoformat() if override.wake_time is not None else None,
             "sleep_time": override.sleep_time.isoformat() if override.sleep_time is not None else None,
             "auto_sleep_mode": override.auto_sleep_mode,
         }
         await self._override_store.async_save(payload)
+
+    async def _async_clear_schedule_boundary(self, expected: ScheduleOverride, *, morning: bool) -> None:
+        async with self._schedule_lock:
+            current = self._schedule_override
+            if morning:
+                if (current.wake_time, current.auto_sleep_mode) != (expected.wake_time, expected.auto_sleep_mode):
+                    return
+                updated = replace(current, wake_time=None, auto_sleep_mode=False)
+            else:
+                if current.sleep_time != expected.sleep_time:
+                    return
+                updated = replace(current, sleep_time=None)
+            await self._async_update_schedule_override(updated)
 
     def _arm_schedule_timers(self) -> None:
         for unsub in self._schedule_timer_unsubs:
@@ -750,9 +760,7 @@ class Controller:
                         self.hass.async_create_task(self.set_sleep_mode(eid, False))
                 current = self._schedule_override
                 if current.wake_time is not None or current.auto_sleep_mode:
-                    self.hass.async_create_task(
-                        self._async_update_schedule_override(replace(current, wake_time=None, auto_sleep_mode=False))
-                    )
+                    self.hass.async_create_task(self._async_clear_schedule_boundary(override, morning=True))
 
             self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_morning_start, morning_start))
 
@@ -763,9 +771,7 @@ class Controller:
 
             @callback
             def _on_sleep_clear(_now: datetime) -> None:
-                self.hass.async_create_task(
-                    self._async_update_schedule_override(replace(self._schedule_override, sleep_time=None))
-                )
+                self.hass.async_create_task(self._async_clear_schedule_boundary(override, morning=False))
 
             self._schedule_timer_unsubs.append(async_track_point_in_time(self.hass, _on_sleep_clear, evening_start))
 

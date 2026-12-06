@@ -8,7 +8,7 @@ from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
@@ -139,6 +139,20 @@ async def _call_set_schedule(hass: HomeAssistant, entity_id: str, **kwargs: obje
     data: dict[str, object] = {"entity_id": [entity_id], **kwargs}
     await hass.services.async_call(DOMAIN, SERVICE_SET_SCHEDULE, data, blocking=True)
     await hass.async_block_till_done()
+
+
+async def test_set_schedule_save_failure_keeps_previous_override(hass: HomeAssistant) -> None:
+    entry, (light_id,) = await _setup_integration(hass, [_make_demo_light("save_error", "Save Error")])
+    await _call_set_schedule(hass, light_id, wake_time="06:30")
+    controller = entry.runtime_data
+
+    with (
+        patch.object(controller._override_store, "async_save", side_effect=OSError("disk full")),
+        pytest.raises(HomeAssistantError) as error,
+    ):
+        await _call_set_schedule(hass, light_id, wake_time="07:00")
+    assert error.value.translation_key == "schedule_save_failed"
+    assert controller._schedule_override.wake_time == time(6, 30)
 
 
 @pytest.mark.parametrize("target", ["light", "controller", "sleep_mode"])
