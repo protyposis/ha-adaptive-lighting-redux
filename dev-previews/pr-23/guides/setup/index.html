@@ -115,6 +115,12 @@ svg:where(.astro-c6vsoqas){color:var(--sl-icon-color);font-size:var(--sl-icon-si
 <table><thead><tr><th>Entity</th><th>Purpose</th></tr></thead><tbody><tr><td><code dir="auto">switch.alx_&#x3C;controller></code></td><td>Master toggle for the whole controller</td></tr><tr><td><code dir="auto">switch.alx_&#x3C;controller>_sleep_mode</code></td><td>Sleep mode toggle (<a href="../sleep-mode/">Sleep mode</a>)</td></tr><tr><td>Diagnostic config entries</td><td>Live values exposed via diagnostics (<a href="../debugging/">Debugging</a>)</td></tr></tbody></table>
 <p>The controller starts running immediately at the configured <strong>Update interval</strong> (default 90 s).</p>
 <h2 id="add-lights">Add lights</h2>
+<p>When Home Assistant registers a new enabled light, Adaptive Lighting Redux offers it under
+<strong>Settings → Devices &#x26; Services → Discovered</strong>, provided you have an enabled controller
+created through the UI. Select <strong>Add</strong>, choose a controller, and confirm. The light uses the
+controller’s defaults. Select <strong>Ignore</strong> if you don’t want the suggestion.
+Pending suggestions disappear if you remove or disable the last eligible controller.</p>
+<p>Use the steps below for existing lights, lights that don’t appear in discovery, or light groups:</p>
 <ol>
 <li>Open the controller’s device page (<strong>Settings → Devices &#x26; Services → Adaptive Lighting Redux → &#x3C;your controller></strong>).</li>
 <li>Click <strong>Add light</strong> (subentries section).</li>
