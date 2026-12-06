@@ -141,14 +141,19 @@ async def _call_set_schedule(hass: HomeAssistant, entity_id: str, **kwargs: obje
     await hass.async_block_till_done()
 
 
-async def test_set_wake_time_only(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize("target_controller", [False, True])
+async def test_set_wake_time_only(hass: HomeAssistant, target_controller: bool) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, entity_ids = await _setup_integration(hass, [_make_demo_light("ss_wake_only", "SS Wake Only")])
 
     controller = entry.runtime_data
     assert controller._schedule_override.wake_time is None
 
-    await _call_set_schedule(hass, entity_ids[0], wake_time=time(7, 0))
+    entity_id = entity_ids[0]
+    if target_controller:
+        entity_id = er.async_get(hass).async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_controller")
+        assert entity_id is not None
+    await _call_set_schedule(hass, entity_id, wake_time=time(7, 0))
 
     assert controller._schedule_override.wake_time == time(7, 0)
     assert controller._schedule_override.sleep_time is None

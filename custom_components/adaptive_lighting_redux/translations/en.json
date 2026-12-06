@@ -463,7 +463,7 @@
       "message": "Repair issue {issue_id} is missing required data."
     },
     "no_managed_target": {
-      "message": "None of the selected targets has a light managed by Adaptive Lighting Redux."
+      "message": "None of the selected targets can be changed by this Adaptive Lighting Redux action."
     },
     "repair_invalid_data": {
       "message": "Repair issue {issue_id} has invalid data."

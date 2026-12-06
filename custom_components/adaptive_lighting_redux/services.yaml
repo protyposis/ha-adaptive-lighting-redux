@@ -6,12 +6,13 @@ set_schedule:
     the configured default. auto_sleep_mode null means "leave unchanged".
   fields:
     entity_id:
-      name: Managed lights
-      description: Select a managed light from each controller you want to update.
+      name: Controllers
+      description: Select the Adaptive Lighting controller switches to update.
       required: true
       selector:
         entity:
-          domain: light
+          domain: switch
+          integration: adaptive_lighting_redux
           multiple: true
     wake_time:
       name: Wake time

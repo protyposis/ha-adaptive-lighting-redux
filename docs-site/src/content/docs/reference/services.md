@@ -13,7 +13,7 @@ Override today's wake and/or sleep time for the brightness ramp. Each field clea
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `entity_id` | light entity ID or list | **yes** | Select managed lights. The action updates each selected light's controller once. |
+| `entity_id` | entity ID or list | **yes** | Select the controller switches to update. You can also pass a managed light ID to update its controller. |
 | `wake_time` | time (HH:MM:SS) | no | Shift the morning brightness ramp to target this time. Pass `null` to clear. |
 | `sleep_time` | time (HH:MM:SS) | no | Shift the evening brightness ramp to target this time. Pass `null` to clear. |
 | `auto_sleep_mode` | boolean | no | When `true`, automatically switches to sleep mode at `sleep_time` and back at the shifted morning ramp start. Clears with the wake override. |
@@ -26,7 +26,7 @@ Override tonight's sleep time and enable automatic sleep mode:
 ```yaml
 service: adaptive_lighting_redux.set_schedule
 data:
-  entity_id: light.living_room
+  entity_id: switch.living_room_adaptive_lighting
   sleep_time: "23:30:00"
   auto_sleep_mode: true
 ```
@@ -36,7 +36,7 @@ Clear a wake override:
 ```yaml
 service: adaptive_lighting_redux.set_schedule
 data:
-  entity_id: light.living_room
+  entity_id: switch.living_room_adaptive_lighting
   wake_time: null
 ```
 
@@ -45,7 +45,7 @@ Permanently update the controller's daily wake time:
 ```yaml
 service: adaptive_lighting_redux.set_schedule
 data:
-  entity_id: light.living_room
+  entity_id: switch.living_room_adaptive_lighting
   wake_time: "07:30:00"
   permanent: true
 ```
@@ -63,7 +63,7 @@ Mark lights as manually controlled (pausing adaptation) or return them to automa
 
 You must specify `entity_id`, `controller_id`, or both. When both are given, the targets are unioned.
 
-Both `set_schedule` and `set_manual_control` require at least one target managed by Adaptive Lighting Redux. Unmanaged targets in a mixed selection are ignored; a selection with no managed lights returns an error.
+Both actions ignore unsupported targets in a mixed selection and return an error if none of the targets can be updated.
 
 ### Fields
 
