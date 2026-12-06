@@ -22,7 +22,7 @@ on:
           - patch
         default: auto
       version:
-        description: "Exact stable version (e.g. 2.0.0; leave bump on auto)"
+        description: "Exact stable version (overrides bump)"
         required: false
         type: string
 
@@ -70,17 +70,57 @@ jobs:
       - name: Install uv
         if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.13"
 
       - name: Publish exact stable version
         id: exact
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''
         env:
           VERSION: ${{ inputs.version }}
-          BUMP: ${{ inputs.bump }}
           DRY_RUN: ${{ inputs.dry_run }}
-        run: scripts/release-exact
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          manifest=custom_components/adaptive_lighting_redux/manifest.json
+          number='(0|[1-9][0-9]*)'
+          latest=$(git tag --list --sort=-version:refname | sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/p' | sed -n '1p')
+          if [[ ! "$VERSION" =~ ^$number\.$number\.$number$ ]] ||
+             [[ "$(printf '%s\n' "$latest" "v$(jq -er .version "$manifest")" "$tag" | sort -V | tail -n 1)" != "$tag" ]]; then
+            echo "Expected a stable version at least as high as the current version." >&2
+            exit 1
+          fi
+
+          if [[ "$tag" == "$latest" ]]; then
+            # Resume publication if a previous run already pushed the tag.
+            git merge-base --is-ancestor "$tag" HEAD
+            [[ "$(git show "$tag:$manifest" | jq -er .version)" == "$VERSION" ]]
+          else
+            notes="$RUNNER_TEMP/release-notes.md"
+            previous=()
+            [[ -z "$latest" ]] || previous=(-f "previous_tag_name=$latest")
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f "tag_name=$tag" -f "target_commitish=$(git rev-parse HEAD)" \
+              "${previous[@]}" --jq .body > "$notes"
+            uv version "$VERSION" --no-sync
+            jq --arg version "$VERSION" '.version = $version' "$manifest" > "$RUNNER_TEMP/manifest.json"
+            mv "$RUNNER_TEMP/manifest.json" "$manifest"
+            grep -Fxq '<!-- version list -->' CHANGELOG.md
+            { printf '\n## %s (%s)\n\n' "$tag" "$(date -u +%F)"; cat "$notes"; } > "$RUNNER_TEMP/changelog-entry.md"
+            sed -i "/^<!-- version list -->$/r $RUNNER_TEMP/changelog-entry.md" CHANGELOG.md
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -- "$manifest" pyproject.toml uv.lock CHANGELOG.md
+            git commit -m "chore(release): $VERSION [skip ci]"
+            git tag -a "$tag" -F "$notes"
+          fi
+
+          if [[ "$DRY_RUN" == true ]]; then
+            git show --stat "$tag^{commit}"
+            exit 0
+          fi
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+          gh release view "$tag" >/dev/null 2>&1 ||
+            gh release create "$tag" --verify-tag --title "$tag" --notes-from-tag
+          printf 'released=true\ntag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
 
       - name: Run python-semantic-release
         id: release
@@ -100,7 +140,7 @@ jobs:
             major|minor|patch) bump+=("--$BUMP") ;;
             *) exit 1 ;;
           esac
-          uv tool run --python 3.14 --from python-semantic-release==10.7.0 \
+          uv tool run --from python-semantic-release==10.7.0 \
             semantic-release "${options[@]}" version "${bump[@]}"
 
   deploy-docs:
