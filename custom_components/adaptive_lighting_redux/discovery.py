@@ -63,7 +63,7 @@ def async_register_discovery(hass: HomeAssistant) -> None:
         for flow in flow_manager.async_progress_by_handler(
             DOMAIN, match_context={"source": SOURCE_INTEGRATION_DISCOVERY}
         ):
-            if not flow["context"].get("dismiss_protected"):
+            if not flow.get("context", {}).get("dismiss_protected"):
                 flow_manager.async_abort(flow["flow_id"])
 
     hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _on_entity_created)
