@@ -77,8 +77,9 @@ known-first-party = ["custom_components.adaptive_lighting_redux"]
 [tool.semantic_release]
 commit_parser = "angular"
 allow_zero_version = true
+version_toml = ["pyproject.toml:project.version"]
 version_variables = ["custom_components/adaptive_lighting_redux/manifest.json:version"]
-build_command = 'uv version "$NEW_VERSION" --no-sync && git add -- pyproject.toml uv.lock'
+build_command = 'PATH="$PWD/.release-tools:$PATH" uv lock && git add -- uv.lock'
 commit_message = "chore(release): {version} [skip ci]"
 tag_format = "v{version}"
 

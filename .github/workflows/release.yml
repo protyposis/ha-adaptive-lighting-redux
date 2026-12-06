@@ -21,10 +21,6 @@ on:
           - minor
           - patch
         default: auto
-      version:
-        description: "Exact stable version (overrides bump)"
-        required: false
-        type: string
 
 permissions:
   contents: write
@@ -36,13 +32,11 @@ concurrency:
 jobs:
   release:
     name: Release
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      released: ${{ steps.exact.outputs.released || steps.release.outputs.released }}
-      tag: ${{ steps.exact.outputs.tag || steps.release.outputs.tag }}
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      released: ${{ steps.release.outputs.released }}
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,81 +61,43 @@ jobs:
           fi
           echo "proceed=true" >> "$GITHUB_OUTPUT"
 
+      - name: Compute version bump options
+        id: bump_opts
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          BUMP="${{ github.event.inputs.bump }}"
+          if [ -n "$BUMP" ] && [ "$BUMP" != "auto" ]; then
+            echo "opts=--$BUMP" >> "$GITHUB_OUTPUT"
+          else
+            echo "opts=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install uv
         if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Publish exact stable version
-        id: exact
-        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
-        env:
-          VERSION: ${{ inputs.version }}
-          DRY_RUN: ${{ inputs.dry_run }}
+      - name: Make uv available in the release container
+        if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
         run: |
-          set -euo pipefail
-          tag="v$VERSION"
-          manifest=custom_components/adaptive_lighting_redux/manifest.json
-          number='(0|[1-9][0-9]*)'
-          latest=$(git tag --list --sort=-version:refname | sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/p' | sed -n '1p')
-          if [[ ! "$VERSION" =~ ^$number\.$number\.$number$ ]] ||
-             [[ "$(printf '%s\n' "$latest" "v$(jq -er .version "$manifest")" "$tag" | sort -V | tail -n 1)" != "$tag" ]]; then
-            echo "Expected a stable version at least as high as the current version." >&2
-            exit 1
-          fi
-
-          if [[ "$tag" == "$latest" ]]; then
-            # Resume publication if a previous run already pushed the tag.
-            git merge-base --is-ancestor "$tag" HEAD
-            [[ "$(git show "$tag:$manifest" | jq -er .version)" == "$VERSION" ]]
-          else
-            notes="$RUNNER_TEMP/release-notes.md"
-            previous=()
-            [[ -z "$latest" ]] || previous=(-f "previous_tag_name=$latest")
-            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-              -f "tag_name=$tag" -f "target_commitish=$(git rev-parse HEAD)" \
-              "${previous[@]}" --jq .body > "$notes"
-            uv version "$VERSION" --no-sync
-            jq --arg version "$VERSION" '.version = $version' "$manifest" > "$RUNNER_TEMP/manifest.json"
-            mv "$RUNNER_TEMP/manifest.json" "$manifest"
-            grep -Fxq '<!-- version list -->' CHANGELOG.md
-            { printf '\n## %s (%s)\n\n' "$tag" "$(date -u +%F)"; cat "$notes"; } > "$RUNNER_TEMP/changelog-entry.md"
-            sed -i "/^<!-- version list -->$/r $RUNNER_TEMP/changelog-entry.md" CHANGELOG.md
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add -- "$manifest" pyproject.toml uv.lock CHANGELOG.md
-            git commit -m "chore(release): $VERSION [skip ci]"
-            git tag -a "$tag" -F "$notes"
-          fi
-
-          if [[ "$DRY_RUN" == true ]]; then
-            git show --stat "$tag^{commit}"
-            exit 0
-          fi
-          git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
-          gh release view "$tag" >/dev/null 2>&1 ||
-            gh release create "$tag" --verify-tag --title "$tag" --notes-from-tag
-          printf 'released=true\ntag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+          mkdir -p .release-tools
+          cp "$(command -v uv)" .release-tools/
 
       - name: Run python-semantic-release
         id: release
-        if: (github.event_name == 'workflow_dispatch' && inputs.version == '') || steps.window.outputs.proceed == 'true'
-        env:
-          BUMP: ${{ inputs.bump }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          set -euo pipefail
-          options=()
-          if [[ "$DRY_RUN" == true ]]; then
-            options+=(--noop)
-          fi
-          bump=()
-          case "$BUMP" in
-            ''|auto) ;;
-            major|minor|patch) bump+=("--$BUMP") ;;
-            *) exit 1 ;;
-          esac
-          uv tool run --from python-semantic-release==10.7.0 \
-            semantic-release "${options[@]}" version "${bump[@]}"
+        if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
+        uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          no_operation_mode: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
+          root_options: ${{ steps.bump_opts.outputs.opts }}
+
+      - name: Publish release assets
+        if: steps.release.outputs.released == 'true'
+        uses: python-semantic-release/publish-action@99d4062dd393b5a7a62c5fe9ed78fb364b5674f2 # v10.7.0
+        with:
+          tag: ${{ steps.release.outputs.tag }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
 
   deploy-docs:
     name: Deploy docs
