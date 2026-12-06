@@ -187,6 +187,17 @@ jobs:
           TAG="${{ steps.push_tag.outputs.tag }}"
           REPO="${{ github.repository }}"
           BODY="> **Preview release available:** [\`${TAG}\`](https://github.com/${REPO}/releases/tag/${TAG}). Enable \"Show beta versions\" in HACS to install. Auto-deleted when this PR closes."
-          gh pr comment "$PR" --edit-last --body "$BODY" 2>/dev/null \
-            || gh pr comment "$PR" --body "$BODY" 2>/dev/null \
-            || echo "Warning: could not post PR comment (non-fatal)"
+          comments="repos/$REPO/issues/$PR/comments"
+          # Other workflows post as the same bot. Only edit a preview release comment.
+          if ! comment_id=$(gh api --paginate "$comments" --jq \
+            '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("> **Preview release available:**"))) | .id' | tail -n 1); then
+            echo "Warning: could not find the preview-release comment (non-fatal)"
+            exit 0
+          fi
+          if [[ -n "$comment_id" ]]; then
+            gh api --silent --method PATCH "repos/$REPO/issues/comments/$comment_id" -f body="$BODY" \
+              || echo "Warning: could not update the preview-release comment (non-fatal)"
+          else
+            gh api --silent --method POST "$comments" -f body="$BODY" \
+              || echo "Warning: could not post the preview-release comment (non-fatal)"
+          fi
