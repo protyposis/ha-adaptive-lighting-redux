@@ -14,6 +14,11 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 3
+    # Update Home Assistant and its related pins together, outside Dependabot.
+    allow:
+      - dependency-name: ruff
+      - dependency-name: mypy
+      - dependency-name: coverage
     groups:
       python-patch:
         update-types: [patch]
