@@ -52,11 +52,8 @@ class HorizonCache:
     def _cache_file(self, key: _CacheKey) -> Path:
         return Path(self._hass.config.path(".storage", "adaptive_lighting_redux")) / f"pvgis_{key[0]}_{key[1]}.csv"
 
-    async def async_get_horizon(self, latitude: float, longitude: float) -> HorizonProfile:
+    async def async_get_horizon(self, latitude: float, longitude: float, *, cache_only: bool = False) -> HorizonProfile:
         key: _CacheKey = (round(latitude, 6), round(longitude, 6))
-
-        if key in self._unavailable:
-            raise HorizonRequestError("PVGIS horizon previously marked unavailable for this location.")
 
         if key in self._cache:
             return self._cache[key]
@@ -67,6 +64,8 @@ class HorizonCache:
         async with self._locks[key]:
             if key in self._cache:
                 return self._cache[key]
+            if not cache_only and key in self._unavailable:
+                raise HorizonRequestError("PVGIS horizon previously marked unavailable for this location.")
 
             cache_file = self._cache_file(key)
             if cache_file.exists():
@@ -76,7 +75,10 @@ class HorizonCache:
                     self._cache[key] = profile
                     return profile
                 except HorizonDataError, OSError:
-                    _LOGGER.debug("Horizon disk cache unreadable, re-fetching from PVGIS: %s", cache_file)
+                    _LOGGER.debug("Horizon disk cache unreadable: %s", cache_file)
+
+            if cache_only:
+                raise HorizonDataError("No readable cached PVGIS horizon profile for this location.")
 
             try:
                 session = async_get_clientsession(self._hass)

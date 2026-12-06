@@ -10,13 +10,40 @@ from homeassistant.components.diagnostics import REDACTED
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.adaptive_lighting_redux.const import CONF_CONTROLLER_NAME, DOMAIN
+from custom_components.adaptive_lighting_redux.const import CONF_CONTROLLER_NAME, CONF_SUNRISE_EVENT, DOMAIN
 from custom_components.adaptive_lighting_redux.diagnostics import (
     _build_today_sun_events,
     async_get_config_entry_diagnostics,
 )
 from custom_components.adaptive_lighting_redux.horizon import HorizonError, HorizonProfile, HorizonRequestError
 from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
+from custom_components.adaptive_lighting_redux.sun_events import SunEventId
+
+
+@pytest.mark.parametrize("visible_anchor", [False, True])
+async def test_pvgis_only_receives_coordinates_for_visible_anchors(hass: HomeAssistant, visible_anchor: bool) -> None:
+    latitude, longitude = 52.123456, 4.123456
+    await hass.config.async_update(latitude=latitude, longitude=longitude)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_CONTROLLER_NAME: "Living Room"},
+        options={CONF_SUNRISE_EVENT: SunEventId.VISIBLE_SUNRISE.value} if visible_anchor else {},
+    )
+    entry.add_to_hass(hass)
+    with patch(
+        "custom_components.adaptive_lighting_redux.horizon_cache.async_fetch_pvgis_horizon",
+        return_value=HorizonProfile((0.0, 180.0), (1.0, 2.0)),
+    ) as fetch:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        dump = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert dump["horizon_profile"]["available"] is visible_anchor
+    if visible_anchor:
+        fetch.assert_awaited_once()
+        assert fetch.await_args is not None
+        assert fetch.await_args.args[1:] == (latitude, longitude)
+    else:
+        fetch.assert_not_awaited()
 
 
 @pytest.mark.parametrize("pvgis_fails", [False, True])

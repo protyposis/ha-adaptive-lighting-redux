@@ -19,6 +19,8 @@ import probatio
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
+    ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentry,
@@ -101,6 +103,7 @@ from .const import (
     AdaptMode,
     WorkaroundType,
 )
+from .discovery import async_get_discoverable_light, async_get_discovery_controllers
 from .group_expansion import expand_light_groups, is_light_group
 from .sun_events import EVENING_EVENTS_CHRONOLOGICAL, MORNING_EVENTS_CHRONOLOGICAL
 
@@ -115,7 +118,7 @@ _LOGGER = logging.getLogger(__name__)
 CONTROLLER_SUBENTRY_TITLE = " Controller"
 
 
-def _controller_schema(defaults: Mapping[str, object] | None = None, *, sectioned: bool = False) -> probatio.Schema:
+def _controller_schema(defaults: Mapping[str, object] | None = None) -> probatio.Schema:
     d = defaults or {}
 
     general_fields: dict[object, object] = {
@@ -305,21 +308,6 @@ def _controller_schema(defaults: Mapping[str, object] | None = None, *, sectione
         ),
     }
 
-    if not sectioned:
-        return probatio.Schema(
-            {
-                **general_fields,
-                **daily_cycle_sun_fields,
-                **daily_cycle_fields,
-                **daylight_control_fields,
-                **brightness_adaptation_fields,
-                **color_adaptation_fields,
-                **sleep_fields,
-                **turn_on_behavior_fields,
-                **timing_fields,
-            }
-        )
-
     return probatio.Schema(
         {
             probatio.Required("general"): section(probatio.Schema(general_fields), SectionConfig(collapsed=False)),
@@ -474,14 +462,25 @@ def _friendly_title(hass: HomeAssistant, entity_id: str) -> str:
     return name
 
 
-def _get_all_attached_light_ids(hass: HomeAssistant, exclude_entry_id: str | None = None) -> set[str]:
+@callback
+def _async_add_light_subentry(hass: HomeAssistant, entry: ConfigEntry, title: str, data: Mapping[str, object]) -> None:
+    hass.config_entries.async_add_subentry(
+        entry,
+        ConfigSubentry(
+            subentry_type=SUBENTRY_TYPE_LIGHT,
+            title=title,
+            data=MappingProxyType(data),
+            unique_id=None,
+        ),
+    )
+
+
+def _get_all_attached_light_ids(hass: HomeAssistant, exclude_subentry_id: str | None = None) -> set[str]:
     """Return all light entity IDs already attached to any AL controller."""
     attached: set[str] = set()
     for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.entry_id == exclude_entry_id:
-            continue
         for subentry in entry.subentries.values():
-            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
+            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT and subentry.subentry_id != exclude_subentry_id:
                 light_id = subentry.data.get(CONF_LIGHT_ENTITY_ID)
                 if light_id:
                     attached.add(light_id)
@@ -508,6 +507,52 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
 
     VERSION = 1
     MINOR_VERSION = 3
+
+    async def async_step_integration_discovery(self, discovery_info: dict[str, object]) -> ConfigFlowResult:
+        light_id = discovery_info.get("entity_registry_id")
+        if not isinstance(light_id, str):
+            return self.async_abort(reason="discovered_light_unavailable")
+        self._discovered_light_id = light_id
+        await self.async_set_unique_id(f"al_light_{light_id}")
+        self._abort_if_unique_id_configured()
+        return await self.async_step_add_discovered_light()
+
+    async def async_step_add_discovered_light(self, user_input: dict[str, str] | None = None) -> ConfigFlowResult:
+        light = async_get_discoverable_light(self.hass, self._discovered_light_id)
+        if light is None:
+            return self.async_abort(reason="discovered_light_unavailable")
+        if light.entity_id in _get_all_attached_light_ids(self.hass):
+            return self.async_abort(reason="discovered_light_already_attached")
+
+        controllers = async_get_discovery_controllers(self.hass)
+        if not controllers:
+            return self.async_abort(reason="no_discovery_controllers")
+
+        title = _friendly_title(self.hass, light.entity_id)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if (controller := controllers.get(user_input["controller"])) is not None:
+                _async_add_light_subentry(self.hass, controller, title, {CONF_LIGHT_ENTITY_ID: light.entity_id})
+                return self.async_abort(
+                    reason="discovered_light_added",
+                    description_placeholders={"name": title, "controller": controller.title},
+                )
+            errors["controller"] = "discovery_controller_unavailable"
+
+        self.context["title_placeholders"] = {"name": title}
+        options = [selector.SelectOptionDict(value=entry.entry_id, label=entry.title) for entry in controllers.values()]
+        return self.async_show_form(
+            step_id="add_discovered_light",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required(
+                        "controller", default=options[0]["value"] if len(options) == 1 else probatio.UNDEFINED
+                    ): selector.SelectSelector(selector.SelectSelectorConfig(options=options)),
+                }
+            ),
+            errors=errors,
+            description_placeholders={"name": title},
+        )
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -537,7 +582,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_controller_schema(user_input, sectioned=True),
+            data_schema=_controller_schema(user_input),
             errors=errors,
         )
 
@@ -547,20 +592,24 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
             self._abort_if_unique_id_configured()
             return self.async_create_entry(title="Simulated Lights", data=import_data)
         name = import_data[CONF_CONTROLLER_NAME]
-        lights = import_data.get(CONF_LIGHTS, [])
+        data = {CONF_CONTROLLER_NAME: name, CONF_LIGHTS: import_data.get(CONF_LIGHTS, [])}
         options = {
             k: v for k, v in import_data.items() if k not in {CONF_CONTROLLER_NAME, CONF_LIGHTS} and v is not None
         }
-        await self.async_set_unique_id(f"al_controller_{name}")
-        for entry in self.hass.config_entries.async_entries(DOMAIN):
-            if entry.unique_id == f"al_controller_{name}" and entry.source != SOURCE_IMPORT:
-                return self.async_abort(reason="already_configured")
-        self._abort_if_unique_id_configured(
-            updates={"data": {CONF_CONTROLLER_NAME: name, CONF_LIGHTS: lights}, "options": options}
-        )
+        entry = await self.async_set_unique_id(f"al_controller_{name}")
+        if entry is not None:
+            if entry.source == SOURCE_IMPORT and (entry.data != data or entry.options != options):
+                # Unload before updating so the old controller's update listener cannot start work during reload.
+                reload = entry.state in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY) and (
+                    await self.hass.config_entries.async_unload(entry.entry_id)
+                )
+                self.hass.config_entries.async_update_entry(entry, data=data, options=options)
+                if reload:
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+            return self.async_abort(reason="already_configured")
         return self.async_create_entry(
             title=name,
-            data={CONF_CONTROLLER_NAME: name, CONF_LIGHTS: lights},
+            data=data,
             options=options,
             subentries=[
                 ConfigSubentryData(
@@ -598,7 +647,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[
         current.setdefault(CONF_CONTROLLER_NAME, self._get_reconfigure_entry().title)
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_controller_schema(current, sectioned=True),
+            data_schema=_controller_schema(current),
             errors=errors,
         )
 
@@ -637,7 +686,7 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
         current.setdefault(CONF_CONTROLLER_NAME, self.config_entry.title)
         return self.async_show_form(
             step_id="init",
-            data_schema=_controller_schema(current, sectioned=True),
+            data_schema=_controller_schema(current),
             errors=errors,
         )
 
@@ -667,18 +716,16 @@ class LightSubentryFlow(ConfigSubentryFlow):
             if not picked:
                 errors[CONF_LIGHT_ENTITY_ID] = "no_lights_selected"
             else:
-                expanded = expand_light_groups(self.hass, picked)
-                attached = _get_all_attached_light_ids(self.hass)
-                owners = _get_attached_light_owners(self.hass)
-                to_add = [m for m in expanded if m not in attached]
-                skipped = [m for m in expanded if m in attached]
-                skipped_owners = {m: owners[m] for m in skipped if m in owners}
                 strings = await self._get_common_strings()
+                expanded = expand_light_groups(self.hass, picked)
+                owners = _get_attached_light_owners(self.hass)
+                to_add = [m for m in expanded if m not in owners]
+                skipped = [m for m in expanded if m in owners]
+                skipped_owners = {m: owners[m] for m in skipped}
                 selected_count = strings.get("selected_count", "")
                 source_label = picked[0] if len(picked) == 1 else selected_count.format(count=len(picked))
 
                 if not to_add:
-                    strings = await self._get_common_strings()
                     another = strings.get("another_controller", "")
                     none_label = strings.get("none_label", "")
                     all_attached_item = strings.get("all_attached_item", "")
@@ -725,7 +772,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             flat = _flatten_sections(user_input)
             entity_id = flat.get(CONF_LIGHT_ENTITY_ID, "")
-            attached = _get_all_attached_light_ids(self.hass, self._get_entry().entry_id)
+            attached = _get_all_attached_light_ids(self.hass, self._get_reconfigure_subentry().subentry_id)
             if _is_group_entity(self.hass, entity_id):
                 errors[CONF_LIGHT_ENTITY_ID] = "light_is_group"
             elif entity_id in attached:
@@ -788,22 +835,19 @@ class LightSubentryFlow(ConfigSubentryFlow):
 
     async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         source_label = self._split_source_label
-        members_to_add = self._split_members_to_add
+        attached = _get_all_attached_light_ids(self.hass)
+        members_to_add = [member for member in self._split_members_to_add if member not in attached]
 
-        if source_label is None:
+        if source_label is None or not members_to_add:
             return self.async_abort(reason="auto_split_no_new_members")
 
         entry = self._get_entry()
-        base_data = dict(self._split_user_input)
         for member in members_to_add:
-            self.hass.config_entries.async_add_subentry(
+            _async_add_light_subentry(
+                self.hass,
                 entry,
-                ConfigSubentry(
-                    data=MappingProxyType({**base_data, CONF_LIGHT_ENTITY_ID: member}),
-                    subentry_type=SUBENTRY_TYPE_LIGHT,
-                    title=_friendly_title(self.hass, member),
-                    unique_id=None,
-                ),
+                _friendly_title(self.hass, member),
+                {**self._split_user_input, CONF_LIGHT_ENTITY_ID: member},
             )
         return self.async_abort(
             reason="auto_split_complete",

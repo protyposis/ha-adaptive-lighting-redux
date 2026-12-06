@@ -3,8 +3,9 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
@@ -98,6 +99,18 @@ async def test_domain_data_registered(hass: HomeAssistant, controller_entry: Moc
     assert controller_entry.entry_id in hass.data[DOMAIN]["controllers"]
 
 
+async def test_failed_platform_unload_keeps_controller_registered(
+    hass: HomeAssistant, controller_entry: MockConfigEntry
+) -> None:
+    assert await hass.config_entries.async_setup(controller_entry.entry_id)
+
+    with patch.object(hass.config_entries, "async_unload_platforms", return_value=False):
+        assert not await hass.config_entries.async_unload(controller_entry.entry_id)
+
+    assert controller_entry.state is ConfigEntryState.FAILED_UNLOAD
+    assert controller_entry.entry_id in hass.data[DOMAIN]["controllers"]
+
+
 async def test_failed_setup_releases_global_interceptors(
     hass: HomeAssistant, controller_entry: MockConfigEntry
 ) -> None:
@@ -173,6 +186,30 @@ async def test_yaml_setup_reconciles_light_subentries(
         if subentry.subentry_type == SUBENTRY_TYPE_LIGHT
     } == {"light.new"}
     assert entry.runtime_data.managed_entity_ids == ["light.new"]
+
+
+async def test_yaml_reimport_updates_existing_controller(hass: HomeAssistant) -> None:
+    config = {CONF_CONTROLLER_NAME: "Kitchen", CONF_MIN_BRIGHTNESS: 20, CONF_LIGHTS: []}
+    await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=config)
+    await hass.async_block_till_done()
+    (entry,) = hass.config_entries.async_entries(DOMAIN)
+    assert entry.state is ConfigEntryState.LOADED
+
+    lights = [{CONF_LIGHT_ENTITY_ID: "light.kitchen"}]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_IMPORT}, data={**config, CONF_MIN_BRIGHTNESS: 40, CONF_LIGHTS: lights}
+    )
+    await hass.async_block_till_done()
+
+    assert result.get("type") is FlowResultType.ABORT
+    assert hass.config_entries.async_entries(DOMAIN) == [entry]
+    assert entry.options[CONF_MIN_BRIGHTNESS] == 40
+    assert entry.runtime_data.managed_entity_ids == ["light.kitchen"]
+
+    await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=config)
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data.managed_entity_ids == []
 
 
 async def test_controller_keeps_light_device_with_original_owner(

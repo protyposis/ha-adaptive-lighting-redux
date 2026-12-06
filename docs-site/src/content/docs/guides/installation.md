@@ -8,7 +8,7 @@ Adaptive Lighting Redux is a Home Assistant **custom integration**. It is instal
 ## Requirements
 
 - Home Assistant ≥ **2026.11.0**
-- A working internet connection on first start (the integration fetches a [PVGIS horizon profile](./solar-events/#visible-sunrise-and-visible-sunset) for your location and caches it).
+- A working internet connection when first using a [visible sunrise or sunset anchor](./solar-events/#visible-sunrise-and-visible-sunset) without a cached PVGIS horizon profile.
 
 No extra Python packages are required — Adaptive Lighting Redux only depends on libraries that already ship with Home Assistant (`astral`, `voluptuous`).
 

@@ -1,7 +1,17 @@
 ---
 title: Removal
-description: How to cleanly uninstall Adaptive Lighting Redux.
+description: Remove a missing light or uninstall Adaptive Lighting Redux.
 ---
+
+## Remove a missing light
+
+When a managed light no longer exists in Home Assistant, go to **Settings → System → Repairs**,
+open **Adaptive Lighting Redux: missing light**, and submit the repair. Home Assistant removes the
+light's ALX subentry and its ALX helper entities. If you also listed the light in YAML, remove it
+there so it isn't re-added when Home Assistant restarts.
+
+An offline light that Home Assistant still knows about stays attached. If a missing light returns
+before you confirm, the repair clears and keeps your settings.
 
 ## 1. Remove every controller
 
@@ -14,6 +24,8 @@ Deleting a controller automatically:
 - Releases the lights so another integration (or another Redux controller) can claim them.
 
 Your underlying `light.*` entities are **not** affected — they belong to their original integrations (Hue, Zigbee2MQTT, Tradfri, etc.).
+
+If Home Assistant reports that Adaptive Lighting Redux could not unload, restart Home Assistant to clear the failed unload state.
 
 ## 2. Restore manual control state
 
@@ -43,7 +55,7 @@ The PVGIS horizon profile is cached at:
 <config>/.storage/adaptive_lighting_redux/pvgis_<lat>_<lon>.csv
 ```
 
-This cache is small (a few KB) and not sensitive, but if you want a completely clean uninstall:
+This cache is small (a few KB), and its filename includes your coordinates. To remove it:
 
 ```bash
 rm -rf <config>/.storage/adaptive_lighting_redux/

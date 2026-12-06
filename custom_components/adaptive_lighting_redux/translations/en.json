@@ -1,6 +1,14 @@
 {
   "config": {
+    "flow_title": "Light: {name}",
     "step": {
+      "add_discovered_light": {
+        "title": "Add discovered light",
+        "description": "Choose the Adaptive Lighting controller that should manage **{name}**. The light will use the controller's defaults.",
+        "data": {
+          "controller": "Controller"
+        }
+      },
       "user": {
         "title": "Create Adaptive Lighting Controller",
         "description": "Set up a new adaptive lighting controller. Add individual lights to it after creation.",
@@ -114,10 +122,15 @@
     },
     "abort": {
       "already_configured": "A controller with this name already exists.",
-      "reconfigure_successful": "Controller updated."
+      "reconfigure_successful": "Controller updated.",
+      "discovered_light_added": "**{name}** was added to **{controller}**.",
+      "discovered_light_already_attached": "This light is already attached to an Adaptive Lighting controller.",
+      "discovered_light_unavailable": "This light is no longer available to add.",
+      "no_discovery_controllers": "There are no enabled controllers configured through the UI."
     },
     "error": {
       "name_required": "Controller name cannot be empty.",
+      "discovery_controller_unavailable": "This controller is no longer available. Choose another controller.",
       "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value.",
       "daylight_duration_out_of_range": "Duration is outside the allowed range."
     }
@@ -406,7 +419,7 @@
       },
       "error": {
         "light_is_group": "You tried to add a light group, which is not supported. Adaptive Lighting only adapts lights. To get your desired behavior, add all lights of the group individually.",
-        "light_already_attached": "This light is already managed by another Adaptive Lighting controller.",
+        "light_already_attached": "This light is already attached to an Adaptive Lighting controller.",
         "no_lights_selected": "Select at least one light."
       },
       "abort": {
@@ -453,6 +466,9 @@
     }
   },
   "exceptions": {
+    "manual_control_target_required": {
+      "message": "Specify at least one light (entity_id) or controller (controller_id)."
+    },
     "entity_not_managed": {
       "message": "The following lights are not managed by any Adaptive Lighting controller: {entity_ids}."
     },
@@ -461,6 +477,9 @@
     },
     "repair_missing_data": {
       "message": "Repair issue {issue_id} is missing required data."
+    },
+    "no_managed_target": {
+      "message": "None of the selected targets can be changed by this Adaptive Lighting Redux action."
     },
     "repair_invalid_data": {
       "message": "Repair issue {issue_id} has invalid data."
@@ -535,12 +554,14 @@
         "step": {
           "confirm": {
             "title": "Remove orphaned light subentry",
-            "description": "The light \"{entity_id}\" attached to controller \"{controller_name}\" no longer exists in Home Assistant. Submit to remove the orphaned subentry. Re-add the light from the controller device page once it is back."
+            "description": "The light \"{entity_id}\" attached to controller \"{controller_name}\" no longer exists in Home Assistant. Submit to remove it from this controller. If the light is listed in YAML, remove it there as well."
           }
         },
         "abort": {
           "entry_gone": "The controller has already been removed.",
-          "subentry_gone": "The orphaned subentry has already been removed."
+          "subentry_gone": "The orphaned subentry has already been removed.",
+          "light_changed": "This subentry now points to a different light. Reopen the repair to review it.",
+          "light_returned": "The light is present in Home Assistant again and remains attached to its controller."
         }
       }
     }
