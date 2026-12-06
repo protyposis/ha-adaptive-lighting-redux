@@ -1,4 +1,4 @@
-name: Docs Preview
+name: Docs
 # Builds documentation when PRs modify docs-site/. Publishes previews for
 # same-repo non-bot PRs and manual requests.
 
