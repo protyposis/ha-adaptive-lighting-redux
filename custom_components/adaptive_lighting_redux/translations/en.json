@@ -130,6 +130,7 @@
     },
     "error": {
       "name_required": "Controller name cannot be empty.",
+      "name_in_use": "A controller with this name already exists.",
       "discovery_controller_unavailable": "This controller is no longer available. Choose another controller.",
       "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value.",
       "daylight_duration_out_of_range": "Duration is outside the allowed range."
@@ -246,6 +247,7 @@
     },
     "error": {
       "name_required": "Controller name cannot be empty.",
+      "name_in_use": "A controller with this name already exists.",
       "daylight_min_exceeds_max": "The minimum value must not exceed the maximum value.",
       "daylight_duration_out_of_range": "Duration is outside the allowed range."
     }

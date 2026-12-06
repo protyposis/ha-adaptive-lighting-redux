@@ -226,6 +226,46 @@ async def test_config_flow_duplicate_name_aborts(hass: HomeAssistant) -> None:
     assert result2.get("reason") == "already_configured"
 
 
+@pytest.mark.parametrize("import_original_name", [False, True])
+async def test_controller_name_can_be_reused_after_rename(hass: HomeAssistant, import_original_name: bool) -> None:
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    original = _created_entry(await hass.config_entries.flow.async_configure(flow["flow_id"], CONTROLLER_INPUT))
+    options = await hass.config_entries.options.async_init(original.entry_id)
+    rename = {**_OPTIONS_SECTIONED, "general": {**_OPTIONS_SECTIONED["general"], CONF_CONTROLLER_NAME: "Dining"}}
+    await hass.config_entries.options.async_configure(options["flow_id"], rename)
+    assert original.title == "Dining"
+    assert original.unique_id == "al_controller_Living Room"
+
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    blocked = await hass.config_entries.flow.async_configure(flow["flow_id"], rename)
+    assert blocked.get("reason") == "already_configured"
+
+    if import_original_name:
+        config = {CONF_CONTROLLER_NAME: "Living Room", CONF_LIGHTS: [], CONF_INTERVAL: 45}
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=config)
+        replacement = _created_entry(result)
+        repeat = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=config)
+        assert repeat.get("reason") == "already_configured"
+    else:
+        flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        replacement = _created_entry(await hass.config_entries.flow.async_configure(flow["flow_id"], CONTROLLER_INPUT))
+    assert replacement.unique_id == "al_controller_id:Living Room"
+
+    for manager, edit in (
+        (hass.config_entries.options, await hass.config_entries.options.async_init(original.entry_id)),
+        (
+            hass.config_entries.flow,
+            await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": original.entry_id}
+            ),
+        ),
+    ):
+        blocked = await manager.async_configure(edit["flow_id"], _OPTIONS_SECTIONED)
+        assert blocked.get("errors") == {CONF_CONTROLLER_NAME: "name_in_use"}
+        recovered = await manager.async_configure(edit["flow_id"], rename)
+        assert recovered.get("type") in (FlowResultType.CREATE_ENTRY, FlowResultType.ABORT)
+
+
 async def test_import_flow_creates_yaml_entry(hass: HomeAssistant) -> None:
     config = {CONF_CONTROLLER_NAME: "YAML Controller", CONF_LIGHTS: [], CONF_INTERVAL: 45}
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=config)

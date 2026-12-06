@@ -36,6 +36,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import ensure_unique_string
 
 from .const import (
     CONF_ADAPT_MODE,
@@ -502,11 +503,26 @@ def _is_group_entity(hass: HomeAssistant, entity_id: str) -> bool:
     return is_light_group(hass, entity_id)
 
 
+def _controller_name_in_use(hass: HomeAssistant, name: str, *, exclude: ConfigEntry | None = None) -> bool:
+    return any(
+        entry is not exclude and entry.title == name and entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED
+        for entry in hass.config_entries.async_entries(DOMAIN, include_ignore=False)
+    )
+
+
 class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
     """Config flow for creating a new Adaptive Lighting controller."""
 
     VERSION = 1
     MINOR_VERSION = 3
+
+    async def _async_set_new_controller_id(self, name: str) -> None:
+        unique_id = f"al_controller_{name}"
+        # A renamed controller keeps its ID, so the former name may need a new ID.
+        used_ids = self._async_current_ids()
+        if unique_id in used_ids:
+            unique_id = ensure_unique_string(f"al_controller_id:{name}", (uid for uid in used_ids if uid is not None))
+        await self.async_set_unique_id(unique_id)
 
     async def async_step_integration_discovery(self, discovery_info: dict[str, object]) -> ConfigFlowResult:
         light_id = discovery_info.get("entity_registry_id")
@@ -564,8 +580,9 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors[CONF_CONTROLLER_NAME] = "name_required"
             _validate_daylight_control(flat, errors)
             if not errors:
-                await self.async_set_unique_id(f"al_controller_{name}")
-                self._abort_if_unique_id_configured()
+                if _controller_name_in_use(self.hass, name):
+                    return self.async_abort(reason="already_configured")
+                await self._async_set_new_controller_id(name)
                 return self.async_create_entry(
                     title=name,
                     data={CONF_CONTROLLER_NAME: name},
@@ -596,9 +613,19 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
         options = {
             k: v for k, v in import_data.items() if k not in {CONF_CONTROLLER_NAME, CONF_LIGHTS} and v is not None
         }
-        entry = await self.async_set_unique_id(f"al_controller_{name}")
+        entry = next(
+            (
+                entry
+                for entry in self._async_current_entries(include_ignore=False)
+                if entry.source == SOURCE_IMPORT
+                and entry.data.get(CONF_CONTROLLER_NAME) == name
+                and entry.data.get("entry_type") != ENTRY_TYPE_SIMULATED
+            ),
+            None,
+        )
         if entry is not None:
-            if entry.source == SOURCE_IMPORT and (entry.data != data or entry.options != options):
+            await self.async_set_unique_id(entry.unique_id)
+            if entry.data != data or entry.options != options:
                 # Unload before updating so the old controller's update listener cannot start work during reload.
                 reload = entry.state in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY) and (
                     await self.hass.config_entries.async_unload(entry.entry_id)
@@ -607,6 +634,9 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
                 if reload:
                     self.hass.config_entries.async_schedule_reload(entry.entry_id)
             return self.async_abort(reason="already_configured")
+        if _controller_name_in_use(self.hass, name):
+            return self.async_abort(reason="already_configured")
+        await self._async_set_new_controller_id(name)
         return self.async_create_entry(
             title=name,
             data=data,
@@ -628,23 +658,25 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
 
         if user_input is not None:
             flat = _flatten_sections(user_input)
             name = flat.get(CONF_CONTROLLER_NAME, "").strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
+            elif name != entry.title and _controller_name_in_use(self.hass, name, exclude=entry):
+                errors[CONF_CONTROLLER_NAME] = "name_in_use"
             _validate_daylight_control(flat, errors)
             if not errors:
-                if name != self._get_reconfigure_entry().title:
-                    self.hass.config_entries.async_update_entry(self._get_reconfigure_entry(), title=name)
                 return self.async_update_reload_and_abort(
-                    self._get_reconfigure_entry(),
+                    entry,
+                    title=name,
                     options=_options_from_input(flat),
                 )
 
-        current = dict(self._get_reconfigure_entry().options)
-        current.setdefault(CONF_CONTROLLER_NAME, self._get_reconfigure_entry().title)
+        current = dict(entry.options)
+        current.setdefault(CONF_CONTROLLER_NAME, entry.title)
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_controller_schema(current),
@@ -676,6 +708,10 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
             name = flat.get(CONF_CONTROLLER_NAME, "").strip()
             if not name:
                 errors[CONF_CONTROLLER_NAME] = "name_required"
+            elif name != self.config_entry.title and _controller_name_in_use(
+                self.hass, name, exclude=self.config_entry
+            ):
+                errors[CONF_CONTROLLER_NAME] = "name_in_use"
             _validate_daylight_control(flat, errors)
             if not errors:
                 if name != self.config_entry.title:
