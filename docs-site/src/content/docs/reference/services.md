@@ -13,7 +13,7 @@ Override today's wake and/or sleep time for the brightness ramp. Each field clea
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `entity_id` | list of controller config-entry ids | **yes** | The controllers to apply the schedule override to. |
+| `entity_id` | entity ID or list | **yes** | Select the controller switches to update. You can also pass a managed light ID to update its controller. |
 | `wake_time` | time (HH:MM:SS) | no | Shift the morning brightness ramp to target this time. Pass `null` to clear. |
 | `sleep_time` | time (HH:MM:SS) | no | Shift the evening brightness ramp to target this time. Pass `null` to clear. |
 | `auto_sleep_mode` | boolean | no | When `true`, automatically switches to sleep mode at `sleep_time` and back at the shifted morning ramp start. Clears with the wake override. |
@@ -26,7 +26,7 @@ Override tonight's sleep time and enable automatic sleep mode:
 ```yaml
 service: adaptive_lighting_redux.set_schedule
 data:
-  entity_id: 01HZK4N9V8JBQ1S5W7XYZ0EXAMPLE
+  entity_id: switch.living_room_adaptive_lighting
   sleep_time: "23:30:00"
   auto_sleep_mode: true
 ```
@@ -36,7 +36,7 @@ Clear a wake override:
 ```yaml
 service: adaptive_lighting_redux.set_schedule
 data:
-  entity_id: 01HZK4N9V8JBQ1S5W7XYZ0EXAMPLE
+  entity_id: switch.living_room_adaptive_lighting
   wake_time: null
 ```
 
@@ -45,7 +45,7 @@ Permanently update the controller's daily wake time:
 ```yaml
 service: adaptive_lighting_redux.set_schedule
 data:
-  entity_id: 01HZK4N9V8JBQ1S5W7XYZ0EXAMPLE
+  entity_id: switch.living_room_adaptive_lighting
   wake_time: "07:30:00"
   permanent: true
 ```
@@ -53,7 +53,7 @@ data:
 ### Behavior
 
 - **Persistence:** Schedule overrides (when `permanent` is `false`) persist across Home Assistant restarts. They are stored to disk and reloaded on startup, and still auto-clear at the next morning or evening boundary.
-- **Auto-clearing:** `wake_time` clears once the overridden wake time is reached. `sleep_time` clears once the overridden sleep time is reached.
+- **Auto-clearing:** The temporary `wake_time` and `auto_sleep_mode` clear together at the morning ramp start. The temporary `sleep_time` clears at the evening ramp start.
 - **Auto sleep mode:** If `auto_sleep_mode` is enabled, the integration will toggle the controller's sleep mode switch for you at the overridden times.
 - **Config priority:** These values override the `wake_time` and `sleep_time` set in the controller configuration for the current day only.
 
@@ -62,6 +62,8 @@ data:
 Mark lights as manually controlled (pausing adaptation) or return them to automatic control.
 
 You must specify `entity_id`, `controller_id`, or both. When both are given, the targets are unioned.
+
+Both actions ignore unsupported targets in a mixed selection and return an error if none of the targets can be updated.
 
 ### Fields
 

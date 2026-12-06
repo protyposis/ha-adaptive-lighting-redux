@@ -1,7 +1,9 @@
 # Adaptive Lighting Redux
 
+<!-- ha-marketplace:exclude-start -->
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz)
-[![Home Assistant 2026.3+](https://img.shields.io/badge/HA-2026.3%2B-blue.svg)](https://www.home-assistant.io)
+<!-- ha-marketplace:exclude-end -->
+[![Home Assistant 2026.11+](https://img.shields.io/badge/HA-2026.11%2B-blue.svg)](https://www.home-assistant.io)
 
 Home Assistant custom integration that automatically adjusts the brightness and color temperature of your lights to follow the sun — cool and bright by day, warm and dim at night.
 
@@ -20,6 +22,7 @@ Home Assistant custom integration that automatically adjusts the brightness and 
 - Optional room-based color-temperature normalization.
 - Diagnostics dump exposes today's full sun-event timeline and the local PVGIS horizon profile.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### HACS (recommended)
@@ -36,6 +39,7 @@ Home Assistant custom integration that automatically adjusts the brightness and 
 
 1. Copy `custom_components/adaptive_lighting_redux/` into your HA `custom_components/` directory.
 2. Restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## First setup
 

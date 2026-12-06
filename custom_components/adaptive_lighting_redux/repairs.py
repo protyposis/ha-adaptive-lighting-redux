@@ -7,15 +7,17 @@ orphaned subentry.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+import re
+from typing import TYPE_CHECKING
 
 import probatio
+from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
+from homeassistant.helpers.event import async_track_state_added_domain, async_track_state_removed_domain
 
 from .const import CONF_LIGHT_ENTITY_ID, DOMAIN, ENTRY_TYPE_SIMULATED, SUBENTRY_TYPE_LIGHT
 
@@ -38,51 +40,71 @@ def _entity_exists(hass: HomeAssistant, entity_id: str) -> bool:
 
 
 @callback
+def _async_check_light(hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry) -> None:
+    entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
+    issue_id = _issue_id(entry.entry_id, subentry.subentry_id)
+    if entity_id and _entity_exists(hass, entity_id):
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        config_entry_id=entry.entry_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="missing_light",
+        translation_placeholders={
+            "entity_id": entity_id or "(unset)",
+            "controller_name": entry.title or entry.entry_id,
+        },
+        data={"entry_id": entry.entry_id, "subentry_id": subentry.subentry_id},
+    )
+
+
+@callback
 def async_check_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Create or clear missing-light issues for every light subentry in `entry`."""
+    """Recheck the controller's lights and clear issues for removed subentries."""
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
         return
 
-    controller_name = entry.title or entry.entry_id
-
-    for subentry in entry.subentries.values():
-        if subentry.subentry_type != SUBENTRY_TYPE_LIGHT:
-            continue
-        entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
-        issue_id = _issue_id(entry.entry_id, subentry.subentry_id)
-
-        if not entity_id or not _entity_exists(hass, entity_id):
-            ir.async_create_issue(
-                hass,
-                DOMAIN,
-                issue_id,
-                is_fixable=True,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key="missing_light",
-                translation_placeholders={
-                    "entity_id": entity_id or "(unset)",
-                    "controller_name": controller_name,
-                },
-                data={
-                    "entry_id": entry.entry_id,
-                    "subentry_id": subentry.subentry_id,
-                },
-            )
-        else:
-            ir.async_delete_issue(hass, DOMAIN, issue_id)
+    with ir.async_refresh_issues(hass, DOMAIN, issue_id_pattern=re.escape(_issue_id(entry.entry_id, ""))):
+        for subentry in entry.subentries.values():
+            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT:
+                _async_check_light(hass, entry, subentry)
 
 
 @callback
 def async_register_entry_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Rescan the given entry whenever the entity registry changes."""
+    """Watch for lights appearing or disappearing in the registry or state machine."""
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
         return
 
     @callback
-    def _on_registry_updated(_event: Event[Any]) -> None:
-        async_check_entry(hass, entry)
+    def _check_matching_lights(*entity_ids: str) -> None:
+        for subentry in entry.subentries.values():
+            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT and subentry.data.get(CONF_LIGHT_ENTITY_ID) in entity_ids:
+                _async_check_light(hass, entry, subentry)
 
-    entry.async_on_unload(hass.bus.async_listen(str(EVENT_ENTITY_REGISTRY_UPDATED), _on_registry_updated))
+    @callback
+    def _on_registry_updated(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        entity_id = event.data["entity_id"]
+        if not entity_id.startswith(f"{LIGHT_DOMAIN}."):
+            return
+        if event.data["action"] == "update":
+            if old_entity_id := event.data.get("old_entity_id"):
+                _check_matching_lights(entity_id, old_entity_id)
+        else:
+            _check_matching_lights(entity_id)
+
+    @callback
+    def _on_state_added_or_removed(event: Event[EventStateChangedData]) -> None:
+        _check_matching_lights(event.data["entity_id"])
+
+    entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _on_registry_updated))
+    entry.async_on_unload(async_track_state_added_domain(hass, LIGHT_DOMAIN, _on_state_added_or_removed))
+    entry.async_on_unload(async_track_state_removed_domain(hass, LIGHT_DOMAIN, _on_state_added_or_removed))
     async_check_entry(hass, entry)
 
 
@@ -92,14 +114,7 @@ class MissingLightRepairFlow(RepairsFlow):
     def __init__(self, entry_id: str, subentry_id: str) -> None:
         self._entry_id = entry_id
         self._subentry_id = subentry_id
-
-    @callback
-    def _async_get_placeholders(self) -> dict[str, str]:
-        issue_registry = ir.async_get(self.hass)
-        issue = issue_registry.async_get_issue(DOMAIN, _issue_id(self._entry_id, self._subentry_id))
-        if issue is None or issue.translation_placeholders is None:
-            return {}
-        return dict(issue.translation_placeholders)
+        self._shown_entity_id: str | None = None
 
     async def async_step_init(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         return await self.async_step_confirm()
@@ -110,18 +125,30 @@ class MissingLightRepairFlow(RepairsFlow):
             return self.async_abort(reason="entry_gone")
 
         subentry: ConfigSubentry | None = entry.subentries.get(self._subentry_id)
-        if subentry is None:
+        if subentry is None or subentry.subentry_type != SUBENTRY_TYPE_LIGHT:
             return self.async_abort(reason="subentry_gone")
+
+        entity_id: str = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
+        issue_id = _issue_id(self._entry_id, self._subentry_id)
+        if entity_id and _entity_exists(self.hass, entity_id):
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return self.async_abort(reason="light_returned")
+        if self._shown_entity_id is not None and self._shown_entity_id != entity_id:
+            return self.async_abort(reason="light_changed")
 
         if user_input is not None:
             self.hass.config_entries.async_remove_subentry(entry, self._subentry_id)
-            ir.async_delete_issue(self.hass, DOMAIN, _issue_id(self._entry_id, self._subentry_id))
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             return self.async_create_entry(title="", data={})
 
+        self._shown_entity_id = entity_id
         return self.async_show_form(
             step_id="confirm",
             data_schema=probatio.Schema({}),
-            description_placeholders=self._async_get_placeholders(),
+            description_placeholders={
+                "entity_id": entity_id or "(unset)",
+                "controller_name": entry.title or entry.entry_id,
+            },
         )
 
 

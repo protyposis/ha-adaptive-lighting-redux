@@ -3,7 +3,7 @@ title: Privacy
 description: What data Adaptive Lighting Redux stores and what it sends over the network.
 ---
 
-Adaptive Lighting Redux is a local integration. It does not send telemetry, analytics, crash reports, or any other data about your installation, your usage, or your devices to any third party.
+Adaptive Lighting Redux does not send telemetry, analytics, or crash reports. It contacts PVGIS only to calculate terrain-adjusted sunrise or sunset when a controller uses one of those anchors.
 
 ## Stored locally
 
@@ -12,24 +12,21 @@ The integration writes only to your Home Assistant configuration directory:
 | Path | Contents | Sensitivity |
 |---|---|---|
 | `<config>/.storage/core.config_entries` | Controller settings and per-light overrides (managed by HA) | Configuration only |
-| `<config>/.storage/adaptive_lighting_redux/pvgis_<lat>_<lon>.csv` | Cached terrain horizon profile from PVGIS, keyed by your latitude/longitude | Contains your approximate location (rounded to PVGIS resolution, ≈100 m) |
+| `<config>/.storage/adaptive_lighting_redux/pvgis_<lat>_<lon>.csv` | Cached terrain horizon profile from PVGIS | The filename contains your latitude and longitude rounded to six decimal places |
 
 The horizon cache is a small CSV (a few hundred lines) of azimuth + horizon-height pairs. It contains no personal identifiers, no device names, and no usage history.
 
 ## Sent over the network
 
-The integration makes **at most one** outbound network request per installation, ever:
+The integration makes outbound requests only for a terrain-adjusted anchor without a usable cached profile:
 
 - **Endpoint:** `https://re.jrc.ec.europa.eu/api/v5_3/printhorizon`
-- **When:** The first time a controller starts, if no cached profile exists for the configured latitude/longitude.
+- **When:** A controller computes an anchor set to `visible_sunrise` or `visible_sunset` and has no readable cached profile for the configured location.
 - **What:** Your latitude and longitude (taken from your Home Assistant location settings) are sent as query parameters.
 - **Why:** PVGIS, run by the European Commission's Joint Research Centre, returns the local terrain horizon. The integration uses this to compute when the sun actually clears or dips below mountains, buildings, or other obstacles — the **visible sunrise** and **visible sunset** anchors.
-- **Cached forever:** The response is written to the cache file above and reused indefinitely. The integration never re-fetches.
+- **Cache:** A successful response is reused for that location while the cache remains readable.
 
-If you do not want this request to happen:
-
-- Do not select `visible_sunrise` or `visible_sunset` as a sun event anchor — the integration only contacts PVGIS when one of those events is needed.
-- Or: pre-create an empty file at `<config>/.storage/adaptive_lighting_redux/pvgis_<lat>_<lon>.csv` to satisfy the cache check.
+To avoid PVGIS requests, leave `visible_sunrise` and `visible_sunset` unselected on all controllers. Downloading diagnostics uses the local cache only.
 
 PVGIS terms and privacy policy are documented at <https://re.jrc.ec.europa.eu/pvg_static/en/about_pvgis.html>.
 
