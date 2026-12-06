@@ -1,44 +1,37 @@
 ---
 title: Migrating from Adaptive Lighting
-description: How Adaptive Lighting Redux differs from the original Adaptive Lighting integration.
+description: Move your lights and automations from Adaptive Lighting to Adaptive Lighting Redux.
 ---
 
-Adaptive Lighting Redux is a from-scratch alternative. It is **not** a drop-in replacement for the original [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) integration. There is no automated migration path; the configuration model is different and the entity ids do not match.
+You can keep [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) installed while you try Adaptive Lighting Redux (ALX). Move one group of lights at a time, and let only one integration adapt those lights. ALX does not import your Adaptive Lighting settings or reuse its helper entities.
 
-If the original Adaptive Lighting integration works for you, there is no urgent reason to switch. Redux exists for users who hit one of these problems:
+## What changes when you switch
 
-- Visible "two-step" turn-on (light comes on at last value, then snaps to adaptive value).
-- Heavy CPU/event-loop load with many lights.
-- Confusing manual-control behavior across automations.
+| If you use… | Adaptive Lighting | Adaptive Lighting Redux |
+|---|---|---|
+| Separate brightness and color switches | Each group has separate switches for brightness and color adaptation. | ALX has one adaptation switch per attached light, with no separate brightness and color switches. |
+| Manual adjustments | The default pauses both brightness and color adaptation. `pause_changed` can pause just the attribute you changed. | The default pauses only the attribute you changed. You can also pause both or keep adapting. |
+| Actions in automations | `apply` runs adaptation on demand, and `change_switch_settings` changes group settings. | Neither action has a direct equivalent. ALX has `set_schedule` for wake and sleep times. Both integrations have `set_manual_control`, but the targets differ. |
+| A custom daily rhythm | Choose a brightness mode (`default`, `linear`, or `tanh`) and set sunrise and sunset offsets in seconds. | Use a circadian curve with 18 solar anchors, configurable daylight and ramp lengths, and offsets in minutes. The AL brightness modes are not available. |
+| Different settings for individual lights | Adaptation settings are configured for the group. | Attached lights inherit controller settings and can override their own ranges, manual-control behavior, and control mode. |
 
-## Side-by-side concept map
+See the [full comparison](../comparison/) for more detail.
 
-| Original Adaptive Lighting | Adaptive Lighting Redux |
-|---|---|
-| One config entry per "switch group" of lights | One config entry per **controller** (global settings) plus one config **subentry** per light |
-| Lights configured via YAML or the options flow | Lights added via the controller device page → **Add light** |
-| `switch.adaptive_lighting_<name>` (master) | `switch.alx_<controller>` (master) |
-| `switch.adaptive_lighting_sleep_mode_<name>` | `switch.alx_<controller>_sleep_mode` |
-| `switch.adaptive_lighting_adapt_brightness_<name>` | Per-light: `switch.alx_<light>` (full enable/disable; brightness/color split is automatic via manual-control detection) |
-| `sensor.adaptive_lighting_<name>` (single sensor with attributes) | `sensor.alx_<light>` (one per attached light, with state values like `adapting_all` / `paused` / `unsupported`) |
-| `apply`, `change_switch_settings`, `set_manual_control` services | `set_manual_control` and `set_schedule`. Settings live on the controller config entry — change them in the UI. |
-| Sunrise/sunset offsets in seconds | Offsets in minutes; choice of 18 solar event anchors per side (dawn, civil/nautical/astronomical twilight, blue/golden hour, visible sunrise/sunset) |
-| Curve: linear, with separate min/max thresholds | Single circadian curve with smooth ramps anchored on the daily cycle |
-| Manual control reset by `manual_control: false` service call | Manual control resets automatically when a light turns off, **or** via `set_manual_control` |
-| Adapts on a fixed interval, plus on state change | **Push-based**: values injected at `light.turn_on` time via service-call interception; periodic refresh handles already-on lights |
+## Move one group of lights
 
-## Recommended migration
+1. Note the lights and settings you want to carry over, especially brightness and color temperature limits, sleep settings, and schedule offsets.
+2. [Install ALX](../installation/) and [create a controller](../setup/#create-a-controller). Start with the defaults or set the [controller options](../controllers/) that matter to you. If you copy sunrise or sunset offsets, enter them in minutes.
+3. Turn off the original Adaptive Lighting main switch for that group. Pause any automations that could turn it back on. Leave the original configuration in place so you can switch back.
+4. On the ALX controller’s device page, select **Add light** and attach the lights you’re moving. Turn one off and back on in Home Assistant and check its [adaptation status](../../reference/sensors-switches/).
 
-1. Install Adaptive Lighting Redux alongside the original Adaptive Lighting integration. They do not conflict at the integration level.
-2. For each original Adaptive Lighting switch group, create one Redux controller with equivalent settings. See [Controllers](/ha-adaptive-lighting-redux/guides/controllers/) for every option.
-3. For each light in that group, attach it to the new controller via **Add light**. Do **not** attach it to two integrations simultaneously — both will fight over `light.turn_on`.
-4. Disable or remove the original Adaptive Lighting entry for that light group.
-5. Repeat per group.
+## Update your automations and dashboards
 
-Move automations off the old `switch.adaptive_lighting_*` entities to the new `switch.alx_*` entities. The `set_manual_control` service signature is similar but takes `controller_id` (a config-entry id) rather than `entity_id` of the master switch.
+Replace references to Adaptive Lighting’s switches and sensors with the [ALX entities](../../reference/sensors-switches/) that serve the same purpose, such as the controller’s main switch or sleep mode switch. Use the actual entity IDs shown in Home Assistant.
 
-## Things that look the same but are not
+Review any automation that calls an `adaptive_lighting.*` action. ALX actions are not drop-in replacements: check the [actions reference](../../reference/services/) for supported actions and targets before changing a call. Test the updated automations before moving the next group.
 
-- **"Sleep mode"** in Redux is per-light state (each attached light has its own sleep flag), but the controller-level sleep switch toggles all of them at once. Upstream's sleep mode is per switch group.
-- **Manual control** in Redux tracks brightness and color separately. Manually dimming a light pauses only brightness adaptation; color continues. Upstream pauses everything.
-- **No transitions service.** Redux does not have an `apply` or `manual_control: true → false` shortcut beyond `set_manual_control`. Toggling the light off and back on is the canonical "reset" operation.
+Once you’re happy with ALX, you can remove the old Adaptive Lighting configuration for the lights you moved.
+
+## Switch back if needed
+
+Turn off the ALX controller before turning the original Adaptive Lighting switch back on, then restore or re-enable the original automations.
