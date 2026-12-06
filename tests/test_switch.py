@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from adaptive_lighting_redux.const import DOMAIN
-from adaptive_lighting_redux.switch import (
+from custom_components.adaptive_lighting_redux.const import DOMAIN
+from custom_components.adaptive_lighting_redux.switch import (
     _CONTROLLER_ENABLED_KEY,
     _LIGHT_ENABLED_KEY,
     is_adaptation_enabled,

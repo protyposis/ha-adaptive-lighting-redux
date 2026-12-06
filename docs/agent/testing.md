@@ -13,7 +13,7 @@ scripts/check
 It runs, in order:
 
 1. Lint (`ruff check`)
-2. Type check (`pyright` on source and tests; strict `mypy` on integration source)
+2. Type check (`mypy --strict` on integration source; `mypy` on tests)
 3. Format check (`ruff format --check`)
 4. JSON format check (`scripts/format-json --check`)
 5. Unit tests (`scripts/test-unit`)
@@ -33,7 +33,7 @@ Only proceed to `scripts/check` once the targeted test passes.
 
 ## Warnings and suppressions
 
-Fix every error. Do not suppress with `# noqa`, `# type: ignore`, or `# pyright: ignore` unless the suppression is one of the documented approved Home Assistant metaclass patterns in [`pyright-exceptions.md`](pyright-exceptions.md).
+Fix every error. Keep exceptions limited to the cases documented in [`typing.md`](typing.md).
 
 Fix all pytest warnings before declaring completion. Warnings such as `@pytest.mark.asyncio` on a non-async function, deprecated fixture usage, or unclosed event loops are treated as errors.
 

@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import pytest
-from adaptive_lighting_redux.adaptation_engine import (
+
+from custom_components.adaptive_lighting_redux.adaptation_engine import (
     AdaptationDecision,
     AdaptationEngine,
     _brightness_to_pct,
     _pct_to_brightness,
     color_attrs_for_kelvin,
 )
-from adaptive_lighting_redux.capability_checker import LightCapabilities
-from adaptive_lighting_redux.const import AdaptMode
-from adaptive_lighting_redux.manual_control import ManualControlTracker
-from adaptive_lighting_redux.sun_tracker import AdaptiveValues
+from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
+from custom_components.adaptive_lighting_redux.const import AdaptMode
+from custom_components.adaptive_lighting_redux.manual_control import ManualControlTracker
+from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues
 
 
 def _stub_kelvin_to_rgb(kelvin: int) -> tuple[int, int, int]:

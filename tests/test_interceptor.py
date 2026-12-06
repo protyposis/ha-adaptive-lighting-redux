@@ -72,7 +72,7 @@ def make_call(entity_id: str, data: dict | None = None) -> ServiceCall:
 
 
 @pytest.mark.asyncio
-async def test_interceptor_workaround_supersede() -> None:
+async def test_interceptor_workaround_supersede(monkeypatch: pytest.MonkeyPatch) -> None:
     entity_id = "light.test"
     hass = make_hass(entity_id)
 
@@ -103,7 +103,7 @@ async def test_interceptor_workaround_supersede() -> None:
         coro.close()
         return fut
 
-    hass.async_create_task = MagicMock(side_effect=make_task_side_effect)
+    monkeypatch.setattr(hass, "async_create_task", MagicMock(side_effect=make_task_side_effect))
 
     data1: dict[str, object] = {"entity_id": entity_id}
     call1 = make_call(entity_id)

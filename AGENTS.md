@@ -6,7 +6,7 @@ Use this file as the compact routing contract. It intentionally uses semantic an
 
 Home Assistant custom integration: `custom_components/adaptive_lighting_redux`.
 
-Stack: Python ≥ 3.14.2 · uv · ruff · pyright · mypy · pytest.
+Stack: Python ≥ 3.14.2 · uv · ruff · mypy · pytest.
 
 Key paths:
 
@@ -38,7 +38,7 @@ Documentation rule: user-visible behavior, semantics, entities, services, or con
 
 ## Hard Rules
 
-- No `Any` annotations. No `# type: ignore`. No `# noqa` except documented approved cases. No widening Pyright suppressions.
+- No `Any` annotations. No `# type: ignore`. No `# noqa` except documented approved cases. Keep mypy exceptions scoped to the documented test modules and error codes.
 - Type annotations are required on all functions and methods.
 - No bare `except:` and no empty `except Exception: pass`.
 - No dead code. Reuse code. Prefer functional code over classes. Keep KISS and DRY.
@@ -50,7 +50,7 @@ Documentation rule: user-visible behavior, semantics, entities, services, or con
 - Runtime state visible to entities must publish a dispatcher event.
 - HA event callbacks must mutate state and schedule tasks only on the event loop.
 - When replacing an in-flight workaround task, do not `await` between `cancel_inflight()` and `set_inflight_task()`.
-- Do not rewrite valid Python 3.14 syntax such as `except TypeError, ValueError:`. See [`docs/agent/pyright-exceptions.md`](docs/agent/pyright-exceptions.md).
+- Do not rewrite valid Python 3.14 syntax such as `except TypeError, ValueError:`. See [`docs/agent/typing.md`](docs/agent/typing.md).
 
 ## Change Matrix
 
@@ -73,7 +73,7 @@ Do not declare work complete until:
 scripts/check
 ```
 
-passes with zero errors. It runs ruff check, pyright, strict mypy on integration source, ruff format check, JSON format check, unit tests, and integration tests.
+passes with zero errors. It runs ruff check, mypy (strict on integration source, standard checks on tests), ruff format check, JSON format check, unit tests, and integration tests.
 
 When fixing or writing a test, run the targeted test first:
 
@@ -82,7 +82,7 @@ scripts/test-unit -k test_name -q
 scripts/test-integration -k test_name -v
 ```
 
-Fix all pytest warnings. Do not suppress errors unless the suppression is documented in [`docs/agent/pyright-exceptions.md`](docs/agent/pyright-exceptions.md).
+Fix all pytest warnings. Do not suppress errors unless the suppression is documented in [`docs/agent/typing.md`](docs/agent/typing.md).
 
 ## Architecture Anchors
 
@@ -140,13 +140,12 @@ Details: [`docs/agent/dev-instance.md`](docs/agent/dev-instance.md).
 
 - The site is available at `http://<host>:4321/ha-adaptive-lighting-redux/`.
 
-## Python and Pyright Exceptions
+## Python and Typing
 
-Details: [`docs/agent/pyright-exceptions.md`](docs/agent/pyright-exceptions.md).
+Details: [`docs/agent/typing.md`](docs/agent/typing.md).
 
 - Python 3.14.2 syntax is intentional. Do not “fix” `except TypeError, ValueError:`.
-- Approved inline suppression: `config_flow.py:393` for HA `ConfigFlow(domain=DOMAIN)` metaclass typing.
-- Approved file-level `# pyright: reportArgumentType=false` headers exist only in `test_services.py`, `test_controller.py`, `test_global_interceptor.py`, and `test_hass_utils.py`; do not widen or replicate them.
+- Import integration modules in tests as `custom_components.adaptive_lighting_redux`. Use the same names for mock targets.
 
 ## Concurrency Contract
 

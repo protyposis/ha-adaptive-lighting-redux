@@ -1,4 +1,4 @@
-# Agent Python and Pyright Exceptions
+# Agent Python and Typing
 
 Use this before changing Python syntax that looks unusual, type-check suppressions, or tests with structural fakes.
 
@@ -14,35 +14,25 @@ If you wonder whether a line is valid Python, run this once and move on:
 .venv/bin/python -c "compile(open('FILE').read(), 'FILE', 'exec')"
 ```
 
-## Approved Pyright suppressions
+## Mypy scope
 
-These inline suppressions are intentional and must not be removed:
+Integration source uses strict mypy. Tests use standard mypy checks, including checks inside unannotated helpers. Tests import the integration using `custom_components.adaptive_lighting_redux` so each source file has one module name.
 
-| Location | Suppression | Reason |
-|---|---|---|
-| `config_flow.py:393` | `# pyright: ignore[reportGeneralTypeIssues, reportCallIssue]` | HA `ConfigFlow(domain=DOMAIN)` uses a metaclass `__init_subclass__` pattern pyright cannot see through |
+## Approved test exceptions
 
-Four test files carry a single-rule `# pyright: reportArgumentType=false` header:
+`pyproject.toml` relaxes mypy's `arg-type` check for four modules that deliberately pass structural fakes at the Home Assistant boundary:
 
 - `test_services.py`
 - `test_controller.py`
 - `test_global_interceptor.py`
 - `test_hass_utils.py`
 
-These suppress false positives from passing `SimpleNamespace` mocks where `HomeAssistant`, `Controller`, `ManagedLight`, or `LightAdapter` are annotated. Each header has a multi-line justification above it explaining the blocker.
-
-Rules:
-
-- Do not widen these headers.
-- Do not add equivalent headers to other files.
-- Fix the code instead unless the suppression is one of these documented cases.
+`test_controller.py` also replaces controller methods with mocks, so it disables `method-assign`. Keep other checks enabled and keep these exceptions scoped to the listed files.
 
 ## Failed alternatives to avoid repeating
 
-Do not replace these headers with `MagicMock(spec=Controller)` or many inline casts.
+Do not replace the structural fakes with `MagicMock(spec=Controller)` or many inline casts.
 
 - `MagicMock(spec=Controller)` does not help. `Controller`, `ManagedLight`, and `LightAdapter` declare public attributes inside `__init__`, not on the class body. `spec=` rejects access to instance attributes, so spec'd mocks fail at first use.
 - Inline `cast(Controller, SimpleNamespace(...))` at fixture boundaries plus `cast(AsyncMock, controller.async_set_manual_control)` at assertion sites trades one file-level suppression for many casts that erase the same type information. It does not add safety.
-- The real `hass` fixture plus `MockConfigEntry` is viable for HA-owned types, but it does not eliminate suppression for our structural fakes. The original fixture benchmark measured roughly 70–80 ms of setup per test. Migrate only deliberately, and keep the suppression header for our own type fakes.
-
-The justification comments above each header record this finding so future agents do not repeat the migration cycle.
+- The real `hass` fixture plus `MockConfigEntry` works for HA-owned types but does not replace structural fakes for our own classes. The original fixture benchmark measured roughly 70–80 ms of setup per test.

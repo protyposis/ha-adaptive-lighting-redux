@@ -2,18 +2,9 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-for path in (PROJECT_ROOT, PROJECT_ROOT / "custom_components"):
-    path_str = str(path)
-    if path_str not in sys.path:
-        sys.path.insert(0, path_str)
-
-from adaptive_lighting_redux.sun_tracker import CurveConfig  # noqa: E402
+from custom_components.adaptive_lighting_redux.sun_tracker import CurveConfig
 
 
 @pytest.fixture

@@ -3,7 +3,6 @@
 # hass.services._services dict shape, deliberately bypassing the real HA service
 # registry. Migrating to the real `hass` fixture would defeat the purpose of the
 # test. See AGENTS.md.
-# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from collections.abc import Callable

@@ -5,7 +5,6 @@
 # so spec=Controller rejects them. Inline cast(...) at fixture boundaries trades one
 # suppression for ~15 casts (plus secondary errors at ServiceCall shapes) without
 # adding type safety. See AGENTS.md.
-# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from types import SimpleNamespace

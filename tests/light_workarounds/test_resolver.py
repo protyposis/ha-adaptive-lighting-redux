@@ -4,8 +4,9 @@ from unittest.mock import MagicMock, patch
 
 import homeassistant.helpers.device_registry as dr_mod
 import homeassistant.helpers.entity_registry as er_mod
-from adaptive_lighting_redux.const import WorkaroundType
-from adaptive_lighting_redux.light_workarounds import resolve_workaround_type
+
+from custom_components.adaptive_lighting_redux.const import WorkaroundType
+from custom_components.adaptive_lighting_redux.light_workarounds import resolve_workaround_type
 
 from .helpers import make_hass_with_device, make_hass_with_via_chain, make_mock_registries
 
@@ -120,7 +121,7 @@ def test_resolve_kajplats_routes_to_kajplats_regardless_of_bridge() -> None:
         patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
         patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
         patch(
-            "adaptive_lighting_redux.light_workarounds._is_connected_via_zigbee2mqtt",
+            "custom_components.adaptive_lighting_redux.light_workarounds._is_connected_via_zigbee2mqtt",
             return_value=False,
         ),
     ):
@@ -135,7 +136,7 @@ def test_resolve_tradfri_via_z2m_unchanged() -> None:
         patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
         patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
         patch(
-            "adaptive_lighting_redux.light_workarounds._is_connected_via_zigbee2mqtt",
+            "custom_components.adaptive_lighting_redux.light_workarounds._is_connected_via_zigbee2mqtt",
             return_value=True,
         ),
     ):
@@ -150,7 +151,7 @@ def test_resolve_tradfri_direct_unchanged() -> None:
         patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
         patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
         patch(
-            "adaptive_lighting_redux.light_workarounds._is_connected_via_zigbee2mqtt",
+            "custom_components.adaptive_lighting_redux.light_workarounds._is_connected_via_zigbee2mqtt",
             return_value=False,
         ),
     ):

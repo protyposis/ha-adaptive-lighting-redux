@@ -383,7 +383,7 @@ class Controller:
         # Invalidate the per-room CT clamp cache only when an HA registry actually
         # changes - never per tick. This keeps the per-tick cost at O(dict-lookup).
         # Cast each EventType (a str subclass) to str because EventType is invariant
-        # in its data param and pyright won't unify across the three registry types.
+        # in its data param; the three registry events have different payload types.
         self._dispatcher_unsubs.append(
             self.hass.bus.async_listen(str(EVENT_ENTITY_REGISTRY_UPDATED), self._on_registry_updated)
         )

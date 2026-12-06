@@ -3,7 +3,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from adaptive_lighting_redux.light_workarounds.kajplats import KajplatsWorkaround
+
+from custom_components.adaptive_lighting_redux.light_workarounds.kajplats import KajplatsWorkaround
 
 from .helpers import make_hass
 

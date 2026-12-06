@@ -50,7 +50,7 @@ async def test_m001_removes_only_matching_split_device(
     subentry_id = next(iter(controller.subentries))
 
     identifier = ("mqtt", "living-room-bulb")
-    shared = dr.DeviceEntry(config_entry_id=light_owner.entry_id, identifiers={identifier})
+    shared = dr.DeviceEntry(config_entry_id=light_owner.entry_id)
     hass_storage["core.device_registry"] = {
         "version": 1,
         "minor_version": 12,
@@ -58,6 +58,7 @@ async def test_m001_removes_only_matching_split_device(
             "devices": [
                 orjson.loads(orjson.dumps(shared.as_storage_fragment))
                 | {
+                    "identifiers": [list(identifier)],
                     "config_entries": [light_owner.entry_id, controller.entry_id],
                     "config_entries_subentries": {
                         light_owner.entry_id: [None],
