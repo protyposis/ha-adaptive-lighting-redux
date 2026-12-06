@@ -13,6 +13,7 @@ Home Assistant custom integration that automatically adjusts the brightness and 
 - Base schedules on sunrise, sunset, twilight, or when the sun clears your local horizon.
 - Adjust brightness or color yourself and let the integration pause adaptation for the settings you changed.
 - Use a sleep-mode switch for warmer, dimmer lighting at night.
+- Diagnostics for controller settings, attached lights, solar anchors, and the PVGIS cache.
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
