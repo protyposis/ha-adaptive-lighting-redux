@@ -9,6 +9,10 @@ from functools import lru_cache
 from typing import Final
 
 from homeassistant.components.light import (
+    ATTR_BRIGHTNESS,
+    ATTR_BRIGHTNESS_PCT,
+    ATTR_BRIGHTNESS_STEP,
+    ATTR_BRIGHTNESS_STEP_PCT,
     ATTR_COLOR_NAME,
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_HS_COLOR,
@@ -174,7 +178,10 @@ SUBENTRY_TYPE_LIGHT = "light"
 SUBENTRY_TYPE_CONTROLLER = "controller"
 ENTRY_TYPE_SIMULATED = "simulated_lights"
 
-# ── Light color service-call attributes ───────────────────────────────────────
+# ── Light service-call attributes ────────────────────────────────────────────
+BRIGHTNESS_ATTRS: frozenset[str] = frozenset(
+    {ATTR_BRIGHTNESS, ATTR_BRIGHTNESS_PCT, ATTR_BRIGHTNESS_STEP, ATTR_BRIGHTNESS_STEP_PCT}
+)
 COLOR_ATTRS_LEGACY: frozenset[str] = frozenset({"color_temp", "hue_color", "kelvin"})
 COLOR_ATTRS: frozenset[str] = (
     frozenset(

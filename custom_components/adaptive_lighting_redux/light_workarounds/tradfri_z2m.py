@@ -4,6 +4,7 @@ import ast
 import asyncio
 import json
 import logging
+from collections.abc import Mapping
 from typing import Final, cast
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -20,6 +21,7 @@ from ._helpers import (
     _HassLike,
     _passthrough,
     apply_split,
+    should_split_transition,
 )
 from ._mqtt_json_light_capture import (
     MqttPublishCommand,
@@ -248,6 +250,9 @@ class TradfriZ2MWorkaround(TradfriWorkaround):
 
         if not took_optimized:
             await super().async_apply_initial(hass, entity_id, service_data)
+
+    def refresh_requires_rewrite(self, service_data: Mapping[str, object], transition: float | None) -> bool:
+        return transition is not None and should_split_transition(service_data, transition)
 
     async def async_apply_refresh(
         self,

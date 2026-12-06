@@ -8,6 +8,7 @@ for light control. Everything else is pure computation.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import cast
 
 from homeassistant.core import Context, HomeAssistant
@@ -43,6 +44,12 @@ class LightAdapter:
     def get_workaround_type(self, entity_id: str) -> WorkaroundType:
         plugin = self._workarounds.get(entity_id)
         return plugin.workaround_type if plugin is not None else WorkaroundType.NONE
+
+    def refresh_requires_rewrite(
+        self, entity_id: str, service_data: Mapping[str, object], transition: float | None
+    ) -> bool:
+        workaround = self._workarounds.get(entity_id) or NoWorkaround()
+        return workaround.refresh_requires_rewrite(service_data, transition)
 
     async def async_apply(self, decision: AdaptationDecision) -> None:
         if not decision.has_changes:

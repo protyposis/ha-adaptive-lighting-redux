@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from homeassistant.helpers import device_registry as dr
@@ -35,6 +36,10 @@ _LOGGER = logging.getLogger(__name__)
 @runtime_checkable
 class WorkaroundPlugin(Protocol):
     workaround_type: WorkaroundType
+
+    def refresh_requires_rewrite(self, service_data: Mapping[str, object], transition: float | None) -> bool:
+        """Whether the workaround would change or split an already-on command."""
+        ...
 
     async def async_apply_initial(
         self,

@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, cast
 from .adaptation_engine import KelvinToRgb, color_attrs_for_kelvin
 from .capability_checker import LightCapabilities
 from .const import (
+    COLOR_ATTRS,
     CONF_OVERRIDE_ADAPT_MODE,
     CONF_OVERRIDE_MAX_BRIGHTNESS,
     CONF_OVERRIDE_MAX_COLOR_TEMP,
@@ -192,6 +193,17 @@ class ManagedLight:
     @property
     def last_applied_attrs(self) -> Mapping[str, object] | None:
         return self._last_applied_attrs
+
+    def invalidate_applied(self, *, brightness: bool, color: bool) -> None:
+        """Forget values that a manual command may change outside ALX."""
+        last = self._last_applied_attrs
+        if last is None:
+            return
+        if brightness:
+            last.pop("brightness", None)
+        if color:
+            for attr in last.keys() & COLOR_ATTRS:
+                last.pop(attr, None)
 
     def record_compute_inputs(
         self,

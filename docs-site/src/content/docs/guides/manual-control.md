@@ -11,10 +11,12 @@ Every `light.turn_on` and `light.toggle` service call carries a Home Assistant *
 
 For each manual call the integration records:
 
-- Whether **brightness** was set in the call → flags `brightness_manual = true`.
+- Whether **brightness** was set or stepped in the call → flags `brightness_manual = true`.
 - Whether **any color attribute** was set (`color_temp_kelvin`, `rgb_color`, `xy_color`, …) → flags `color_manual = true`.
 
 These flags live on the controller's per-light state and are exposed via the [adaptation status sensor](../../reference/sensors-switches/) as `brightness_manual` and `color_manual`.
+
+When a brightness or color adjustment targets several lights or a light group, Home Assistant can apply it in one call. If the attached lights are already on, need no adaptive change, and no [device workaround](../light-control-mode/) needs to change the command, Adaptive Lighting passes the adjustment through without resending unchanged values. This works the same from a dashboard, remote, or automation. Any attribute that isn't under manual control can still adapt on the next interval.
 
 ## Adapt modes
 
