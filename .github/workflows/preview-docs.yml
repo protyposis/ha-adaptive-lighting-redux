@@ -1,6 +1,6 @@
 name: Docs Preview
-# Builds and deploys documentation site previews to gh-pages when PRs
-# modify files under docs-site/. Posts a sticky comment with the preview URL.
+# Builds documentation when PRs modify docs-site/. Publishes previews for
+# same-repo non-bot PRs and manual requests.
 
 on:
   pull_request:
@@ -12,23 +12,17 @@ on:
         required: true
         type: number
 
-permissions:
-  contents: write
-  pull-requests: write
-
 concurrency:
   group: docs-pr-${{ github.event.pull_request.number || inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
   build:
+    name: Docs build
     runs-on: ubuntu-latest
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        !endsWith(github.actor, '[bot]')
-      )
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
@@ -43,7 +37,7 @@ jobs:
           set -euo pipefail
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             PR_NUM="${{ inputs.pr_number }}"
-            HEAD_SHA=$(gh pr view "$PR_NUM" --json headRefOid -q .headRefOid)
+            HEAD_SHA=$(gh pr view "$PR_NUM" --repo "$GITHUB_REPOSITORY" --json headRefOid -q .headRefOid)
           else
             PR_NUM="${{ github.event.pull_request.number }}"
             HEAD_SHA="${{ github.event.pull_request.head.sha }}"
@@ -60,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            if gh pr diff "$PR_NUMBER" --name-only | grep -q '^docs-site/'; then
+            if gh pr diff "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --name-only | grep '^docs-site/' >/dev/null; then
               echo "docs=true" >> "$GITHUB_OUTPUT"
             else
               echo "docs=false" >> "$GITHUB_OUTPUT"
@@ -93,6 +87,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
 
       - name: Set up Node
         if: steps.docs_changed.outputs.docs == 'true'
@@ -122,7 +117,19 @@ jobs:
   publish:
     needs: [build]
     runs-on: ubuntu-latest
-    if: needs.build.outputs.docs_changed == 'true'
+    if: >-
+      needs.build.outputs.docs_changed == 'true' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.type != 'Bot' &&
+          !endsWith(github.actor, '[bot]')
+        )
+      )
+    permissions:
+      contents: write
+      pull-requests: write
     concurrency:
       group: gh-pages-write
       cancel-in-progress: false
