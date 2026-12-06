@@ -188,7 +188,7 @@ async def _build_today_sun_events(
     horizon_block: dict[str, object] = {}
     horizon: HorizonProfile | None = None
     try:
-        horizon = await get_horizon_cache(hass).async_get_horizon(latitude, longitude)
+        horizon = await get_horizon_cache(hass).async_get_horizon(latitude, longitude, cache_only=True)
     except HorizonError as exc:
         horizon_block["available"] = False
         # PVGIS error messages can include the request URL and its coordinates.

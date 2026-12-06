@@ -897,7 +897,10 @@ class Controller:
         raw_sunset = await self._astral_utc(lambda: astral_sunset(observer, today, tzinfo=tzinfo))
         raw_dusk = await self._astral_utc(lambda: astral_dusk(observer, today, depression=6, tzinfo=tzinfo))
 
-        visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
+        visible_sunrise = visible_sunset = None
+        visible_events = (SunEventId.VISIBLE_SUNRISE, SunEventId.VISIBLE_SUNSET)
+        if sunrise_event in visible_events or sunset_event in visible_events:
+            visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
 
         resolved_sunrise = await self.hass.async_add_executor_job(
             lambda: resolve_anchor(

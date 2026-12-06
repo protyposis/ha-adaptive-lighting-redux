@@ -54,7 +54,7 @@ Subsequent restarts read from the disk cache and do **not** make outbound reques
 
 ### Failure handling
 
-If the PVGIS request fails (no internet, service down, location unsupported) **visible sunrise/sunset are simply unavailable**. Picking either as your anchor in that situation falls back to the plain geometric sunrise/sunset — your lights still adapt, just against the geometric event instead of the visible one. The diagnostics dump exposes the exact failure reason ([Debugging](../debugging/)).
+If the PVGIS request fails (no internet, service down, location unsupported) **visible sunrise/sunset are simply unavailable**. Picking either as your anchor in that situation falls back to the plain geometric sunrise/sunset — your lights still adapt against the geometric event. The diagnostics dump reports whether a readable profile is cached ([Debugging](../debugging/)).
 
 ## Polar conditions
 
