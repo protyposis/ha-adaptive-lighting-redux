@@ -10,7 +10,7 @@ dev = [
     "homeassistant==2026.12.0",
     "aiohasupervisor==0.11.0",
     "paho-mqtt==2.1.0",
-    "pymicro-vad==1.0.1",
+    "pymicro-vad==2.1.0",
     "pyspeex-noise==1.0.2",
     "PyTurboJPEG==1.8.3",
     "colorlog>=6",
