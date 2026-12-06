@@ -8,12 +8,16 @@ Home Assistant custom integration that automatically adjusts the brightness and 
 
 ## Features
 
-- Lights start at the appropriate brightness and color temperature when turned on through Home Assistant and adapt gradually while on.
-- Create controllers with different schedules for different rooms, and override settings for individual lights.
-- Base schedules on sunrise, sunset, twilight, or when the sun clears your local horizon.
-- Adjust brightness or color yourself and let the integration pause adaptation for the settings you changed.
-- Use a sleep-mode switch for warmer, dimmer lighting at night.
-- Diagnostics for controller settings, attached lights, solar anchors, and the PVGIS cache.
+- Push-based adaptation applies brightness and color temperature at `light.turn_on` time.
+- Multiple controllers with independent settings and per-light overrides.
+- 18 selectable solar anchors (civil/nautical/astronomical dawn-dusk, blue/golden hour, visible sunrise/sunset).
+- Smooth circadian brightness and color-temperature curves anchored on the daily cycle.
+- Per-attribute manual-control detection (brightness and color tracked separately).
+- Sleep mode with dedicated brightness/temperature, exposed as a switch entity.
+- Per-light control modes for IKEA Tradfri firmware quirks.
+- Cross-controller light-group support (turning on a group adapts each member through its owning controller).
+- Optional room-based color-temperature normalization.
+- Downloadable diagnostics for troubleshooting.
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
