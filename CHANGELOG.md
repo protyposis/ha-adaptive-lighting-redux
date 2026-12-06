@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v2.0.0
+
+First official release of Adaptive Lighting Redux for Home Assistant.
+
+- Adjust brightness and color temperature around dawn and dusk, with configurable solar events and local horizon support.
+- Set up controllers in the Home Assistant UI and attach lights with per-light settings.
+- Temporarily pause adaptation for individual lights with manual control.
+
 ## v0.3.0 (2026-12-06)
 
 ### Bug Fixes
