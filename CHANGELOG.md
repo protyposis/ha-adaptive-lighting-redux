@@ -2,6 +2,47 @@
 
 <!-- version list -->
 
+## v0.2.5 (2026-12-06)
+
+### Bug Fixes
+
+- **config-entry**: Report failed controller platform unloads (#27)
+  ([#27](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/27),
+  [`12fb2ef`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/12fb2ef260f0177456f5962ed1f1fb6ca6cab73b))
+
+- **config-flow**: Reapply yaml changes to imported controllers (#29)
+  ([#29](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/29),
+  [`faeee2b`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/faeee2be764a3e5df531943def2dd7657134d7b9))
+
+- **privacy**: Only request terrain data for visible anchors (#26)
+  ([#26](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/26),
+  [`0c0a8ee`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/0c0a8ee4fd8a6a8e69e35e74153f75e9419fd367))
+
+- **schedule**: Clear both morning overrides together (#28)
+  ([#28](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/28),
+  [`266d130`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/266d130e8e8070473a33230abfb20b65c56c465d))
+
+- **sensor**: Expose adaptation status as an enum (#10)
+  ([#10](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/10),
+  [`d7e75bf`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/d7e75bf7730acb02224f5d4e73d5673223da0bd2))
+
+- **services**: Translate the missing manual control target error (#9)
+  ([#9](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/9),
+  [`27614cc`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/27614cc06e7ea0487ce74c36c8914981add47a64))
+
+### Documentation
+
+- **readme**: Hide installation in Home Assistant Marketplace (#22)
+  ([#22](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/22),
+  [`bbb9c35`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/bbb9c3536307ca2a64b69bb50ee3aa16bdd23919))
+
+### Testing
+
+- **config-flow**: Verify recovery and cover all setup paths (#11)
+  ([#11](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/11),
+  [`d8b0b9c`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/d8b0b9caebbda28c395e92ec8d6486edec2b1566))
+
+
 ## v0.2.4 (2026-12-05)
 
 ### Bug Fixes
