@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.2.7 (2026-12-06)
+
+### Bug Fixes
+
+- **sensor**: Report managed lights becoming unavailable (#21)
+  ([#21](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/21),
+  [`8afaf9a`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/8afaf9a87ccf6b4185013e32f9e783a1f17b1d3e))
+
+
 ## v0.2.6 (2026-12-06)
 
 ### Bug Fixes
