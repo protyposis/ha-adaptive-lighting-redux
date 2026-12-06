@@ -10,6 +10,7 @@ A light entity can only belong to ONE controller (enforced by checking all exist
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Mapping
 from datetime import timedelta
 from types import MappingProxyType
@@ -938,42 +939,9 @@ _DAYLIGHT_CONTROL_MAX_SECONDS: dict[str, int] = {
 
 
 def _duration_selector_default(value: object, fallback: timedelta) -> dict[str, int]:
-    """Normalize a stored duration value to a DurationSelector-compatible dict.
-
-    Handles three legacy/current shapes:
-    - dict with hours/minutes/seconds keys (from DurationSelector) — returned as-is
-      with values coerced to int.
-    - int/float — treated as minutes (old storage format before DurationSelector).
-    - timedelta — converted to hours/minutes/seconds.
-    Falls back to ``fallback`` timedelta on any parse error.
-    """
-    if isinstance(value, dict):
-        try:
-            return {
-                "hours": int(float(value.get("hours", 0) or 0)),
-                "minutes": int(float(value.get("minutes", 0) or 0)),
-                "seconds": int(float(value.get("seconds", 0) or 0)),
-            }
-        except TypeError, ValueError:
-            pass
-    elif isinstance(value, int | float):
-        try:
-            total_seconds = int(float(value) * 60)
-            return {
-                "hours": total_seconds // 3600,
-                "minutes": (total_seconds % 3600) // 60,
-                "seconds": total_seconds % 60,
-            }
-        except TypeError, ValueError:
-            pass
-    elif isinstance(value, timedelta):
-        total_seconds = int(value.total_seconds())
-        return {
-            "hours": total_seconds // 3600,
-            "minutes": (total_seconds % 3600) // 60,
-            "seconds": total_seconds % 60,
-        }
-    total_seconds = int(fallback.total_seconds())
+    """Normalize stored and legacy duration values for the selector."""
+    seconds = value.total_seconds() if isinstance(value, timedelta) else _duration_dict_to_seconds(value)
+    total_seconds = int(seconds if seconds is not None else fallback.total_seconds())
     return {
         "hours": total_seconds // 3600,
         "minutes": (total_seconds % 3600) // 60,
@@ -982,26 +950,28 @@ def _duration_selector_default(value: object, fallback: timedelta) -> dict[str, 
 
 
 def _duration_dict_to_seconds(value: object) -> float | None:
-    if isinstance(value, dict):
-        try:
-            return (
+    try:
+        if isinstance(value, dict):
+            seconds = (
                 float(value.get("hours", 0) or 0) * 3600
                 + float(value.get("minutes", 0) or 0) * 60
                 + float(value.get("seconds", 0) or 0)
             )
-        except TypeError, ValueError:
+        elif isinstance(value, int | float):
+            seconds = float(value) * 60
+        else:
             return None
-    if isinstance(value, int | float):
-        return float(value) * 60
-    return None
+    except TypeError, ValueError, OverflowError:
+        return None
+    return seconds if math.isfinite(seconds) else None
 
 
 def _validate_daylight_control(flat: dict[str, object], errors: dict[str, str]) -> None:
     for key, limit in _DAYLIGHT_CONTROL_MAX_SECONDS.items():
-        secs = _duration_dict_to_seconds(flat.get(key))
-        if secs is None:
+        if (value := flat.get(key)) is None:
             continue
-        if secs < 0 or secs > limit:
+        secs = _duration_dict_to_seconds(value)
+        if secs is None or not 0 <= secs <= limit:
             errors[key] = "daylight_duration_out_of_range"
 
     for min_key, max_key in _DAYLIGHT_CONTROL_PAIRS:
