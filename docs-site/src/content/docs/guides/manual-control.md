@@ -16,7 +16,7 @@ For each manual call the integration records:
 
 These flags live on the controller's per-light state and are exposed via the [adaptation status sensor](../../reference/sensors-switches/) as `brightness_manual` and `color_manual`.
 
-When a brightness or color adjustment targets several lights or a light group, Home Assistant can apply it in one call. If the attached lights are already on, need no adaptive change, and have no device workaround, Adaptive Lighting passes the adjustment through without resending unchanged values. This works the same from a dashboard, remote, or automation. Any attribute that isn't under manual control can still adapt on the next interval.
+When a brightness or color adjustment targets several lights or a light group, Home Assistant can apply it in one call. If the attached lights are already on, need no adaptive change, and no [device workaround](../light-control-mode/) needs to change the command, Adaptive Lighting passes the adjustment through without resending unchanged values. This works the same from a dashboard, remote, or automation. Any attribute that isn't under manual control can still adapt on the next interval.
 
 ## Adapt modes
 

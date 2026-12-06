@@ -29,7 +29,7 @@ from .context import is_alx_context, make_alx_context
 from .dispatcher import ManualStateChanged, ManualTransition
 from .group_expansion import expand_light_groups, extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
-from .light_workarounds import _coerce_transition
+from .light_workarounds import _coerce_transition, refresh_requires_rewrite
 
 if TYPE_CHECKING:
     from .controller import Controller
@@ -419,11 +419,12 @@ async def _async_prepare_adjustment_passthrough(
     owners: dict[str, str],
     entity_ids: list[str],
     adjustment: Mapping[str, object],
-    transition: int | None,
+    transition: float | None,
 ) -> bool:
     has_brightness, has_color = _manual_attr_flags(adjustment)
     # Home Assistant's white-mode setting can also carry a brightness value.
-    adjusted_attrs = _BRIGHTNESS_ATTRS if has_brightness or "white" in adjustment else frozenset()
+    changes_brightness = has_brightness or "white" in adjustment
+    adjusted_attrs = _BRIGHTNESS_ATTRS if changes_brightness else frozenset()
     if has_color:
         adjusted_attrs |= COLOR_ATTRS
 
@@ -441,7 +442,8 @@ async def _async_prepare_adjustment_passthrough(
             or (has_color and not light.manual.color_manual)
         ):
             return False
-        if controller.light_controller.get_workaround_type(entity_id) != WorkaroundType.NONE:
+        workaround_type = controller.light_controller.get_workaround_type(entity_id)
+        if refresh_requires_rewrite(workaround_type, adjustment, transition):
             return False
         patch = await controller.async_compute_adaptive_patch(entity_id)
         if patch and any(
@@ -456,6 +458,7 @@ async def _async_prepare_adjustment_passthrough(
     now = dt_util.utcnow()
     for light, _ in checked:
         light.cancel_inflight()
+        light.invalidate_applied(brightness=changes_brightness, color=has_color)
         light.mark_transition(now, transition or 0, TRANSITION_SAFETY_MARGIN_S)
     return True
 

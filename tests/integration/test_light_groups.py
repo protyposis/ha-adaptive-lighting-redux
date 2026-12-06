@@ -50,9 +50,11 @@ from custom_components.adaptive_lighting_redux.const import (
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
+    WorkaroundType,
 )
 from custom_components.adaptive_lighting_redux.controller import Controller
 from custom_components.adaptive_lighting_redux.dispatcher import ManualTransition
+from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues
 
 _BASE_CONTROLLER_OPTIONS: dict[str, object] = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -414,6 +416,87 @@ async def test_adjustment_keeps_one_service_call_when_adaptation_is_unchanged(
                 assert light.manual.brightness_manual and not light.manual.color_manual
     finally:
         unsubscribe()
+
+
+async def test_manual_reset_restores_brightness_after_batched_adjustment(hass: HomeAssistant) -> None:
+    lights = [RecordingLight("light.reset_a", is_on=True), RecordingLight("light.reset_b", is_on=True)]
+    for light in lights:
+        light._attr_supported_features = LightEntityFeature.TRANSITION
+    await _setup_lights_and_groups(hass, lights, [])
+    entity_ids = [light.entity_id for light in lights]
+    entry = _controller_entry(hass, title="Reset", options=dict(_BASE_CONTROLLER_OPTIONS), entity_ids=entity_ids)
+    await _setup_entries(hass, [entry])
+    controller: Controller = entry.runtime_data
+
+    with patch.object(controller, "_async_get_shared_adaptive_values", return_value=AdaptiveValues(60, 3700, 0)):
+        await controller.async_refresh(entity_ids, transition_override=0)
+        await hass.async_block_till_done()
+        assert [light.brightness for light in lights] == [153, 153]
+
+        started = dt_util.utcnow()
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": entity_ids, "brightness": 40, "transition": 0.5}, blocking=True
+        )
+        await hass.async_block_till_done()
+        assert [light.turn_on_calls[-1] for light in lights] == [
+            {ATTR_BRIGHTNESS: 40, "transition": 0.5},
+            {ATTR_BRIGHTNESS: 40, "transition": 0.5},
+        ]
+        for entity_id in entity_ids:
+            managed = controller.get_light(entity_id)
+            assert managed is not None
+            assert managed.is_transitioning(started)
+            assert managed.last_applied_attrs == {ATTR_COLOR_TEMP_KELVIN: 3700}
+
+        await controller.async_set_manual_control(entity_ids, False)
+        await controller.async_refresh(entity_ids, transition_override=0)
+        await hass.async_block_till_done()
+        assert [light.brightness for light in lights] == [153, 153]
+
+
+@pytest.mark.parametrize(
+    ("workaround", "adjustment", "transition", "batch", "expected_transitions"),
+    [
+        (WorkaroundType.TRADFRI_Z2M, {ATTR_BRIGHTNESS: 70}, 0.2, True, [0.2]),
+        (WorkaroundType.KAJPLATS, {ATTR_COLOR_TEMP_KELVIN: 3700}, 0.2, True, [0.2]),
+        (WorkaroundType.TRADFRI_Z2M, {ATTR_BRIGHTNESS: 70, ATTR_COLOR_TEMP_KELVIN: 3700}, 0.2, False, [0.1, 0.1]),
+        (WorkaroundType.TRADFRI, {ATTR_BRIGHTNESS: 70}, 0.2, False, [0]),
+        (WorkaroundType.TRADFRI, {ATTR_BRIGHTNESS: 70}, 0, True, [0]),
+    ],
+)
+async def test_adjustment_batches_only_when_workaround_leaves_it_unchanged(
+    hass: HomeAssistant,
+    workaround: WorkaroundType,
+    adjustment: dict[str, int],
+    transition: float,
+    batch: bool,
+    expected_transitions: list[float],
+) -> None:
+    lights = [RecordingLight("light.workaround_a", is_on=True), RecordingLight("light.workaround_b", is_on=True)]
+    for light in lights:
+        light._attr_supported_features = LightEntityFeature.TRANSITION
+    await _setup_lights_and_groups(hass, lights, [])
+    entity_ids = [light.entity_id for light in lights]
+    entry = _controller_entry(hass, title="Workaround", options=dict(_BASE_CONTROLLER_OPTIONS), entity_ids=entity_ids)
+    await _setup_entries(hass, [entry])
+    controller: Controller = entry.runtime_data
+    adapter = controller.light_controller
+    for light in lights:
+        light.turn_on_calls.clear()
+        adapter.set_workaround(light.entity_id, workaround, split_delay_ms=0)
+
+    with (
+        patch.object(controller, "async_compute_adaptive_patch", return_value=None),
+        patch.object(adapter, "async_apply_turn_on_with_patch", wraps=adapter.async_apply_turn_on_with_patch) as apply,
+    ):
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": entity_ids, "transition": transition, **adjustment}, blocking=True
+        )
+        await hass.async_block_till_done()
+
+    assert apply.await_count == (0 if batch else len(lights))
+    for light in lights:
+        assert [call["transition"] for call in light.turn_on_calls] == expected_transitions
 
 
 async def test_nested_group_resolves_to_leaves(hass: HomeAssistant) -> None:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Protocol
 
 from homeassistant.helpers import device_registry as dr
@@ -93,6 +93,11 @@ async def apply_single(
     await hass.services.async_call("light", "turn_on", data, blocking=False)
 
 
+def should_split_transition(service_data: Mapping[str, object], transition: float) -> bool:
+    """Whether an on-to-on command needs separate brightness and color ramps."""
+    return transition > 0 and not _BRIGHTNESS_KEYS.isdisjoint(service_data) and not _COLOR_KEYS.isdisjoint(service_data)
+
+
 async def apply_split(
     hass: _HassLike,
     entity_id: str,
@@ -114,16 +119,12 @@ async def apply_split(
     a single light.turn_on call is issued with the original service_data
     unchanged.
     """
-    brightness_data = _filter_keys(service_data, _BRIGHTNESS_KEYS)
-    color_data = _filter_keys(service_data, _COLOR_KEYS)
-    passthrough = _passthrough(service_data)
-    base = {"entity_id": entity_id, **passthrough}
     transition_value = _coerce_transition_or_none(service_data.get("transition"))
 
-    if brightness_data and color_data and transition_value is not None and transition_value > 0:
-        base_no_t = {k: v for k, v in base.items() if k != "transition"}
-        bri_call = {**base_no_t, **brightness_data, "transition": transition_value / 2}
-        color_call = {**base_no_t, **color_data, "transition": transition_value / 2}
+    if transition_value is not None and should_split_transition(service_data, transition_value):
+        base = {"entity_id": entity_id, **_passthrough(service_data), "transition": transition_value / 2}
+        bri_call = {**base, **_filter_keys(service_data, _BRIGHTNESS_KEYS)}
+        color_call = {**base, **_filter_keys(service_data, _COLOR_KEYS)}
         await hass.services.async_call("light", "turn_on", bri_call, blocking=False)
         await _async_sleep(transition_value / 2 + split_delay_ms / 1000)
         await hass.services.async_call("light", "turn_on", color_call, blocking=False)

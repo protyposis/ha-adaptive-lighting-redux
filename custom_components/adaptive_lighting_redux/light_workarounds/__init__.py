@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from homeassistant.helpers import device_registry as dr
@@ -20,6 +21,7 @@ from ._helpers import (
     apply_single,
     apply_split,
     apply_two_step_turn_on,
+    should_split_transition,
 )
 from .kajplats import KajplatsWorkaround
 from .none import NoWorkaround
@@ -74,6 +76,19 @@ def get_workaround(workaround_type: WorkaroundType, **kwargs: object) -> Workaro
     return cls(**kwargs) if kwargs and cls is not NoWorkaround else cls()
 
 
+def refresh_requires_rewrite(
+    workaround_type: WorkaroundType, service_data: Mapping[str, object], transition: float | None
+) -> bool:
+    """Whether the configured workaround would change an already-on command."""
+    if workaround_type == WorkaroundType.NONE:
+        return False
+    if workaround_type == WorkaroundType.TRADFRI:
+        return transition != 0
+    if workaround_type in (WorkaroundType.TRADFRI_Z2M, WorkaroundType.KAJPLATS):
+        return transition is not None and should_split_transition(service_data, transition)
+    return True
+
+
 def resolve_workaround_type(hass: HomeAssistant, entity_id: str) -> WorkaroundType:
     entity_entry = er.async_get(hass).async_get(entity_id)
     if entity_entry is None or entity_entry.device_id is None:
@@ -121,5 +136,6 @@ __all__ = [
     "apply_split",
     "apply_two_step_turn_on",
     "get_workaround",
+    "refresh_requires_rewrite",
     "resolve_workaround_type",
 ]
