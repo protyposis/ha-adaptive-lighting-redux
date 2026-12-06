@@ -1,0 +1,33 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      actions-patch:
+        update-types: [patch]
+
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    # Update Home Assistant and its related pins together, outside Dependabot.
+    allow:
+      - dependency-name: ruff
+      - dependency-name: mypy
+      - dependency-name: coverage
+    groups:
+      python-patch:
+        update-types: [patch]
+
+  - package-ecosystem: npm
+    directory: /docs-site
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      docs-patch:
+        update-types: [patch]
