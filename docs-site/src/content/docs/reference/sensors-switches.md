@@ -51,6 +51,8 @@ Diagnostic sensor showing what the integration is currently doing for this light
 | `suspended` | The controller paused adaptation because solar geometry is unavailable. Adaptation resumes automatically when location or solar-event data is available again. |
 | `unsupported` | The light is on/off only — nothing to adapt. |
 
+This sensor is unavailable when Home Assistant has no state for the underlying light or reports the light as unavailable. The integration logs one message when the light becomes unavailable and one when it recovers.
+
 :::note[Sleep mode is part of `adapting_*`]
 When sleep mode is active, the sensor still reports `adapting_all` (or `adapting_brightness` / `adapting_color`). This is intentional: `adapting_*` means **the adaptation engine is in control of the light**, regardless of whether it is targeting the daytime sun curve or the configured sleep values. Sleep mode changes **what** the engine targets, not **whether** the engine is in control. The opposite of `adapting_*` is `paused` (you have taken manual control), not "sleeping".
 
