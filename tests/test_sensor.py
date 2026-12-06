@@ -2,19 +2,19 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from adaptive_lighting_redux.capability_checker import CM_BRIGHTNESS, CM_COLOR_TEMP, LightCapabilities
-from adaptive_lighting_redux.const import DOMAIN, AdaptMode, WorkaroundType
-from adaptive_lighting_redux.dispatcher import (
+from custom_components.adaptive_lighting_redux.capability_checker import CM_BRIGHTNESS, CM_COLOR_TEMP, LightCapabilities
+from custom_components.adaptive_lighting_redux.const import DOMAIN, AdaptMode, WorkaroundType
+from custom_components.adaptive_lighting_redux.dispatcher import (
     ConfigUpdated,
     ControllerConfigUpdated,
     ControllerSuspensionChanged,
     LightStateChanged,
     SleepModeChanged,
 )
-from adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
-from adaptive_lighting_redux.manual_control import ManualState
-from adaptive_lighting_redux.sensor import StatusSensor
-from adaptive_lighting_redux.sun_tracker import AdaptiveValues
+from custom_components.adaptive_lighting_redux.managed_light import LightOverrides, ManagedLight
+from custom_components.adaptive_lighting_redux.manual_control import ManualState
+from custom_components.adaptive_lighting_redux.sensor import StatusSensor
+from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues
 
 
 def _make_sensor(
@@ -31,6 +31,9 @@ def _make_sensor(
     last_adaptive_values: AdaptiveValues | None = None,
     last_room_clamp: tuple[int, int] | None = None,
     last_applied_attrs: dict[str, object] | None = None,
+    suspended: bool = False,
+    options: dict[str, object] | None = None,
+    adapt_mode: AdaptMode = AdaptMode.ADAPT_PARTIAL,
 ) -> StatusSensor:
     light = ManagedLight(
         entity_id=entity_id,
@@ -55,9 +58,9 @@ def _make_sensor(
     controller = MagicMock()
     controller.get_light.return_value = light
     controller.light_controller.get_workaround_type.return_value = WorkaroundType.NONE
-    controller.get_adapt_mode.return_value = AdaptMode.ADAPT_PARTIAL
-    controller.is_suspended = False
-    controller.entry.options = {}
+    controller.get_adapt_mode.return_value = adapt_mode
+    controller.is_suspended = suspended
+    controller.entry.options = options or {}
     hass = MagicMock()
     hass.states.get.return_value = None
     hass.data = {
@@ -81,8 +84,7 @@ def test_native_value_adapting() -> None:
 
 
 def test_native_value_suspended_before_disabled() -> None:
-    sensor = _make_sensor()
-    sensor._controller.is_suspended = True
+    sensor = _make_sensor(suspended=True, controller_enabled=False)
     assert sensor.native_value == "suspended"
 
 
@@ -129,8 +131,7 @@ def test_native_value_disabled_when_light_off() -> None:
 
 
 def test_native_value_suspended_when_controller_suspended() -> None:
-    sensor = _make_sensor()
-    sensor._controller.is_suspended = True
+    sensor = _make_sensor(suspended=True)
     assert sensor.native_value == "suspended"
 
 
@@ -173,8 +174,7 @@ def test_overrides_none_when_no_overrides() -> None:
 
 
 def test_adjustments_lists_sleep_mode_with_configured_values() -> None:
-    sensor = _make_sensor(sleep=True)
-    sensor._controller.entry.options = {"sleep_brightness": 5, "sleep_color_temp": 1500}
+    sensor = _make_sensor(sleep=True, options={"sleep_brightness": 5, "sleep_color_temp": 1500})
     attrs = sensor.extra_state_attributes
     assert attrs["adjustments"] == [
         {"step": "sleep_mode", "brightness_pct": 5, "color_temp_kelvin": 1500},
@@ -191,26 +191,24 @@ def test_adjustments_sleep_then_room_clamp_in_order() -> None:
 
 def test_adjustments_manual_brightness_suppression() -> None:
     attrs = _make_sensor(brightness_manual=True).extra_state_attributes
-    assert {"step": "brightness_suppressed", "reason": "manual_control"} in attrs["adjustments"]
-    assert all(s.get("step") != "color_suppressed" for s in attrs["adjustments"])
+    assert attrs["adjustments"] == [{"step": "brightness_suppressed", "reason": "manual_control"}]
 
 
 def test_adjustments_manual_color_suppression() -> None:
     attrs = _make_sensor(color_manual=True).extra_state_attributes
-    assert {"step": "color_suppressed", "reason": "manual_control"} in attrs["adjustments"]
+    assert attrs["adjustments"] == [{"step": "color_suppressed", "reason": "manual_control"}]
 
 
 def test_adjustments_adapt_none_suppresses_both() -> None:
-    sensor = _make_sensor()
-    sensor._controller.get_adapt_mode.return_value = AdaptMode.ADAPT_NONE
-    attrs = sensor.extra_state_attributes
-    assert {"step": "brightness_suppressed", "reason": "adapt_mode_none"} in attrs["adjustments"]
-    assert {"step": "color_suppressed", "reason": "adapt_mode_none"} in attrs["adjustments"]
+    attrs = _make_sensor(adapt_mode=AdaptMode.ADAPT_NONE).extra_state_attributes
+    assert attrs["adjustments"] == [
+        {"step": "brightness_suppressed", "reason": "adapt_mode_none"},
+        {"step": "color_suppressed", "reason": "adapt_mode_none"},
+    ]
 
 
 def test_adjustments_adapt_all_ignores_manual_flags() -> None:
-    sensor = _make_sensor(brightness_manual=True, color_manual=True)
-    sensor._controller.get_adapt_mode.return_value = AdaptMode.ADAPT_ALL
+    sensor = _make_sensor(brightness_manual=True, color_manual=True, adapt_mode=AdaptMode.ADAPT_ALL)
     attrs = sensor.extra_state_attributes
     assert attrs["adjustments"] == "none"
 

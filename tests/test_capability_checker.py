@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from adaptive_lighting_redux.capability_checker import (
+from custom_components.adaptive_lighting_redux.capability_checker import (
     CM_BRIGHTNESS,
     CM_COLOR_TEMP,
     CM_HS,
@@ -66,7 +66,7 @@ def test_rgb_mode() -> None:
 
 
 def test_rgbw_mode_implies_color_temp() -> None:
-    from adaptive_lighting_redux.capability_checker import CM_RGBW
+    from custom_components.adaptive_lighting_redux.capability_checker import CM_RGBW
 
     c = caps(modes=[CM_RGBW])
     assert c.supports_color
@@ -74,7 +74,7 @@ def test_rgbw_mode_implies_color_temp() -> None:
 
 
 def test_rgbww_mode_implies_color_temp() -> None:
-    from adaptive_lighting_redux.capability_checker import CM_RGBWW
+    from custom_components.adaptive_lighting_redux.capability_checker import CM_RGBWW
 
     c = caps(modes=[CM_RGBWW])
     assert c.supports_color
@@ -82,7 +82,7 @@ def test_rgbww_mode_implies_color_temp() -> None:
 
 
 def test_xy_mode_implies_color_temp() -> None:
-    from adaptive_lighting_redux.capability_checker import CM_XY
+    from custom_components.adaptive_lighting_redux.capability_checker import CM_XY
 
     c = caps(modes=[CM_XY])
     assert c.supports_color
@@ -179,7 +179,7 @@ def test_brightness_only_light_no_color_temp() -> None:
 
 
 def test_white_mode_implies_brightness() -> None:
-    from adaptive_lighting_redux.capability_checker import CM_WHITE
+    from custom_components.adaptive_lighting_redux.capability_checker import CM_WHITE
 
     c = caps(modes=[CM_WHITE])
     assert c.supports_brightness

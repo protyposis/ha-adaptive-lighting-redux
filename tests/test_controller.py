@@ -6,7 +6,6 @@
 # Migrating to the real `hass` fixture + MockConfigEntry is viable for HA-owned types
 # but does not eliminate suppression: Controller itself still needs structural fakes
 # (its public surface is __init__-assigned). See AGENTS.md.
-# pyright: reportArgumentType=false
 from __future__ import annotations
 
 import asyncio

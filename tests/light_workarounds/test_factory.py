@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import pytest
-from adaptive_lighting_redux.const import WorkaroundType
-from adaptive_lighting_redux.light_workarounds import (
+
+from custom_components.adaptive_lighting_redux.const import WorkaroundType
+from custom_components.adaptive_lighting_redux.light_workarounds import (
     NoWorkaround,
     TradfriWorkaround,
     TradfriZ2MWorkaround,

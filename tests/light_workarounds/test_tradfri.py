@@ -4,7 +4,8 @@ from collections.abc import Iterator
 from unittest.mock import patch
 
 import pytest
-from adaptive_lighting_redux.light_workarounds import TradfriWorkaround
+
+from custom_components.adaptive_lighting_redux.light_workarounds import TradfriWorkaround
 
 from .helpers import make_hass
 
@@ -12,7 +13,7 @@ from .helpers import make_hass
 @pytest.fixture
 def no_split_sleep() -> Iterator[None]:
     with patch(
-        "adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
+        "custom_components.adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
         return_value=None,
     ):
         yield

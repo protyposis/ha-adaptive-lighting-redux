@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -104,9 +104,8 @@ class TestALControllerSwitch:
         switch = ControllerSwitch(hass, entry)
         switch._hass = hass
         _stub_write_state(switch)
-        switch.async_get_last_state = AsyncMock(return_value=SimpleNamespace(state="on"))
-
-        await switch.async_added_to_hass()
+        with patch.object(switch, "async_get_last_state", return_value=SimpleNamespace(state="on")):
+            await switch.async_added_to_hass()
 
         assert hass.data[DOMAIN][_CONTROLLER_ENABLED_KEY]["entry-1"] is True
 
@@ -119,9 +118,8 @@ class TestALControllerSwitch:
         switch = ControllerSwitch(hass, entry)
         switch._hass = hass
         _stub_write_state(switch)
-        switch.async_get_last_state = AsyncMock(return_value=SimpleNamespace(state="off"))
-
-        await switch.async_added_to_hass()
+        with patch.object(switch, "async_get_last_state", return_value=SimpleNamespace(state="off")):
+            await switch.async_added_to_hass()
 
         assert hass.data[DOMAIN][_CONTROLLER_ENABLED_KEY]["entry-1"] is False
 
@@ -134,9 +132,8 @@ class TestALControllerSwitch:
         switch = ControllerSwitch(hass, entry)
         switch._hass = hass
         _stub_write_state(switch)
-        switch.async_get_last_state = AsyncMock(return_value=None)
-
-        await switch.async_added_to_hass()
+        with patch.object(switch, "async_get_last_state", return_value=None):
+            await switch.async_added_to_hass()
 
         assert hass.data[DOMAIN][_CONTROLLER_ENABLED_KEY]["entry-1"] is True
 

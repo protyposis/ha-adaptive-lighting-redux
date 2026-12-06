@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from adaptive_lighting_redux.const import AdaptMode
-from adaptive_lighting_redux.manual_control import (
+from custom_components.adaptive_lighting_redux.const import AdaptMode
+from custom_components.adaptive_lighting_redux.manual_control import (
     ManualControlTracker,
     ManualState,
     ServiceCallInfo,

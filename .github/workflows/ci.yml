@@ -86,7 +86,9 @@ jobs:
         run: uv run ruff check custom_components/ tests/
 
       - name: 2. Type check
-        run: uv run python -m pyright custom_components/ tests/ --pythonversion 3.14
+        run: |
+          uv run python -m mypy --strict custom_components/adaptive_lighting_redux
+          uv run python -m mypy tests
 
       - name: 3. Format
         run: uv run ruff format --check custom_components/ tests/

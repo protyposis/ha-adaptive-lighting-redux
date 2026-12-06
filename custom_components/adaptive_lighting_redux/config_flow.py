@@ -502,7 +502,7 @@ def _is_group_entity(hass: HomeAssistant, entity_id: str) -> bool:
     return is_light_group(hass, entity_id)
 
 
-class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
+class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
     """Config flow for creating a new Adaptive Lighting controller."""
 
     VERSION = 1

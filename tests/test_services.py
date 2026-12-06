@@ -6,7 +6,6 @@
 # cast(Controller, ...) / cast(HomeAssistant, ...) at fixture boundaries plus
 # cast(AsyncMock, ...) at every assertion site trades one suppression for ~40 casts
 # that erase the same type information without adding safety; see AGENTS.md.
-# pyright: reportArgumentType=false
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable

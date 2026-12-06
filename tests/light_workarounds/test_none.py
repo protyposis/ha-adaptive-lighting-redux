@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import pytest
-from adaptive_lighting_redux.light_workarounds import NoWorkaround
+
+from custom_components.adaptive_lighting_redux.light_workarounds import NoWorkaround
 
 from .helpers import make_hass
 

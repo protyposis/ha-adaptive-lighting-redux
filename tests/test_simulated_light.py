@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import pytest
-from adaptive_lighting_redux.const import DOMAIN
-from adaptive_lighting_redux.simulated_light import (
+
+from custom_components.adaptive_lighting_redux.const import DOMAIN
+from custom_components.adaptive_lighting_redux.simulated_light import (
     DEFAULT_DEVICES,
     SimulatedLightDevice,
     _primary_mode,

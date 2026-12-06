@@ -4,10 +4,6 @@ import json
 from unittest.mock import MagicMock, patch
 
 import pytest
-from adaptive_lighting_redux.light_workarounds._mqtt_json_light_capture import (
-    MqttPublishCommand,
-    build_color_only_mqtt_command,
-)
 from homeassistant.components.light.const import ColorMode
 from homeassistant.components.mqtt.const import (
     CONF_COMMAND_TOPIC,
@@ -15,6 +11,11 @@ from homeassistant.components.mqtt.const import (
     CONF_RETAIN,
 )
 from homeassistant.components.mqtt.light.schema_json import MqttLightJson
+
+from custom_components.adaptive_lighting_redux.light_workarounds._mqtt_json_light_capture import (
+    MqttPublishCommand,
+    build_color_only_mqtt_command,
+)
 
 
 def _make_mock_entity(

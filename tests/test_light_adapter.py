@@ -3,9 +3,10 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from adaptive_lighting_redux.adaptation_engine import AdaptationDecision
-from adaptive_lighting_redux.const import WorkaroundType
-from adaptive_lighting_redux.light_adapter import LightAdapter
+
+from custom_components.adaptive_lighting_redux.adaptation_engine import AdaptationDecision
+from custom_components.adaptive_lighting_redux.const import WorkaroundType
+from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
 
 def _make_hass() -> MagicMock:

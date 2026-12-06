@@ -71,7 +71,7 @@ from custom_components.adaptive_lighting_redux.const import (
     AdaptMode,
 )
 
-CONTROLLER_INPUT = {
+CONTROLLER_INPUT: dict[str, dict[str, object]] = {
     "general": {
         CONF_CONTROLLER_NAME: "Living Room",
         CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
@@ -108,7 +108,7 @@ CONTROLLER_INPUT = {
     },
 }
 
-_OPTIONS_SECTIONED = {
+_OPTIONS_SECTIONED: dict[str, dict[str, object]] = {
     "general": {
         CONF_CONTROLLER_NAME: "Living Room",
         CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,

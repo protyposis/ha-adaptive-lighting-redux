@@ -6,11 +6,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import homeassistant.helpers.entity_registry as er_mod
 import pytest
-from adaptive_lighting_redux.light_workarounds import TradfriWorkaround, TradfriZ2MWorkaround
-from adaptive_lighting_redux.light_workarounds._mqtt_json_light_capture import (
+
+from custom_components.adaptive_lighting_redux.light_workarounds import TradfriWorkaround, TradfriZ2MWorkaround
+from custom_components.adaptive_lighting_redux.light_workarounds._mqtt_json_light_capture import (
     MqttPublishCommand,
 )
-from adaptive_lighting_redux.light_workarounds.tradfri_z2m import (
+from custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m import (
     _NO_COLOR_EXECUTE_IF_OFF_MODEL_CODES,
     _is_color_execute_if_off_confirmed,
 )
@@ -21,7 +22,7 @@ from .helpers import make_hass, make_mock_registries
 @pytest.fixture
 def no_split_sleep() -> Iterator[None]:
     with patch(
-        "adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
+        "custom_components.adaptive_lighting_redux.light_workarounds._helpers._async_sleep",
         return_value=None,
     ):
         yield
@@ -357,12 +358,12 @@ async def test_optimized_path_when_execute_if_off_confirmed() -> None:
 
     with (
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
             new_callable=AsyncMock,
             return_value=mqtt_cmd,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
     ):
@@ -411,12 +412,12 @@ async def test_optimized_path_does_not_call_super() -> None:
 
     with (
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
             new_callable=AsyncMock,
             return_value=mqtt_cmd,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
         patch.object(
@@ -453,12 +454,12 @@ async def test_fallback_when_not_confirmed_immediately(
 
     with (
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
             new_callable=AsyncMock,
             return_value=mqtt_cmd,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=False,
         ),
     ):
@@ -496,13 +497,13 @@ async def test_fallback_when_color_command_cannot_be_built(
 
     with (
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
             new_callable=AsyncMock,
             return_value=None,
             side_effect=mqtt_error,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
     ):
@@ -546,12 +547,12 @@ async def test_fallback_when_publish_raises(
 
     with (
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
             new_callable=AsyncMock,
             return_value=mqtt_cmd,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
     ):
@@ -624,12 +625,12 @@ async def test_cancelled_error_propagates() -> None:
 
     with (
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
             new_callable=AsyncMock,
             side_effect=asyncio.CancelledError,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
         pytest.raises(asyncio.CancelledError),
@@ -658,11 +659,11 @@ async def test_no_color_execute_if_off_model_skips_execute_if_off_optimization(
         patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
         patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
             new_callable=AsyncMock,
         ) as mock_build_mqtt,
     ):
@@ -733,11 +734,11 @@ async def test_color_execute_if_off_supported_model_uses_optimization_when_confi
         patch("homeassistant.helpers.entity_registry.async_get", return_value=mock_er),
         patch("homeassistant.helpers.device_registry.async_get", return_value=mock_dr),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m._is_color_execute_if_off_confirmed",
             return_value=True,
         ),
         patch(
-            "adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
+            "custom_components.adaptive_lighting_redux.light_workarounds.tradfri_z2m.build_color_only_mqtt_command",
             new_callable=AsyncMock,
             return_value=mqtt_cmd,
         ),

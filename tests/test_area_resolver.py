@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import cast
 
-from adaptive_lighting_redux.area_resolver import (
+import pytest
+from homeassistant.core import HomeAssistant
+
+from custom_components.adaptive_lighting_redux import area_resolver as ar
+from custom_components.adaptive_lighting_redux.area_resolver import (
     RoomClampCalculator,
     compute_room_kelvin_intersection,
 )
-from adaptive_lighting_redux.capability_checker import CM_COLOR_TEMP, LightCapabilities
+from custom_components.adaptive_lighting_redux.capability_checker import CM_COLOR_TEMP, LightCapabilities
 
 
 def _ct_caps(entity_id: str, lo: int | None, hi: int | None) -> LightCapabilities:
@@ -94,12 +99,12 @@ class _FakeHass:
         self._dev = dev_reg
 
 
-def _patched_calc(monkeypatch, ent_reg, dev_reg) -> tuple[RoomClampCalculator, _FakeHass]:
-    import adaptive_lighting_redux.area_resolver as ar
-
+def _patched_calc(
+    monkeypatch: pytest.MonkeyPatch, ent_reg: _FakeEntityRegistry, dev_reg: _FakeDeviceRegistry
+) -> tuple[RoomClampCalculator, HomeAssistant]:
     monkeypatch.setattr(ar.er, "async_get", lambda _hass: ent_reg)
     monkeypatch.setattr(ar.dr, "async_get", lambda _hass: dev_reg)
-    return RoomClampCalculator(), _FakeHass(ent_reg, dev_reg)
+    return RoomClampCalculator(), cast(HomeAssistant, _FakeHass(ent_reg, dev_reg))
 
 
 def test_clamp_returns_none_when_only_one_ct_light_in_room(monkeypatch) -> None:
@@ -193,7 +198,7 @@ def test_clamp_returns_none_when_intersection_empty_and_warns_once(monkeypatch, 
         "light.a": _ct_caps("light.a", 2000, 3000),
         "light.b": _ct_caps("light.b", 4000, 6000),
     }
-    with caplog.at_level("WARNING", logger="adaptive_lighting_redux.area_resolver"):
+    with caplog.at_level("WARNING", logger="custom_components.adaptive_lighting_redux.area_resolver"):
         assert calc.clamp_for_light(hass, "light.a", ["light.a", "light.b"], caps) is None
         assert calc.clamp_for_light(hass, "light.b", ["light.a", "light.b"], caps) is None
     warnings = [r for r in caplog.records if "no overlapping color-temperature range" in r.message]

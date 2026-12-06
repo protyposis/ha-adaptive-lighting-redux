@@ -20,10 +20,8 @@ from custom_components.adaptive_lighting_redux.light_workarounds._mqtt_json_ligh
 def _as_hass_like(hass: HomeAssistant) -> _HassLike:
     """Cast a real HomeAssistant to the protocol expected by workaround helpers.
 
-    Pyright rejects a real ``HomeAssistant`` as incompatible with ``_HassLike``
-    because protocol attributes are invariant when mutable. The runtime behaviour
-    is correct; the cast silences the false-positive without adding a file-level
-    suppression header.
+    The wrapper only uses the protocol's attributes; the cast bridges the
+    invariant mutable attributes in the protocol.
     """
     return cast(_HassLike, hass)
 
