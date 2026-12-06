@@ -4,13 +4,14 @@ from unittest.mock import patch
 
 from astral import Observer
 from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_COLOR_TEMP_KELVIN, LightEntity
-from homeassistant.components.light.const import ColorMode
+from homeassistant.components.light.const import ColorMode, LightEntityFeature
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_ENTITIES, CONF_NAME, CONF_PLATFORM, CONF_UNIQUE_ID, STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
 
 from custom_components.adaptive_lighting_redux.const import (
@@ -436,3 +437,22 @@ async def test_group_with_target_area_selector_routes_per_child(hass: HomeAssist
     _assert_turn_on_payload(managed_a, expected_a)
     _assert_turn_on_payload(managed_b, expected_b)
     assert foreign.turn_on_calls == [{}]
+
+
+async def test_fractional_transition_reaches_each_light_and_is_tracked(hass: HomeAssistant) -> None:
+    lights = [RecordingLight("light.fade_a"), RecordingLight("light.fade_b")]
+    for light in lights:
+        light._attr_supported_features = LightEntityFeature.TRANSITION
+    await _setup_lights_and_groups(hass, lights, [])
+    entity_ids = [light.entity_id for light in lights]
+    entry = _controller_entry(hass, title="Fade", options=dict(_BASE_CONTROLLER_OPTIONS), entity_ids=entity_ids)
+    await _setup_entries(hass, [entry])
+
+    await hass.services.async_call("light", "turn_on", {"entity_id": entity_ids, "transition": 0.5}, blocking=True)
+    await hass.async_block_till_done()
+
+    assert [light.turn_on_calls[-1]["transition"] for light in lights] == [0.5, 0.5]
+    for entity_id in entity_ids:
+        managed = entry.runtime_data.get_light(entity_id)
+        assert managed is not None
+        assert managed.is_transitioning(dt_util.utcnow())

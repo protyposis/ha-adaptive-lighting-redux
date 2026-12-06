@@ -29,6 +29,7 @@ from .context import is_alx_context, make_alx_context
 from .dispatcher import ManualStateChanged, ManualTransition
 from .group_expansion import expand_light_groups, extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
+from .light_workarounds import _coerce_transition
 
 if TYPE_CHECKING:
     from .controller import Controller
@@ -457,21 +458,13 @@ def _service_data_without_targets(data: Mapping[str, object]) -> dict[str, objec
     return child_data
 
 
-def _user_transition_or_none(data: Mapping[str, object]) -> int | None:
+def _user_transition_or_none(data: Mapping[str, object]) -> float | None:
     if "transition" in data:
         return _coerce_transition(data.get("transition"))
     params = data.get("params")
     if isinstance(params, dict) and "transition" in params:
         return _coerce_transition(params.get("transition"))
     return None
-
-
-def _coerce_transition(value: object) -> int:
-    if isinstance(value, bool):
-        return 0
-    if isinstance(value, (int, float)):
-        return int(value)
-    return 0
 
 
 def _combined_user_data(data: Mapping[str, object]) -> dict[str, object]:
