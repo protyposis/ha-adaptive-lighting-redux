@@ -72,7 +72,7 @@ async def build_color_only_mqtt_command(
         def _skip_state_write() -> None:
             return None
 
-        capture.async_publish_with_config = _capture_publish
+        object.__setattr__(capture, "async_publish_with_config", _capture_publish)
         object.__setattr__(capture, "async_write_ha_state", _skip_state_write)
 
         await type(entity).async_turn_on(capture, **color_data)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import probatio
 from homeassistant.components.light import (
@@ -180,11 +180,11 @@ class SimulatedLightDevice(LightEntity, RestoreEntity):
         if (ct := attrs.get("color_temp_kelvin")) is not None:
             self._attr_color_temp_kelvin = int(ct)
         if (hs := attrs.get(ATTR_HS_COLOR)) is not None:
-            self._attr_hs_color = tuple(hs)  # type: ignore[assignment]
+            self._attr_hs_color = cast("tuple[float, float]", tuple(hs))
         if (rgbw := attrs.get(ATTR_RGBW_COLOR)) is not None:
-            self._attr_rgbw_color = tuple(rgbw)  # type: ignore[assignment]
+            self._attr_rgbw_color = cast("tuple[int, int, int, int]", tuple(rgbw))
         if (rgbww := attrs.get(ATTR_RGBWW_COLOR)) is not None:
-            self._attr_rgbww_color = tuple(rgbww)  # type: ignore[assignment]
+            self._attr_rgbww_color = cast("tuple[int, int, int, int, int]", tuple(rgbww))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self._attr_is_on = True

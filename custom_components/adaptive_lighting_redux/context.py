@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from time import monotonic
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from homeassistant.core import Context
 
@@ -24,7 +24,7 @@ _CONTEXT_GRACE_SECONDS = 30.0
 
 def _get_tracker(hass: HomeAssistant) -> OrderedDict[str, float]:
     store = hass.data.setdefault(DOMAIN, {})
-    tracker = store.get(_CONTEXT_TRACKER_KEY)
+    tracker = cast("OrderedDict[str, float] | None", store.get(_CONTEXT_TRACKER_KEY))
     if tracker is None:
         tracker = OrderedDict()
         store[_CONTEXT_TRACKER_KEY] = tracker

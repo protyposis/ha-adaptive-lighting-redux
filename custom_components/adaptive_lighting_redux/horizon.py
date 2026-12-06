@@ -75,7 +75,7 @@ async def async_fetch_pvgis_horizon(
 ) -> HorizonProfile:
     """Fetch PVGIS terrain horizon data for one location (async)."""
 
-    params = {"lat": latitude, "lon": longitude, "outputformat": "csv"}
+    params: dict[str, str | float] = {"lat": latitude, "lon": longitude, "outputformat": "csv"}
     timeout = attr.evolve(aiohttp.ClientTimeout(), total=timeout_seconds)
 
     try:
