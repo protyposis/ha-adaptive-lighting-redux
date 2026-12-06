@@ -339,7 +339,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     _async_update_subentry_title(hass, entry, subentry, entity_id)
 
         yaml_lights: list[dict[str, Any]] = list(entry.data.get(CONF_LIGHTS, []))
-        if yaml_lights:
+        if CONF_LIGHTS in entry.data:
             hass.async_create_task(_async_reconcile_yaml_lights(hass, entry, yaml_lights))
 
         async_register_repairs_listener(hass, entry)
