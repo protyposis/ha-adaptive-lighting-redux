@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Literal
 
 from astral import Observer
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import EntityServiceResponse, HomeAssistant, ServiceCall, ServiceResponse, async_noop, callback
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,6 +26,7 @@ InterceptFunc = Callable[
 ]
 
 
+@callback
 def setup_service_call_interceptor(
     hass: HomeAssistant,
     domain: str,
@@ -34,45 +35,53 @@ def setup_service_call_interceptor(
 ) -> Callable[[], None]:
     """Wrap (domain, service) so intercept_func can mutate call.data before execution.
 
-    Returns an unsubscribe callable that restores the original handler.
+    Returns an unsubscribe callable that restores the original handler if still installed.
     """
-    domain_services = hass.services._services.get(domain)
-    if domain_services is None or service not in domain_services:
+    if (existing := hass.services.async_services_for_domain(domain).get(service)) is None:
         _LOGGER.debug(
             "setup_service_call_interceptor: %s.%s not registered, deferring",
             domain,
             service,
         )
-        return lambda: None
+        return async_noop
 
-    existing = domain_services[service]
     original_target = existing.job.target
     original_schema = existing.schema
+    supports_response = existing.supports_response
+    active_interceptor: InterceptFunc | None = intercept_func
 
     # Resolve sync-vs-async dispatch once at registration so the per-call
     # proxy avoids inspect.iscoroutinefunction on every service invocation.
     if inspect.iscoroutinefunction(original_target):
         _async_target = original_target
 
-        async def _invoke_original(call: ServiceCall) -> None:
-            await _async_target(call)
+        async def _invoke_original(call: ServiceCall) -> ServiceResponse | EntityServiceResponse | None:
+            response: ServiceResponse | EntityServiceResponse | None = await _async_target(call)
+            return response
     else:
         _sync_target = original_target
 
-        async def _invoke_original(call: ServiceCall) -> None:
-            _sync_target(call)
+        async def _invoke_original(call: ServiceCall) -> ServiceResponse | EntityServiceResponse | None:
+            response: ServiceResponse | EntityServiceResponse | None = _sync_target(call)
+            return response
 
-    async def _proxy(call: ServiceCall) -> None:
-        result = intercept_func(call, call.data)
-        if inspect.isawaitable(result):
-            result = await result
-        if result == INTERCEPT_SUPPRESS:
-            return
-        await _invoke_original(call)
+    async def _proxy(call: ServiceCall) -> ServiceResponse | EntityServiceResponse | None:
+        if active_interceptor is not None:
+            result = active_interceptor(call, call.data)
+            if inspect.isawaitable(result):
+                result = await result
+            if result == INTERCEPT_SUPPRESS:
+                return None
+        return await _invoke_original(call)
 
-    hass.services.async_register(domain, service, _proxy, original_schema)
+    hass.services.async_register(domain, service, _proxy, original_schema, supports_response)
 
+    @callback
     def _unsubscribe() -> None:
-        hass.services.async_register(domain, service, original_target, original_schema)
+        nonlocal active_interceptor
+        active_interceptor = None
+        current = hass.services.async_services_for_domain(domain).get(service)
+        if current is not None and current.job.target is _proxy:
+            hass.services.async_register(domain, service, original_target, original_schema, supports_response)
 
     return _unsubscribe
