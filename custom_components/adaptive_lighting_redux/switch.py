@@ -172,7 +172,7 @@ class LightSwitch(RestoreEntity, SwitchEntity):
         lights = _enabled_states(self._hass, _LIGHT_ENABLED_KEY)
         lights[self._subentry_id] = enabled
         self.async_write_ha_state()
-        bind_to_light_device(self._hass, self.entity_id, self._light_entity_id)
+        self.async_on_remove(bind_to_light_device(self._hass, self.entity_id, self._light_entity_id))
 
     @property
     def is_on(self) -> bool:

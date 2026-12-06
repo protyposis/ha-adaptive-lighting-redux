@@ -212,7 +212,7 @@ class StatusSensor(SensorEntity):
         self._attr_unique_id = f"{subentry_id}_{_DESCRIPTION.key}"
 
     async def async_added_to_hass(self) -> None:
-        bind_to_light_device(self._hass, self.entity_id, self._light_entity_id)
+        self.async_on_remove(bind_to_light_device(self._hass, self.entity_id, self._light_entity_id))
 
         dispatcher = self._controller.dispatcher
         self.async_on_remove(dispatcher.subscribe(SleepModeChanged, self._on_sleep_mode_changed))

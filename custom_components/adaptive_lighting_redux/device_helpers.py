@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable
 
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, async_noop, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -38,13 +38,30 @@ def _try_bind(hass: HomeAssistant, own_entity_id: str, light_entity_id: str) -> 
     return True
 
 
-def bind_to_light_device(hass: HomeAssistant, own_entity_id: str, light_entity_id: str) -> None:
-    if _try_bind(hass, own_entity_id, light_entity_id):
-        return
+@callback
+def async_on_first_light_state(hass: HomeAssistant, entity_id: str, action: Callable[[], object]) -> Callable[[], None]:
+    """Run on the first state change or cancel safely during unload."""
+    unsub: Callable[[], None] | None = None
 
     @callback
-    def _on_light_state(_event: Event[Any]) -> None:
-        remove_listener()
-        _try_bind(hass, own_entity_id, light_entity_id)
+    def cancel() -> None:
+        nonlocal unsub
+        if unsub is not None:
+            unsub()
+            unsub = None
 
-    remove_listener = async_track_state_change_event(hass, [light_entity_id], _on_light_state)
+    @callback
+    def _on_light_state(_event: Event[EventStateChangedData]) -> None:
+        if unsub is not None:
+            cancel()
+            action()
+
+    unsub = async_track_state_change_event(hass, [entity_id], _on_light_state)
+    return cancel
+
+
+@callback
+def bind_to_light_device(hass: HomeAssistant, own_entity_id: str, light_entity_id: str) -> Callable[[], None]:
+    if _try_bind(hass, own_entity_id, light_entity_id):
+        return async_noop
+    return async_on_first_light_state(hass, light_entity_id, lambda: _try_bind(hass, own_entity_id, light_entity_id))

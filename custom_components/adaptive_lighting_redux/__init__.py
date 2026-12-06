@@ -9,10 +9,9 @@ from typing import Any
 import probatio
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.typing import ConfigType
 
 from .config_flow import _async_add_light_subentry, _friendly_title
@@ -82,7 +81,7 @@ from .const import (
     WorkaroundType,
 )
 from .controller import Controller
-from .device_helpers import get_controller_device
+from .device_helpers import async_on_first_light_state, get_controller_device
 from .discovery import async_register_discovery
 from .dispatcher import ControllerConfigUpdated
 from .group_expansion import is_light_group
@@ -298,12 +297,13 @@ def _async_update_subentry_title(
         return
 
     @callback
-    def _on_state_change(_event: Event[EventStateChangedData]) -> None:
-        cancel()
+    def _on_state_change() -> None:
+        if subentry.subentry_id not in entry.subentries or subentry.data.get(CONF_LIGHT_ENTITY_ID) != entity_id:
+            return
         updated_title = _friendly_title(hass, entity_id)
         hass.config_entries.async_update_subentry(entry, subentry, title=updated_title)
 
-    cancel = async_track_state_change_event(hass, [entity_id], _on_state_change)
+    entry.async_on_unload(async_on_first_light_state(hass, entity_id, _on_state_change))
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> bool:
