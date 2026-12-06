@@ -1,5 +1,7 @@
 # Adaptive Lighting Redux
 
+<img src="custom_components/adaptive_lighting_redux/brand/icon.png" alt="Adaptive Lighting Redux logo" width="128">
+
 [![Home Assistant 2026.11+](https://img.shields.io/badge/HA-2026.11%2B-blue.svg)](https://www.home-assistant.io)
 
 Adaptive Lighting Redux (ALX) does what [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) does: it adjusts your lights’ brightness and color temperature throughout the day, so they’re cool and bright by day and warm and dim at night. Ideally, you won’t notice much difference in how your lights behave day to day. ALX is a fresh implementation with an architecture that makes it easier to test, maintain, and extend, whether you’re working on it yourself or with a coding agent.
