@@ -19,6 +19,7 @@ Adaptive Lighting Redux (ALX) does what [Adaptive Lighting](https://github.com/b
 - **Built-in fixes for device quirks.** ALX recognizes lights with known firmware quirks, such as IKEA Tradfri and Kajplats bulbs, and automatically applies the right workaround to those lights only.
 - **Tools to find and fix problems.** Per-light status sensors show what’s being adapted, while debug logs and downloadable diagnostics help explain why a light isn’t behaving as expected.
 
+<!-- ha-marketplace:exclude-start -->
 ## Why I built ALX
 
 I’m a huge fan of the original Adaptive Lighting and have contributed to it on several occasions. Unfortunately the project grew beyond the simple design it started with, and I repeatedly spent more time tracing interactions and fixing unintended side effects than making the improvement I wanted to make. After several attempts to refactor parts of it, I decided a fresh start was worth trying. ALX is that fresh start: keep the everyday lighting experience familiar and make the code easier to understand and change.
@@ -28,7 +29,6 @@ I’m a huge fan of the original Adaptive Lighting and have contributed to it on
 - **Platinum quality.** The project’s audit found that ALX meets the applicable rules through Platinum on the [Home Assistant Integration Quality Scale](https://contributors.home-assistant.io/core/quality-scale/rules/). CI runs strict type checks on the integration and enforces more than 95% line coverage in every integration module.
 - **A modern baseline.** ALX starts with Home Assistant 2026.11 and uses its APIs directly, without compatibility shims for older releases.
 
-<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 [![Open Adaptive Lighting Redux in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=protyposis&repository=ha-adaptive-lighting-redux&category=integration)
