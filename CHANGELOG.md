@@ -2,6 +2,27 @@
 
 <!-- version list -->
 
+## v0.3.0 (2026-12-06)
+
+### Bug Fixes
+
+- **repairs**: Keep missing-light repairs in sync (#25)
+  ([#25](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/25),
+  [`596130a`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/596130af8692c857db466685189bb1523f309b07))
+
+### Features
+
+- **discovery**: Offer newly registered lights in Home Assistant (#24)
+  ([#24](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/24),
+  [`63d1839`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/63d18395010d57fa0218dc301d7637ac8392e17c))
+
+### Testing
+
+- Filter the asyncio deprecation from backoff only (#33)
+  ([#33](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/33),
+  [`26081ac`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/26081acba18eefea23d060ab06a6e6bfbbb3240b))
+
+
 ## v0.2.7 (2026-12-06)
 
 ### Bug Fixes
