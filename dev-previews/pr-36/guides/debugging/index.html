@@ -101,11 +101,15 @@ svg:where(.astro-c6vsoqas){color:var(--sl-icon-color);font-size:var(--sl-icon-si
 <p><strong>Settings → Devices &#x26; Services → Adaptive Lighting Redux → ⋮ → Download diagnostics</strong>.</p>
 <p>The dump is JSON and includes:</p>
 <ul>
-<li>Controller options and per-light overrides, with names and identifying fields redacted.</li>
-<li>Which calculated solar events and daylight windows were available, and whether a PVGIS terrain profile is cached.</li>
-<li>For each anonymized attached light: on/off state, sleep flag, configured and detected control mode, manual flags, and capabilities.</li>
+<li>Controller <code dir="auto">data</code>, <code dir="auto">options</code>, and every subentry (with the per-light overrides).</li>
+<li>The current sun elevation in degrees.</li>
+<li>The five primary solar events used today (<code dir="auto">dawn</code>, <code dir="auto">sunrise</code>, <code dir="auto">noon</code>, <code dir="auto">sunset</code>, <code dir="auto">dusk</code>) plus visible sunrise/sunset.</li>
+<li>A <code dir="auto">today_sun_events</code> list with <strong>all 18</strong> solar event anchors for today, both in UTC and local time, with availability and reason for any unavailable events.</li>
+<li>A <code dir="auto">horizon_profile</code> block with the cached PVGIS samples (<code dir="auto">azimuths_deg</code>, <code dir="auto">heights_deg</code>) plus visible-event errors if any.</li>
+<li>For each managed light: on/off state, sleep flag, configured + resolved control mode, current adaptive brightness/CT, manual flags, and detected capabilities.</li>
 </ul>
-<p>Redux diagnostics omit coordinates, exact solar and schedule times, terrain samples, and raw PVGIS errors. Review the export, including any metadata added by Home Assistant, before sharing.</p>
+<p>This is the single most useful artifact for diagnosing “why did the light go to value X at time Y?”.</p>
+<p>Diagnostics omit exact coordinates and raw PVGIS request errors. They still contain entity names, solar event times, and terrain samples, so review the dump before sharing it publicly.</p>
 <h2 id="common-issues">Common issues</h2>
 <h3 id="my-new-ikea-tradfri-bulb-flickers-on-turn-on">”My new IKEA Tradfri bulb flickers on turn-on”</h3>
 <p>Switch the <a href="/ha-adaptive-lighting-redux/guides/light-customization/#control-mode">light’s control mode</a> to <code dir="auto">tradfri</code> (Zigbee2MQTT users: <code dir="auto">tradfri_z2m</code>). The <code dir="auto">auto</code> mode tries to detect this from manufacturer/model strings. On <code dir="auto">tradfri_z2m</code>, the <code dir="auto">execute_if_off</code> optimization is automatically skipped for models (<code dir="auto">LED1733G7</code>, <code dir="auto">LED1835C6</code>, <code dir="auto">LED1545G12</code>, <code dir="auto">LED1537R6</code>, <code dir="auto">LED1739R5</code>) that are known to not support setting color while off.</p>
@@ -114,7 +118,7 @@ svg:where(.astro-c6vsoqas){color:var(--sl-icon-color);font-size:var(--sl-icon-si
 <ol>
 <li>The status sensor. Anything other than <code dir="auto">adapting_all</code> / <code dir="auto">adapting_brightness</code> / <code dir="auto">adapting_color</code> means adaptation is intentionally not running. If it reads <code dir="auto">suspended</code>, check Home Assistant’s location settings and the diagnostics solar-event section.</li>
 <li>The controller’s <a href="/ha-adaptive-lighting-redux/guides/controllers/#adaptation-mode">adapt mode</a>. <code dir="auto">adapt_partial</code> is the default and respects manual flags; <code dir="auto">adapt_none</code> pauses all adaptation for that light until manual control is reset.</li>
-<li>The affected light’s <a href="../../reference/sensors-switches/">adaptation status sensor</a>. Compare its <code dir="auto">adaptive_brightness_pct</code> and <code dir="auto">adaptive_color_temp_kelvin</code> attributes with what you expect.</li>
+<li>The diagnostics dump. Compare <code dir="auto">adaptive_brightness_pct</code> and <code dir="auto">adaptive_color_temp_kelvin</code> for the affected light against what you expect at the current sun elevation.</li>
 </ol>
 <h3 id="lights-jump-back-to-adaptive-values-after-i-dim-them-with-the-wall-switch--app">”Lights jump back to adaptive values after I dim them with the wall switch / app”</h3>
 <p>This is the manual-control system at work. By default, manually changing brightness pauses <strong>only brightness</strong>; color continues to adapt. To stop the light from being touched at all, call <code dir="auto">set_manual_control</code> with <code dir="auto">manual_control: true</code>, or turn the per-light switch off.</p>
@@ -123,7 +127,7 @@ svg:where(.astro-c6vsoqas){color:var(--sl-icon-color);font-size:var(--sl-icon-si
 <p>The integration fetches a horizon profile when a controller needs a visible sunrise or sunset anchor, then caches it under <code dir="auto">&#x3C;config>/.storage/adaptive_lighting_redux/</code>. Diagnostics read that cache without making a network request. Look at <code dir="auto">horizon_profile</code> in the diagnostics dump:</p>
 <ul>
 <li><code dir="auto">available: false</code> — no readable profile is cached for the current location. This is expected when no controller uses a visible anchor.</li>
-<li><code dir="auto">available: true</code> but the corresponding visible event is <code dir="auto">false</code> in <code dir="auto">solar_events</code> — the cache is readable, but the event was not calculated. That can happen during polar winter.</li>
+<li><code dir="auto">available: true</code> but <code dir="auto">visible_events_error</code> is set — the sun never rises above your local horizon at this date/latitude (e.g. polar winter). The integration falls back to standard sunrise/sunset.</li>
 </ul>
 <p>See the <a href="/ha-adaptive-lighting-redux/guides/solar-events/">solar events guide</a> for the full fallback chain.</p>
 <h3 id="two-controllers-fight-over-the-same-light">”Two controllers fight over the same light”</h3>
