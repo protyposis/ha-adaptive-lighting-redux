@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
-from homeassistant.config_entries import SOURCE_IMPORT, SOURCE_INTEGRATION_DISCOVERY, ConfigEntry
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    SOURCE_IMPORT,
+    SOURCE_INTEGRATION_DISCOVERY,
+    ConfigEntry,
+    ConfigEntryChange,
+)
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import discovery_flow
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, ENTRY_TYPE_SIMULATED
 
@@ -47,4 +54,17 @@ def async_register_discovery(hass: HomeAssistant) -> None:
                 hass, DOMAIN, context={"source": SOURCE_INTEGRATION_DISCOVERY}, data={"entity_registry_id": light.id}
             )
 
+    @callback
+    def _on_controller_changed(_change: ConfigEntryChange, entry: ConfigEntry) -> None:
+        if entry.domain != DOMAIN or async_get_discovery_controllers(hass):
+            return
+
+        flow_manager = hass.config_entries.flow
+        for flow in flow_manager.async_progress_by_handler(
+            DOMAIN, match_context={"source": SOURCE_INTEGRATION_DISCOVERY}
+        ):
+            if not flow["context"].get("dismiss_protected"):
+                flow_manager.async_abort(flow["flow_id"])
+
     hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _on_entity_created)
+    async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _on_controller_changed)

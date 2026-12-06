@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 import pytest
-from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_IMPORT, SOURCE_INTEGRATION_DISCOVERY, SOURCE_USER
+from homeassistant.config_entries import (
+    SOURCE_IGNORE,
+    SOURCE_IMPORT,
+    SOURCE_INTEGRATION_DISCOVERY,
+    SOURCE_USER,
+    ConfigEntryDisabler,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
@@ -136,3 +142,39 @@ async def test_manual_confirmation_skips_light_attached_through_discovery(hass: 
     manual = await hass.config_entries.subentries.async_configure(manual["flow_id"], {"next_step_id": "confirm"})
     assert manual.get("reason") == "auto_split_complete"
     assert [subentry.data[CONF_LIGHT_ENTITY_ID] for subentry in first.subentries.values()] == ["light.other"]
+
+
+@pytest.mark.parametrize("disable", [False, True])
+async def test_discovery_withdraws_pending_suggestions_when_last_controller_is_gone(
+    hass: HomeAssistant, disable: bool
+) -> None:
+    first = MockConfigEntry(domain=DOMAIN, title="First")
+    second = MockConfigEntry(domain=DOMAIN, title="Second")
+    first.add_to_hass(hass)
+    second.add_to_hass(hass)
+    assert await async_setup_component(hass, DOMAIN, {})
+
+    entries = hass.config_entries
+    flow_manager = entries.flow
+    manual = await flow_manager.async_init(DOMAIN, context={"source": SOURCE_USER})
+    registry = er.async_get(hass)
+    registry.async_get_or_create("light", "test", "first")
+    registry.async_get_or_create("light", "test", "second")
+    await hass.async_block_till_done()
+
+    context = {"source": SOURCE_INTEGRATION_DISCOVERY}
+    pending, opened = flow_manager.async_progress_by_handler(DOMAIN, match_context=context)
+    await flow_manager.async_configure(opened["flow_id"])
+    for controller, remaining in ((first, 2), (second, 1)):
+        if disable:
+            assert await entries.async_set_disabled_by(controller.entry_id, ConfigEntryDisabler.USER)
+        else:
+            await entries.async_remove(controller.entry_id)
+        await hass.async_block_till_done()
+        assert len(flow_manager.async_progress_by_handler(DOMAIN, match_context=context)) == remaining
+
+    remaining_ids = {flow["flow_id"] for flow in flow_manager.async_progress_by_handler(DOMAIN)}
+    assert pending["flow_id"] not in remaining_ids
+    assert remaining_ids == {manual["flow_id"], opened["flow_id"]}
+    result = await flow_manager.async_configure(opened["flow_id"], {"controller": second.entry_id})
+    assert result.get("reason") == "no_discovery_controllers"
