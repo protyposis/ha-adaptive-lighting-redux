@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Publish a stable version chosen explicitly by the release operator.
+set -euo pipefail
+source "$(dirname "$0")/env"
+cd "$REPO_ROOT"
+
+number='(0|[1-9][0-9]*)'
+if [[ ! "$VERSION" =~ ^$number\.$number\.$number$ || "$BUMP" != auto ]]; then
+    echo "Supply an exact version such as 2.0.0 with bump set to auto." >&2
+    exit 1
+fi
+
+tag="v$VERSION"
+latest=$(git tag --list --sort=-version:refname | sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/p' | sed -n '1p')
+if [[ "$(printf '%s\n' "$latest" "$tag" | sort -V | tail -n 1)" != "$tag" ]]; then
+    echo "$tag is older than the latest stable tag $latest." >&2
+    exit 1
+fi
+
+manifest=custom_components/adaptive_lighting_redux/manifest.json
+if [[ "$tag" == "$latest" ]]; then
+    # A previous run may have pushed the commit and tag before release creation failed.
+    git merge-base --is-ancestor "$tag" HEAD
+    [[ "$(git show "$tag:$manifest" | jq -er .version)" == "$VERSION" ]]
+elif [[ "$(printf '%s\n' "$(jq -er .version "$manifest")" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]]; then
+    echo "$tag would lower the version already recorded on main." >&2
+    exit 1
+else
+    scratch=$(mktemp -d)
+    trap 'rm -rf "$scratch"' EXIT
+
+    note_options=()
+    if [[ -n "$latest" ]]; then
+        note_options+=(-f "previous_tag_name=$latest")
+    fi
+    gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+        -f "tag_name=$tag" -f "target_commitish=$(git rev-parse HEAD)" \
+        "${note_options[@]}" --jq .body > "$scratch/notes"
+
+    uv version "$VERSION" --no-sync
+    jq --arg version "$VERSION" '.version = $version' "$manifest" > "$scratch/manifest"
+    cat "$scratch/manifest" > "$manifest"
+    grep -Fxq '<!-- version list -->' CHANGELOG.md
+    printf '\n## %s (%s)\n\n' "$tag" "$(date -u +%F)" > "$scratch/entry"
+    cat "$scratch/notes" >> "$scratch/entry"
+    printf '\n' >> "$scratch/entry"
+    sed -i "/^<!-- version list -->$/r $scratch/entry" CHANGELOG.md
+
+    git config user.name 'github-actions[bot]'
+    git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+    git add -- "$manifest" pyproject.toml uv.lock CHANGELOG.md
+    git commit -m "chore(release): $VERSION [skip ci]"
+    git tag -a "$tag" -F "$scratch/notes"
+    if [[ "$DRY_RUN" != true ]]; then
+        git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+    fi
+fi
+
+if [[ "$DRY_RUN" == true ]]; then
+    echo "Dry run: $tag points to $(git rev-parse "$tag^{commit}"); nothing was pushed or published."
+    exit 0
+fi
+
+if ! gh release view "$tag" >/dev/null 2>&1; then
+    gh release create "$tag" --verify-tag --title "$tag" --notes-from-tag
+fi
+printf 'released=true\ntag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
