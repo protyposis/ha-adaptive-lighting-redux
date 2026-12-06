@@ -118,12 +118,13 @@ async def test_missing_required_private_fields_returns_none() -> None:
 
 
 @pytest.mark.asyncio
-async def test_invalid_json_payload_returns_none() -> None:
+@pytest.mark.parametrize("payload", ["not-json", "null", '["not a command"]'])
+async def test_invalid_json_payload_returns_none(payload: str) -> None:
     entity = _make_mock_entity()
     hass = _make_hass_with_entity(entity)
 
     async def bad_turn_on(self, **kwargs):
-        await self.async_publish_with_config("test/topic", "not-json")
+        await self.async_publish_with_config("test/topic", payload)
 
     with patch.object(MqttLightJson, "async_turn_on", bad_turn_on):
         result = await build_color_only_mqtt_command(hass, "light.test", {"color_temp_kelvin": 4000})
