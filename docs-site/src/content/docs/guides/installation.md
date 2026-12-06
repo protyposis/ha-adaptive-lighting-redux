@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Install and update Adaptive Lighting Redux through the Home Assistant Marketplace or manually.
+description: Install and update Adaptive Lighting Redux through the Home Assistant Marketplace.
 ---
 
 Adaptive Lighting Redux is a Home Assistant **custom integration**. It is installed alongside HA's built-in integrations and updated separately.
@@ -26,14 +26,6 @@ A new stable release is published twice a month, on the **1st and 3rd Monday**, 
 
 If the link doesn't open your instance, go to **Settings → Marketplace → Add from link** and enter `https://github.com/protyposis/ha-adaptive-lighting-redux`. If asked for the type, select **Integration**.
 
-If you already installed Redux through HACS, [Home Assistant migrates the installation and its update entity automatically](https://www.home-assistant.io/integrations/marketplace/#coming-from-hacs).
-
-## Install manually
-
-1. Download and extract **Source code (zip)** from the [latest stable release](https://github.com/protyposis/ha-adaptive-lighting-redux/releases/latest).
-2. Copy the `custom_components/adaptive_lighting_redux/` folder into the `custom_components/` folder inside your Home Assistant configuration directory. Create `custom_components/` if needed. The manifest should end up at `<config>/custom_components/adaptive_lighting_redux/manifest.json`.
-3. **Restart Home Assistant**.
-
 ## Verify the install
 
 If setup didn't open automatically, use the button below or search for **Adaptive Lighting Redux** under **Settings → Devices & services → Add integration**. Continue with [First setup](../setup/). If the integration doesn't appear after any requested restart, check **Settings → System → Logs** for `adaptive_lighting_redux` and see the [Debugging guide](../debugging/).
@@ -42,12 +34,7 @@ If setup didn't open automatically, use the button below or search for **Adaptiv
 
 ## Update
 
-When a new release is published:
-
-- **Marketplace:** open **Settings → Updates**, select the Adaptive Lighting Redux update, and install it. Restart Home Assistant to apply the update; the Marketplace creates a restart repair.
-- **Manual:** replace the `custom_components/adaptive_lighting_redux/` folder with the new version and restart Home Assistant.
-
-Existing controllers and lights are preserved across updates — your configuration lives in HA's config-entry storage, not inside the integration directory.
+Install updates from **Settings → Updates** in Home Assistant, just like other Marketplace integrations. Restart Home Assistant if prompted.
 
 ## Preview releases
 
