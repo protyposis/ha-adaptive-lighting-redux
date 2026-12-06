@@ -14,7 +14,7 @@ from homeassistant.components.light import (
 )
 from homeassistant.components.light.const import ColorMode, LightEntityFeature
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_ON, Platform
+from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -25,6 +25,8 @@ from .const import DOMAIN
 
 CONF_SIMULATED_LIGHTS = "simulated_lights"
 CONF_SIMULATED_DEVICES = "simulated_devices"
+
+type SimulatedConfigEntry = ConfigEntry[None]
 
 _DEVICE_SCHEMA = probatio.Schema(
     {
@@ -109,7 +111,7 @@ def _feature_label(modes: list[ColorMode]) -> str:
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: SimulatedConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     device_cfgs: list[dict[str, Any]] = entry.data.get(CONF_SIMULATED_DEVICES) or DEFAULT_DEVICES
@@ -117,11 +119,6 @@ async def async_setup_entry(
         [SimulatedLightDevice.from_config(cfg) for cfg in device_cfgs],
         update_before_add=False,
     )
-
-
-async def async_integration_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    await hass.config_entries.async_forward_entry_setups(entry, [Platform.LIGHT])
-    return True
 
 
 class SimulatedLightDevice(LightEntity, RestoreEntity):

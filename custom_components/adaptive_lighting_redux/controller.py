@@ -7,7 +7,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from zoneinfo import ZoneInfo
 
 from astral.sun import dawn as astral_dawn
@@ -16,7 +16,7 @@ from astral.sun import elevation as astral_elevation
 from astral.sun import noon as astral_noon
 from astral.sun import sunrise as astral_sunrise
 from astral.sun import sunset as astral_sunset
-from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -137,6 +137,9 @@ from .sun_events import SunEventId
 from .sun_tracker import AdaptiveValues, CurveConfig, LightClamp, SolarEvents, SunTracker, clamp_adaptive_values
 from .switch import is_adaptation_enabled, is_controller_enabled
 
+if TYPE_CHECKING:
+    from . import AdaptiveLightingConfigEntry
+
 _LOGGER = logging.getLogger(__name__)
 
 _SCHEDULE_OVERRIDE_STORAGE_VERSION = 1
@@ -195,7 +198,7 @@ class ScheduleOverride:
 class Controller:
     """Wire HA runtime to the pure-Python adaptive lighting modules."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
 

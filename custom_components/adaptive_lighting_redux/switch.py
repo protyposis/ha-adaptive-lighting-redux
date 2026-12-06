@@ -4,7 +4,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
-from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -15,7 +15,7 @@ from .device_helpers import bind_to_light_device, controller_device_info
 from .dispatcher import ControllerEnabledChanged, SleepModeChanged
 
 if TYPE_CHECKING:
-    from .controller import Controller
+    from . import AdaptiveLightingConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,10 +65,10 @@ def is_adaptation_enabled(hass: HomeAssistant, entry_id: str, subentry_id: str) 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: AdaptiveLightingConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    controller: Controller = entry.runtime_data
+    controller = entry.runtime_data
 
     def _add_for_subentry(subentry: ConfigSubentry) -> None:
         light_entity_id = subentry.data.get(CONF_LIGHT_ENTITY_ID, "")
@@ -116,9 +116,9 @@ class ControllerSwitch(RestoreEntity, SwitchEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> None:
         self._hass = hass
-        self._controller: Controller = entry.runtime_data
+        self._controller = entry.runtime_data
         self._entry_id = entry.entry_id
         self._attr_unique_id = f"{entry.entry_id}_controller"
         self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
@@ -160,12 +160,12 @@ class LightSwitch(RestoreEntity, SwitchEntity):
         self,
         *,
         hass: HomeAssistant,
-        entry: ConfigEntry,
+        entry: AdaptiveLightingConfigEntry,
         subentry_id: str,
         light_entity_id: str,
     ) -> None:
         self._hass = hass
-        self._controller: Controller = entry.runtime_data
+        self._controller = entry.runtime_data
         self._subentry_id = subentry_id
         self._light_entity_id = light_entity_id
         self._attr_unique_id = f"{subentry_id}_light"
@@ -200,9 +200,9 @@ class SleepModeSwitch(SwitchEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> None:
         self._hass = hass
-        self._controller: Controller = entry.runtime_data
+        self._controller = entry.runtime_data
         self._attr_unique_id = f"{entry.entry_id}_sleep_mode"
         self._attr_device_info = controller_device_info(entry.entry_id, entry.title)
 

@@ -1,19 +1,17 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from astral import Observer
 from astral.sun import midnight, noon
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_SLEEP_TIME, CONF_WAKE_TIME, ENTRY_TYPE_SIMULATED
-from .controller import Controller
 from .daylight_control import DaylightWindow
 from .event_resolver import _compute_primitive
 from .hass_utils import get_solar_observer
@@ -31,12 +29,15 @@ from .sun_events import (
 )
 from .sun_tracker import SolarEvents
 
+if TYPE_CHECKING:
+    from . import AdaptiveLightingConfigEntry
+
 _LOCATION_KEYS = {CONF_LATITUDE, CONF_LONGITUDE}
 
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: AdaptiveLightingConfigEntry,
 ) -> dict[str, Any]:
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
         return {
@@ -45,7 +46,7 @@ async def async_get_config_entry_diagnostics(
             "entry_type": ENTRY_TYPE_SIMULATED,
             "simulated_devices": async_redact_data(list(entry.data.get("simulated_devices", [])), _LOCATION_KEYS),
         }
-    controller: Controller | None = getattr(entry, "runtime_data", None)
+    controller = entry.runtime_data if hasattr(entry, "runtime_data") else None
     subentries = {
         subentry_id: {
             "subentry_type": subentry.subentry_type,
