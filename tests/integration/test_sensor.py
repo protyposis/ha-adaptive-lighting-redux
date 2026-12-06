@@ -200,6 +200,18 @@ async def test_adaptation_sensors_seeded_at_startup(hass: HomeAssistant, entry_w
     assert int(brightness_state.state) > 0
     assert int(color_state.state) >= DEFAULT_MIN_COLOR_TEMP
 
+    controller = entry_with_light.runtime_data
+    await controller._enter_suspension()
+    assert (brightness_state := hass.states.get(brightness_id)) is not None
+    assert (color_state := hass.states.get(color_id)) is not None
+    assert brightness_state.state == color_state.state == STATE_UNAVAILABLE
+
+    await controller._async_try_resume()
+    assert (brightness_state := hass.states.get(brightness_id)) is not None
+    assert (color_state := hass.states.get(color_id)) is not None
+    assert int(brightness_state.state) > 0
+    assert int(color_state.state) >= DEFAULT_MIN_COLOR_TEMP
+
 
 async def test_adaptation_sensor_uses_controller_computed_values(
     hass: HomeAssistant, entry_with_light: MockConfigEntry

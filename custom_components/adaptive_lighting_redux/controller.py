@@ -283,6 +283,8 @@ class Controller:
             timedelta(seconds=interval_seconds),
         )
         self.dispatcher.dispatch(ControllerSuspensionChanged(entity_id=self.entry.entry_id, suspended=False))
+        if self._adaptation_sensors_enabled:
+            await self._async_seed_adaptive_values()
         on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
         if on_entity_ids:
             await self.async_refresh(on_entity_ids, transition_override=0)

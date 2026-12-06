@@ -368,9 +368,18 @@ class _AdaptationSensorBase(SensorEntity):
         self._value: int | None = None
 
     async def async_added_to_hass(self) -> None:
-        self.async_on_remove(
-            self._controller.dispatcher.subscribe(AdaptiveValuesUpdated, self._on_adaptive_values_updated)
-        )
+        dispatcher = self._controller.dispatcher
+        self.async_on_remove(dispatcher.subscribe(AdaptiveValuesUpdated, self._on_adaptive_values_updated))
+        self.async_on_remove(dispatcher.subscribe(ControllerSuspensionChanged, self._on_suspension_changed))
+
+    @property
+    def available(self) -> bool:
+        return super().available and not self._controller.is_suspended
+
+    def _on_suspension_changed(self, event: ControllerSuspensionChanged) -> None:
+        if event.suspended:
+            self._value = None
+        self.async_write_ha_state()
 
     def _on_adaptive_values_updated(self, event: AdaptiveValuesUpdated) -> None:
         new_value = self._read(event.adaptive_values)
