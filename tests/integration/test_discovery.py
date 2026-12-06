@@ -86,11 +86,11 @@ async def test_new_light_discovery_rechecks_eligibility(hass: HomeAssistant, cha
         manual_flow = await hass.config_entries.subentries.async_init(
             (controller.entry_id, SUBENTRY_TYPE_LIGHT), context={"source": SOURCE_USER}
         )
-        result = await hass.config_entries.subentries.async_configure(
+        manual_result = await hass.config_entries.subentries.async_configure(
             manual_flow["flow_id"],
             {"light": {CONF_LIGHT_ENTITY_ID: [light.entity_id]}, "control_mode": {}, "manual_adjust": {}},
         )
-        assert result.get("type") is FlowResultType.CREATE_ENTRY
+        assert manual_result.get("type") is FlowResultType.CREATE_ENTRY
         expected_reason = "discovered_light_already_attached"
 
     result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"controller": controller.entry_id})
@@ -133,6 +133,6 @@ async def test_manual_confirmation_skips_light_attached_through_discovery(hass: 
 
     result = await hass.config_entries.flow.async_configure(discovery_flow["flow_id"], {"controller": second.entry_id})
     assert result.get("reason") == "discovered_light_added"
-    result = await hass.config_entries.subentries.async_configure(manual["flow_id"], {"next_step_id": "confirm"})
-    assert result.get("reason") == "auto_split_complete"
+    manual = await hass.config_entries.subentries.async_configure(manual["flow_id"], {"next_step_id": "confirm"})
+    assert manual.get("reason") == "auto_split_complete"
     assert [subentry.data[CONF_LIGHT_ENTITY_ID] for subentry in first.subentries.values()] == ["light.other"]
