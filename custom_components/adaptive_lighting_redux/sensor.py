@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from homeassistant.components.sensor import (
+    SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
@@ -52,6 +53,17 @@ _DESCRIPTION = SensorEntityDescription(
     key="al_status",
     translation_key="status",
     entity_category=EntityCategory.DIAGNOSTIC,
+    device_class=SensorDeviceClass.ENUM,
+    options=[
+        "adapting_all",
+        "adapting_brightness",
+        "adapting_color",
+        "paused",
+        "idle",
+        "disabled",
+        "unsupported",
+        "suspended",
+    ],
 )
 
 
@@ -235,6 +247,11 @@ class StatusSensor(SensorEntity):
 
     def _on_controller_suspension_changed(self, _event: ControllerSuspensionChanged) -> None:
         self.async_write_ha_state()
+
+    @property
+    def available(self) -> bool:
+        light = self._controller.get_light(self._light_entity_id)
+        return super().available and light is not None and light.is_available
 
     @property
     def native_value(self) -> str:

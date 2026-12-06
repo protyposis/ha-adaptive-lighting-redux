@@ -6,12 +6,14 @@ from datetime import time
 from typing import TYPE_CHECKING
 
 import probatio
+from homeassistant.components.switch.const import DATA_COMPONENT as SWITCH_COMPONENT
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
 from .const import _UNSET, DOMAIN, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
 from .group_expansion import expand_light_groups
+from .switch import ControllerSwitch
 
 if TYPE_CHECKING:
     from .controller import Controller
@@ -55,7 +57,10 @@ async def async_register_services(hass: HomeAssistant) -> None:
         raw_entity_ids = call.data.get("entity_id")
         raw_controller_ids = call.data.get("controller_id")
         if not raw_entity_ids and not raw_controller_ids:
-            raise ServiceValidationError("set_manual_control requires at least one of entity_id or controller_id")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="manual_control_target_required",
+            )
         manual_control = bool(call.data["manual_control"])
         controllers = _get_controllers(store)
 
@@ -83,14 +88,18 @@ async def async_register_services(hass: HomeAssistant) -> None:
                         bucket.append(entity_id)
                         seen.add(entity_id)
 
+        applied = False
         for entry_id, target_entity_ids in grouped.items():
             target_controller = controllers.get(entry_id)
-            if target_controller is None:
+            if target_controller is None or not target_entity_ids:
                 continue
             await target_controller.async_set_manual_control(
                 target_entity_ids,
                 manual_control,
             )
+            applied = True
+        if not applied:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_managed_target")
 
     hass.services.async_register(
         DOMAIN,
@@ -110,8 +119,13 @@ async def async_register_services(hass: HomeAssistant) -> None:
         owner_map = owners if isinstance(owners, dict) else {}
 
         seen_entry_ids: set[str] = set()
+        switches = hass.data.get(SWITCH_COMPONENT)
         for entity_id in raw_entity_ids:
             entry_id = owner_map.get(entity_id)
+            if entry_id is None and switches is not None:
+                switch = switches.get_entity(entity_id)
+                if isinstance(switch, ControllerSwitch):
+                    entry_id = switch.entry_id
             if entry_id is None or entry_id in seen_entry_ids:
                 continue
             controller = controllers.get(entry_id)
@@ -124,6 +138,8 @@ async def async_register_services(hass: HomeAssistant) -> None:
                 auto_sleep_mode=auto_sleep_mode,
                 permanent=permanent,
             )
+        if not seen_entry_ids:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_managed_target")
 
     hass.services.async_register(
         DOMAIN,

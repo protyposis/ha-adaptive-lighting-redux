@@ -73,9 +73,9 @@ See the [manual control guide](/ha-adaptive-lighting-redux/guides/manual-control
 
 ### "Visible sunrise / visible sunset is missing or wrong"
 
-The integration fetches a horizon profile from PVGIS the first time the controller starts, then caches it under `<config>/.storage/adaptive_lighting_redux/`. Look at `horizon_profile` in the diagnostics dump:
+The integration fetches a horizon profile when a controller needs a visible sunrise or sunset anchor, then caches it under `<config>/.storage/adaptive_lighting_redux/`. Diagnostics read that cache without making a network request. Look at `horizon_profile` in the diagnostics dump:
 
-- `available: false` — PVGIS could not be reached or returned an error. Check your internet connection. The cache is permanent; once written, the integration never re-fetches.
+- `available: false` — no readable profile is cached for the current location. This is expected when no controller uses a visible anchor.
 - `available: true` but `visible_events_error` is set — the sun never rises above your local horizon at this date/latitude (e.g. polar winter). The integration falls back to standard sunrise/sunset.
 
 See the [solar events guide](/ha-adaptive-lighting-redux/guides/solar-events/) for the full fallback chain.

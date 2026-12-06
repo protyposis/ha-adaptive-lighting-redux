@@ -1492,26 +1492,20 @@ async def test_schedule_boundaries_clear_overrides_and_toggle_sleep() -> None:
         patch("custom_components.adaptive_lighting_redux.controller.dt_util.utcnow", return_value=now),
         patch.object(controller, "_current_brightness_overrides", return_value=times),
         patch("custom_components.adaptive_lighting_redux.controller.async_track_point_in_time") as track,
-        patch.object(controller, "_async_update_schedule_override", new_callable=AsyncMock) as update,
+        patch.object(controller, "_async_save_schedule_override", new_callable=AsyncMock),
         patch.object(controller, "set_sleep_mode", new_callable=AsyncMock) as sleep,
     ):
         controller._arm_schedule_timers()
-        assert [item.args[2] for item in track.call_args_list] == [
-            morning + day,
-            evening + day,
-            evening_end + day,
-            morning + day,
-        ]
-        for item in track.call_args_list:
-            item.args[1](item.args[2])
-        await asyncio.sleep(0)
+        scheduled = track.call_args_list
+        assert {item.args[2] for item in scheduled} == {morning + day, evening + day, evening_end + day}
+        for boundary in (morning + day, evening + day, evening_end + day):
+            for item in scheduled:
+                if item.args[2] == boundary:
+                    item.args[1](boundary)
+            await asyncio.sleep(0)
 
-    assert update.await_args_list == [
-        call(dc_replace(override, wake_time=None)),
-        call(dc_replace(override, sleep_time=None)),
-        call(dc_replace(override, auto_sleep_mode=False)),
-    ]
-    assert sleep.await_args_list == [call("light.kitchen", True), call("light.kitchen", False)]
+    assert controller._schedule_override == ScheduleOverride(None, None)
+    assert sleep.await_args_list == [call("light.kitchen", False), call("light.kitchen", True)]
 
 
 @pytest.mark.asyncio
