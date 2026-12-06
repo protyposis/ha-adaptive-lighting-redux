@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.2.6 (2026-12-06)
+
+### Bug Fixes
+
+- **services**: Reject actions with no managed target (#20)
+  ([#20](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/20),
+  [`b357b51`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/b357b511928927897d4609b5b78a7a8cd53f841b))
+
+
 ## v0.2.5 (2026-12-06)
 
 ### Bug Fixes
