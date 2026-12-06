@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from ..const import WorkaroundType
 from ._helpers import (
     _coerce_transition_or_none,
@@ -66,6 +68,9 @@ class TradfriWorkaround:
             return
 
         await apply_split(hass, entity_id, service_data, split_delay_ms=self._split_delay_ms)
+
+    def refresh_requires_rewrite(self, service_data: Mapping[str, object], transition: float | None) -> bool:
+        return transition != 0
 
     async def async_apply_refresh(
         self,

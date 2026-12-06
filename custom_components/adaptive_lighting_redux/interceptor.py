@@ -29,7 +29,7 @@ from .context import is_alx_context, make_alx_context
 from .dispatcher import ManualStateChanged, ManualTransition
 from .group_expansion import expand_light_groups, extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
-from .light_workarounds import _coerce_transition, refresh_requires_rewrite
+from .light_workarounds import _coerce_transition
 
 if TYPE_CHECKING:
     from .controller import Controller
@@ -442,8 +442,7 @@ async def _async_prepare_adjustment_passthrough(
             or (has_color and not light.manual.color_manual)
         ):
             return False
-        workaround_type = controller.light_controller.get_workaround_type(entity_id)
-        if refresh_requires_rewrite(workaround_type, adjustment, transition):
+        if controller.light_controller.refresh_requires_rewrite(entity_id, adjustment, transition):
             return False
         patch = await controller.async_compute_adaptive_patch(entity_id)
         if patch and any(

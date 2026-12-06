@@ -21,7 +21,6 @@ from ._helpers import (
     apply_single,
     apply_split,
     apply_two_step_turn_on,
-    should_split_transition,
 )
 from .kajplats import KajplatsWorkaround
 from .none import NoWorkaround
@@ -37,6 +36,10 @@ _LOGGER = logging.getLogger(__name__)
 @runtime_checkable
 class WorkaroundPlugin(Protocol):
     workaround_type: WorkaroundType
+
+    def refresh_requires_rewrite(self, service_data: Mapping[str, object], transition: float | None) -> bool:
+        """Whether the workaround would change or split an already-on command."""
+        ...
 
     async def async_apply_initial(
         self,
@@ -74,19 +77,6 @@ _WORKAROUND_REGISTRY: dict[WorkaroundType, type[WorkaroundPlugin]] = {
 def get_workaround(workaround_type: WorkaroundType, **kwargs: object) -> WorkaroundPlugin:
     cls = _WORKAROUND_REGISTRY.get(workaround_type, NoWorkaround)
     return cls(**kwargs) if kwargs and cls is not NoWorkaround else cls()
-
-
-def refresh_requires_rewrite(
-    workaround_type: WorkaroundType, service_data: Mapping[str, object], transition: float | None
-) -> bool:
-    """Whether the configured workaround would change an already-on command."""
-    if workaround_type == WorkaroundType.NONE:
-        return False
-    if workaround_type == WorkaroundType.TRADFRI:
-        return transition != 0
-    if workaround_type in (WorkaroundType.TRADFRI_Z2M, WorkaroundType.KAJPLATS):
-        return transition is not None and should_split_transition(service_data, transition)
-    return True
 
 
 def resolve_workaround_type(hass: HomeAssistant, entity_id: str) -> WorkaroundType:
@@ -136,6 +126,5 @@ __all__ = [
     "apply_split",
     "apply_two_step_turn_on",
     "get_workaround",
-    "refresh_requires_rewrite",
     "resolve_workaround_type",
 ]

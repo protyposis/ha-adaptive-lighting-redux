@@ -113,6 +113,16 @@ def test_get_workaround_type_returns_registered_type() -> None:
     assert controller.get_workaround_type("light.ikea") == WorkaroundType.TRADFRI
 
 
+def test_refresh_rewrite_check_uses_registered_plugin() -> None:
+    adapter = LightAdapter(_make_hass())
+    plugin = _install_plugin(adapter, "light.ikea")
+    plugin.refresh_requires_rewrite.return_value = False
+    data = {"brightness": 128}
+
+    assert not adapter.refresh_requires_rewrite("light.ikea", data, 0.5)
+    plugin.refresh_requires_rewrite.assert_called_once_with(data, 0.5)
+
+
 @pytest.mark.asyncio
 async def test_apply_is_callable_directly() -> None:
     hass = _make_hass()
