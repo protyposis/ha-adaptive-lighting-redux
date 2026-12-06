@@ -13,7 +13,11 @@ You can keep [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting
 | Manual adjustments | The default pauses both brightness and color adaptation. `pause_changed` can pause just the attribute you changed. | The default pauses only the attribute you changed. You can also pause both or keep adapting. |
 | Actions in automations | `apply` runs adaptation on demand, and `change_switch_settings` changes group settings. | Neither action has a direct equivalent. ALX has `set_schedule` for wake and sleep times. Both integrations have `set_manual_control`, but the targets differ. |
 | A custom daily rhythm | Choose a brightness mode (`default`, `linear`, or `tanh`) and set sunrise and sunset offsets in seconds. | Use a circadian curve with 18 solar anchors, configurable daylight and ramp lengths, and offsets in minutes. The AL brightness modes are not available. |
+| Light groups | Add a group as one entity and adapt it as a unit. | Adding a Home Assistant light group attaches its members individually. You can still turn on the group as usual, and each light adapts according to its own controller. |
 | Different settings for individual lights | Adaptation settings are configured for the group. | Attached lights inherit controller settings and can override their own ranges, manual-control behavior, and control mode. |
+| Firmware quirks | Configure options globally for the group, such as sending brightness and color in separate commands. | ALX recognizes supported devices, such as IKEA Tradfri and Kajplats bulbs, and automatically applies the appropriate workaround to those lights only. No extra configuration is needed for recognized devices. |
+
+**Which kind of group should I use?** For individual adaptation, use a [Home Assistant light group](../light-groups/) and attach its members to ALX. To adapt an external group as a single light, attach the group entity instead of its members, as long as it appears in Home Assistant as one light (for example, a Zigbee2MQTT group). If ALX only sees the member lights turn on after the fact, such as when a Zigbee remote controls the group, it can adapt them only after Home Assistant reports them as on. You may see a separate brightness or color adjustment.
 
 See the [full comparison](../comparison/) for more detail.
 
