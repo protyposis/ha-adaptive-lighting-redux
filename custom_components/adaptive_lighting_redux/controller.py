@@ -888,9 +888,13 @@ class Controller:
         raw_dusk = await self._astral_utc(lambda: astral_dusk(observer, today, depression=6, tzinfo=tzinfo))
 
         visible_sunrise = visible_sunset = None
+        retry_horizon_at = None
         visible_events = (SunEventId.VISIBLE_SUNRISE, SunEventId.VISIBLE_SUNSET)
         if sunrise_event in visible_events or sunset_event in visible_events:
-            visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
+            try:
+                visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
+            except HorizonError:
+                retry_horizon_at = get_horizon_cache(self.hass).retry_at(observer.latitude, observer.longitude)
 
         resolved_sunrise = await self.hass.async_add_executor_job(
             lambda: resolve_anchor(
@@ -936,7 +940,7 @@ class Controller:
             self._daylight_window_real = None
             self._daylight_window_user = None
             self._solar_events = None
-            self._schedule_next_midnight_refresh()
+            self._schedule_next_midnight_refresh(retry_horizon_at=retry_horizon_at)
             return
         try:
             daylight_window_user = synthesize_daylight_window(
@@ -979,10 +983,10 @@ class Controller:
                 evening_ramp_end=raw_dusk,
             )
 
-        self._schedule_next_midnight_refresh()
+        self._schedule_next_midnight_refresh(retry_horizon_at=retry_horizon_at)
 
-    def _schedule_next_midnight_refresh(self) -> None:
-        """Schedule the next solar-events refresh when the configured local date changes."""
+    def _schedule_next_midnight_refresh(self, *, retry_horizon_at: datetime | None = None) -> None:
+        """Refresh at local midnight or sooner while waiting for PVGIS."""
         if self._midnight_unsub is not None:
             self._midnight_unsub()
             self._midnight_unsub = None
@@ -992,6 +996,8 @@ class Controller:
         next_day = now_local.date() + timedelta(days=1)
         target_local = datetime.combine(next_day, time.min, tzinfo=tzinfo)
         target_time = dt_util.as_utc(target_local)
+        if retry_horizon_at is not None:
+            target_time = min(target_time, retry_horizon_at)
 
         self._midnight_unsub = async_track_point_in_time(self.hass, self._async_midnight_refresh, target_time)
 
@@ -1038,29 +1044,25 @@ class Controller:
         )
 
     async def _async_get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
-        try:
-            observer = get_solar_observer(self.hass)
-            latitude = float(observer.latitude)
-            longitude = float(observer.longitude)
-            timezone_name = str(self.hass.config.time_zone)
-            horizon = await get_horizon_cache(self.hass).async_get_horizon(latitude, longitude)
-            visible = await self.hass.async_add_executor_job(
-                lambda: visible_sun_events_from_horizon(
-                    latitude=latitude,
-                    longitude=longitude,
-                    day=day,
-                    timezone_name=timezone_name,
-                    horizon=horizon,
-                    step_seconds=60,
-                )
+        observer = get_solar_observer(self.hass)
+        latitude = float(observer.latitude)
+        longitude = float(observer.longitude)
+        timezone_name = str(self.hass.config.time_zone)
+        horizon = await get_horizon_cache(self.hass).async_get_horizon(latitude, longitude)
+        visible = await self.hass.async_add_executor_job(
+            lambda: visible_sun_events_from_horizon(
+                latitude=latitude,
+                longitude=longitude,
+                day=day,
+                timezone_name=timezone_name,
+                horizon=horizon,
+                step_seconds=60,
             )
-            return (
-                dt_util.as_utc(visible.sunrise.visible_time) if visible.sunrise.visible_time is not None else None,
-                dt_util.as_utc(visible.sunset.visible_time) if visible.sunset.visible_time is not None else None,
-            )
-        except HorizonError as exc:
-            _LOGGER.debug("Visible sunrise/sunset unavailable for %s: %s", self.entry_id, exc)
-            return None, None
+        )
+        return (
+            dt_util.as_utc(visible.sunrise.visible_time) if visible.sunrise.visible_time is not None else None,
+            dt_util.as_utc(visible.sunset.visible_time) if visible.sunset.visible_time is not None else None,
+        )
 
     def get_curve_config(self) -> CurveConfig:
         return self._snapshot_runtime_options().curve_config
