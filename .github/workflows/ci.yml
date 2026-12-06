@@ -1,6 +1,6 @@
 name: CI
-# Runs lint, type check, format validation, and full test suite against multiple
-# Home Assistant versions on every push to main, every pull request, and daily.
+# Runs the Home Assistant matrix on pushes to main, daily, and for PRs that
+# change files outside docs-site/.
 
 on:
   push:
@@ -16,6 +16,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
+  changes:
+    name: Classify PR changes
+    if: github.server_url == 'https://github.com' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      # GitHub's PR files API returns at most 3,000 files.
+      docs_only: >-
+        ${{ steps.paths.outputs.docs == 'true' &&
+            steps.paths.outputs.other == 'false' &&
+            steps.paths.outputs.docs_count < 3000 }}
+    steps:
+      - name: Check changed paths
+        id: paths
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: every
+          filters: |
+            docs:
+              - 'docs-site/**'
+            other:
+              - '**'
+              - '!docs-site/**'
+
   actionlint:
     runs-on: ubuntu-latest
     permissions:
@@ -45,6 +70,8 @@ jobs:
 
   checks:
     name: "HA ${{ matrix.ha-label }}"
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -167,6 +194,8 @@ jobs:
 
   hassfest:
     name: hassfest
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -209,8 +238,13 @@ jobs:
 
   hacs:
     name: HACS validation
+    needs: changes
     # The HACS action only supports public repositories on GitHub.
-    if: ${{ github.server_url == 'https://github.com' && github.event.repository.private == false }}
+    if: >-
+      !cancelled() &&
+      needs.changes.outputs.docs_only != 'true' &&
+      github.server_url == 'https://github.com' &&
+      github.event.repository.private == false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
