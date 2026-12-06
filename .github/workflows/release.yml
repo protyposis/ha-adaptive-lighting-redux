@@ -4,11 +4,6 @@ name: Release (stable)
 
 on:
   workflow_call:
-    inputs:
-      release_date:
-        description: "Eligible UTC date from scheduled CI"
-        required: true
-        type: string
   workflow_dispatch:
     inputs:
       dry_run:
@@ -49,20 +44,13 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Check automatic release date and tags
+      - name: Check for a stable release today
         id: window
         if: github.event_name != 'workflow_dispatch'
-        env:
-          RELEASE_DATE: ${{ inputs.release_date }}
         shell: bash
         run: |
           set -euo pipefail
           today=$(date -u +%F)
-          if [[ "$today" != "$RELEASE_DATE" ]]; then
-            echo "The automatic release date has passed."
-            exit 0
-          fi
-
           # Include tags created by release runs that finished while this run was queued.
           midnight=$(date -u -d "$today" +%s)
           stable_tags_today=$(git for-each-ref --format='%(creatordate:unix) %(refname:strip=2)' refs/tags |

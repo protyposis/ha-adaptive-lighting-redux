@@ -21,7 +21,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      release_date: ${{ steps.release_date.outputs.date }}
+      release_due: ${{ steps.release_date.outputs.due }}
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -37,10 +37,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          read -r today weekday day <<< "$(date -u '+%F %u %-d')"
+          read -r weekday day <<< "$(date -u '+%u %-d')"
           week_of_month=$(( (day - 1) / 7 + 1 ))
           if [[ "$weekday" == 1 && ( "$week_of_month" == 1 || "$week_of_month" == 3 ) ]]; then
-            echo "date=$today" >> "$GITHUB_OUTPUT"
+            echo "due=true" >> "$GITHUB_OUTPUT"
           fi
 
   checks:
@@ -182,9 +182,7 @@ jobs:
       needs.checks.result == 'success' &&
       needs.hassfest.result == 'success' &&
       (needs.hacs.result == 'success' || needs.hacs.result == 'skipped') &&
-      needs.actionlint.outputs.release_date != ''
+      needs.actionlint.outputs.release_due == 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml
-    with:
-      release_date: ${{ needs.actionlint.outputs.release_date }}
