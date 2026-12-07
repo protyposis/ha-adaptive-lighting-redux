@@ -64,7 +64,7 @@ See the [First setup guide](https://protyposis.github.io/ha-adaptive-lighting-re
 
 ## Releases
 
-A new stable release is published twice a month, on the **1st and 3rd Monday**, whenever there are new features or fixes to ship. Urgent fixes may be released sooner.
+Release PRs are prepared on the **first and third Monday of each month (UTC)** when there are new features or fixes to ship. A release is published after a maintainer merges the PR and CI passes. Urgent fixes may be released sooner.
 
 ## Documentation map
 

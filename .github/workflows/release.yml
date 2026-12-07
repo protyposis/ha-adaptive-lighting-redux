@@ -1,9 +1,16 @@
-# Automatic bimonthly stable release on the first and third Monday (UTC),
-# after main CI passes and python-semantic-release finds version-worthy commits.
+# Prepare release PRs on the first and third Monday (UTC).
+# Publish a new version only after it lands on main and passes CI.
 name: Release (stable)
 
 on:
   workflow_call:
+    inputs:
+      prepare:
+        type: boolean
+        default: false
+      publish:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       docs_only:
@@ -11,7 +18,7 @@ on:
         type: boolean
         default: false
       dry_run:
-        description: "Run in no-op mode (no release created)"
+        description: "Preview the next version without opening a release PR"
         required: false
         type: boolean
         default: false
@@ -27,7 +34,7 @@ on:
         default: auto
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-stable
@@ -36,12 +43,13 @@ concurrency:
 jobs:
   release:
     name: Release
-    if: ${{ !inputs.docs_only }}
+    if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/main' && !inputs.docs_only
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
-      released: ${{ steps.release.outputs.released }}
-      tag: ${{ steps.release.outputs.tag }}
-      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.publish.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,67 +57,119 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Check for a stable release today
-        id: window
-        if: github.event_name != 'workflow_dispatch'
-        shell: bash
+      - name: Decide whether to prepare or publish
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARE: ${{ inputs.prepare || (github.event_name == 'workflow_dispatch' && !inputs.publish) }}
         run: |
           set -euo pipefail
-          today=$(date -u +%F)
-          # Include tags created by release runs that finished while this run was queued.
-          midnight=$(date -u -d "$today" +%s)
-          stable_tags_today=$(git for-each-ref --format='%(creatordate:unix) %(refname:strip=2)' refs/tags |
-            awk -v midnight="$midnight" '$1 >= midnight && $2 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ { print $2 }')
-          if [[ -n "$stable_tags_today" ]]; then
-            echo "A stable release already exists for $today: $stable_tags_today"
+          current_main=$(git ls-remote --heads origin refs/heads/main | cut -f1)
+          if [[ "$current_main" != "$GITHUB_SHA" ]]; then
+            echo "Main has moved since this run started."
             exit 0
           fi
-          echo "proceed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Compute version bump options
-        id: bump_opts
-        if: github.event_name == 'workflow_dispatch'
-        shell: bash
-        run: |
-          BUMP="${{ github.event.inputs.bump }}"
-          if [ -n "$BUMP" ] && [ "$BUMP" != "auto" ]; then
-            echo "opts=--$BUMP" >> "$GITHUB_OUTPUT"
-          else
-            echo "opts=" >> "$GITHUB_OUTPUT"
+          version=$(jq -er '.version | strings | select(test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' \
+            custom_components/adaptive_lighting_redux/manifest.json)
+          tag="v$version"
+          latest=$(git tag --list --sort=-version:refname | sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/p' | sed -n '1p')
+          if [[ "$tag" != "$latest" ]]; then
+            if [[ "$(printf '%s\n' "$latest" "$tag" | sort -V | tail -n 1)" != "$tag" ]]; then
+              echo "Manifest version $version is older than stable tag $latest."
+              exit 1
+            fi
+            echo "$tag is already on main; publication waits for green CI."
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "$PREPARE" == true ]]; then
+            open_pr=$(gh pr list --base main --head release/stable --state open --json url --jq '.[0].url // empty')
+            if [[ -n "$open_pr" ]]; then
+              echo "A release PR is already awaiting review: $open_pr"
+              exit 0
+            fi
+            echo "prepare=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Install uv
-        if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
+        if: steps.plan.outputs.prepare == 'true' && !inputs.dry_run
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Make uv available in the release container
-        if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
+        if: steps.plan.outputs.prepare == 'true' && !inputs.dry_run
         run: |
           mkdir -p .release-tools
           cp "$(command -v uv)" .release-tools/
 
-      - name: Run python-semantic-release
-        id: release
-        if: github.event_name == 'workflow_dispatch' || steps.window.outputs.proceed == 'true'
+      - name: Prepare release files
+        id: prepare
+        if: steps.plan.outputs.prepare == 'true'
         uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          no_operation_mode: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
-          root_options: ${{ steps.bump_opts.outputs.opts }}
+          no_operation_mode: ${{ inputs.dry_run == true }}
+          force: ${{ inputs.bump != 'auto' && inputs.bump || '' }}
+          commit: "false"
+          tag: "false"
+          push: "false"
+          vcs_release: "false"
 
-      - name: Publish release assets
-        if: steps.release.outputs.released == 'true'
-        uses: python-semantic-release/publish-action@99d4062dd393b5a7a62c5fe9ed78fb364b5674f2 # v10.7.0
+      - name: Open release PR
+        if: steps.prepare.outputs.released == 'true' && !inputs.dry_run
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
-          tag: ${{ steps.release.outputs.tag }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          branch: release/stable
+          base: main
+          author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          title: "chore(release): ${{ steps.prepare.outputs.version }}"
+          commit-message: "chore(release): ${{ steps.prepare.outputs.version }}"
+          add-paths: |
+            CHANGELOG.md
+            custom_components/adaptive_lighting_redux/manifest.json
+            pyproject.toml
+            uv.lock
+          body: |
+            Review the version bump and changelog, then merge after CI passes.
+            GitHub may require a maintainer to approve the workflow runs separately.
+            Green CI on `main` publishes the release.
+
+      - name: Publish the reviewed release
+        id: publish
+        if: inputs.publish && steps.plan.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 - "$TAG" <<'PY'
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          expected = sys.argv[1].removeprefix("v")
+          project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
+          locked = tomllib.loads(Path("uv.lock").read_text())["package"]
+          versions = [package["version"] for package in locked if package["name"] == project["name"]]
+          if project["version"] != expected or versions != [expected]:
+              sys.exit(f"pyproject.toml and uv.lock must both match manifest version {expected}.")
+          PY
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v tag="$TAG" '$1 == "##" { if (section) exit; section = ($2 == tag); next } section' CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "Missing changelog entry for $TAG."
+            exit 1
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file "$notes"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   deploy-docs:
     name: Deploy docs
     needs: [release]
     if: >-
       !cancelled() && inputs.dry_run != true &&
-      ((needs.release.result == 'success' && needs.release.outputs.released == 'true') ||
+      ((needs.release.result == 'success' && needs.release.outputs.tag != '') ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.docs_only))
     runs-on: ubuntu-latest
     permissions:
