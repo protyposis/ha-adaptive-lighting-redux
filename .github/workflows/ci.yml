@@ -1,6 +1,6 @@
 name: CI
 # Runs the Home Assistant matrix on pushes to main, daily, and for PRs that
-# change files outside docs-site/.
+# change files outside the docs site and its preview workflow.
 
 on:
   push:
@@ -25,9 +25,9 @@ jobs:
     outputs:
       # GitHub's PR files API returns at most 3,000 files.
       docs_only: >-
-        ${{ steps.paths.outputs.docs == 'true' &&
+        ${{ steps.paths.outputs.changed == 'true' &&
             steps.paths.outputs.other == 'false' &&
-            steps.paths.outputs.docs_count < 3000 }}
+            steps.paths.outputs.changed_count < 3000 }}
     steps:
       - name: Check changed paths
         id: paths
@@ -35,11 +35,12 @@ jobs:
         with:
           predicate-quantifier: every
           filters: |
-            docs:
-              - 'docs-site/**'
+            changed:
+              - '**'
             other:
               - '**'
               - '!docs-site/**'
+              - '!.github/workflows/docs.yml'
 
   actionlint:
     runs-on: ubuntu-latest
