@@ -23,13 +23,13 @@ If AL already works well for your setup, there is no urgent reason to switch. Us
 | Solar schedule | Uses sunrise/sunset offsets and brightness modes such as default, linear, and tanh. | Uses a single circadian curve with configurable daylight bounds, ramp bounds, and 18 selectable solar anchors. |
 | Offset units | Sunrise and sunset offsets are configured in seconds. | Solar anchor offsets are configured in minutes. |
 | Light groups | A light group can be part of an AL switch-group configuration. | Groups selected in **Add light** are expanded into individual light subentries; runtime group turn-on adapts each member through its owning controller. |
-| Per-light customization | Most behavior is configured on the switch group. | Each light can override ranges, control mode, and manual-control mode while inheriting controller defaults. |
+| Per-light customization | Adaptation settings apply to the whole switch group. Lights that need different settings go in separate groups, even if a group contains only one light. | Lights on one controller can override their own brightness and color temperature ranges, control mode, and manual-control behavior. |
 | Status visibility | One sensor reports adaptive lighting state for the switch group. | One status sensor per light reports whether it is adapting, paused, idle, disabled, suspended, or unsupported, plus diagnostic attributes. |
 | Migration | Existing AL configuration stays separate. | No automatic migration; create controllers and attach lights again, then disable AL for those same lights. |
 
 ## When ALX is a better fit
 
-ALX is most useful when you want immediate adaptive turn-on values, per-light configuration, per-attribute manual-control behavior, richer solar anchors, or clearer per-light diagnostics. It is also designed around controllers and light subentries, so it fits setups where different rooms or bulbs need different ranges and workarounds.
+ALX is most useful when you want immediate adaptive turn-on values, per-light configuration, per-attribute manual-control behavior, richer solar anchors, or clearer per-light diagnostics. One controller is often enough for a whole home: start with shared defaults and [override settings for individual lights](../light-customization/) as needed. Add controllers when you want independent schedules or sleep mode switches.
 
 ## When to stay on AL
 
