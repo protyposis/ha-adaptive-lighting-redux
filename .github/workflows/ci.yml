@@ -265,7 +265,13 @@ jobs:
       needs.checks.result == 'success' &&
       needs.hassfest.result == 'success' &&
       (needs.hacs.result == 'success' || needs.hacs.result == 'skipped') &&
-      needs.actionlint.outputs.release_due == 'true'
+      github.server_url == 'https://github.com' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+       needs.actionlint.outputs.release_due == 'true')
     permissions:
       contents: write
+      pull-requests: write
     uses: ./.github/workflows/release.yml
+    with:
+      prepare: ${{ needs.actionlint.outputs.release_due == 'true' }}
