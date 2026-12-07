@@ -29,7 +29,7 @@ If AL already works well for your setup, there is no urgent reason to switch. Us
 
 ## When ALX is a better fit
 
-ALX is most useful when you want immediate adaptive turn-on values, per-light configuration, per-attribute manual-control behavior, richer solar anchors, or clearer per-light diagnostics. One controller is often enough for a whole home: start with shared defaults and [override settings for individual lights](../light-customization/) as needed. Add controllers when you want independent schedules or sleep mode switches.
+ALX is most useful when you want immediate adaptive turn-on values, per-light configuration, per-attribute manual-control behavior, richer solar anchors, or clearer per-light diagnostics. One controller is often enough for a whole home: start with shared defaults and [override settings for individual lights](../light-customization/) as needed. Add separate controllers when rooms need different morning or evening transition times, or when you want to toggle sleep mode separately.
 
 ## When to stay on AL
 

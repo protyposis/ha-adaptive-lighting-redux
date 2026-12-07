@@ -24,7 +24,7 @@ See the [full comparison](../comparison/) for more detail.
 ## Move one group of lights
 
 1. Note the lights and settings you want to carry over, especially brightness and color temperature limits, sleep settings, and schedule offsets.
-2. [Install ALX](../installation/) and [create a controller](../setup/#create-a-controller), or reuse one if the lights can share its schedule and sleep mode switch. Start with the defaults or set the [controller options](../controllers/) that matter to you. If you copy sunrise or sunset offsets, enter them in minutes.
+2. [Install ALX](../installation/) and [create a controller](../setup/#create-a-controller), or reuse one if the lights can share its morning and evening transition times and sleep mode switch. Start with the defaults or set the [controller options](../controllers/) that matter to you. If you copy sunrise or sunset offsets, enter them in minutes.
 3. Turn off the original Adaptive Lighting main switch for that group. Pause any automations that could turn it back on. Leave the original configuration in place so you can switch back.
 4. On the ALX controller’s device page, select **Add light** and attach the lights you’re moving. Turn one off and back on in Home Assistant and check its [adaptation status](../../reference/sensors-switches/).
 
