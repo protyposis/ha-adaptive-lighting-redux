@@ -63,7 +63,7 @@ export default defineConfig({
             { label: "Services", slug: "reference/services" },
             { label: "Sensors & switches", slug: "reference/sensors-switches" },
             { label: "Debugging", slug: "guides/debugging" },
-            { label: "Switching from Adaptive Lighting", slug: "guides/migration" },
+            { label: "Migration", slug: "guides/migration" },
             { label: "Removal", slug: "guides/removal" },
             { label: "Privacy", slug: "guides/privacy" },
           ],
