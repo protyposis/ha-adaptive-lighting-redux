@@ -5,14 +5,16 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
 
 from custom_components.adaptive_lighting_redux.const import DOMAIN
 from custom_components.adaptive_lighting_redux.context import (
     _CONTEXT_GRACE_SECONDS,
     _CONTEXT_TRACKER_KEY,
+    consume_intercepted_turn_on,
     is_alx_context,
     make_alx_context,
+    track_intercepted_turn_on,
 )
 
 _ULID_LEN = 26
@@ -51,6 +53,19 @@ def test_is_alx_context_rejects_unknown_id() -> None:
     hass = _make_hass()
     make_alx_context(hass)
     assert is_alx_context(hass, "01ARZ3NDEKTSV4RRFFQ69G5FAV") is False
+
+
+def test_intercepted_turn_on_is_scoped_to_call_and_light() -> None:
+    hass = _make_hass()
+    ctx = Context()
+    entity_id = "light.test"
+    track_intercepted_turn_on(hass, ctx.id, entity_id)
+
+    assert not is_alx_context(hass, ctx.id)
+    assert not consume_intercepted_turn_on(hass, ctx.id, "light.other")
+    assert not consume_intercepted_turn_on(hass, Context().id, entity_id)
+    assert consume_intercepted_turn_on(hass, ctx.id, entity_id)
+    assert not consume_intercepted_turn_on(hass, ctx.id, entity_id)
 
 
 def test_is_alx_context_rejects_empty_and_none() -> None:
