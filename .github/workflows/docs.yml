@@ -26,6 +26,7 @@ jobs:
     outputs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
+      preview_path: ${{ steps.resolve.outputs.preview_path }}
       docs_changed: ${{ steps.docs_changed.outputs.docs }}
 
     steps:
@@ -44,6 +45,7 @@ jobs:
           fi
           echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
           echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "preview_path=/${GITHUB_REPOSITORY#*/}/dev-previews/pr-${PR_NUM}/" >> "$GITHUB_OUTPUT"
           echo "PR_NUMBER=$PR_NUM" >> "$GITHUB_ENV"
           echo "HEAD_SHA=$HEAD_SHA" >> "$GITHUB_ENV"
 
@@ -103,9 +105,9 @@ jobs:
 
       - name: Build docs
         if: steps.docs_changed.outputs.docs == 'true'
-        run: >-
-          ASTRO_BASE="/adaptive-lighting-redux/dev-previews/pr-${PR_NUMBER}/"
-          npm --prefix docs-site run build
+        env:
+          ASTRO_BASE: ${{ steps.resolve.outputs.preview_path }}
+        run: npm --prefix docs-site run build
 
       - name: Upload docs artifact
         if: steps.docs_changed.outputs.docs == 'true'
@@ -159,7 +161,7 @@ jobs:
           message: |
             📖 **Docs preview deployed** for commit `${{ needs.build.outputs.head_sha }}`.
 
-            Preview URL: https://protyposis.github.io/adaptive-lighting-redux/dev-previews/pr-${{ needs.build.outputs.pr_number }}/
+            Preview URL: https://protyposis.github.io${{ needs.build.outputs.preview_path }}
 
             > This preview will be removed by the daily sweep workflow once the PR is closed.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
