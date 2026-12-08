@@ -335,7 +335,11 @@ async def _async_intercept_light_service(
             continue
 
         light = controller.get_light(entity_id)
-        if light is None or not controller.is_enabled(entity_id):
+        if light is None:
+            foreign_leaves.append(entity_id)
+            continue
+        if not controller.is_enabled(entity_id):
+            _LOGGER.debug("interceptor: %s passing through unchanged (adaptation disabled)", entity_id)
             foreign_leaves.append(entity_id)
             continue
 
@@ -367,6 +371,7 @@ async def _async_intercept_light_service(
 
         patch = await controller.async_compute_adaptive_patch(entity_id)
         if not controller.is_enabled(entity_id):
+            _LOGGER.debug("interceptor: %s passing through unchanged (adaptation disabled during lookup)", entity_id)
             foreign_leaves.append(entity_id)
             continue
         merged_patch: dict[str, object] = dict(base_service_data)
@@ -378,12 +383,20 @@ async def _async_intercept_light_service(
             if user_transition is not None
             else (controller.get_turn_on_transition(entity_id) if not light_is_on else None)
         )
-        _LOGGER.debug(
-            "interceptor: injecting adaptive patch into turn-on for %s (multi-target was_off=%s patch=%s)",
-            entity_id,
-            not light_is_on,
-            patch,
-        )
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            transition_source = "none"
+            if effective_transition is not None:
+                transition_source = "call" if user_transition is not None else "configured"
+            _LOGGER.debug(
+                "interceptor: rewriting turn-on for %s "
+                "(multi-target was_off=%s patch=%s transition=%s source=%s workaround=%s)",
+                entity_id,
+                not light_is_on,
+                patch,
+                effective_transition,
+                transition_source,
+                controller.light_controller.get_workaround_type(entity_id).value,
+            )
         light.cancel_inflight()
         task = hass.async_create_task(
             controller.light_controller.async_apply_turn_on_with_patch(

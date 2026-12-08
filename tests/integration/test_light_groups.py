@@ -235,10 +235,13 @@ async def test_cross_controller_group_turn_on_fires_per_child_with_per_controlle
 
 
 @pytest.mark.parametrize(("switch_kind", "service"), [("controller", "turn_on"), ("light", "toggle")])
-async def test_group_turn_on_passes_disabled_light_through(hass: HomeAssistant, switch_kind: str, service: str) -> None:
+async def test_group_turn_on_passes_disabled_light_through(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, switch_kind: str, service: str
+) -> None:
     disabled = RecordingLight("light.disabled")
     enabled = RecordingLight("light.enabled")
     disabled._attr_supported_features = LightEntityFeature.TRANSITION
+    enabled._attr_supported_features = LightEntityFeature.TRANSITION
     await _setup_lights_and_groups(
         hass,
         [disabled, enabled],
@@ -251,7 +254,10 @@ async def test_group_turn_on_passes_disabled_light_through(hass: HomeAssistant, 
         entity_ids=[disabled.entity_id],
     )
     enabled_entry = _controller_entry(
-        hass, title="Enabled Controller", options=_BASE_CONTROLLER_OPTIONS, entity_ids=[enabled.entity_id]
+        hass,
+        title="Enabled Controller",
+        options={**_BASE_CONTROLLER_OPTIONS, CONF_TURN_ON_TRANSITION: 0.5},
+        entity_ids=[enabled.entity_id],
     )
     await _setup_entries(hass, [disabled_entry, enabled_entry])
     owner_id = disabled_entry.entry_id if switch_kind == "controller" else next(iter(disabled_entry.subentries))
@@ -260,11 +266,14 @@ async def test_group_turn_on_passes_disabled_light_through(hass: HomeAssistant, 
     await hass.services.async_call("switch", "turn_off", {"entity_id": switch_id}, blocking=True)
     expected = await _expected_turn_on_patch(enabled_entry, enabled.entity_id)
 
-    await hass.services.async_call("light", service, {"entity_id": "light.mixed_group"}, blocking=True)
-    await hass.async_block_till_done()
+    with caplog.at_level("DEBUG", logger="custom_components.adaptive_lighting_redux.interceptor"):
+        await hass.services.async_call("light", service, {"entity_id": "light.mixed_group"}, blocking=True)
+        await hass.async_block_till_done()
 
     _assert_turn_on_payload(disabled, {})
-    _assert_turn_on_payload(enabled, expected)
+    _assert_turn_on_payload(enabled, {**expected, "transition": 0.5})
+    assert "light.disabled passing through unchanged (adaptation disabled)" in caplog.text
+    assert "transition=0.5 source=configured workaround=none" in caplog.text
 
 
 async def test_group_toggle_splits_off_and_on_children_correctly(hass: HomeAssistant) -> None:
