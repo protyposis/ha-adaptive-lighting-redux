@@ -322,6 +322,33 @@ async def test_foreign_leaves_in_group_get_passthrough_with_original_user_contex
 
 
 @pytest.mark.asyncio
+async def test_area_turn_on_passes_through_if_disabled_during_patch_computation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = make_hass()
+    entity_id = "light.kitchen"
+    light = make_light()
+    controller = make_controller(hass, "entry-1", {entity_id: light}, {})
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
+    hass.data[DOMAIN]["light_owners"] = {entity_id: "entry-1"}
+
+    async def compute_patch(_entity_id: str) -> dict[str, object]:
+        controller.is_enabled.return_value = False
+        return {"brightness": 200}
+
+    controller.async_compute_adaptive_patch.side_effect = compute_patch
+    data = {"area_id": "kitchen", "transition": 0.5}
+    call = make_service_call(hass, "turn_on", data)
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: [entity_id])
+
+    assert await integration._async_intercept_light_service(hass, "turn_on", call, data) == INTERCEPT_SUPPRESS
+    hass.services.async_call.assert_awaited_once_with(
+        "light", "turn_on", {"entity_id": entity_id, "transition": 0.5}, blocking=False, context=call.context
+    )
+    light.record_applied.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_toggle_on_group_splits_off_and_on_children(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = make_hass()
     controller = make_controller(
