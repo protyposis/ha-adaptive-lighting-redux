@@ -435,7 +435,7 @@ def _log_turn_on_rewrite(
     if transition is not None:
         transition_source = "call" if user_transition is not None else "configured"
     _LOGGER.debug(
-        "interceptor: rewriting turn-on for %s (%s was_off=%s patch=%s transition=%s source=%s)",
+        "rewriting turn-on for %s (%s was_off=%s patch=%s transition=%s source=%s)",
         entity_id,
         target_kind,
         was_off,
