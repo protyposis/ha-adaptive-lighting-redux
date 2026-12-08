@@ -88,16 +88,13 @@ class LightAdapter:
             user_id=parent_context.user_id if parent_context is not None else None,
             parent_id=parent_context.id if parent_context is not None else None,
         )
-        _LOGGER.debug(
-            "Applying intercepted turn-on to %s: %s (was_off=%s workaround=%s context=%s parent_context=%s)",
-            entity_id,
-            service_data,
-            was_off,
-            workaround.workaround_type.value,
-            context.id,
-            context.parent_id,
-        )
         if was_off:
+            _LOGGER.debug(
+                "Applying turn-on adaptation to %s: %s (context=%s)",
+                entity_id,
+                service_data,
+                context.id,
+            )
             await self._apply_initial_with_context(workaround, entity_id, service_data, context)
         else:
             await self._apply_refresh_with_context(workaround, entity_id, service_data, context)
