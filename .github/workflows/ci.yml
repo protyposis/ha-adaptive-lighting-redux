@@ -77,7 +77,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      coverage: ${{ steps.coverage.outputs.percent }}
+      coverage_artifact: ${{ steps.coverage_data.outputs.artifact-id }}
 
     strategy:
       fail-fast: false
@@ -150,9 +150,54 @@ jobs:
       - name: 6. Integration tests
         run: scripts/test-integration
 
-      - name: 7. Combined line coverage
+      - name: Upload coverage data
+        id: coverage_data
+        if: matrix.ha-version == 'latest_stable' && github.server_url == 'https://github.com'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: line-coverage-${{ github.run_attempt }}
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
+
+      - name: Combined line coverage (non-GitHub runners)
+        if: matrix.ha-version == 'latest_stable' && github.server_url != 'https://github.com'
+        run: |
+          uv run coverage combine
+          uv run coverage report --show-missing --precision=2
+          uv run python scripts/check-coverage
+
+  coverage:
+    name: Line coverage
+    needs: checks
+    if: ${{ !cancelled() && needs.checks.outputs.coverage_artifact != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      UV_NO_SYNC: 1
+    outputs:
+      percent: ${{ steps.coverage.outputs.percent }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install coverage
+        run: |
+          uv venv --python 3.14
+          requirement=$(grep -o 'coverage==[^"]*' pyproject.toml)
+          uv pip install "$requirement"
+
+      - name: Download coverage data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.checks.outputs.coverage_artifact }}
+
+      - name: Combined line coverage
         id: coverage
-        if: matrix.ha-version == 'latest_stable'
         run: |
           uv run coverage combine
           uv run coverage report --show-missing --precision=2
@@ -165,12 +210,12 @@ jobs:
 
   coverage-comment:
     name: PR coverage report
-    needs: checks
+    needs: coverage
     if: >-
       github.server_url == 'https://github.com' &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      needs.checks.outputs.coverage != ''
+      needs.coverage.outputs.percent != ''
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -179,7 +224,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          COVERAGE: ${{ needs.checks.outputs.coverage }}
+          COVERAGE: ${{ needs.coverage.outputs.percent }}
         run: |
           marker='<!-- redux-coverage -->'
           report="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
@@ -258,11 +303,12 @@ jobs:
 
   release:
     name: Stable release
-    needs: [actionlint, checks, hassfest, hacs]
+    needs: [actionlint, checks, coverage, hassfest, hacs]
     if: >-
       !cancelled() &&
       needs.actionlint.result == 'success' &&
       needs.checks.result == 'success' &&
+      needs.coverage.result == 'success' &&
       needs.hassfest.result == 'success' &&
       (needs.hacs.result == 'success' || needs.hacs.result == 'skipped') &&
       github.server_url == 'https://github.com' &&
