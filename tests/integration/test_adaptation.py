@@ -40,6 +40,7 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_SUNRISE_OFFSET_MINUTES,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
+    CONF_TURN_ON_TRANSITION,
     CONF_WORKAROUND,
     DEFAULT_INTERVAL,
     DEFAULT_MAX_BRIGHTNESS,
@@ -212,7 +213,7 @@ async def test_sensor_updates_to_manual_after_brightness_change(
 
 
 async def test_interceptor_clamps_adaptive_color_temp_on_turn_on(
-    hass: HomeAssistant,
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
     bulb = DemoLight(
         unique_id="demo_ct_bulb",
@@ -233,7 +234,12 @@ async def test_interceptor_clamps_adaptive_color_temp_on_turn_on(
         domain=DOMAIN,
         title="Demo Controller",
         data={CONF_CONTROLLER_NAME: "Demo Controller"},
-        options={**_CONTROLLER_OPTIONS, CONF_MIN_COLOR_TEMP: 1800, CONF_MAX_COLOR_TEMP: 1810},
+        options={
+            **_CONTROLLER_OPTIONS,
+            CONF_MIN_COLOR_TEMP: 1800,
+            CONF_MAX_COLOR_TEMP: 1810,
+            CONF_TURN_ON_TRANSITION: 0.5,
+        },
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_LIGHT,
@@ -254,14 +260,17 @@ async def test_interceptor_clamps_adaptive_color_temp_on_turn_on(
         await hass.config_entries.async_setup(al_entry.entry_id)
         await hass.async_block_till_done()
 
-        await hass.services.async_call(
-            "light",
-            SERVICE_TURN_ON,
-            {ATTR_ENTITY_ID: light_entity_id},
-            blocking=True,
-        )
-        await hass.async_block_till_done()
+        with caplog.at_level("DEBUG", logger="custom_components.adaptive_lighting_redux.interceptor"):
+            await hass.services.async_call(
+                "light",
+                SERVICE_TURN_ON,
+                {ATTR_ENTITY_ID: light_entity_id},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
 
+    assert f"rewriting turn-on for {light_entity_id} (single-target was_off=True patch=" in caplog.text
+    assert "transition=0.5 source=configured" in caplog.text
     state = hass.states.get(light_entity_id)
     assert state is not None
     assert state.state == STATE_ON
