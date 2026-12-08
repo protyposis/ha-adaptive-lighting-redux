@@ -9,7 +9,7 @@ Each controller and each attached light produces a small set of entities you can
 
 ### `switch.alx_<controller>` — master enable
 
-Disabling this switch pauses adaptation for **every** light attached to the controller. Adaptive Lighting Redux leaves turn-ons alone, including physical turn-ons and Home Assistant group calls. It does not add adaptive brightness, color, or transitions, or run its device workarounds. State is restored across HA restarts.
+Disabling this switch pauses adaptation for **every** light attached to the controller. Tick events still fire, but no `light.turn_on` calls are issued and the interceptor stops injecting adaptive values. State is restored across HA restarts.
 
 ### `switch.alx_<controller>_sleep_mode` — sleep mode toggle
 
@@ -36,7 +36,7 @@ See the [sleep mode guide](/ha-adaptive-lighting-redux/guides/sleep-mode/) for t
 
 ### `switch.alx_<light>` — per-light enable
 
-Disabling this switch pauses adaptation for that one light only, even when it is turned on alongside lights that still adapt. Both the controller switch and the per-light switch must be on for adaptation to run.
+Disabling this switch pauses adaptation for that one light only. The controller's switch overrides this — both must be on for adaptation to run.
 
 ### `sensor.alx_<light>` — adaptation status
 
