@@ -58,6 +58,7 @@ def make_controller(
     return SimpleNamespace(
         entry_id=entry_id,
         _lights=lights,
+        is_enabled=MagicMock(return_value=True),
         get_light=lambda entity_id: lights.get(entity_id),
         get_turn_on_transition=lambda entity_id: None,
         light_controller=LightAdapter(hass),
@@ -318,6 +319,33 @@ async def test_foreign_leaves_in_group_get_passthrough_with_original_user_contex
     assert foreign_call.kwargs["context"] is original_context
     assert foreign_call.kwargs["context"].user_id == "user-77"
     assert foreign_call.kwargs["context"].parent_id == "parent-44"
+
+
+@pytest.mark.asyncio
+async def test_area_turn_on_passes_through_if_disabled_during_patch_computation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = make_hass()
+    entity_id = "light.kitchen"
+    light = make_light()
+    controller = make_controller(hass, "entry-1", {entity_id: light}, {})
+    hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
+    hass.data[DOMAIN]["light_owners"] = {entity_id: "entry-1"}
+
+    async def compute_patch(_entity_id: str) -> dict[str, object]:
+        controller.is_enabled.return_value = False
+        return {"brightness": 200}
+
+    controller.async_compute_adaptive_patch.side_effect = compute_patch
+    data = {"area_id": "kitchen", "transition": 0.5}
+    call = make_service_call(hass, "turn_on", data)
+    monkeypatch.setattr(integration, "extract_target_entity_ids", lambda *_args: [entity_id])
+
+    assert await integration._async_intercept_light_service(hass, "turn_on", call, data) == INTERCEPT_SUPPRESS
+    hass.services.async_call.assert_awaited_once_with(
+        "light", "turn_on", {"entity_id": entity_id, "transition": 0.5}, blocking=False, context=call.context
+    )
+    light.record_applied.assert_not_called()
 
 
 @pytest.mark.asyncio

@@ -338,6 +338,10 @@ async def _async_intercept_light_service(
         if light is None:
             foreign_leaves.append(entity_id)
             continue
+        if not controller.is_enabled(entity_id):
+            _LOGGER.debug("interceptor: %s passing through unchanged (adaptation disabled)", entity_id)
+            foreign_leaves.append(entity_id)
+            continue
 
         light_state = hass.states.get(entity_id)
         light_is_on = light_state is not None and light_state.state == STATE_ON
@@ -366,6 +370,10 @@ async def _async_intercept_light_service(
             continue
 
         patch = await controller.async_compute_adaptive_patch(entity_id)
+        if not controller.is_enabled(entity_id):
+            _LOGGER.debug("interceptor: %s passing through unchanged (adaptation disabled during lookup)", entity_id)
+            foreign_leaves.append(entity_id)
+            continue
         merged_patch: dict[str, object] = dict(base_service_data)
         if patch is not None:
             merged_patch.update(patch)
@@ -375,12 +383,18 @@ async def _async_intercept_light_service(
             if user_transition is not None
             else (controller.get_turn_on_transition(entity_id) if not light_is_on else None)
         )
-        _LOGGER.debug(
-            "interceptor: injecting adaptive patch into turn-on for %s (multi-target was_off=%s patch=%s)",
-            entity_id,
-            not light_is_on,
-            patch,
-        )
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            transition_source = "none"
+            if effective_transition is not None:
+                transition_source = "call" if user_transition is not None else "configured"
+            _LOGGER.debug(
+                "interceptor: rewriting turn-on for %s (multi-target was_off=%s patch=%s transition=%s source=%s)",
+                entity_id,
+                not light_is_on,
+                patch,
+                effective_transition,
+                transition_source,
+            )
         light.cancel_inflight()
         task = hass.async_create_task(
             controller.light_controller.async_apply_turn_on_with_patch(
@@ -431,8 +445,12 @@ async def _async_prepare_adjustment_passthrough(
     checked: list[tuple[ManagedLight, State]] = []
     for entity_id in entity_ids:
         controller = _lookup_owner_controller(controllers, owners, entity_id)
+        if controller is None:
+            return False
+        if not controller.is_enabled(entity_id):
+            continue
         state = hass.states.get(entity_id)
-        if controller is None or state is None or state.state != STATE_ON:
+        if state is None or state.state != STATE_ON:
             return False
         light = controller.get_light(entity_id)
         # Home Assistant fires the service event before running the interceptor.
