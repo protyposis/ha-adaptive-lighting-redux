@@ -542,7 +542,9 @@ async def test_external_turn_on_no_attrs_marks_no_manual_flags(
         assert light.manual.color_manual is False
 
 
-async def test_external_turn_on_does_not_refresh_when_disabled(hass: HomeAssistant) -> None:
+async def test_external_turn_on_does_not_refresh_when_disabled(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
     light_entity_id, al_entry = await _setup_demo_ct_light_with_al(
         hass, unique_id="demo_ext_disabled", device_name="Demo Ext Disabled"
     )
@@ -551,11 +553,16 @@ async def test_external_turn_on_does_not_refresh_when_disabled(hass: HomeAssista
     await hass.services.async_call("switch", "turn_off", {ATTR_ENTITY_ID: switch_id}, blocking=True)
     await hass.async_block_till_done()
 
-    with patch.object(al_entry.runtime_data, "async_refresh", new_callable=AsyncMock) as refresh:
+    caplog.clear()
+    with (
+        caplog.at_level("DEBUG", logger="custom_components.adaptive_lighting_redux.controller"),
+        patch.object(al_entry.runtime_data, "async_refresh", new_callable=AsyncMock) as refresh,
+    ):
         _fire_external_state_change(hass, light_entity_id, new_attributes={"brightness": 200})
         await hass.async_block_till_done()
 
     refresh.assert_not_called()
+    assert f"external turn-on: {light_entity_id}" not in caplog.text
 
 
 async def test_external_turn_on_with_user_brightness_marks_brightness_manual_only(

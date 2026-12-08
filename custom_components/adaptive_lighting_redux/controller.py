@@ -1329,24 +1329,26 @@ class Controller:
             return
         enabled = self.is_adaptation_enabled(event.entity_id)
         decision = classify_external_turn_on(event.attributes, light.last_applied_attrs)
-        if decision.brightness_manual or decision.color_manual:
-            _LOGGER.debug(
-                "external turn-on: %s classified as manual (brightness=%s color=%s context=%s)",
-                event.entity_id,
-                decision.brightness_manual,
-                decision.color_manual,
-                event.context_id,
-            )
+        is_manual = decision.brightness_manual or decision.color_manual
+        if is_manual:
             changed = light.mark_manual(brightness=decision.brightness_manual, color=decision.color_manual)
             transition = ManualTransition.ACTIVATED if changed else ManualTransition.REFRESH
             self.dispatcher.dispatch(ManualStateChanged(entity_id=event.entity_id, transition=transition))
-        elif enabled:
-            _LOGGER.debug(
-                "external turn-on: %s classified as non-manual (context=%s)",
-                event.entity_id,
-                event.context_id,
-            )
         if enabled:
+            if is_manual:
+                _LOGGER.debug(
+                    "external turn-on: %s classified as manual (brightness=%s color=%s context=%s)",
+                    event.entity_id,
+                    decision.brightness_manual,
+                    decision.color_manual,
+                    event.context_id,
+                )
+            else:
+                _LOGGER.debug(
+                    "external turn-on: %s classified as non-manual — applying adaptive values (context=%s)",
+                    event.entity_id,
+                    event.context_id,
+                )
             self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
 
     @callback
