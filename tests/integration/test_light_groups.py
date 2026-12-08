@@ -273,6 +273,7 @@ async def test_group_turn_on_passes_disabled_light_through(
     _assert_turn_on_payload(disabled, {})
     _assert_turn_on_payload(enabled, {**expected, "transition": 0.5})
     assert "light.disabled passing through unchanged (adaptation disabled)" in caplog.text
+    assert "rewriting turn-on for light.enabled (multi-target was_off=True patch=" in caplog.text
     assert "transition=0.5 source=configured" in caplog.text
 
 

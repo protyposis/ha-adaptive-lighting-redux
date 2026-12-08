@@ -261,6 +261,14 @@ async def _async_intercept_light_service(
         effective_transition = (
             user_transition if user_transition is not None else controller.get_turn_on_transition(entity_id)
         )
+        _log_turn_on_rewrite(
+            entity_id,
+            "single-target",
+            was_off=True,
+            patch=patch,
+            transition=effective_transition,
+            user_transition=user_transition,
+        )
         plugin_type = controller.light_controller.get_workaround_type(entity_id)
         if plugin_type == WorkaroundType.NONE:
             mutable_data = _mutable_call_data(call, data)
@@ -268,22 +276,11 @@ async def _async_intercept_light_service(
             params.update(patch)
             if effective_transition is not None:
                 params["transition"] = effective_transition
-            _LOGGER.debug(
-                "interceptor: injecting adaptive patch into turn-on for %s (workaround=none patch=%s)",
-                entity_id,
-                patch,
-            )
             light.record_applied(params)
             track_intercepted_turn_on(hass, context_id, entity_id)
             light.mark_transition(dt_util.utcnow(), effective_transition or 0, TRANSITION_SAFETY_MARGIN_S)
             return INTERCEPT_PASS
 
-        _LOGGER.debug(
-            "interceptor: injecting adaptive patch into turn-on for %s (workaround=%s patch=%s)",
-            entity_id,
-            plugin_type,
-            patch,
-        )
         light.cancel_inflight()  # sync; supersede previous in-flight workaround
         task = hass.async_create_task(
             controller.light_controller.async_apply_turn_on_with_patch(
@@ -383,18 +380,14 @@ async def _async_intercept_light_service(
             if user_transition is not None
             else (controller.get_turn_on_transition(entity_id) if not light_is_on else None)
         )
-        if _LOGGER.isEnabledFor(logging.DEBUG):
-            transition_source = "none"
-            if effective_transition is not None:
-                transition_source = "call" if user_transition is not None else "configured"
-            _LOGGER.debug(
-                "interceptor: rewriting turn-on for %s (multi-target was_off=%s patch=%s transition=%s source=%s)",
-                entity_id,
-                not light_is_on,
-                patch,
-                effective_transition,
-                transition_source,
-            )
+        _log_turn_on_rewrite(
+            entity_id,
+            "multi-target",
+            was_off=not light_is_on,
+            patch=patch,
+            transition=effective_transition,
+            user_transition=user_transition,
+        )
         light.cancel_inflight()
         task = hass.async_create_task(
             controller.light_controller.async_apply_turn_on_with_patch(
@@ -425,6 +418,31 @@ async def _async_intercept_light_service(
         )
 
     return INTERCEPT_SUPPRESS
+
+
+def _log_turn_on_rewrite(
+    entity_id: str,
+    target_kind: str,
+    *,
+    was_off: bool,
+    patch: Mapping[str, object] | None,
+    transition: float | None,
+    user_transition: float | None,
+) -> None:
+    if not _LOGGER.isEnabledFor(logging.DEBUG):
+        return
+    transition_source = "none"
+    if transition is not None:
+        transition_source = "call" if user_transition is not None else "configured"
+    _LOGGER.debug(
+        "interceptor: rewriting turn-on for %s (%s was_off=%s patch=%s transition=%s source=%s)",
+        entity_id,
+        target_kind,
+        was_off,
+        patch,
+        transition,
+        transition_source,
+    )
 
 
 async def _async_prepare_adjustment_passthrough(
