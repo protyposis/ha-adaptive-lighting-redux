@@ -180,6 +180,7 @@ jobs:
           if [[ -n "$REMOVED" && "${{ inputs.dry_run }}" != "true" ]]; then
             git commit -m "docs(preview): sweep cleanup for${REMOVED}"
             git push origin gh-pages
+            gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type=publish-pages
           fi
 
       - name: Update sticky comments

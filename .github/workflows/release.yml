@@ -206,3 +206,8 @@ jobs:
           user_name: 'github-actions[bot]'
           user_email: 'github-actions[bot]@users.noreply.github.com'
           commit_message: 'docs: deploy ${{ needs.release.outputs.tag || github.sha }} to gh-pages'
+
+      - name: Publish GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type=publish-pages
