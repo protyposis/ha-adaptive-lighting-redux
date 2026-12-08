@@ -389,13 +389,13 @@ async def _async_intercept_light_service(
                 transition_source = "call" if user_transition is not None else "configured"
             _LOGGER.debug(
                 "interceptor: rewriting turn-on for %s "
-                "(multi-target was_off=%s patch=%s transition=%s source=%s workaround=%s)",
+                "(multi-target was_off=%s patch=%s transition=%s source=%s context=%s)",
                 entity_id,
                 not light_is_on,
                 patch,
                 effective_transition,
                 transition_source,
-                controller.light_controller.get_workaround_type(entity_id).value,
+                call.context.id,
             )
         light.cancel_inflight()
         task = hass.async_create_task(
