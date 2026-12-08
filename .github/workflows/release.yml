@@ -94,27 +94,28 @@ jobs:
           fi
 
       - name: Install uv
-        if: steps.plan.outputs.prepare == 'true' && !inputs.dry_run
+        if: steps.plan.outputs.prepare == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
-      - name: Make uv available in the release container
-        if: steps.plan.outputs.prepare == 'true' && !inputs.dry_run
-        run: |
-          mkdir -p .release-tools
-          cp "$(command -v uv)" .release-tools/
 
       - name: Prepare release files
         id: prepare
         if: steps.plan.outputs.prepare == 'true'
-        uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          no_operation_mode: ${{ inputs.dry_run == true }}
-          force: ${{ inputs.bump != 'auto' && inputs.bump || '' }}
-          commit: "false"
-          tag: "false"
-          push: "false"
-          vcs_release: "false"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          options=()
+          if [[ "$DRY_RUN" == true ]]; then
+            options+=(--noop)
+          fi
+          version_options=(--no-commit --no-tag --no-push --no-vcs-release)
+          if [[ -n "$BUMP" && "$BUMP" != auto ]]; then
+            version_options+=("--$BUMP")
+          fi
+          uv tool run --python 3.14 --from python-semantic-release==10.7.0 \
+            semantic-release -v "${options[@]}" version "${version_options[@]}"
 
       - name: Open release PR
         if: steps.prepare.outputs.released == 'true' && !inputs.dry_run
