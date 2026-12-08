@@ -25,7 +25,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.read_only_dict import ReadOnlyDict
 
 from .const import BRIGHTNESS_ATTRS, COLOR_ATTRS, DOMAIN, TRANSITION_SAFETY_MARGIN_S, WorkaroundType
-from .context import is_alx_context, make_alx_context
+from .context import is_alx_context, make_alx_context, track_intercepted_turn_on
 from .dispatcher import ManualStateChanged, ManualTransition
 from .group_expansion import expand_light_groups, extract_target_entity_ids, is_light_group
 from .hass_utils import INTERCEPT_PASS, INTERCEPT_SUPPRESS, InterceptResult, setup_service_call_interceptor
@@ -274,6 +274,7 @@ async def _async_intercept_light_service(
                 patch,
             )
             light.record_applied(params)
+            track_intercepted_turn_on(hass, context_id, entity_id)
             light.mark_transition(dt_util.utcnow(), effective_transition or 0, TRANSITION_SAFETY_MARGIN_S)
             return INTERCEPT_PASS
 

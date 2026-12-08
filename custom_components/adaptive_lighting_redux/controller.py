@@ -96,7 +96,7 @@ from .const import (
     WorkaroundType,
     coerce_adapt_mode,
 )
-from .context import is_alx_context
+from .context import consume_intercepted_turn_on, is_alx_context
 from .daylight_control import (
     BrightnessRampOverrides,
     DaylightLimitsConfig,
@@ -1511,7 +1511,12 @@ class Controller:
         self.dispatcher.dispatch(LightStateChanged(entity_id=entity_id))
 
         context_id = event.context.id if event.context else ""
-        if old_state_str == "off" and new_state_str == "on" and not is_alx_context(self.hass, context_id):
+        if (
+            old_state_str == "off"
+            and new_state_str == "on"
+            and not is_alx_context(self.hass, context_id)
+            and not consume_intercepted_turn_on(self.hass, context_id, entity_id)
+        ):
             self.dispatcher.dispatch(
                 ExternalTurnOnDetected(
                     entity_id=entity_id,

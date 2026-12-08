@@ -12,6 +12,7 @@ from homeassistant.const import (
     ATTR_SERVICE,
     ATTR_SERVICE_DATA,
     EVENT_CALL_SERVICE,
+    SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     STATE_OFF,
     STATE_ON,
@@ -480,6 +481,40 @@ def _fire_external_state_change(
 ) -> None:
     new_attrs = {"supported_color_modes": ["color_temp"], **new_attributes}
     hass.states.async_set(entity_id, STATE_ON, new_attrs, context=Context())
+
+
+@pytest.mark.parametrize("brightness", [None, 128])
+async def test_intercepted_turn_on_keeps_adapting_while_color_settles(
+    hass: HomeAssistant, brightness: int | None
+) -> None:
+    entity_id, al_entry = await _setup_demo_ct_light_with_al(
+        hass, unique_id="demo_settling_color", device_name="Demo Settling Color"
+    )
+    light = al_entry.runtime_data.get_light(entity_id)
+    assert light is not None
+    target = {ATTR_ENTITY_ID: entity_id}
+
+    await hass.services.async_call("light", SERVICE_TURN_ON, target, blocking=True)
+    await hass.services.async_call("light", SERVICE_TURN_ON, {**target, "color_temp_kelvin": 3000}, blocking=True)
+    assert light.manual.color_manual
+    await hass.services.async_call("light", SERVICE_TURN_OFF, target, blocking=True)
+    await hass.async_block_till_done()
+    assert not light.manual.color_manual
+
+    original_turn_on = DemoLight.async_turn_on
+
+    async def report_intermediate_color(bulb: DemoLight, **kwargs: object) -> None:
+        kelvin = kwargs["color_temp_kelvin"]
+        assert isinstance(kelvin, int)
+        await original_turn_on(bulb, **{**kwargs, "color_temp_kelvin": kelvin - 200})
+
+    turn_on_data = target if brightness is None else {**target, "brightness": brightness}
+    with patch.object(DemoLight, "async_turn_on", report_intermediate_color):
+        await hass.services.async_call("light", SERVICE_TURN_ON, turn_on_data, blocking=True)
+        await hass.async_block_till_done()
+
+    assert light.manual.brightness_manual is (brightness is not None)
+    assert not light.manual.color_manual
 
 
 async def test_external_turn_on_no_attrs_marks_no_manual_flags(
