@@ -114,7 +114,7 @@ jobs:
           if [[ -n "$BUMP" && "$BUMP" != auto ]]; then
             version_options+=("--$BUMP")
           fi
-          uv tool run --python 3.14 --from python-semantic-release==10.7.0 \
+          uv tool run --from python-semantic-release==10.7.0 \
             semantic-release -v "${options[@]}" version "${version_options[@]}"
 
       - name: Open release PR
