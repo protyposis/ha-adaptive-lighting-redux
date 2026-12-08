@@ -36,6 +36,7 @@ filterwarnings = [
 ]
 
 [tool.coverage.run]
+relative_files = true
 source = ["custom_components/adaptive_lighting_redux"]
 
 [tool.mypy]

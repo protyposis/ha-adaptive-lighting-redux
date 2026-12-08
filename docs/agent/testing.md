@@ -19,7 +19,7 @@ It runs, in order:
 5. Unit tests (`scripts/test-unit`)
 6. Integration tests (`scripts/test-integration`)
 
-On the latest stable Home Assistant version, CI measures the two suites separately and combines their coverage data. This measures which integration code either suite exercised, while preserving the separate test results and pytest environments. `config_flow.py` must be fully covered; every other integration module must exceed 95%. The GitHub Actions run summary shows coverage per module, and same-repository PRs get an updated comment with the total and a link to that report.
+On the latest stable Home Assistant version, CI measures the two suites separately. The **Line coverage** job in GitHub Actions combines their data and enforces the thresholds without rerunning the tests. `config_flow.py` must be fully covered; every other integration module must exceed 95%. The GitHub Actions run summary shows coverage per module, and same-repository PRs get an updated comment with the total and a link to that report.
 
 To reproduce from the repository root:
 
