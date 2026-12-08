@@ -426,7 +426,7 @@ async def test_async_compute_adaptive_patch_handles_none_solar_events() -> None:
     controller._solar_events = None
 
     with (
-        patch.object(controller, "_is_enabled", return_value=True),
+        patch.object(controller, "is_adaptation_enabled", return_value=True),
         patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
         patch(
             "custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position",
@@ -1311,7 +1311,7 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
     )
 
     with (
-        patch.object(controller, "_is_enabled", side_effect=lambda eid: eid == "light.enabled"),
+        patch.object(controller, "is_adaptation_enabled", side_effect=lambda eid: eid == "light.enabled"),
         patch.object(controller, "_async_apply_tick", AsyncMock()) as apply_tick,
     ):
         controller._on_controller_tick(tick)
@@ -1337,7 +1337,7 @@ async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
         light.mark_transition(tick.now, transition_s=10, safety_margin_s=0)
 
     with (
-        patch.object(controller, "_is_enabled", return_value=reason != "disabled"),
+        patch.object(controller, "is_adaptation_enabled", return_value=reason != "disabled"),
         patch.object(
             controller, "_async_get_shared_adaptive_values", new_callable=AsyncMock, return_value=None
         ) as compute,

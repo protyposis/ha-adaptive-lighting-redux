@@ -206,15 +206,20 @@ async def _async_intercept_light_service(
     ensure_global_state(hass)
     store = hass.data[DOMAIN]
     owners: dict[str, str] = store["light_owners"]
-    managed_leaves = [entity_id for entity_id in targets if entity_id in owners]
+    controllers = store.get("controllers", {})
+    managed_leaves: dict[str, Controller] = {}
+    passthrough_leaves: list[str] = []
+    for entity_id in targets:
+        controller = _lookup_owner_controller(controllers, owners, entity_id)
+        if controller is not None and controller.is_adaptation_enabled(entity_id):
+            managed_leaves[entity_id] = controller
+        else:
+            passthrough_leaves.append(entity_id)
 
-    # extract_target_entity_ids already expands groups, so an empty
-    # managed_leaves means no reachable light from this call -
-    # skip is_light_group / target-selector probes (both walk registries).
+    # Let HA handle the original call when none of its targets need interception.
     if not managed_leaves:
         return INTERCEPT_PASS
 
-    foreign_leaves = [entity_id for entity_id in targets if entity_id not in owners]
     was_group_call = any(
         is_light_group(hass, entity_id) for entity_id in _entity_ids_from_value(call.data.get(ATTR_ENTITY_ID))
     )
@@ -224,12 +229,7 @@ async def _async_intercept_light_service(
         if service == "toggle":
             return INTERCEPT_PASS
 
-        controllers = store.get("controllers", {})
-        entity_id = managed_leaves[0]
-        controller = _lookup_owner_controller(controllers, owners, entity_id)
-        if controller is None:
-            return INTERCEPT_PASS
-
+        entity_id, controller = next(iter(managed_leaves.items()))
         light = controller.get_light(entity_id)
         if light is None:
             return INTERCEPT_PASS
@@ -254,7 +254,7 @@ async def _async_intercept_light_service(
             await light.async_fetch_capabilities(hass)
 
         patch = await controller.async_compute_adaptive_patch(entity_id)
-        if patch is None:
+        if patch is None or not controller.is_adaptation_enabled(entity_id):
             return INTERCEPT_PASS
 
         user_transition = _user_transition_or_none(data)
@@ -305,7 +305,6 @@ async def _async_intercept_light_service(
         light.mark_transition(dt_util.utcnow(), effective_transition or 0, TRANSITION_SAFETY_MARGIN_S)
         return INTERCEPT_SUPPRESS
 
-    controllers = store.get("controllers", {})
     base_service_data = _service_data_without_targets(data)
     has_brightness, has_color = _manual_attr_flags(data)
     user_transition = _user_transition_or_none(data)
@@ -315,28 +314,17 @@ async def _async_intercept_light_service(
         and not has_target_selector
         and (has_brightness or has_color)
         and _ADJUSTMENT_KEYS.issuperset(base_service_data)
-        and await _async_prepare_adjustment_passthrough(
-            hass, controllers, owners, managed_leaves, base_service_data, user_transition
-        )
+        and await _async_prepare_adjustment_passthrough(hass, managed_leaves, base_service_data, user_transition)
     ):
         if was_group_call:
             # Keep the same deduplicated leaf targets as the split path.
             call.data = ReadOnlyDict({**data, ATTR_ENTITY_ID: targets})
         return INTERCEPT_PASS
 
-    for entity_id in managed_leaves:
-        owner_entry_id = owners.get(entity_id)
-        if owner_entry_id is None or not isinstance(controllers, dict):
-            foreign_leaves.append(entity_id)
-            continue
-        controller = controllers.get(owner_entry_id)
-        if controller is None:
-            foreign_leaves.append(entity_id)
-            continue
-
+    for entity_id, controller in managed_leaves.items():
         light = controller.get_light(entity_id)
-        if light is None:
-            foreign_leaves.append(entity_id)
+        if light is None or not controller.is_adaptation_enabled(entity_id):
+            passthrough_leaves.append(entity_id)
             continue
 
         light_state = hass.states.get(entity_id)
@@ -366,6 +354,9 @@ async def _async_intercept_light_service(
             continue
 
         patch = await controller.async_compute_adaptive_patch(entity_id)
+        if not controller.is_adaptation_enabled(entity_id):
+            passthrough_leaves.append(entity_id)
+            continue
         merged_patch: dict[str, object] = dict(base_service_data)
         if patch is not None:
             merged_patch.update(patch)
@@ -399,7 +390,7 @@ async def _async_intercept_light_service(
         light.record_applied(merged_patch)
         light.mark_transition(dt_util.utcnow(), effective_transition or 0, TRANSITION_SAFETY_MARGIN_S)
 
-    for entity_id in foreign_leaves:
+    for entity_id in passthrough_leaves:
         child_data = dict(base_service_data)
         child_data["entity_id"] = entity_id
         await hass.services.async_call(
@@ -415,9 +406,7 @@ async def _async_intercept_light_service(
 
 async def _async_prepare_adjustment_passthrough(
     hass: HomeAssistant,
-    controllers: object,
-    owners: dict[str, str],
-    entity_ids: list[str],
+    managed_leaves: Mapping[str, Controller],
     adjustment: Mapping[str, object],
     transition: float | None,
 ) -> bool:
@@ -429,10 +418,9 @@ async def _async_prepare_adjustment_passthrough(
         adjusted_attrs |= COLOR_ATTRS
 
     checked: list[tuple[ManagedLight, State]] = []
-    for entity_id in entity_ids:
-        controller = _lookup_owner_controller(controllers, owners, entity_id)
+    for entity_id, controller in managed_leaves.items():
         state = hass.states.get(entity_id)
-        if controller is None or state is None or state.state != STATE_ON:
+        if state is None or state.state != STATE_ON:
             return False
         light = controller.get_light(entity_id)
         # Home Assistant fires the service event before running the interceptor.

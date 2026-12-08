@@ -542,6 +542,22 @@ async def test_external_turn_on_no_attrs_marks_no_manual_flags(
         assert light.manual.color_manual is False
 
 
+async def test_external_turn_on_does_not_refresh_when_disabled(hass: HomeAssistant) -> None:
+    light_entity_id, al_entry = await _setup_demo_ct_light_with_al(
+        hass, unique_id="demo_ext_disabled", device_name="Demo Ext Disabled"
+    )
+    switch_id = er.async_get(hass).async_get_entity_id("switch", DOMAIN, f"{al_entry.entry_id}_controller")
+    assert switch_id is not None
+    await hass.services.async_call("switch", "turn_off", {ATTR_ENTITY_ID: switch_id}, blocking=True)
+    await hass.async_block_till_done()
+
+    with patch.object(al_entry.runtime_data, "async_refresh", new_callable=AsyncMock) as refresh:
+        _fire_external_state_change(hass, light_entity_id, new_attributes={"brightness": 200})
+        await hass.async_block_till_done()
+
+    refresh.assert_not_called()
+
+
 async def test_external_turn_on_with_user_brightness_marks_brightness_manual_only(
     hass: HomeAssistant,
 ) -> None:

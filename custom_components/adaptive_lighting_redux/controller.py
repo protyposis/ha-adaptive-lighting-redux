@@ -466,7 +466,7 @@ class Controller:
             light = self._lights.get(entity_id)
             if light is None or not light.is_on:
                 continue
-            if not self._is_enabled(entity_id):
+            if not self.is_adaptation_enabled(entity_id):
                 continue
             if self.hass.states.get(entity_id) is None:
                 continue
@@ -850,7 +850,8 @@ class Controller:
             unsub()
         self._schedule_timer_unsubs.clear()
 
-    def _is_enabled(self, entity_id: str) -> bool:
+    def is_adaptation_enabled(self, entity_id: str) -> bool:
+        """Return whether both adaptation switches are on for this light."""
         subentry_id = self._subentry_ids.get(entity_id, "")
         return is_adaptation_enabled(self.hass, self.entry_id, subentry_id)
 
@@ -1238,7 +1239,7 @@ class Controller:
     def _on_controller_enabled_changed(self, _event: ControllerEnabledChanged) -> None:
         """Schedule immediate refresh for currently-on lights when enable toggles.
 
-        The enable/disable filtering happens inside async_refresh via _is_enabled,
+        The enable/disable filtering happens inside async_refresh,
         so a disable toggle becomes a no-op (all lights filtered out) while an
         enable toggle adapts immediately with a zero transition override.
         """
@@ -1326,6 +1327,7 @@ class Controller:
         light = self._lights.get(event.entity_id)
         if light is None:
             return
+        enabled = self.is_adaptation_enabled(event.entity_id)
         decision = classify_external_turn_on(event.attributes, light.last_applied_attrs)
         if decision.brightness_manual or decision.color_manual:
             _LOGGER.debug(
@@ -1338,13 +1340,14 @@ class Controller:
             changed = light.mark_manual(brightness=decision.brightness_manual, color=decision.color_manual)
             transition = ManualTransition.ACTIVATED if changed else ManualTransition.REFRESH
             self.dispatcher.dispatch(ManualStateChanged(entity_id=event.entity_id, transition=transition))
-        else:
+        elif enabled:
             _LOGGER.debug(
-                "external turn-on: %s classified as non-manual — applying adaptive values (context=%s)",
+                "external turn-on: %s classified as non-manual (context=%s)",
                 event.entity_id,
                 event.context_id,
             )
-        self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
+        if enabled:
+            self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
 
     @callback
     def _on_manual_state_changed_for_cancel(self, event: ManualStateChanged) -> None:
@@ -1358,14 +1361,14 @@ class Controller:
     def _on_controller_tick(self, event: ControllerTick) -> None:
         runtime = self._snapshot_runtime_options()
         for entity_id, light in self._lights.items():
-            if not light.is_on or not self._is_enabled(entity_id):
+            if not light.is_on or not self.is_adaptation_enabled(entity_id):
                 continue
             self.hass.async_create_task(self._async_apply_tick(entity_id, light, event, runtime))
 
     async def _async_apply_tick(
         self, entity_id: str, light: ManagedLight, tick: ControllerTick, runtime: RuntimeOptions
     ) -> None:
-        if not self._is_enabled(entity_id):
+        if not self.is_adaptation_enabled(entity_id):
             return
         if light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
@@ -1383,7 +1386,7 @@ class Controller:
         if light is None:
             return None
 
-        if not self._is_enabled(entity_id):
+        if not self.is_adaptation_enabled(entity_id):
             return None
 
         if light.capabilities is None:
