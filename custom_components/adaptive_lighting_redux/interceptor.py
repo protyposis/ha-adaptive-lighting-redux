@@ -211,7 +211,7 @@ async def _async_intercept_light_service(
     passthrough_leaves: list[str] = []
     for entity_id in targets:
         controller = _lookup_owner_controller(controllers, owners, entity_id)
-        if controller is not None and controller.is_adaptation_enabled(entity_id):
+        if controller is not None and controller.is_enabled(entity_id):
             managed_leaves[entity_id] = controller
         else:
             passthrough_leaves.append(entity_id)
@@ -254,7 +254,7 @@ async def _async_intercept_light_service(
             await light.async_fetch_capabilities(hass)
 
         patch = await controller.async_compute_adaptive_patch(entity_id)
-        if patch is None or not controller.is_adaptation_enabled(entity_id):
+        if patch is None or not controller.is_enabled(entity_id):
             return INTERCEPT_PASS
 
         user_transition = _user_transition_or_none(data)
@@ -323,7 +323,7 @@ async def _async_intercept_light_service(
 
     for entity_id, controller in managed_leaves.items():
         light = controller.get_light(entity_id)
-        if light is None or not controller.is_adaptation_enabled(entity_id):
+        if light is None or not controller.is_enabled(entity_id):
             passthrough_leaves.append(entity_id)
             continue
 
@@ -354,7 +354,7 @@ async def _async_intercept_light_service(
             continue
 
         patch = await controller.async_compute_adaptive_patch(entity_id)
-        if not controller.is_adaptation_enabled(entity_id):
+        if not controller.is_enabled(entity_id):
             passthrough_leaves.append(entity_id)
             continue
         merged_patch: dict[str, object] = dict(base_service_data)

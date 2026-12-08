@@ -466,7 +466,7 @@ class Controller:
             light = self._lights.get(entity_id)
             if light is None or not light.is_on:
                 continue
-            if not self.is_adaptation_enabled(entity_id):
+            if not self.is_enabled(entity_id):
                 continue
             if self.hass.states.get(entity_id) is None:
                 continue
@@ -850,7 +850,7 @@ class Controller:
             unsub()
         self._schedule_timer_unsubs.clear()
 
-    def is_adaptation_enabled(self, entity_id: str) -> bool:
+    def is_enabled(self, entity_id: str) -> bool:
         """Return whether both adaptation switches are on for this light."""
         subentry_id = self._subentry_ids.get(entity_id, "")
         return is_adaptation_enabled(self.hass, self.entry_id, subentry_id)
@@ -1327,7 +1327,7 @@ class Controller:
         light = self._lights.get(event.entity_id)
         if light is None:
             return
-        enabled = self.is_adaptation_enabled(event.entity_id)
+        enabled = self.is_enabled(event.entity_id)
         decision = classify_external_turn_on(event.attributes, light.last_applied_attrs)
         is_manual = decision.brightness_manual or decision.color_manual
         if is_manual:
@@ -1363,14 +1363,14 @@ class Controller:
     def _on_controller_tick(self, event: ControllerTick) -> None:
         runtime = self._snapshot_runtime_options()
         for entity_id, light in self._lights.items():
-            if not light.is_on or not self.is_adaptation_enabled(entity_id):
+            if not light.is_on or not self.is_enabled(entity_id):
                 continue
             self.hass.async_create_task(self._async_apply_tick(entity_id, light, event, runtime))
 
     async def _async_apply_tick(
         self, entity_id: str, light: ManagedLight, tick: ControllerTick, runtime: RuntimeOptions
     ) -> None:
-        if not self.is_adaptation_enabled(entity_id):
+        if not self.is_enabled(entity_id):
             return
         if light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
@@ -1388,7 +1388,7 @@ class Controller:
         if light is None:
             return None
 
-        if not self.is_adaptation_enabled(entity_id):
+        if not self.is_enabled(entity_id):
             return None
 
         if light.capabilities is None:

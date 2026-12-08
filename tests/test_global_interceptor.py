@@ -58,7 +58,7 @@ def make_controller(
     return SimpleNamespace(
         entry_id=entry_id,
         _lights=lights,
-        is_adaptation_enabled=MagicMock(return_value=True),
+        is_enabled=MagicMock(return_value=True),
         get_light=lambda entity_id: lights.get(entity_id),
         get_turn_on_transition=lambda entity_id: None,
         light_controller=LightAdapter(hass),
