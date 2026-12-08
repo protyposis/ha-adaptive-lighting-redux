@@ -153,18 +153,13 @@ jobs:
           keep_files: false
           commit_message: 'docs(preview): pr-${{ needs.build.outputs.pr_number }} @ ${{ needs.build.outputs.head_sha }}'
 
-      - name: Publish GitHub Pages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type=publish-pages
-
       - name: Post preview comment
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           number: ${{ needs.build.outputs.pr_number }}
           header: docs-preview
           message: |
-            📖 **Docs preview queued for deployment** for commit `${{ needs.build.outputs.head_sha }}`.
+            📖 **Docs preview deployed** for commit `${{ needs.build.outputs.head_sha }}`.
 
             Preview URL: https://protyposis.github.io${{ needs.build.outputs.preview_path }}
 
