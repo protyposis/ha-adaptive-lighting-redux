@@ -181,3 +181,7 @@ Rules:
 These types also apply to squash-merge PR titles. Semantic Release lists
 `feat` and `fix` first in the changelog and puts the remaining changes under
 **Other Changes**.
+
+Automatic version bumps come from `feat` (minor) and `fix` (patch).
+Reserve `!` and `BREAKING CHANGE:` for breaking `feat` or `fix` changes
+(major).
