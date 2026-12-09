@@ -4,7 +4,7 @@
 
 ## v2.0.1 (2026-12-09)
 
-This release improves compatibility with lights that report intermediate color temperatures during turn-on transitions.
+Improves compatibility with lights that report intermediate brightness or color temperature values during turn-on transitions.
 
 ### Bug Fixes
 
