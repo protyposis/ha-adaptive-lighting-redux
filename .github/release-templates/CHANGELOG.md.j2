@@ -1,0 +1,42 @@
+{%- set before, marker, after = (ctx.prev_changelog_file | read_file).partition(ctx.changelog_insertion_flag) -%}
+{{- before ~ marker -}}
+{%- if marker and ctx.history.released -%}
+  {%- set release = ctx.history.released.values() | first -%}
+  {%- set tag = release.version.as_semver_tag() -%}
+  {%- set title = '\n## ' ~ tag -%}
+  {%- if title ~ ' ' not in after and title ~ '\n' not in after -%}
+    {{- '\n' ~ title ~ ' (' ~ release.tagged_date.strftime('%Y-%m-%d') ~ ')\n' -}}
+    {%- set other = [] -%}
+    {%- for category, commits in release.elements | dictsort
+      if category not in ['features', 'bug fixes', 'performance improvements'] -%}
+      {%- set _ = other.extend(commits) -%}
+    {%- endfor -%}
+    {%- set sections = [
+      ('Features', release.elements.get('features', [])),
+      ('Bug Fixes', release.elements.get('bug fixes', [])),
+      ('Performance Improvements', release.elements.get('performance improvements', [])),
+      ('Other Changes', other),
+    ] -%}
+    {%- for heading, commits in sections if commits -%}
+      {{- '\n### ' ~ heading ~ '\n\n' -}}
+      {%- for commit in commits -%}
+        {%- set summary = commit.commit.summary if commit.error is defined else commit.descriptions[0] -%}
+        {%- set scope = '**' ~ commit.scope ~ '**: ' if commit.scope else '' -%}
+        {%- set links = ['[`' ~ commit.short_hash ~ '`](' ~ (commit.hexsha | commit_hash_url) ~ ')'] -%}
+        {%- if commit.linked_merge_request -%}
+          {%- set pr = commit.linked_merge_request -%}
+          {%- set summary = summary.removesuffix(' (' ~ pr ~ ')') -%}
+          {%- set _ = links.insert(0, '[' ~ pr ~ '](' ~ (pr | pull_request_url) ~ ')') -%}
+        {%- endif -%}
+        {{- '- ' ~ scope ~ summary[0] | upper ~ summary[1:] ~ ' (' ~ links | join(', ') ~ ')\n' -}}
+        {%- for description in commit.breaking_descriptions -%}
+          {{- '\n  **Breaking change:** ' ~ description | indent(2) ~ '\n' -}}
+        {%- endfor -%}
+        {%- for notice in commit.release_notices -%}
+          {{- '\n  ' ~ notice | indent(2) ~ '\n' -}}
+        {%- endfor -%}
+      {%- endfor -%}
+    {%- endfor -%}
+  {%- endif -%}
+{%- endif -%}
+{{- after -}}
