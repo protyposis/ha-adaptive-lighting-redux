@@ -18,6 +18,7 @@ from homeassistant.const import (
     STATE_ON,
 )
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -49,6 +50,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SLEEP_COLOR_TEMP,
     DEFAULT_TRANSITION,
     DOMAIN,
+    SERVICE_PREVIEW,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     WorkaroundType,
@@ -176,6 +178,26 @@ def _group_config(name: str, unique_id: str, members: list[str]) -> dict[str, ob
         CONF_UNIQUE_ID: unique_id,
         CONF_ENTITIES: members,
     }
+
+
+async def test_preview_blocks_other_controllers_until_last_target_is_removed(hass: HomeAssistant) -> None:
+    first = RecordingLight("light.preview_first")
+    second = RecordingLight("light.preview_second")
+    await _setup_lights_and_groups(hass, [first, second], [])
+    entries = [
+        _controller_entry(hass, title=light.entity_id, options=_BASE_CONTROLLER_OPTIONS, entity_ids=[light.entity_id])
+        for light in (first, second)
+    ]
+    await _setup_entries(hass, entries)
+
+    await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {"controller_id": entries[0].entry_id}, blocking=True)
+    with pytest.raises(ServiceValidationError) as error:
+        await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {"controller_id": entries[1].entry_id}, blocking=True)
+    assert error.value.translation_key == "preview_already_running"
+
+    hass.config_entries.async_remove_subentry(entries[0], next(iter(entries[0].subentries)))
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {"controller_id": entries[1].entry_id}, blocking=True)
 
 
 async def test_cross_controller_group_turn_on_fires_per_child_with_per_controller_params(

@@ -145,4 +145,4 @@ data:
 
 Only lights that are on are adapted. Turn selected lights on or off as usual: when turned on, they pick up the current preview look. Adaptation switches, per-light limits, and manual-control settings still apply. The preview can show scheduled sleep lighting without changing the sleep-mode switch or triggering the schedule.
 
-A new preview replaces any existing preview for the overlapping lights. Turning off a controller cancels its previews. Lights that are on return to real-time adaptation when the preview ends. Previews do not persist across Home Assistant restarts.
+Only one preview can run at a time, even across different controllers. Select all the lights or controllers you want to preview in one call. Turning off a controller ends the preview for its attached lights. Lights that are on return to real-time adaptation when the preview ends. Previews do not persist across Home Assistant restarts.

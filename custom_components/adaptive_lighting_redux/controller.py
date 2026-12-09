@@ -235,7 +235,8 @@ class Controller:
         self._schedule_override: ScheduleOverride = ScheduleOverride(wake_time=None, sleep_time=None)
         self._schedule_lock = asyncio.Lock()
         self._schedule_timer_unsubs: list[_Unsub] = []
-        self._previews: dict[str, Preview] = {}
+        self._preview: Preview | None = None
+        self._preview_targets: set[str] = set()
         self._preview_timer: asyncio.TimerHandle | None = None
         self._override_store: Store[dict[str, str | bool | None]] = Store(
             hass,
@@ -470,13 +471,15 @@ class Controller:
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
         transition = transition_override if transition_override is not None else runtime.transition
-        values_by_preview: dict[Preview | None, tuple[AdaptiveValues | None, bool | None]] = {}
-        if not self._previews:
-            values_by_preview[None] = await self._async_get_shared_adaptive_values(now, runtime), None
-        frame_time = self.hass.loop.time() if self._previews else 0.0
+        targets = entity_ids or self.managed_entity_ids
+        preview = self._preview
+        frame = preview.frame(self.hass.loop.time()) if preview is not None else None
+        shared_values = None
+        if preview is None or not self._preview_targets.issuperset(targets):
+            shared_values = await self._async_get_shared_adaptive_values(now, runtime)
+        preview_values: tuple[AdaptiveValues | None, bool | None] | None = None
         preview_tasks: list[asyncio.Task[None]] = []
 
-        targets = entity_ids or self.managed_entity_ids
         for entity_id in targets:
             light = self._lights.get(entity_id)
             if light is None or not light.is_on:
@@ -485,16 +488,16 @@ class Controller:
                 continue
             if self.hass.states.get(entity_id) is None:
                 continue
-            preview = self._active_preview(entity_id)
-            preview_frame = preview.frame(frame_time) if preview is not None else None
-            if preview not in values_by_preview:
-                if preview_frame is None:
-                    values_by_preview[preview] = await self._async_get_shared_adaptive_values(now, runtime), None
-                else:
-                    values_by_preview[preview] = await self._async_compute_preview_values(
-                        preview_frame[0], now, runtime
-                    )
-            values, sleep_mode = values_by_preview[preview]
+            active_preview = self._active_preview(entity_id)
+            values, sleep_mode = shared_values, None
+            preview_frame_ends_at = None
+            if active_preview is not None:
+                if active_preview is not preview or frame is None:
+                    continue
+                if preview_values is None:
+                    preview_values = await self._async_compute_preview_values(frame[0], now, runtime)
+                values, sleep_mode = preview_values
+                preview_frame_ends_at = frame[1]
             if values is None:
                 continue
             apply = self._async_apply_light(
@@ -502,13 +505,13 @@ class Controller:
                 light,
                 shared=values,
                 runtime=runtime,
-                transition=transition if preview is None else min(transition, 1),
+                transition=transition if active_preview is None else min(transition, 1),
                 now=now,
-                preview=preview,
-                preview_frame_ends_at=preview_frame[1] if preview_frame is not None else None,
+                preview=active_preview,
+                preview_frame_ends_at=preview_frame_ends_at,
                 sleep_mode=sleep_mode,
             )
-            if preview is None:
+            if active_preview is None:
                 await apply
             else:
                 preview_tasks.append(self.hass.async_create_task(apply))
@@ -519,46 +522,51 @@ class Controller:
     def start_preview(self, entity_ids: list[str], preview: Preview) -> None:
         if self.entry.state is not ConfigEntryState.LOADED or not is_controller_enabled(self.hass, self.entry_id):
             return
-        for entity_id in entity_ids:
-            self._previews[entity_id] = preview
+        self._preview = preview
+        self._preview_targets = set(entity_ids)
         self._arm_preview_timer()
         self.hass.async_create_task(self.async_refresh(entity_ids, transition_override=0))
 
+    @property
+    def has_preview(self) -> bool:
+        return self._preview is not None
+
     def _active_preview(self, entity_id: str) -> Preview | None:
-        preview = self._previews.get(entity_id)
-        return preview if preview is not None and self.hass.loop.time() < preview.expires_at else None
+        preview = self._preview
+        if preview is not None and entity_id in self._preview_targets and self.hass.loop.time() < preview.expires_at:
+            return preview
+        return None
 
     def _arm_preview_timer(self) -> None:
+        assert self._preview is not None
+        _, deadline = self._preview.frame(self.hass.loop.time())
+        self._preview_timer = self.hass.loop.call_at(deadline, self._update_preview)
+
+    @callback
+    def _update_preview(self) -> None:
+        self._preview_timer = None
+        preview = self._preview
+        assert preview is not None
+        entity_ids = list(self._preview_targets)
+        if self.hass.loop.time() >= preview.expires_at:
+            self._clear_preview()
+            self.hass.async_create_task(self.async_refresh(entity_ids, transition_override=0))
+            return
+        self._arm_preview_timer()
+        if preview.end_time is not None:
+            self.hass.async_create_task(self.async_refresh(entity_ids, transition_override=1))
+
+    def _clear_preview(self) -> None:
         if self._preview_timer is not None:
             self._preview_timer.cancel()
             self._preview_timer = None
-        if self._previews:
-            now = self.hass.loop.time()
-            deadline = min(preview.frame(now)[1] for preview in set(self._previews.values()))
-            self._preview_timer = self.hass.loop.call_at(deadline, self._update_previews)
-
-    @callback
-    def _update_previews(self) -> None:
-        self._preview_timer = None
-        now = self.hass.loop.time()
-        expired: list[str] = []
-        playing: list[str] = []
-        for entity_id, preview in self._previews.items():
-            if now >= preview.expires_at:
-                expired.append(entity_id)
-            elif preview.end_time is not None:
-                playing.append(entity_id)
-        for entity_id in expired:
-            del self._previews[entity_id]
+        self._preview = None
+        for entity_id in self._preview_targets:
             light = self._lights[entity_id]
             if light.is_on:
                 light.cancel_inflight()
                 light.invalidate_applied(brightness=True, color=True)
-        self._arm_preview_timer()
-        if expired:
-            self.hass.async_create_task(self.async_refresh(expired, transition_override=0))
-        if playing:
-            self.hass.async_create_task(self.async_refresh(playing, transition_override=1))
+        self._preview_targets.clear()
 
     async def _async_compute_preview_values(
         self, simulated_time: time, now: datetime, runtime: RuntimeOptions
@@ -690,8 +698,10 @@ class Controller:
     async def async_remove_light(self, entity_id: str) -> None:
         """Remove a managed light at runtime."""
         light = self._lights.pop(entity_id, None)
-        if self._previews.pop(entity_id, None) is not None:
-            self._arm_preview_timer()
+        if entity_id in self._preview_targets:
+            self._preview_targets.remove(entity_id)
+            if not self._preview_targets:
+                self._clear_preview()
         if light is not None:
             light.cancel_inflight()
             light.detach()
@@ -967,8 +977,7 @@ class Controller:
     def _cancel_timers(self) -> None:
         """Cancel controller timers."""
         self._stop_timer()
-        self._previews.clear()
-        self._arm_preview_timer()
+        self._clear_preview()
         if self._midnight_unsub is not None:
             self._midnight_unsub()
             self._midnight_unsub = None
@@ -1370,14 +1379,8 @@ class Controller:
         so a disable toggle becomes a no-op (all lights filtered out) while an
         enable toggle adapts immediately with a zero transition override.
         """
-        if not is_controller_enabled(self.hass, self.entry_id) and self._previews:
-            for entity_id in self._previews:
-                preview_light = self._lights[entity_id]
-                if preview_light.is_on:
-                    preview_light.cancel_inflight()
-                    preview_light.invalidate_applied(brightness=True, color=True)
-            self._previews.clear()
-            self._arm_preview_timer()
+        if not is_controller_enabled(self.hass, self.entry_id):
+            self._clear_preview()
         on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
         if on_entity_ids:
             self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))

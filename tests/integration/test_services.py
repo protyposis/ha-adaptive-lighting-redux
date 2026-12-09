@@ -332,7 +332,7 @@ async def test_preview_held_time_applies_on_turn_on_and_restores_real_time(hass:
             assert hass.states.get(other) is noon
 
 
-async def test_preview_playback_advances_and_can_be_replaced_for_one_light(hass: HomeAssistant) -> None:
+async def test_preview_playback_advances_and_blocks_another_preview_until_it_ends(hass: HomeAssistant) -> None:
     with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
         await hass.config.async_set_time_zone("UTC")
         entry, (first, second) = await _setup_integration(
@@ -365,22 +365,27 @@ async def test_preview_playback_advances_and_can_be_replaced_for_one_light(hass:
             await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: second}, blocking=True)
             assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
 
-            await hass.services.async_call(
-                DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: first, "duration": 2}, blocking=True
-            )
-            await hass.async_block_till_done()
-            assert _light_state(hass, first).attributes["brightness"] == night_brightness
+            with pytest.raises(ServiceValidationError) as error:
+                await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: first}, blocking=True)
+            assert error.value.translation_key == "preview_already_running"
+            assert _light_state(hass, first).attributes["brightness"] == daytime_brightness
             assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
 
             offset = 6.7
             await asyncio.sleep(0)
             await hass.async_block_till_done()
-            assert _light_state(hass, first).attributes["brightness"] == daytime_brightness
+            assert _light_state(hass, first).attributes["brightness"] == night_brightness
             assert _light_state(hass, second).attributes["brightness"] == night_brightness
 
             offset = 8.5
             await asyncio.sleep(0)
             await hass.async_block_till_done()
+            assert _light_state(hass, first).attributes["brightness"] == daytime_brightness
+            assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
+
+            await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: first}, blocking=True)
+            await hass.async_block_till_done()
+            assert _light_state(hass, first).attributes["brightness"] == night_brightness
             assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
 
 

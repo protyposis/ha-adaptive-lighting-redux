@@ -86,6 +86,10 @@ async def async_register_services(hass: HomeAssistant) -> None:
         duration: float = call.data.get("duration", 30 if end_time is None else 120)
         if not 1 <= duration <= _MAX_PREVIEW_DURATION:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_duration_invalid")
+        # A light cannot follow two preview clocks. Allow one preview across all
+        # controllers rather than track concurrent sessions and detect overlapping targets.
+        if any(controller.has_preview for controller in _get_controllers(store).values()):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_already_running")
         preview = Preview(
             start_time.replace(tzinfo=None),
             end_time.replace(tzinfo=None) if end_time is not None else None,

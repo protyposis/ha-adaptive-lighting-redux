@@ -89,6 +89,7 @@ preview:
   description: >-
     Hold the lighting at a chosen time or play through a time range.
     Normal adaptation resumes automatically after at most five minutes.
+    Only one preview can run at a time.
   fields:
     entity_id:
       name: Lights
