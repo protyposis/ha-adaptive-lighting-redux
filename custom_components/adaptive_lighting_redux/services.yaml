@@ -111,11 +111,16 @@ preview:
       default: "00:00:00"
       selector:
         time:
+    date:
+      name: Date
+      description: Date to preview or start playback, in Home Assistant's time zone. Defaults to today.
+      selector:
+        date:
     end_time:
       name: End time
       description: >-
-        Omit to hold the start time. An end time at or before the start time wraps
-        past midnight; set both to midnight to play a full day.
+        Omit to hold the start time. An end time at or before the start time falls
+        on the next day; set both to midnight to play a full day.
       selector:
         time:
     duration:

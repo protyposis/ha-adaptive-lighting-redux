@@ -7,6 +7,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
+from datetime import tzinfo as TzInfo
 from typing import TYPE_CHECKING, Literal, Never
 from zoneinfo import ZoneInfo
 
@@ -196,6 +197,23 @@ class ScheduleOverride:
     auto_sleep_mode: bool = False
 
 
+@dataclass(frozen=True)
+class SolarGeometry:
+    events: SolarEvents | None = None
+    real_window: DaylightWindow | None = None
+    user_window: DaylightWindow | None = None
+    retry_horizon_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class AdaptationFrame:
+    """Time to evaluate the lighting curve, independent of device timing."""
+
+    at: datetime
+    preview: Preview | None = None
+    ends_at: float | None = None
+
+
 class Controller:
     """Wire HA runtime to the pure-Python adaptive lighting modules."""
 
@@ -237,6 +255,7 @@ class Controller:
         self._schedule_timer_unsubs: list[_Unsub] = []
         self._preview: Preview | None = None
         self._preview_targets: set[str] = set()
+        self._preview_solar: dict[date, SolarGeometry] = {}
         self._preview_timer: asyncio.TimerHandle | None = None
         self._override_store: Store[dict[str, str | bool | None]] = Store(
             hass,
@@ -311,35 +330,34 @@ class Controller:
         """
         if self._suspended:
             return None
-        if self._solar_events is None and self._daylight_window_user is None:
-            await self._enter_suspension()
-            return None
-        try:
-            sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-        except (ValueError, RuntimeError) as exc:
-            _LOGGER.debug("Elevation lookup failed (%s); entering suspension", exc)
-            await self._enter_suspension()
-            return None
-        shared_values = self._compute_adaptive_values(
-            now, runtime, sun_elevation_deg, self._current_brightness_overrides()
+        shared_values = await self._async_evaluate_adaptation(
+            now, runtime, self._solar_events, self._daylight_window_user, self._current_brightness_overrides()
         )
         if shared_values is None:
             await self._enter_suspension()
         return shared_values
 
-    def _compute_adaptive_values(
+    async def _async_evaluate_adaptation(
         self,
         now: datetime,
         runtime: RuntimeOptions,
-        sun_elevation_deg: float,
+        events: SolarEvents | None,
+        window: DaylightWindow | None,
         brightness_overrides: BrightnessRampOverrides | None,
     ) -> AdaptiveValues | None:
+        if events is None and window is None:
+            return None
+        try:
+            sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
+        except (ValueError, RuntimeError) as exc:
+            _LOGGER.debug("Elevation lookup failed: %s", exc)
+            return None
         return SunTracker(runtime.curve_config).compute_from_position(
-            self._safe_sun_position(now, self._solar_events, self._daylight_window_user),
+            self._safe_sun_position(now, events, window),
             sun_elevation_deg,
             now=now,
-            events=self._solar_events,
-            daylight_window=self._daylight_window_user,
+            events=events,
+            daylight_window=window,
             brightness_overrides=brightness_overrides,
         )
 
@@ -472,12 +490,10 @@ class Controller:
         runtime = self._snapshot_runtime_options()
         transition = transition_override if transition_override is not None else runtime.transition
         targets = entity_ids or self.managed_entity_ids
-        preview = self._preview
-        frame = preview.frame(self.hass.loop.time()) if preview is not None else None
-        shared_values = None
-        if preview is None or not self._preview_targets.issuperset(targets):
-            shared_values = await self._async_get_shared_adaptive_values(now, runtime)
-        preview_values: tuple[AdaptiveValues | None, bool | None] | None = None
+        live_frame = AdaptationFrame(now)
+        frame_values: dict[AdaptationFrame, tuple[AdaptiveValues | None, bool | None]] = {}
+        if self._preview is None or not self._preview_targets.issuperset(targets):
+            frame_values[live_frame] = await self._async_get_frame_values(live_frame, runtime)
         preview_tasks: list[asyncio.Task[None]] = []
 
         for entity_id in targets:
@@ -488,16 +504,10 @@ class Controller:
                 continue
             if self.hass.states.get(entity_id) is None:
                 continue
-            active_preview = self._active_preview(entity_id)
-            values, sleep_mode = shared_values, None
-            preview_frame_ends_at = None
-            if active_preview is not None:
-                if active_preview is not preview or frame is None:
-                    continue
-                if preview_values is None:
-                    preview_values = await self._async_compute_preview_values(frame[0], now, runtime)
-                values, sleep_mode = preview_values
-                preview_frame_ends_at = frame[1]
+            frame = self._adaptation_frame(entity_id, now)
+            if frame not in frame_values:
+                frame_values[frame] = await self._async_get_frame_values(frame, runtime)
+            values, sleep_mode = frame_values[frame]
             if values is None:
                 continue
             apply = self._async_apply_light(
@@ -505,27 +515,33 @@ class Controller:
                 light,
                 shared=values,
                 runtime=runtime,
-                transition=transition if active_preview is None else min(transition, 1),
+                transition=transition if frame.preview is None else min(transition, 1),
                 now=now,
-                preview=active_preview,
-                preview_frame_ends_at=preview_frame_ends_at,
+                frame=frame,
                 sleep_mode=sleep_mode,
             )
-            if active_preview is None:
+            if frame.preview is None:
                 await apply
             else:
                 preview_tasks.append(self.hass.async_create_task(apply))
         if preview_tasks:
             await asyncio.gather(*preview_tasks)
 
+    async def async_prepare_preview(self, days: tuple[date, ...], zone: TzInfo) -> dict[date, SolarGeometry]:
+        return {day: await self._async_calculate_solar_geometry(day, zone) for day in days}
+
     @callback
-    def start_preview(self, entity_ids: list[str], preview: Preview) -> None:
+    def start_preview(self, entity_ids: list[str], preview: Preview, solar_by_day: dict[date, SolarGeometry]) -> None:
         if self.entry.state is not ConfigEntryState.LOADED or not is_controller_enabled(self.hass, self.entry_id):
             return
+        targets = set(entity_ids) & self._lights.keys()
+        if not targets:
+            return
         self._preview = preview
-        self._preview_targets = set(entity_ids)
+        self._preview_targets = targets
+        self._preview_solar = solar_by_day
         self._arm_preview_timer()
-        self.hass.async_create_task(self.async_refresh(entity_ids, transition_override=0))
+        self.hass.async_create_task(self.async_refresh(list(targets), transition_override=0))
 
     @property
     def has_preview(self) -> bool:
@@ -536,6 +552,12 @@ class Controller:
         if preview is not None and entity_id in self._preview_targets and self.hass.loop.time() < preview.expires_at:
             return preview
         return None
+
+    def _adaptation_frame(self, entity_id: str, now: datetime) -> AdaptationFrame:
+        if (preview := self._active_preview(entity_id)) is None:
+            return AdaptationFrame(now)
+        at, deadline = preview.frame(self.hass.loop.time())
+        return AdaptationFrame(at, preview, deadline)
 
     def _arm_preview_timer(self) -> None:
         assert self._preview is not None
@@ -553,7 +575,7 @@ class Controller:
             self.hass.async_create_task(self.async_refresh(entity_ids, transition_override=0))
             return
         self._arm_preview_timer()
-        if preview.end_time is not None:
+        if preview.end is not None:
             self.hass.async_create_task(self.async_refresh(entity_ids, transition_override=1))
 
     def _clear_preview(self) -> None:
@@ -561,6 +583,7 @@ class Controller:
             self._preview_timer.cancel()
             self._preview_timer = None
         self._preview = None
+        self._preview_solar.clear()
         for entity_id in self._preview_targets:
             light = self._lights[entity_id]
             if light.is_on:
@@ -568,35 +591,30 @@ class Controller:
                 light.invalidate_applied(brightness=True, color=True)
         self._preview_targets.clear()
 
-    async def _async_compute_preview_values(
-        self, simulated_time: time, now: datetime, runtime: RuntimeOptions
+    async def _async_get_frame_values(
+        self, frame: AdaptationFrame, runtime: RuntimeOptions
     ) -> tuple[AdaptiveValues | None, bool | None]:
-        tzinfo = self._get_tzinfo()
-        if tzinfo is None or self._suspended:
-            return None, None
-        local_day = now.astimezone(tzinfo).date()
-        simulated_now = datetime.combine(local_day, simulated_time, tzinfo).astimezone(UTC)
-        overrides = self._current_brightness_overrides(simulated_now)
-        try:
-            elevation = await self._async_get_sun_elevation_deg(simulated_now)
-        except (ValueError, RuntimeError) as exc:
-            _LOGGER.debug("Preview elevation lookup failed: %s", exc)
-            return None, None
-        sleep_mode: bool | None = None
-        if self._auto_sleep_active() and overrides is not None:
-            morning, evening = overrides.morning_start, overrides.evening_end
-            if morning is not None and evening is not None:
-                morning_time = morning.astimezone(tzinfo).time()
-                evening_time = evening.astimezone(tzinfo).time()
-                if morning_time <= evening_time:
-                    sleep_mode = not (morning_time <= simulated_time < evening_time)
-                else:
-                    sleep_mode = evening_time <= simulated_time < morning_time
-            elif evening is not None and simulated_now >= evening:
-                sleep_mode = True
-            elif morning is not None and simulated_now >= morning:
-                sleep_mode = False
-        return self._compute_adaptive_values(simulated_now, runtime, elevation, overrides), sleep_mode
+        if frame.preview is None:
+            return await self._async_get_shared_adaptive_values(frame.at, runtime), None
+        local_now = frame.at.astimezone(frame.preview.start.tzinfo)
+        solar = self._preview_solar[local_now.date()]
+        overrides = self._brightness_overrides(local_now, solar.user_window)
+        values = await self._async_evaluate_adaptation(frame.at, runtime, solar.events, solar.user_window, overrides)
+        return values, self._preview_sleep_mode(local_now, overrides)
+
+    def _preview_sleep_mode(self, local_now: datetime, overrides: BrightnessRampOverrides | None) -> bool | None:
+        if not self._auto_sleep_active() or overrides is None:
+            return None
+        morning, evening = overrides.morning_start, overrides.evening_end
+        if morning is not None and evening is not None:
+            if morning <= evening:
+                return not (morning <= local_now < evening)
+            return evening <= local_now < morning
+        if evening is not None and local_now >= evening:
+            return True
+        if morning is not None and local_now >= morning:
+            return False
+        return None
 
     async def _async_apply_light(
         self,
@@ -607,8 +625,7 @@ class Controller:
         runtime: RuntimeOptions,
         transition: int,
         now: datetime,
-        preview: Preview | None = None,
-        preview_frame_ends_at: float | None = None,
+        frame: AdaptationFrame | None = None,
         sleep_mode: bool | None = None,
     ) -> None:
         caps = light.capabilities
@@ -618,9 +635,9 @@ class Controller:
             return
         if self._lights.get(entity_id) is not light or not light.is_on or not self.is_enabled(entity_id):
             return
-        if self._active_preview(entity_id) is not preview:
+        if self._active_preview(entity_id) is not (frame.preview if frame is not None else None):
             return
-        if preview_frame_ends_at is not None and self.hass.loop.time() >= preview_frame_ends_at:
+        if frame is not None and frame.ends_at is not None and self.hass.loop.time() >= frame.ends_at:
             return
 
         adaptive_values = clamp_adaptive_values(
@@ -999,17 +1016,19 @@ class Controller:
     async def _async_refresh_solar_events(self) -> None:
         """Recompute solar events and daylight windows for today, then schedule next midnight refresh."""
         self._invalidate_shared_adaptive_values_cache()
+        zone = self._get_tzinfo() or UTC
+        solar = await self._async_calculate_solar_geometry(dt_util.now(zone).date(), zone)
+        self._solar_events = solar.events
+        self._daylight_window_real = solar.real_window
+        self._daylight_window_user = solar.user_window
+        self._schedule_next_midnight_refresh(retry_horizon_at=solar.retry_horizon_at)
+
+    async def _async_calculate_solar_geometry(self, day: date, tzinfo: TzInfo) -> SolarGeometry:
         try:
             observer = get_solar_observer(self.hass)
         except ValueError:
             _LOGGER.debug("No location configured, solar events unavailable for %s", self.entry_id)
-            self._solar_events = None
-            self._daylight_window_real = None
-            self._daylight_window_user = None
-            self._schedule_next_midnight_refresh()
-            return
-        tzinfo = self._get_tzinfo() or UTC
-        today = dt_util.now(tzinfo).date()
+            return SolarGeometry()
         options = self.entry.options
 
         sunrise_event = _coerce_sun_event(options.get(CONF_SUNRISE_EVENT), DEFAULT_SUNRISE_EVENT)
@@ -1017,26 +1036,26 @@ class Controller:
         sunrise_offset = int(options.get(CONF_SUNRISE_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
         sunset_offset = int(options.get(CONF_SUNSET_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
 
-        raw_dawn = await self._astral_utc(lambda: astral_dawn(observer, today, depression=6, tzinfo=tzinfo))
-        raw_sunrise = await self._astral_utc(lambda: astral_sunrise(observer, today, tzinfo=tzinfo))
+        raw_dawn = await self._astral_utc(lambda: astral_dawn(observer, day, depression=6, tzinfo=tzinfo))
+        raw_sunrise = await self._astral_utc(lambda: astral_sunrise(observer, day, tzinfo=tzinfo))
 
         raw_solar_noon = dt_util.as_utc(
-            await self.hass.async_add_executor_job(lambda: astral_noon(observer, today, tzinfo=tzinfo))
+            await self.hass.async_add_executor_job(lambda: astral_noon(observer, day, tzinfo=tzinfo))
         )
         noon_elevation_deg = float(
             # astral_elevation takes an absolute instant; raw_solar_noon is UTC.
             await self.hass.async_add_executor_job(lambda: astral_elevation(observer, raw_solar_noon))
         )
 
-        raw_sunset = await self._astral_utc(lambda: astral_sunset(observer, today, tzinfo=tzinfo))
-        raw_dusk = await self._astral_utc(lambda: astral_dusk(observer, today, depression=6, tzinfo=tzinfo))
+        raw_sunset = await self._astral_utc(lambda: astral_sunset(observer, day, tzinfo=tzinfo))
+        raw_dusk = await self._astral_utc(lambda: astral_dusk(observer, day, depression=6, tzinfo=tzinfo))
 
         visible_sunrise = visible_sunset = None
         retry_horizon_at = None
         visible_events = (SunEventId.VISIBLE_SUNRISE, SunEventId.VISIBLE_SUNSET)
         if sunrise_event in visible_events or sunset_event in visible_events:
             try:
-                visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
+                visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(day)
             except HorizonError:
                 retry_horizon_at = get_horizon_cache(self.hass).retry_at(observer.latitude, observer.longitude)
 
@@ -1044,7 +1063,7 @@ class Controller:
             lambda: resolve_anchor(
                 sunrise_event,
                 observer,
-                today,
+                day,
                 offset_minutes=sunrise_offset,
                 visible_sunrise=visible_sunrise,
                 visible_sunset=visible_sunset,
@@ -1054,7 +1073,7 @@ class Controller:
             lambda: resolve_anchor(
                 sunset_event,
                 observer,
-                today,
+                day,
                 offset_minutes=sunset_offset,
                 visible_sunrise=visible_sunrise,
                 visible_sunset=visible_sunset,
@@ -1078,14 +1097,10 @@ class Controller:
             _LOGGER.warning(
                 "Failed to synthesize daylight window for %s on %s: %s",
                 self.entry_id,
-                today,
+                day,
                 exc,
             )
-            self._daylight_window_real = None
-            self._daylight_window_user = None
-            self._solar_events = None
-            self._schedule_next_midnight_refresh(retry_horizon_at=retry_horizon_at)
-            return
+            return SolarGeometry(retry_horizon_at=retry_horizon_at)
         try:
             daylight_window_user = synthesize_daylight_window(
                 user_sunrise,
@@ -1100,18 +1115,14 @@ class Controller:
             _LOGGER.warning(
                 "Failed to synthesize user daylight window for %s on %s; using real daylight window: %s",
                 self.entry_id,
-                today,
+                day,
                 exc,
             )
             daylight_window_user = daylight_window_real
 
-        self._daylight_window_real = daylight_window_real
-        self._daylight_window_user = daylight_window_user
-
-        if raw_dawn is None or raw_dusk is None or raw_solar_noon is None:
-            self._solar_events = None
-        else:
-            self._solar_events = SolarEvents(
+        events = None
+        if raw_dawn is not None and raw_dusk is not None and raw_solar_noon is not None:
+            events = SolarEvents(
                 dawn=raw_dawn,
                 sunrise=user_sunrise,
                 noon=raw_solar_noon,
@@ -1127,7 +1138,7 @@ class Controller:
                 evening_ramp_end=raw_dusk,
             )
 
-        self._schedule_next_midnight_refresh(retry_horizon_at=retry_horizon_at)
+        return SolarGeometry(events, daylight_window_real, daylight_window_user, retry_horizon_at)
 
     def _schedule_next_midnight_refresh(self, *, retry_horizon_at: datetime | None = None) -> None:
         """Refresh at local midnight or sooner while waiting for PVGIS."""
@@ -1172,7 +1183,7 @@ class Controller:
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
         light = self._lights.get(entity_id)
-        shared = await self._async_get_shared_adaptive_values(now, runtime)
+        shared, _ = await self._async_get_frame_values(self._adaptation_frame(entity_id, now), runtime)
         if light is None:
             return shared
         if shared is None:
@@ -1417,14 +1428,17 @@ class Controller:
             self.entry.options.get(CONF_AUTO_SLEEP_MODE, DEFAULT_AUTO_SLEEP_MODE)
         )
 
-    def _current_brightness_overrides(self, now: datetime | None = None) -> BrightnessRampOverrides | None:
-        window = self._daylight_window_user
-        if window is None:
-            return None
+    def _current_brightness_overrides(self) -> BrightnessRampOverrides | None:
         tzinfo = self._get_tzinfo()
         if tzinfo is None:
             return None
-        now_local = (now if now is not None else dt_util.now()).astimezone(tzinfo)
+        return self._brightness_overrides(dt_util.now().astimezone(tzinfo), self._daylight_window_user)
+
+    def _brightness_overrides(
+        self, now_local: datetime, window: DaylightWindow | None
+    ) -> BrightnessRampOverrides | None:
+        if window is None or now_local.tzinfo is None:
+            return None
         config_wake, config_sleep = self._get_configured_schedule_times()
 
         wake_time = self._schedule_override.wake_time or config_wake
@@ -1435,7 +1449,7 @@ class Controller:
             wake_time,
             sleep_time,
             now_local,
-            tzinfo,
+            now_local.tzinfo,
         )
 
     def _get_configured_schedule_times(self) -> tuple[time | None, time | None]:
@@ -1518,7 +1532,7 @@ class Controller:
         if light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
             return
-        shared_values = await self._async_get_shared_adaptive_values(tick.now, runtime)
+        shared_values, _ = await self._async_get_frame_values(AdaptationFrame(tick.now), runtime)
         if shared_values is None:
             return
         await self._async_apply_light(
@@ -1540,15 +1554,9 @@ class Controller:
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
         while True:
-            preview = self._active_preview(entity_id)
-            if preview is None:
-                shared_values = await self._async_get_shared_adaptive_values(now, runtime)
-                sleep_mode = None
-            else:
-                shared_values, sleep_mode = await self._async_compute_preview_values(
-                    preview.frame(self.hass.loop.time())[0], now, runtime
-                )
-            if self._active_preview(entity_id) is preview:
+            frame = self._adaptation_frame(entity_id, now)
+            shared_values, sleep_mode = await self._async_get_frame_values(frame, runtime)
+            if self._active_preview(entity_id) is frame.preview:
                 break
         if shared_values is None:
             return None

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import time
+import asyncio
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import TYPE_CHECKING
 
 import probatio
@@ -10,6 +11,7 @@ from homeassistant.components.switch.const import DATA_COMPONENT as SWITCH_COMPO
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.util import dt as dt_util
 
 from .const import _UNSET, DOMAIN, SERVICE_PREVIEW, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
 from .group_expansion import expand_light_groups
@@ -39,6 +41,7 @@ _PREVIEW_SCHEMA = probatio.Schema(
         **_LIGHT_TARGET_FIELDS,
         probatio.Optional("start_time", default=time.min): cv.time,
         probatio.Optional("end_time"): cv.time,
+        probatio.Optional("date"): cv.date,
         probatio.Optional("duration"): probatio.Coerce(float),
     }
 )
@@ -67,6 +70,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
         return
 
     store = hass.data.setdefault(DOMAIN, {})
+    preview_setup_lock = asyncio.Lock()
 
     async def async_handle_set_manual_control(call: ServiceCall) -> None:
         manual_control = bool(call.data["manual_control"])
@@ -88,16 +92,28 @@ async def async_register_services(hass: HomeAssistant) -> None:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_duration_invalid")
         # A light cannot follow two preview clocks. Allow one preview across all
         # controllers rather than track concurrent sessions and detect overlapping targets.
-        if any(controller.has_preview for controller in _get_controllers(store).values()):
+        if preview_setup_lock.locked() or any(
+            controller.has_preview for controller in _get_controllers(store).values()
+        ):
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_already_running")
-        preview = Preview(
-            start_time.replace(tzinfo=None),
-            end_time.replace(tzinfo=None) if end_time is not None else None,
-            hass.loop.time(),
-            duration,
-        )
-        for controller, entity_ids in _resolve_light_targets(hass, store, call):
-            controller.start_preview(entity_ids, preview)
+        targets = _resolve_light_targets(hass, store, call)
+        async with preview_setup_lock:
+            zone = await dt_util.async_get_time_zone(str(hass.config.time_zone)) or UTC
+            day: date = call.data.get("date") or dt_util.now(zone).date()
+            if isinstance(day, datetime):
+                day = day.date()
+            start = _preview_datetime(day, start_time, zone)
+            end = None
+            if end_time is not None:
+                end_day = day + timedelta(days=1) if end_time.replace(tzinfo=None) <= start.time() else day
+                end = _preview_datetime(end_day, end_time, zone)
+            days = (day, end.date()) if end is not None and end.date() != day else (day,)
+            geometry = await asyncio.gather(
+                *(controller.async_prepare_preview(days, zone) for controller, _ in targets)
+            )
+            preview = Preview(start, end, hass.loop.time(), duration)
+            for (controller, entity_ids), solar_by_day in zip(targets, geometry, strict=True):
+                controller.start_preview(entity_ids, preview, solar_by_day)
 
     hass.services.async_register(DOMAIN, SERVICE_PREVIEW, async_handle_preview, schema=_PREVIEW_SCHEMA)
 
@@ -156,6 +172,15 @@ def _async_remove_controller(hass: HomeAssistant, controller: Controller) -> boo
 def _get_controllers(store: dict[str, object]) -> dict[str, Controller]:
     controllers = store.get(_CONTROLLERS, {})
     return controllers if isinstance(controllers, dict) else {}
+
+
+def _preview_datetime(day: date, clock_time: time, zone: tzinfo) -> datetime:
+    if day.year in (1, 9999):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_date_out_of_range")
+    local = datetime.combine(day, clock_time, zone).replace(fold=0)
+    if local.astimezone(UTC).astimezone(zone) != local:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_time_nonexistent")
+    return local
 
 
 def _resolve_light_targets(

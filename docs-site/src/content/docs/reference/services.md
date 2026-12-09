@@ -115,23 +115,25 @@ See the [manual control guide](/ha-adaptive-lighting-redux/guides/manual-control
 
 ## `adaptive_lighting_redux.preview`
 
-See how your lights would look at a particular time, or watch them fast-forward through part or all of the day. A preview uses today's lighting curve in Home Assistant's local time zone, including the controller's current wake and sleep settings. A range that crosses midnight wraps to the start of the same day's curve.
+A preview runs Adaptive Lighting as if the clock were set to the selected date and time. With an end time, that clock runs faster so you can watch the lighting change over the selected period. Turn lights on or off, adjust them manually, or use the adaptation switches as usual. The same adaptation rules apply throughout the preview. When it ends, the lights return to adapting to the current time. Home Assistant's clock and automations continue to run normally.
 
 | Field | Default | Description |
 |---|---|---|
 | `entity_id` | — | Attached lights or light groups to preview. |
 | `controller_id` | — | Preview every attached light on the selected controllers. Specify lights, controllers, or both. |
+| `date` | today | Start date (`YYYY-MM-DD`). The lighting curve uses that date's solar events at your Home Assistant location. |
 | `start_time` | `00:00:00` | Local time to hold or begin playback. |
-| `end_time` | omitted | Omit to hold `start_time`. An end time at or before `start_time` wraps past midnight. Use `00:00:00` for both times to play the full day. |
+| `end_time` | omitted | Omit to hold `start_time`. An end time at or before `start_time` falls on the next day. Use `00:00:00` for both times to play the full day. |
 | `duration` | 30 s for a hold; 120 s for playback | Real elapsed seconds before normal adaptation resumes. Must be between 1 and 300 seconds. |
 
-Hold the 10 a.m. look for 30 seconds:
+Hold the look of a summer evening at 7 p.m. for 30 seconds:
 
 ```yaml
 action: adaptive_lighting_redux.preview
 data:
   entity_id: light.living_room
-  start_time: "10:00:00"
+  date: "2027-06-21"
+  start_time: "19:00:00"
 ```
 
 Play a full day in two minutes:
@@ -143,6 +145,8 @@ data:
   end_time: "00:00:00"
 ```
 
-Only lights that are on are adapted. Turn selected lights on or off as usual: when turned on, they pick up the current preview look. Adaptation switches, per-light limits, and manual-control settings still apply. The preview can show scheduled sleep lighting without changing the sleep-mode switch or triggering the schedule.
+Times use Home Assistant's time zone. Playback crossing midnight uses the next day's lighting curve after midnight. On a daylight-saving change, playback follows the clock change. If a selected start or end time is skipped by the clock change, choose a different time.
 
-Only one preview can run at a time, even across different controllers. Select all the lights or controllers you want to preview in one call. Turning off a controller ends the preview for its attached lights. Lights that are on return to real-time adaptation when the preview ends. Previews do not persist across Home Assistant restarts.
+A preview can show scheduled sleep lighting without changing the sleep-mode switch or triggering the schedule.
+
+Only one preview can run at a time, even across different controllers. Select all the lights or controllers you want to preview in one call. Turning off a controller ends the preview for its attached lights. Previews do not persist across Home Assistant restarts.
