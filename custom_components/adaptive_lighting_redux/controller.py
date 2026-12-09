@@ -16,7 +16,7 @@ from astral.sun import elevation as astral_elevation
 from astral.sun import noon as astral_noon
 from astral.sun import sunrise as astral_sunrise
 from astral.sun import sunset as astral_sunset
-from homeassistant.config_entries import ConfigSubentry
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -132,6 +132,7 @@ from .light_adapter import LightAdapter
 from .light_workarounds import resolve_workaround_type
 from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
+from .preview import Preview
 from .services import _async_remove_controller, async_add_controller
 from .sun_events import SunEventId
 from .sun_tracker import AdaptiveValues, CurveConfig, LightClamp, SolarEvents, SunTracker, clamp_adaptive_values
@@ -234,6 +235,8 @@ class Controller:
         self._schedule_override: ScheduleOverride = ScheduleOverride(wake_time=None, sleep_time=None)
         self._schedule_lock = asyncio.Lock()
         self._schedule_timer_unsubs: list[_Unsub] = []
+        self._previews: dict[str, Preview] = {}
+        self._preview_timer: asyncio.TimerHandle | None = None
         self._override_store: Store[dict[str, str | bool | None]] = Store(
             hass,
             _SCHEDULE_OVERRIDE_STORAGE_VERSION,
@@ -316,19 +319,28 @@ class Controller:
             _LOGGER.debug("Elevation lookup failed (%s); entering suspension", exc)
             await self._enter_suspension()
             return None
-        sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
-        shared_values = SunTracker(runtime.curve_config).compute_from_position(
-            sun_pos,
+        shared_values = self._compute_adaptive_values(
+            now, runtime, sun_elevation_deg, self._current_brightness_overrides()
+        )
+        if shared_values is None:
+            await self._enter_suspension()
+        return shared_values
+
+    def _compute_adaptive_values(
+        self,
+        now: datetime,
+        runtime: RuntimeOptions,
+        sun_elevation_deg: float,
+        brightness_overrides: BrightnessRampOverrides | None,
+    ) -> AdaptiveValues | None:
+        return SunTracker(runtime.curve_config).compute_from_position(
+            self._safe_sun_position(now, self._solar_events, self._daylight_window_user),
             sun_elevation_deg,
             now=now,
             events=self._solar_events,
             daylight_window=self._daylight_window_user,
-            brightness_overrides=self._current_brightness_overrides(),
+            brightness_overrides=brightness_overrides,
         )
-        if shared_values is None:
-            await self._enter_suspension()
-            return None
-        return shared_values
 
     def _shared_adaptive_values_cache_bucket(self, now: datetime) -> datetime:
         bucket = _ADAPTIVE_VALUES_CACHE_BUCKET_SECONDS
@@ -429,13 +441,12 @@ class Controller:
         self.dispatcher.dispatch(AdaptiveValuesUpdated(entity_id=self.entry.entry_id, adaptive_values=shared_values))
 
     async def async_unload(self) -> None:
+        self._cancel_timers()
         await asyncio.gather(
             *[light.async_cancel_inflight() for light in self._lights.values()],
             return_exceptions=True,
         )
         _LOGGER.debug("Drained inflight tasks on %d managed lights during unload", len(self._lights))
-
-        self._cancel_timers()
 
         self._clear_owned_light_owners(list(self._lights))
 
@@ -459,7 +470,11 @@ class Controller:
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
         transition = transition_override if transition_override is not None else runtime.transition
-        shared_values = await self._async_get_shared_adaptive_values(now, runtime)
+        values_by_preview: dict[Preview | None, tuple[AdaptiveValues | None, bool | None]] = {}
+        if not self._previews:
+            values_by_preview[None] = await self._async_get_shared_adaptive_values(now, runtime), None
+        frame_time = self.hass.loop.time() if self._previews else 0.0
+        preview_tasks: list[asyncio.Task[None]] = []
 
         targets = entity_ids or self.managed_entity_ids
         for entity_id in targets:
@@ -470,11 +485,110 @@ class Controller:
                 continue
             if self.hass.states.get(entity_id) is None:
                 continue
-            if shared_values is None:
+            preview = self._active_preview(entity_id)
+            preview_frame = preview.frame(frame_time) if preview is not None else None
+            if preview not in values_by_preview:
+                if preview_frame is None:
+                    values_by_preview[preview] = await self._async_get_shared_adaptive_values(now, runtime), None
+                else:
+                    values_by_preview[preview] = await self._async_compute_preview_values(
+                        preview_frame[0], now, runtime
+                    )
+            values, sleep_mode = values_by_preview[preview]
+            if values is None:
                 continue
-            await self._async_apply_light(
-                entity_id, light, shared=shared_values, runtime=runtime, transition=transition, now=now
+            apply = self._async_apply_light(
+                entity_id,
+                light,
+                shared=values,
+                runtime=runtime,
+                transition=transition if preview is None else min(transition, 1),
+                now=now,
+                preview=preview,
+                preview_frame_ends_at=preview_frame[1] if preview_frame is not None else None,
+                sleep_mode=sleep_mode,
             )
+            if preview is None:
+                await apply
+            else:
+                preview_tasks.append(self.hass.async_create_task(apply))
+        if preview_tasks:
+            await asyncio.gather(*preview_tasks)
+
+    @callback
+    def start_preview(self, entity_ids: list[str], preview: Preview) -> None:
+        if self.entry.state is not ConfigEntryState.LOADED or not is_controller_enabled(self.hass, self.entry_id):
+            return
+        for entity_id in entity_ids:
+            self._previews[entity_id] = preview
+        self._arm_preview_timer()
+        self.hass.async_create_task(self.async_refresh(entity_ids, transition_override=0))
+
+    def _active_preview(self, entity_id: str) -> Preview | None:
+        preview = self._previews.get(entity_id)
+        return preview if preview is not None and self.hass.loop.time() < preview.expires_at else None
+
+    def _arm_preview_timer(self) -> None:
+        if self._preview_timer is not None:
+            self._preview_timer.cancel()
+            self._preview_timer = None
+        if self._previews:
+            now = self.hass.loop.time()
+            deadline = min(preview.frame(now)[1] for preview in set(self._previews.values()))
+            self._preview_timer = self.hass.loop.call_at(deadline, self._update_previews)
+
+    @callback
+    def _update_previews(self) -> None:
+        self._preview_timer = None
+        now = self.hass.loop.time()
+        expired: list[str] = []
+        playing: list[str] = []
+        for entity_id, preview in self._previews.items():
+            if now >= preview.expires_at:
+                expired.append(entity_id)
+            elif preview.end_time is not None:
+                playing.append(entity_id)
+        for entity_id in expired:
+            del self._previews[entity_id]
+            light = self._lights[entity_id]
+            if light.is_on:
+                light.cancel_inflight()
+                light.invalidate_applied(brightness=True, color=True)
+        self._arm_preview_timer()
+        if expired:
+            self.hass.async_create_task(self.async_refresh(expired, transition_override=0))
+        if playing:
+            self.hass.async_create_task(self.async_refresh(playing, transition_override=1))
+
+    async def _async_compute_preview_values(
+        self, simulated_time: time, now: datetime, runtime: RuntimeOptions
+    ) -> tuple[AdaptiveValues | None, bool | None]:
+        tzinfo = self._get_tzinfo()
+        if tzinfo is None or self._suspended:
+            return None, None
+        local_day = now.astimezone(tzinfo).date()
+        simulated_now = datetime.combine(local_day, simulated_time, tzinfo).astimezone(UTC)
+        overrides = self._current_brightness_overrides(simulated_now)
+        try:
+            elevation = await self._async_get_sun_elevation_deg(simulated_now)
+        except (ValueError, RuntimeError) as exc:
+            _LOGGER.debug("Preview elevation lookup failed: %s", exc)
+            return None, None
+        sleep_mode: bool | None = None
+        if self._auto_sleep_active() and overrides is not None:
+            morning, evening = overrides.morning_start, overrides.evening_end
+            if morning is not None and evening is not None:
+                morning_time = morning.astimezone(tzinfo).time()
+                evening_time = evening.astimezone(tzinfo).time()
+                if morning_time <= evening_time:
+                    sleep_mode = not (morning_time <= simulated_time < evening_time)
+                else:
+                    sleep_mode = evening_time <= simulated_time < morning_time
+            elif evening is not None and simulated_now >= evening:
+                sleep_mode = True
+            elif morning is not None and simulated_now >= morning:
+                sleep_mode = False
+        return self._compute_adaptive_values(simulated_now, runtime, elevation, overrides), sleep_mode
 
     async def _async_apply_light(
         self,
@@ -485,11 +599,20 @@ class Controller:
         runtime: RuntimeOptions,
         transition: int,
         now: datetime,
+        preview: Preview | None = None,
+        preview_frame_ends_at: float | None = None,
+        sleep_mode: bool | None = None,
     ) -> None:
         caps = light.capabilities
         if caps is None:
             caps = await light.async_fetch_capabilities(self.hass)
         if caps is None:
+            return
+        if self._lights.get(entity_id) is not light or not light.is_on or not self.is_enabled(entity_id):
+            return
+        if self._active_preview(entity_id) is not preview:
+            return
+        if preview_frame_ends_at is not None and self.hass.loop.time() >= preview_frame_ends_at:
             return
 
         adaptive_values = clamp_adaptive_values(
@@ -508,6 +631,7 @@ class Controller:
             adaptive_values=adaptive_values,
             transition=transition,
             runtime=runtime,
+            sleep_mode=sleep_mode,
         )
         if decision.has_changes and not light.matches_last_applied(decision.service_data):
             light.cancel_inflight()  # sync cancel — no await before create_task
@@ -566,6 +690,8 @@ class Controller:
     async def async_remove_light(self, entity_id: str) -> None:
         """Remove a managed light at runtime."""
         light = self._lights.pop(entity_id, None)
+        if self._previews.pop(entity_id, None) is not None:
+            self._arm_preview_timer()
         if light is not None:
             light.cancel_inflight()
             light.detach()
@@ -741,9 +867,7 @@ class Controller:
         overrides = self._current_brightness_overrides()
         now_utc = dt_util.utcnow()
 
-        auto_sleep_active = override.auto_sleep_mode or bool(
-            self.entry.options.get(CONF_AUTO_SLEEP_MODE, DEFAULT_AUTO_SLEEP_MODE)
-        )
+        auto_sleep_active = self._auto_sleep_active()
         if (
             (override.wake_time is not None or auto_sleep_active)
             and overrides is not None
@@ -841,8 +965,10 @@ class Controller:
         self._cancel_timers()
 
     def _cancel_timers(self) -> None:
-        """Cancel interval, midnight refresh, and schedule timers."""
+        """Cancel controller timers."""
         self._stop_timer()
+        self._previews.clear()
+        self._arm_preview_timer()
         if self._midnight_unsub is not None:
             self._midnight_unsub()
             self._midnight_unsub = None
@@ -1132,6 +1258,7 @@ class Controller:
         adaptive_values: AdaptiveValues,
         transition: int,
         runtime: RuntimeOptions,
+        sleep_mode: bool | None = None,
     ) -> AdaptationDecision:
         caps = light.capabilities
         if caps is None:
@@ -1150,7 +1277,7 @@ class Controller:
             manual_tracker=tracker,
             adapt_mode=adapt_mode,
             kelvin_to_rgb=_kelvin_to_rgb,
-            sleep_mode=light.sleep_mode,
+            sleep_mode=light.sleep_mode if sleep_mode is None else sleep_mode,
             sleep_brightness_pct=runtime.sleep_brightness_pct,
             sleep_color_temp=runtime.sleep_color_temp,
             kelvin_clamp=self._kelvin_clamp_for(entity_id),
@@ -1243,6 +1370,14 @@ class Controller:
         so a disable toggle becomes a no-op (all lights filtered out) while an
         enable toggle adapts immediately with a zero transition override.
         """
+        if not is_controller_enabled(self.hass, self.entry_id) and self._previews:
+            for entity_id in self._previews:
+                preview_light = self._lights[entity_id]
+                if preview_light.is_on:
+                    preview_light.cancel_inflight()
+                    preview_light.invalidate_applied(brightness=True, color=True)
+            self._previews.clear()
+            self._arm_preview_timer()
         on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
         if on_entity_ids:
             self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))
@@ -1274,14 +1409,19 @@ class Controller:
             return
         self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
 
-    def _current_brightness_overrides(self) -> BrightnessRampOverrides | None:
+    def _auto_sleep_active(self) -> bool:
+        return self._schedule_override.auto_sleep_mode or bool(
+            self.entry.options.get(CONF_AUTO_SLEEP_MODE, DEFAULT_AUTO_SLEEP_MODE)
+        )
+
+    def _current_brightness_overrides(self, now: datetime | None = None) -> BrightnessRampOverrides | None:
         window = self._daylight_window_user
         if window is None:
             return None
         tzinfo = self._get_tzinfo()
         if tzinfo is None:
             return None
-        now_local = dt_util.now().astimezone(tzinfo)
+        now_local = (now if now is not None else dt_util.now()).astimezone(tzinfo)
         config_wake, config_sleep = self._get_configured_schedule_times()
 
         wake_time = self._schedule_override.wake_time or config_wake
@@ -1370,7 +1510,7 @@ class Controller:
     async def _async_apply_tick(
         self, entity_id: str, light: ManagedLight, tick: ControllerTick, runtime: RuntimeOptions
     ) -> None:
-        if not self.is_enabled(entity_id):
+        if not self.is_enabled(entity_id) or self._active_preview(entity_id) is not None:
             return
         if light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
@@ -1396,7 +1536,17 @@ class Controller:
 
         now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
-        shared_values = await self._async_get_shared_adaptive_values(now, runtime)
+        while True:
+            preview = self._active_preview(entity_id)
+            if preview is None:
+                shared_values = await self._async_get_shared_adaptive_values(now, runtime)
+                sleep_mode = None
+            else:
+                shared_values, sleep_mode = await self._async_compute_preview_values(
+                    preview.frame(self.hass.loop.time())[0], now, runtime
+                )
+            if self._active_preview(entity_id) is preview:
+                break
         if shared_values is None:
             return None
         adaptive_values = clamp_adaptive_values(
@@ -1420,6 +1570,7 @@ class Controller:
             sleep_color_temp=runtime.sleep_color_temp,
             kelvin_to_rgb=_kelvin_to_rgb,
             kelvin_clamp=kelvin_clamp,
+            sleep_mode=sleep_mode,
         )
 
     def _get_light_owners(self) -> dict[str, str]:

@@ -483,6 +483,9 @@
     "no_managed_target": {
       "message": "None of the selected targets can be changed by this Adaptive Lighting Redux action."
     },
+    "preview_duration_invalid": {
+      "message": "Preview duration must be between 1 and 300 seconds."
+    },
     "schedule_save_failed": {
       "message": "The schedule could not be saved. Check Home Assistant's storage and try again."
     },

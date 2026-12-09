@@ -83,3 +83,46 @@ set_manual_control:
       required: true
       selector:
         boolean:
+
+preview:
+  name: Preview adaptive lighting
+  description: >-
+    Hold the lighting at a chosen time or play through a time range.
+    Normal adaptation resumes automatically after at most five minutes.
+  fields:
+    entity_id:
+      name: Lights
+      description: Select attached lights or light groups. Combined with any selected controllers.
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    controller_id:
+      name: Controllers
+      description: >-
+        Preview all attached lights on these controllers. Select controllers, lights, or both.
+      selector:
+        config_entry:
+          integration: adaptive_lighting_redux
+    start_time:
+      name: Start time
+      description: Local time to preview or start playback. Defaults to midnight.
+      default: "00:00:00"
+      selector:
+        time:
+    end_time:
+      name: End time
+      description: >-
+        Omit to hold the start time. An end time at or before the start time wraps
+        past midnight; set both to midnight to play a full day.
+      selector:
+        time:
+    duration:
+      name: Duration
+      description: Real time to hold or play. Defaults to 30 seconds for a hold or 120 seconds for playback.
+      selector:
+        number:
+          min: 1
+          max: 300
+          unit_of_measurement: s
+          mode: box
