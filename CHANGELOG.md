@@ -4,6 +4,8 @@
 
 ## v2.0.1 (2026-12-09)
 
+This release improves compatibility with lights that report intermediate color temperatures during turn-on transitions.
+
 ### Bug Fixes
 
 - **adaptation**: Respect disabled switches on light turn-on ([#79](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/79), [`e312ee0`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/e312ee0dc92838523ae2cb32671607319612e812))
