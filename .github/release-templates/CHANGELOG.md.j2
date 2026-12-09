@@ -7,12 +7,14 @@
   {%- if title ~ ' ' not in after and title ~ '\n' not in after -%}
     {{- '\n' ~ title ~ ' (' ~ release.tagged_date.strftime('%Y-%m-%d') ~ ')\n' -}}
     {%- set other = [] -%}
-    {%- for category, commits in release.elements | dictsort if category not in ['features', 'bug fixes'] -%}
+    {%- for category, commits in release.elements | dictsort
+      if category not in ['features', 'bug fixes', 'performance improvements'] -%}
       {%- set _ = other.extend(commits) -%}
     {%- endfor -%}
     {%- set sections = [
       ('Features', release.elements.get('features', [])),
       ('Bug Fixes', release.elements.get('bug fixes', [])),
+      ('Performance Improvements', release.elements.get('performance improvements', [])),
       ('Other Changes', other),
     ] -%}
     {%- for heading, commits in sections if commits -%}

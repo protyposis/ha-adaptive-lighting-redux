@@ -172,6 +172,7 @@ Rules:
 - lowercase subject, no trailing period
 - scope when the change is limited to a subsystem, e.g. `tests`, `config-flow`, `sensor`, `sun-events`
 - use `feat` and `fix` only for user-facing integration changes; describe what users can do or what now works
+- use `perf` only for user-facing performance improvements, such as faster light response or fewer commands sent to devices; use `refactor`, `test`, or `ci` for internal-only speedups
 - use `ci` for CI, release automation, and docs build, preview, or deployment work, including fixes (e.g. `ci: fix the docs preview URL`)
 - use `docs` only for published content, structure, or user-facing docs functionality (e.g. `docs: fix broken links`); use `chore` for internal instructions or maintenance notes
 - subject ≤ 72 characters
@@ -179,9 +180,9 @@ Rules:
 - focus on why and user value, not mechanics
 
 These types also apply to squash-merge PR titles. Semantic Release lists
-`feat` and `fix` first in the changelog and puts the remaining changes under
+`feat`, `fix`, and `perf` first in the changelog and puts the remaining changes under
 **Other Changes**.
 
-Automatic version bumps come from `feat` (minor) and `fix` (patch).
+Automatic version bumps come from `feat` (minor), `fix` (patch), and `perf` (patch).
 Reserve `!` and `BREAKING CHANGE:` for breaking `feat` or `fix` changes
 (major).
