@@ -28,6 +28,7 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_MIN_COLOR_TEMP,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
+    CONF_SUNRISE_EVENT,
     CONF_SUNRISE_OFFSET_MINUTES,
     CONF_SUNSET_OFFSET_MINUTES,
     CONF_TRANSITION,
@@ -48,7 +49,9 @@ from custom_components.adaptive_lighting_redux.const import (
     AdaptMode,
 )
 from custom_components.adaptive_lighting_redux.dispatcher import AdaptiveValuesUpdated, ControllerTick
+from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
+from custom_components.adaptive_lighting_redux.sun_events import SunEventId
 
 _CONTROLLER_OPTIONS = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -103,6 +106,8 @@ def _make_demo_light(unique_id: str, name: str) -> DemoLight:
 async def _setup_integration(
     hass: HomeAssistant,
     lights: list[DemoLight],
+    *,
+    options: dict[str, object] | None = None,
 ) -> tuple[MockConfigEntry, list[str]]:
     setup_test_component_platform(hass, "light", lights)
     await async_setup_component(hass, "light", {"light": {"platform": "test"}})
@@ -130,7 +135,7 @@ async def _setup_integration(
         domain=DOMAIN,
         title="Test Controller",
         data={CONF_CONTROLLER_NAME: "Test Controller"},
-        options=_CONTROLLER_OPTIONS,
+        options={**_CONTROLLER_OPTIONS, **(options or {})},
         subentries_data=subentries_data,
     )
     entry.add_to_hass(hass)
@@ -367,6 +372,29 @@ async def test_preview_uses_selected_dates_solar_curve_without_changing_live_ada
         same_time = _light_state(hass, other)
         assert same_time.attributes["brightness"] == summer.attributes["brightness"]
         assert same_time.attributes["color_temp_kelvin"] == summer.attributes["color_temp_kelvin"]
+
+
+async def test_preview_prepares_first_day_without_fetching_missing_terrain(hass: HomeAssistant) -> None:
+    with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
+        await hass.config.async_set_time_zone("UTC")
+        entry, (light_id,) = await _setup_integration(
+            hass,
+            [_make_demo_light("horizon_preview", "Horizon Preview")],
+            options={CONF_SUNRISE_EVENT: SunEventId.VISIBLE_SUNRISE},
+        )
+        controller = entry.runtime_data
+        with patch.object(HorizonCache, "async_get_horizon", side_effect=AssertionError("unexpected terrain fetch")):
+            await hass.services.async_call(
+                DOMAIN,
+                SERVICE_PREVIEW,
+                {ATTR_ENTITY_ID: light_id, "date": "2027-06-21", "start_time": "12:00", "duration": 5},
+                blocking=True,
+            )
+            assert tuple(controller._dated_solar) == (date(2027, 6, 21),)
+            await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: light_id}, blocking=True)
+            await hass.async_block_till_done()
+
+        assert _light_state(hass, light_id).attributes["brightness"] > 200
 
 
 async def test_preview_and_live_ticks_update_only_lights_using_their_clock(hass: HomeAssistant) -> None:

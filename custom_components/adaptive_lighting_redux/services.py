@@ -148,6 +148,10 @@ async def async_register_services(hass: HomeAssistant) -> None:
             if end_time is not None:
                 end_day = day + timedelta(days=1) if end_time.replace(tzinfo=None) <= start.time() else day
                 end = _preview_datetime(end_day, end_time, zone)
+            # Start the countdown after the initial day's geometry is ready.
+            await asyncio.gather(
+                *(controller.async_get_solar_geometry_at(start.astimezone(UTC)) for controller, _ in targets)
+            )
             if preview_timer is not None:
                 preview_timer.cancel()
             active_clock = PlaybackClock(start, end, hass.loop.time, hass.loop.time(), duration)

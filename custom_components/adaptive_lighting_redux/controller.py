@@ -327,7 +327,7 @@ class Controller:
         Returns None when solar geometry is unavailable; callers must skip
         adaptation. Side effect: enters suspended state on first None outcome.
         """
-        solar = await self._async_solar_at(now)
+        solar = await self.async_get_solar_geometry_at(now)
         if self._suspended and solar is None:
             return None
         events = self._solar_events if solar is None else solar.events
@@ -556,7 +556,7 @@ class Controller:
         values = await self._async_get_shared_adaptive_values(at, runtime)
         if values is None or clock is self.adaptation_clock or not self._auto_sleep_active():
             return values, None
-        solar = await self._async_solar_at(at)
+        solar = await self.async_get_solar_geometry_at(at)
         window = self._daylight_window_user if solar is None else solar.user_window
         overrides = self._brightness_overrides(at, window)
         if overrides is not None:
@@ -980,7 +980,7 @@ class Controller:
         self._invalidate_shared_adaptive_values_cache()
         self._schedule_next_midnight_refresh(retry_horizon_at=solar.retry_horizon_at)
 
-    async def _async_solar_at(self, now: datetime) -> SolarGeometry | None:
+    async def async_get_solar_geometry_at(self, now: datetime) -> SolarGeometry | None:
         """Return date-specific geometry, or None to use the live solar fields."""
         zone = self._get_tzinfo() or UTC
         day = now.astimezone(zone).date()
@@ -991,12 +991,14 @@ class Controller:
                 return None
             cache = self._dated_solar
             if day not in cache:
-                solar = await self._async_calculate_solar_geometry(day, zone)
+                solar = await self._async_calculate_solar_geometry(day, zone, fetch_horizon=False)
                 cache.clear()
                 cache[day] = solar
             return cache[day]
 
-    async def _async_calculate_solar_geometry(self, today: date, tzinfo: TzInfo) -> SolarGeometry:
+    async def _async_calculate_solar_geometry(
+        self, today: date, tzinfo: TzInfo, *, fetch_horizon: bool = True
+    ) -> SolarGeometry:
         try:
             observer = get_solar_observer(self.hass)
         except ValueError:
@@ -1028,7 +1030,9 @@ class Controller:
         visible_events = (SunEventId.VISIBLE_SUNRISE, SunEventId.VISIBLE_SUNSET)
         if sunrise_event in visible_events or sunset_event in visible_events:
             try:
-                visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today)
+                visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(
+                    today, fetch_horizon=fetch_horizon
+                )
             except HorizonError:
                 retry_horizon_at = get_horizon_cache(self.hass).retry_at(observer.latitude, observer.longitude)
 
@@ -1171,12 +1175,21 @@ class Controller:
             ),
         )
 
-    async def _async_get_visible_sun_events(self, day: date) -> tuple[datetime | None, datetime | None]:
+    async def _async_get_visible_sun_events(
+        self, day: date, *, fetch_horizon: bool = True
+    ) -> tuple[datetime | None, datetime | None]:
         observer = get_solar_observer(self.hass)
         latitude = float(observer.latitude)
         longitude = float(observer.longitude)
         timezone_name = str(self.hass.config.time_zone)
-        horizon = await get_horizon_cache(self.hass).async_get_horizon(latitude, longitude)
+        cache = get_horizon_cache(self.hass)
+        if fetch_horizon:
+            horizon = await cache.async_get_horizon(latitude, longitude)
+        else:
+            cached_horizon = cache.get_cached_horizon(latitude, longitude)
+            if cached_horizon is None:
+                return None, None
+            horizon = cached_horizon
         visible = await self.hass.async_add_executor_job(
             lambda: visible_sun_events_from_horizon(
                 latitude=latitude,
@@ -1611,7 +1624,7 @@ class Controller:
                 self.dispatcher.dispatch(
                     AdaptiveValuesUpdated(entity_id=self.entry.entry_id, adaptive_values=shared_values)
                 )
-            solar = await self._async_solar_at(now)
+            solar = await self.async_get_solar_geometry_at(now)
             events = self._solar_events if solar is None else solar.events
             window = self._daylight_window_user if solar is None else solar.user_window
             sun_pos = self._safe_sun_position(now, events, window)

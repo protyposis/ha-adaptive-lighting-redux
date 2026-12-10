@@ -147,6 +147,8 @@ data:
 
 Times use Home Assistant's time zone. Playback crossing midnight uses the next day's lighting curve after midnight. On a daylight-saving change, playback follows the clock change. If a selected start or end time is skipped by the clock change, choose a different time.
 
+Previews use terrain data that Adaptive Lighting has already loaded. If that data isn't available, they use geometric sunrise and sunset so playback and light turn-on don't wait for a download.
+
 A preview can show scheduled sleep lighting without changing the sleep-mode switch or triggering the schedule.
 
 Only one preview can run at a time, even across different controllers. Select all the lights or controllers you want to preview in one call. Turning off a controller ends the preview for its attached lights. Previews do not persist across Home Assistant restarts.
