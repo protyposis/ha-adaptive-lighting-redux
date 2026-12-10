@@ -400,7 +400,7 @@ async def test_preview_and_live_ticks_update_only_lights_using_their_clock(hass:
             offset = 3
             await asyncio.sleep(0)
             await hass.async_block_till_done()
-            assert ticks[-1].clock_override is not None
+            assert ticks[-1].clock is not controller.adaptation_clock
             assert ticks[-1].adaptation_time == _PREVIEW_TEST_NOON
             assert _light_state(hass, selected).attributes["brightness"] == daytime
             assert _light_state(hass, other).attributes["brightness"] == daytime
@@ -409,7 +409,7 @@ async def test_preview_and_live_ticks_update_only_lights_using_their_clock(hass:
             controller.adaptation_clock = lambda: _PREVIEW_TEST_NOON.replace(hour=0)
             controller._async_handle_interval(_PREVIEW_TEST_NOON + timedelta(minutes=5))
             await hass.async_block_till_done()
-            assert ticks[-1].clock_override is None
+            assert ticks[-1].clock is controller.adaptation_clock
             assert _light_state(hass, selected).attributes["brightness"] == daytime
             assert _light_state(hass, other).attributes["brightness"] == nighttime
             assert len(live_values) == 1

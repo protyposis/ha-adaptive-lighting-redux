@@ -28,16 +28,16 @@ from .sun_tracker import AdaptiveValues, SolarEvents
 
 @dataclass(frozen=True)
 class ControllerTick:
-    """Evaluate lights using the given clock, or the normal clock by default."""
+    """Evaluate lights assigned to the given clock."""
 
     now: datetime
+    clock: AdaptationClock
     adaptation_time: datetime
     solar_events: SolarEvents | None
     transition: int
     sun_position: float | None
     sun_elevation_deg: float
     daylight_window_user: DaylightWindow | None
-    clock_override: AdaptationClock | None = None
     sleep_mode_override: bool | None = None
 
 

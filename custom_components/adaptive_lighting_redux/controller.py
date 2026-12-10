@@ -1491,20 +1491,18 @@ class Controller:
 
     def _on_controller_tick(self, event: ControllerTick) -> None:
         runtime = self._snapshot_runtime_options()
-        clock = self.adaptation_clock if event.clock_override is None else event.clock_override
         for entity_id, light in self._lights.items():
-            if not light.is_on or not self.is_enabled(entity_id) or self._clock_for(entity_id) is not clock:
+            if not light.is_on or not self.is_enabled(entity_id) or self._clock_for(entity_id) is not event.clock:
                 continue
             self.hass.async_create_task(self._async_apply_tick(entity_id, light, event, runtime))
 
     async def _async_apply_tick(
         self, entity_id: str, light: ManagedLight, tick: ControllerTick, runtime: RuntimeOptions
     ) -> None:
-        clock = self.adaptation_clock if tick.clock_override is None else tick.clock_override
-        if not self.is_enabled(entity_id) or self._clock_for(entity_id) is not clock:
+        if not self.is_enabled(entity_id) or self._clock_for(entity_id) is not tick.clock:
             return
         # A playback frame can replace the last fade; normal ticks wait for it.
-        if tick.clock_override is None and light.is_transitioning(tick.now):
+        if tick.clock is self.adaptation_clock and light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
             return
         shared_values = await self._async_get_shared_adaptive_values(tick.adaptation_time, runtime)
@@ -1517,7 +1515,7 @@ class Controller:
             runtime=runtime,
             transition=tick.transition,
             now=tick.now,
-            clock_sample=(clock, tick.adaptation_time),
+            clock_sample=(tick.clock, tick.adaptation_time),
             sleep_mode=tick.sleep_mode_override,
         )
 
@@ -1590,20 +1588,19 @@ class Controller:
 
     @callback
     def _async_handle_interval(self, wall_now: datetime) -> None:
-        self.queue_tick(wall_now)
+        self.queue_tick(wall_now, self.adaptation_clock)
 
     @callback
     def queue_tick(
         self,
         wall_now: datetime,
+        clock: AdaptationClock,
         *,
-        clock_override: AdaptationClock | None = None,
         transition_override: int | None = None,
     ) -> None:
         """Publish the next tick for the lights that use this clock."""
-        if clock_override is not None and self._active_lights.isdisjoint(self._clock_targets):
+        if clock is not self.adaptation_clock and self._active_lights.isdisjoint(self._clock_targets):
             return
-        clock = self.adaptation_clock if clock_override is None else clock_override
         now = clock()
 
         async def _fire() -> None:
@@ -1611,7 +1608,7 @@ class Controller:
             shared_values, sleep_mode = await self._async_adaptation_at(clock, now, runtime)
             if shared_values is None:
                 return
-            if clock_override is None:
+            if clock is self.adaptation_clock:
                 self.dispatcher.dispatch(
                     AdaptiveValuesUpdated(entity_id=self.entry.entry_id, adaptive_values=shared_values)
                 )
@@ -1623,13 +1620,13 @@ class Controller:
             self.dispatcher.dispatch(
                 ControllerTick(
                     now=wall_now,
+                    clock=clock,
                     adaptation_time=now,
                     solar_events=events,
                     transition=runtime.transition if transition_override is None else transition_override,
                     sun_position=sun_pos,
                     sun_elevation_deg=sun_elevation_deg,
                     daylight_window_user=window,
-                    clock_override=clock_override,
                     sleep_mode_override=sleep_mode,
                 )
             )

@@ -29,9 +29,11 @@ def _daylight_window() -> DaylightWindow:
 
 
 def test_controller_tick_carries_sun_elevation_deg() -> None:
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
     tick = ControllerTick(
-        now=datetime(2024, 6, 21, 12, tzinfo=UTC),
-        adaptation_time=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        now=now,
+        clock=lambda: now,
+        adaptation_time=now,
         solar_events=_events(),
         transition=45,
         sun_position=1.0,
@@ -42,9 +44,11 @@ def test_controller_tick_carries_sun_elevation_deg() -> None:
 
 
 def test_controller_tick_sun_elevation_deg_can_be_negative() -> None:
+    now = datetime(2024, 6, 21, 0, tzinfo=UTC)
     tick = ControllerTick(
-        now=datetime(2024, 6, 21, 0, tzinfo=UTC),
-        adaptation_time=datetime(2024, 6, 21, 0, tzinfo=UTC),
+        now=now,
+        clock=lambda: now,
+        adaptation_time=now,
         solar_events=_events(),
         transition=45,
         sun_position=-1.0,
@@ -56,9 +60,11 @@ def test_controller_tick_sun_elevation_deg_can_be_negative() -> None:
 
 def test_controller_tick_daylight_window_user_can_be_set() -> None:
     window = _daylight_window()
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
     tick = ControllerTick(
-        now=datetime(2024, 6, 21, 12, tzinfo=UTC),
-        adaptation_time=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        now=now,
+        clock=lambda: now,
+        adaptation_time=now,
         solar_events=_events(),
         transition=45,
         sun_position=1.0,

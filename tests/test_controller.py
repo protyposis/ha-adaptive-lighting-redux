@@ -1301,6 +1301,7 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
     controller._lights["light.disabled"] = disabled
     tick = ControllerTick(
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        clock=controller.adaptation_clock,
         adaptation_time=datetime(2024, 6, 21, 12, tzinfo=UTC),
         solar_events=make_solar_events(),
         transition=30,
@@ -1326,6 +1327,7 @@ async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
     light = make_managed_light("light.kitchen", is_on=True)
     tick = ControllerTick(
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        clock=controller.adaptation_clock,
         adaptation_time=datetime(2024, 6, 21, 18, tzinfo=UTC),
         solar_events=make_solar_events(),
         transition=30,

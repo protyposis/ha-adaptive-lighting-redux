@@ -338,6 +338,7 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
         controller.dispatcher.dispatch(
             ControllerTick(
                 now=tick_now,
+                clock=controller.adaptation_clock,
                 adaptation_time=tick_now,
                 solar_events=solar,
                 transition=30,
@@ -401,6 +402,7 @@ async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssis
     assert len(dispatched) == 1
     tick = dispatched[0]
     assert tick.now == wall_now
+    assert tick.clock is clock
     assert tick.adaptation_time == midnight
     assert tick.solar_events is None
     assert isinstance(tick.sun_position, float)

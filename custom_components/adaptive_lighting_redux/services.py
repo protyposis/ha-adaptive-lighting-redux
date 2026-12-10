@@ -102,7 +102,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
             else:
                 running = True
                 if first or clock.end is not None:
-                    controller.queue_tick(dt_util.utcnow(), clock_override=clock, transition_override=0 if first else 1)
+                    controller.queue_tick(dt_util.utcnow(), clock, transition_override=0 if first else 1)
         if running:
             _, deadline = clock.frame(now)
             preview_timer = hass.loop.call_at(deadline, update_preview, clock)
