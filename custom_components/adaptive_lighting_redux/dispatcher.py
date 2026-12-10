@@ -27,9 +27,10 @@ from .sun_tracker import AdaptiveValues, SolarEvents
 
 @dataclass(frozen=True)
 class ControllerTick:
-    """Fired once per interval by the controller timer."""
+    """Fired once per interval, keeping device time separate from adaptation time."""
 
     now: datetime
+    adaptation_time: datetime
     solar_events: SolarEvents | None
     transition: int
     sun_position: float | None

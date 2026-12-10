@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 import logging
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from astral import Observer
@@ -153,6 +153,9 @@ async def test_suspend_on_geometry_loss(hass: HomeAssistant, caplog: pytest.LogC
         )
 
         controller = entry.runtime_data
+        now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
+        clock = Mock(return_value=now)
+        controller.adaptation_clock = clock
 
         # Sanity check: first tick with valid geometry does not suspend.
         mock_loc = _make_location()
@@ -160,7 +163,7 @@ async def test_suspend_on_geometry_loss(hass: HomeAssistant, caplog: pytest.LogC
             "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
             return_value=mock_loc,
         ):
-            controller._async_handle_interval(datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC))
+            controller._async_handle_interval(now)
             await hass.async_block_till_done()
 
         assert not controller.is_suspended
@@ -171,8 +174,9 @@ async def test_suspend_on_geometry_loss(hass: HomeAssistant, caplog: pytest.LogC
 
         apply_call_count_before = mock_apply.call_count
 
+        clock.return_value = now + datetime.timedelta(hours=1)
         with caplog.at_level(logging.INFO, logger="custom_components.adaptive_lighting_redux"):
-            controller._async_handle_interval(datetime.datetime(2024, 6, 21, 13, tzinfo=datetime.UTC))
+            controller._async_handle_interval(now)
             await hass.async_block_till_done()
 
     assert controller.is_suspended is True

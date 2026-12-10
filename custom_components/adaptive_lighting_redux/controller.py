@@ -198,9 +198,16 @@ class ScheduleOverride:
 class Controller:
     """Wire HA runtime to the pure-Python adaptive lighting modules."""
 
-    def __init__(self, hass: HomeAssistant, entry: AdaptiveLightingConfigEntry) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: AdaptiveLightingConfigEntry,
+        *,
+        adaptation_clock: Callable[[], datetime] = dt_util.utcnow,
+    ) -> None:
         self.hass = hass
         self.entry = entry
+        self.adaptation_clock = adaptation_clock
 
         self.adaptation_engine = AdaptationEngine()
         self.light_controller = LightAdapter(hass)
@@ -323,7 +330,7 @@ class Controller:
             now=now,
             events=self._solar_events,
             daylight_window=self._daylight_window_user,
-            brightness_overrides=self._current_brightness_overrides(),
+            brightness_overrides=self._current_brightness_overrides(now),
         )
         if shared_values is None:
             await self._enter_suspension()
@@ -421,7 +428,7 @@ class Controller:
     async def _async_seed_adaptive_values(self) -> None:
         if self._solar_events is None and self._daylight_window_user is None:
             return
-        now = dt_util.utcnow()
+        now = self.adaptation_clock()
         runtime = self._snapshot_runtime_options()
         shared_values = await self._async_get_shared_adaptive_values(now, runtime)
         if shared_values is None:
@@ -456,10 +463,10 @@ class Controller:
         self, entity_ids: list[str] | None = None, *, transition_override: int | None = None
     ) -> None:
         """Compute and apply current adaptive values to managed lights."""
-        now = dt_util.utcnow()
+        wall_now = dt_util.utcnow()
         runtime = self._snapshot_runtime_options()
         transition = transition_override if transition_override is not None else runtime.transition
-        shared_values = await self._async_get_shared_adaptive_values(now, runtime)
+        shared_values = await self._async_get_shared_adaptive_values(self.adaptation_clock(), runtime)
 
         targets = entity_ids or self.managed_entity_ids
         for entity_id in targets:
@@ -473,7 +480,7 @@ class Controller:
             if shared_values is None:
                 continue
             await self._async_apply_light(
-                entity_id, light, shared=shared_values, runtime=runtime, transition=transition, now=now
+                entity_id, light, shared=shared_values, runtime=runtime, transition=transition, now=wall_now
             )
 
     async def _async_apply_light(
@@ -738,8 +745,8 @@ class Controller:
         self._schedule_timer_unsubs.clear()
 
         override = self._schedule_override
-        overrides = self._current_brightness_overrides()
         now_utc = dt_util.utcnow()
+        overrides = self._current_brightness_overrides(now_utc)
 
         auto_sleep_active = override.auto_sleep_mode or bool(
             self.entry.options.get(CONF_AUTO_SLEEP_MODE, DEFAULT_AUTO_SLEEP_MODE)
@@ -874,7 +881,7 @@ class Controller:
             self._schedule_next_midnight_refresh()
             return
         tzinfo = self._get_tzinfo() or UTC
-        today = dt_util.now(tzinfo).date()
+        today = self.adaptation_clock().astimezone(tzinfo).date()
         options = self.entry.options
 
         sunrise_event = _coerce_sun_event(options.get(CONF_SUNRISE_EVENT), DEFAULT_SUNRISE_EVENT)
@@ -1025,16 +1032,16 @@ class Controller:
         if cached is not None and abs(now_ts - cached[0]) < 60.0:
             return cached[1]
         observer = get_solar_observer(self.hass)
-        # astral_elevation takes an absolute instant; `now` is UTC (dt_util.utcnow / HA scheduler).
+        # Astral elevation takes an absolute UTC instant.
         elevation = await self.hass.async_add_executor_job(lambda: float(astral_elevation(observer, now)))
         self._sun_elevation_cache = (now_ts, elevation)
         return elevation
 
     async def async_get_current_sun_elevation_deg(self) -> float:
-        return await self._async_get_sun_elevation_deg(dt_util.utcnow())
+        return await self._async_get_sun_elevation_deg(self.adaptation_clock())
 
     async def async_get_current_adaptive_values(self, entity_id: str) -> AdaptiveValues | None:
-        now = dt_util.utcnow()
+        now = self.adaptation_clock()
         runtime = self._snapshot_runtime_options()
         light = self._lights.get(entity_id)
         shared = await self._async_get_shared_adaptive_values(now, runtime)
@@ -1274,14 +1281,14 @@ class Controller:
             return
         self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
 
-    def _current_brightness_overrides(self) -> BrightnessRampOverrides | None:
+    def _current_brightness_overrides(self, now: datetime) -> BrightnessRampOverrides | None:
         window = self._daylight_window_user
         if window is None:
             return None
         tzinfo = self._get_tzinfo()
         if tzinfo is None:
             return None
-        now_local = dt_util.now().astimezone(tzinfo)
+        now_local = now.astimezone(tzinfo)
         config_wake, config_sleep = self._get_configured_schedule_times()
 
         wake_time = self._schedule_override.wake_time or config_wake
@@ -1375,7 +1382,7 @@ class Controller:
         if light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
             return
-        shared_values = await self._async_get_shared_adaptive_values(tick.now, runtime)
+        shared_values = await self._async_get_shared_adaptive_values(tick.adaptation_time, runtime)
         if shared_values is None:
             return
         await self._async_apply_light(
@@ -1394,7 +1401,7 @@ class Controller:
         if light.capabilities is None:
             await light.async_fetch_capabilities(self.hass)
 
-        now = dt_util.utcnow()
+        now = self.adaptation_clock()
         runtime = self._snapshot_runtime_options()
         shared_values = await self._async_get_shared_adaptive_values(now, runtime)
         if shared_values is None:
@@ -1446,8 +1453,9 @@ class Controller:
                 owners.pop(entity_id, None)
 
     @callback
-    def _async_handle_interval(self, now: datetime) -> None:
+    def _async_handle_interval(self, wall_now: datetime) -> None:
         """Compute solar events and fire a ControllerTick."""
+        now = self.adaptation_clock()
 
         async def _fire() -> None:
             runtime = self._snapshot_runtime_options()
@@ -1467,7 +1475,8 @@ class Controller:
             sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
             self.dispatcher.dispatch(
                 ControllerTick(
-                    now=now,
+                    now=wall_now,
+                    adaptation_time=now,
                     solar_events=self._solar_events,
                     transition=runtime.transition,
                     sun_position=sun_pos,

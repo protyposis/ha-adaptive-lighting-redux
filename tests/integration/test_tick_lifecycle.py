@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 import logging
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from astral import Observer
@@ -196,7 +196,9 @@ async def test_daily_cache_reuse_same_object(hass: HomeAssistant) -> None:
         )
 
     controller = entry.runtime_data
-    now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
+    now = controller.adaptation_clock().replace(minute=0, second=0, microsecond=0)
+    clock = Mock(return_value=now)
+    controller.adaptation_clock = clock
 
     window_after_setup = controller._daylight_window_real
     assert window_after_setup is not None
@@ -205,7 +207,8 @@ async def test_daily_cache_reuse_same_object(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     window_after_first = controller._daylight_window_real
 
-    controller._async_handle_interval(now + datetime.timedelta(minutes=90))
+    clock.return_value = now + datetime.timedelta(minutes=10)
+    controller._async_handle_interval(now)
     await hass.async_block_till_done()
     window_after_second = controller._daylight_window_real
 
@@ -226,31 +229,16 @@ async def test_day_rollover_recomputes_cache(hass: HomeAssistant) -> None:
 
     day1 = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
     day2 = datetime.datetime(2024, 6, 22, 12, tzinfo=datetime.UTC)
+    clock = Mock(return_value=day1)
+    controller.adaptation_clock = clock
 
-    with (
-        patch(
-            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
-            return_value=mock_loc,
-        ),
-        patch(
-            "custom_components.adaptive_lighting_redux.controller.dt_util.now",
-            side_effect=lambda tzinfo: day1.astimezone(tzinfo),
-        ),
+    with patch(
+        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+        return_value=mock_loc,
     ):
         await controller._async_refresh_solar_events()
-
-    window_day1 = controller._daylight_window_real
-
-    with (
-        patch(
-            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
-            return_value=mock_loc,
-        ),
-        patch(
-            "custom_components.adaptive_lighting_redux.controller.dt_util.now",
-            side_effect=lambda tzinfo: day2.astimezone(tzinfo),
-        ),
-    ):
+        window_day1 = controller._daylight_window_real
+        clock.return_value = day2
         await controller._async_refresh_solar_events()
 
     window_day2 = controller._daylight_window_real
@@ -258,6 +246,7 @@ async def test_day_rollover_recomputes_cache(hass: HomeAssistant) -> None:
     assert window_day1 is not window_day2
     assert window_day1 is not None
     assert window_day2 is not None
+    assert window_day2.effective_sunrise - window_day1.effective_sunrise > datetime.timedelta(hours=23)
 
 
 async def test_options_update_clears_daylight_window_cache(hass: HomeAssistant) -> None:

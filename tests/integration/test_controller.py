@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import datetime
 from types import MappingProxyType
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from astral import Observer
 from homeassistant.components.demo.light import DemoLight
@@ -338,6 +338,7 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
         controller.dispatcher.dispatch(
             ControllerTick(
                 now=tick_now,
+                adaptation_time=tick_now,
                 solar_events=solar,
                 transition=30,
                 sun_position=0.0,
@@ -350,8 +351,8 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
     assert apply_mock.await_count >= 1
 
 
-async def test_handle_interval_dispatches_tick_payload_with_daylight_windows(hass: HomeAssistant) -> None:
-    entry, _ = await _setup_integration(
+async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssistant) -> None:
+    entry, (light_id,) = await _setup_integration(
         hass,
         [_make_demo_light("coord_tick_payload", "Coord Tick Payload")],
     )
@@ -359,24 +360,46 @@ async def test_handle_interval_dispatches_tick_payload_with_daylight_windows(has
     dispatched: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, dispatched.append)
 
-    now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
+    noon = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
+    midnight = noon.replace(hour=0)
+    wall_now = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1)
+    clock = Mock(return_value=midnight)
+    controller.adaptation_clock = clock
     window = DaylightWindow(
-        effective_dawn=now.replace(hour=3),
-        effective_sunrise=now.replace(hour=4),
-        effective_sunset=now.replace(hour=20),
-        effective_dusk=now.replace(hour=21),
+        effective_dawn=noon.replace(hour=3),
+        effective_sunrise=noon.replace(hour=4),
+        effective_sunset=noon.replace(hour=20),
+        effective_dusk=noon.replace(hour=21),
     )
     controller._daylight_window_real = window
     controller._daylight_window_user = window
     controller._solar_events = None
 
     with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=12.5)):
-        controller._async_handle_interval(now)
+        await hass.services.async_call("light", SERVICE_TURN_ON, {ATTR_ENTITY_ID: light_id}, blocking=True)
         await hass.async_block_till_done()
+        night = hass.states.get(light_id)
+        assert night is not None
+
+        clock.return_value = noon
+        await controller.async_refresh()
+        day = hass.states.get(light_id)
+        assert day is not None
+        assert day.attributes["brightness"] > night.attributes["brightness"]
+        assert day.attributes["color_temp_kelvin"] > night.attributes["color_temp_kelvin"]
+
+        clock.return_value = midnight
+        controller._async_handle_interval(wall_now)
+        await hass.async_block_till_done()
+        after_tick = hass.states.get(light_id)
+        assert after_tick is not None
+        assert after_tick.attributes["brightness"] == night.attributes["brightness"]
+        assert after_tick.attributes["color_temp_kelvin"] == night.attributes["color_temp_kelvin"]
 
     assert len(dispatched) == 1
     tick = dispatched[0]
-    assert tick.now == now
+    assert tick.now == wall_now
+    assert tick.adaptation_time == midnight
     assert tick.solar_events is None
     assert isinstance(tick.sun_position, float)
     assert tick.sun_elevation_deg == 12.5
