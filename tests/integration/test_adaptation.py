@@ -17,7 +17,7 @@ from homeassistant.const import (
     STATE_OFF,
     STATE_ON,
 )
-from homeassistant.core import Context, Event, HomeAssistant, State
+from homeassistant.core import Context, Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import (
@@ -390,6 +390,7 @@ async def test_tradfri_turn_on_with_transition_emits_two_calls(
 
     captured: list[dict[str, object]] = []
 
+    @callback
     def _capture(event: Event) -> None:
         data = event.data
         if data.get(ATTR_DOMAIN) != "light" or data.get(ATTR_SERVICE) != SERVICE_TURN_ON:
