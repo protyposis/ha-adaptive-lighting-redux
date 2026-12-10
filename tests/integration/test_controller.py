@@ -341,7 +341,6 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
                 solar_events=solar,
                 transition=30,
                 sun_position=0.0,
-                sun_elevation_deg=-5.0,
                 daylight_window_user=None,
             )
         )
@@ -370,16 +369,14 @@ async def test_handle_interval_dispatches_tick_payload_with_daylight_windows(has
     controller._daylight_window_user = window
     controller._solar_events = None
 
-    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=12.5)):
-        controller._async_handle_interval(now)
-        await hass.async_block_till_done()
+    controller._async_handle_interval(now)
+    await hass.async_block_till_done()
 
     assert len(dispatched) == 1
     tick = dispatched[0]
     assert tick.now == now
     assert tick.solar_events is None
     assert isinstance(tick.sun_position, float)
-    assert tick.sun_elevation_deg == 12.5
     assert tick.daylight_window_user is window
 
 

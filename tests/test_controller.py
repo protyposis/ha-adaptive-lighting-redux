@@ -371,7 +371,6 @@ async def test_async_refresh_handles_none_solar_events() -> None:
     controller.light_controller.async_apply = AsyncMock()
 
     with (
-        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
         patch.object(
             controller,
             "_build_decision",
@@ -427,7 +426,6 @@ async def test_async_compute_adaptive_patch_handles_none_solar_events() -> None:
 
     with (
         patch.object(controller, "is_enabled", return_value=True),
-        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
         patch(
             "custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position",
             return_value=None,
@@ -831,15 +829,18 @@ async def test_handle_interval_dispatches_tick_when_solar_events_none() -> None:
     controller.dispatcher.subscribe(ControllerTick, ticks.append)
     now = datetime(2024, 6, 21, 12, tzinfo=UTC)
 
-    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)):
+    with patch(
+        "custom_components.adaptive_lighting_redux.controller.astral_elevation",
+        side_effect=ValueError("ticks should not need elevation"),
+    ) as elevation:
         controller._async_handle_interval(now)
         await tasks[0]
+    elevation.assert_not_called()
 
     assert len(ticks) == 1
     assert ticks[0].now == now
     assert ticks[0].solar_events is None
     assert ticks[0].sun_position is not None
-    assert ticks[0].sun_elevation_deg == 10.0
     assert ticks[0].daylight_window_user is window
 
 
@@ -876,10 +877,7 @@ async def test_handle_interval_applies_configured_sleep_time_before_natural_even
     controller.dispatcher.subscribe(ControllerTick, ticks.append)
     now = datetime(2024, 6, 21, 20, 30, tzinfo=UTC)
 
-    with (
-        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=0.0)),
-        patch("custom_components.adaptive_lighting_redux.controller.dt_util.now", return_value=now),
-    ):
+    with patch("custom_components.adaptive_lighting_redux.controller.dt_util.now", return_value=now):
         controller._async_handle_interval(now)
         await tasks[0]
 
@@ -910,13 +908,7 @@ async def test_handle_interval_does_not_compute_sun_position_without_sunrise() -
     ticks: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, ticks.append)
 
-    with (
-        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)),
-        patch(
-            "custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position",
-            return_value=None,
-        ),
-    ):
+    with patch("custom_components.adaptive_lighting_redux.controller.SunTracker.sun_position", return_value=None):
         controller._async_handle_interval(base.replace(hour=12))
         await tasks[0]
 
@@ -1306,7 +1298,6 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
         solar_events=make_solar_events(),
         transition=30,
         sun_position=0.5,
-        sun_elevation_deg=45.0,
         daylight_window_user=None,
     )
 
@@ -1330,7 +1321,6 @@ async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
         solar_events=make_solar_events(),
         transition=30,
         sun_position=0.5,
-        sun_elevation_deg=45.0,
         daylight_window_user=None,
     )
     if reason == "transitioning":
@@ -1405,7 +1395,6 @@ async def test_async_refresh_computes_once_for_multiple_lights() -> None:
 
     with (
         patch.object(SunTracker, "compute_from_position", return_value=shared) as mock_compute,
-        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=45.0)),
         patch.object(controller, "_build_decision", return_value=MagicMock(has_changes=False)),
     ):
         await controller.async_refresh()
@@ -1584,20 +1573,6 @@ async def test_helper_returns_none_when_no_geometry() -> None:
 
 
 @pytest.mark.asyncio
-async def test_helper_returns_none_when_elevation_raises() -> None:
-    controller = Controller(make_hass(), make_entry())
-    controller._solar_events = make_solar_events()
-    controller._daylight_window_user = None
-    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
-
-    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(side_effect=ValueError("no elevation"))):
-        result = await controller._async_compute_shared_adaptive_values(now, controller._snapshot_runtime_options())
-
-    assert result is None
-    assert controller._suspended is True
-
-
-@pytest.mark.asyncio
 async def test_helper_returns_values_when_geometry_present() -> None:
     controller = Controller(make_hass(), make_entry())
     controller._solar_events = make_solar_events()
@@ -1610,8 +1585,7 @@ async def test_helper_returns_values_when_geometry_present() -> None:
     )
     now = datetime(2024, 6, 21, 12, tzinfo=UTC)
 
-    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=45.0)):
-        result = await controller._async_compute_shared_adaptive_values(now, controller._snapshot_runtime_options())
+    result = await controller._async_compute_shared_adaptive_values(now, controller._snapshot_runtime_options())
 
     assert isinstance(result, AdaptiveValues)
     assert controller._suspended is False
@@ -1624,13 +1598,11 @@ async def test_shared_adaptive_values_cache_reuses_value_within_bucket() -> None
     controller._daylight_window_user = None
     now = datetime(2024, 6, 21, 12, 0, 0, tzinfo=UTC)
 
-    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=45.0)) as mock_elevation:
-        first = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
-        second = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+    first = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+    second = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
 
     assert first is not None
     assert first is second
-    assert mock_elevation.await_count == 1
 
 
 @pytest.mark.asyncio
@@ -1640,15 +1612,13 @@ async def test_shared_adaptive_values_cache_recomputes_after_invalidation() -> N
     controller._daylight_window_user = None
     now = datetime(2024, 6, 21, 12, 0, 0, tzinfo=UTC)
 
-    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=45.0)) as mock_elevation:
-        first = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
-        controller._invalidate_shared_adaptive_values_cache()
-        second = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+    first = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+    controller._invalidate_shared_adaptive_values_cache()
+    second = await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
 
     assert first is not None
     assert second is not None
     assert first is not second
-    assert mock_elevation.await_count == 2
 
 
 @pytest.mark.asyncio

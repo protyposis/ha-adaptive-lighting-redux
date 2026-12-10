@@ -123,8 +123,8 @@ def _pos(events: SolarEvents, h: float) -> float:
     return position
 
 
-def _val(tracker: SunTracker, events: SolarEvents, h: float, elevation_deg: float = 0.0) -> AdaptiveValues:
-    values = tracker.compute_from_position(_pos(events, h), elevation_deg, now=at_hour(h), events=events)
+def _val(tracker: SunTracker, events: SolarEvents, h: float) -> AdaptiveValues:
+    values = tracker.compute_from_position(_pos(events, h), now=at_hour(h), events=events)
     assert values is not None
     return values
 
@@ -176,10 +176,8 @@ def test_brightness_clamped_to_range() -> None:
 def test_color_temp_clamped_to_range() -> None:
     tracker = make_tracker(min_color_temp=2700, max_color_temp=6500)
     events = make_events()
-    for elev in (-90.0, -6.0, 0.0, 15.0, 30.0, 90.0):
-        values = tracker.compute_from_position(0.0, elev, now=at_hour(12), events=events)
-        assert values is not None
-        assert 2700 <= values.color_temp_kelvin <= 6500
+    for hour in (0, 4, 6, 12, 19, 21):
+        assert 2700 <= _val(tracker, events, hour).color_temp_kelvin <= 6500
 
 
 # ── AdaptiveValues dataclass ──────────────────────────────────────────────────
@@ -237,7 +235,7 @@ def make_circadian_events(
 
 def _circadian_b(events: SolarEvents, h: float, bmin: int = 10, bmax: int = 100) -> int:
     tracker = make_tracker(min_brightness=bmin, max_brightness=bmax)
-    values = tracker.compute_from_position(0.0, sun_elevation_deg=0.0, now=at_hour(h), events=events)
+    values = tracker.compute_from_position(0.0, now=at_hour(h), events=events)
     assert values is not None
     return values.brightness_pct
 
@@ -386,7 +384,6 @@ def test_compute_from_position_returns_none_when_no_geometry() -> None:
     )
     result = SunTracker(cfg).compute_from_position(
         None,
-        0.0,
         now=datetime.now(UTC),
         events=None,
         daylight_window=None,
@@ -610,14 +607,14 @@ def test_circadian_ct_zero_duration_evening_ramp_returns_min() -> None:
 def test_compute_from_position_circadian_uses_events() -> None:
     tracker = SunTracker(make_config())
     events = make_events_with_ramps()
-    result = tracker.compute_from_position(1.0, 0.0, now=at_hour(12), events=events)
+    result = tracker.compute_from_position(1.0, now=at_hour(12), events=events)
     assert result is not None
     assert result.color_temp_kelvin == make_config().max_color_temp
 
 
 def test_compute_from_position_no_events_returns_min_ct() -> None:
     tracker = SunTracker(make_config())
-    result = tracker.compute_from_position(1.0, 35.0, now=at_hour(12), events=None)
+    result = tracker.compute_from_position(1.0, now=at_hour(12), events=None)
     assert result is not None
     assert result.color_temp_kelvin == make_config().min_color_temp
 
@@ -727,8 +724,8 @@ def test_compute_from_position_circadian_uses_daylight_window_brightness() -> No
     tracker = make_tracker(min_brightness=10, max_brightness=100)
     events = make_circadian_events(morning_start_h=4.5, morning_end_h=5.0, evening_start_h=20.0, evening_end_h=21.0)
     dw = make_daylight_window(sunrise_h=8.0, sunset_h=16.0)
-    result_with_dw = tracker.compute_from_position(0.5, 0.0, now=at_hour(6.0), events=events, daylight_window=dw)
-    result_without_dw = tracker.compute_from_position(0.5, 0.0, now=at_hour(6.0), events=events)
+    result_with_dw = tracker.compute_from_position(0.5, now=at_hour(6.0), events=events, daylight_window=dw)
+    result_without_dw = tracker.compute_from_position(0.5, now=at_hour(6.0), events=events)
     assert result_with_dw is not None and result_without_dw is not None
     assert result_with_dw.brightness_pct != result_without_dw.brightness_pct
 
@@ -775,7 +772,7 @@ def test_compute_from_position_circadian_uses_daylight_window_ct() -> None:
         effective_sunset=base.replace(hour=16),
         effective_dusk=base.replace(hour=17),
     )
-    result_with_dw = tracker.compute_from_position(0.5, 0.0, now=at_hour(6.0), events=events, daylight_window=dw)
-    result_without_dw = tracker.compute_from_position(0.5, 0.0, now=at_hour(6.0), events=events)
+    result_with_dw = tracker.compute_from_position(0.5, now=at_hour(6.0), events=events, daylight_window=dw)
+    result_without_dw = tracker.compute_from_position(0.5, now=at_hour(6.0), events=events)
     assert result_with_dw is not None and result_without_dw is not None
     assert result_with_dw.color_temp_kelvin != result_without_dw.color_temp_kelvin

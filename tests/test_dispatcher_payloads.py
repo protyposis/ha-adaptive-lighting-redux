@@ -28,30 +28,6 @@ def _daylight_window() -> DaylightWindow:
     )
 
 
-def test_controller_tick_carries_sun_elevation_deg() -> None:
-    tick = ControllerTick(
-        now=datetime(2024, 6, 21, 12, tzinfo=UTC),
-        solar_events=_events(),
-        transition=45,
-        sun_position=1.0,
-        sun_elevation_deg=62.5,
-        daylight_window_user=None,
-    )
-    assert tick.sun_elevation_deg == 62.5
-
-
-def test_controller_tick_sun_elevation_deg_can_be_negative() -> None:
-    tick = ControllerTick(
-        now=datetime(2024, 6, 21, 0, tzinfo=UTC),
-        solar_events=_events(),
-        transition=45,
-        sun_position=-1.0,
-        sun_elevation_deg=-18.0,
-        daylight_window_user=None,
-    )
-    assert tick.sun_elevation_deg == -18.0
-
-
 def test_controller_tick_daylight_window_user_can_be_set() -> None:
     window = _daylight_window()
     tick = ControllerTick(
@@ -59,7 +35,6 @@ def test_controller_tick_daylight_window_user_can_be_set() -> None:
         solar_events=_events(),
         transition=45,
         sun_position=1.0,
-        sun_elevation_deg=62.5,
         daylight_window_user=window,
     )
     assert tick.daylight_window_user is window

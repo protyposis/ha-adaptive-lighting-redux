@@ -150,8 +150,8 @@ async def _setup_integration(
     return entry, entity_ids
 
 
-async def test_tick_payload_has_7_fields_and_daylight_windows(hass: HomeAssistant) -> None:
-    """Tick payload has all 7 required fields; daylight_window_* are non-None on a normal day."""
+async def test_tick_payload_includes_daylight_window(hass: HomeAssistant) -> None:
+    """A normal tick includes the configured daylight window."""
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
@@ -179,7 +179,6 @@ async def test_tick_payload_has_7_fields_and_daylight_windows(hass: HomeAssistan
     assert tick.solar_events is None or isinstance(tick.solar_events, SolarEvents)
     assert isinstance(tick.transition, int)
     assert tick.sun_position is None or isinstance(tick.sun_position, float)
-    assert isinstance(tick.sun_elevation_deg, float)
     assert tick.daylight_window_user is None or isinstance(tick.daylight_window_user, DaylightWindow)
 
     assert tick.daylight_window_user is not None
@@ -334,7 +333,6 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
     tick = dispatched[0]
     assert tick.solar_events is None
     assert tick.sun_position is None or isinstance(tick.sun_position, float)
-    assert isinstance(tick.sun_elevation_deg, float)
 
 
 async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAssistant) -> None:
@@ -382,18 +380,14 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
 
     assert controller._solar_events is None
 
-    with patch(
-        "custom_components.adaptive_lighting_redux.controller.astral_elevation",
-        return_value=-20.0,
-    ):
-        controller._async_handle_interval(now)
-        await hass.async_block_till_done()
+    controller._async_handle_interval(now)
+    await hass.async_block_till_done()
 
     assert len(dispatched) == 1
     tick = dispatched[0]
     assert tick.solar_events is None
     assert tick.sun_position is None or isinstance(tick.sun_position, float)
-    assert tick.sun_elevation_deg < 0.0
+    assert tick.daylight_window_user is not None
 
 
 async def test_inverted_input_dedup_warning_logged_once_per_day(

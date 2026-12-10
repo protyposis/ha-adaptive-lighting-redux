@@ -220,7 +220,6 @@ class Controller:
         self._daylight_window_real: DaylightWindow | None = None
         self._daylight_window_user: DaylightWindow | None = None
         self._midnight_unsub: _Unsub | None = None
-        self._sun_elevation_cache: tuple[float, float] | None = None
         self._sun_position_cache: (
             tuple[tuple[datetime, SolarEvents | None, DaylightWindow | None], float | None] | None
         ) = None
@@ -310,16 +309,9 @@ class Controller:
         if self._solar_events is None and self._daylight_window_user is None:
             await self._enter_suspension()
             return None
-        try:
-            sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
-        except (ValueError, RuntimeError) as exc:
-            _LOGGER.debug("Elevation lookup failed (%s); entering suspension", exc)
-            await self._enter_suspension()
-            return None
         sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
         shared_values = SunTracker(runtime.curve_config).compute_from_position(
             sun_pos,
-            sun_elevation_deg,
             now=now,
             events=self._solar_events,
             daylight_window=self._daylight_window_user,
@@ -1015,23 +1007,11 @@ class Controller:
         """Trigger a solar events refresh at solar midnight."""
         self.hass.async_create_task(self._async_refresh_solar_events())
 
-    async def _async_get_sun_elevation_deg(self, now: datetime) -> float:
-        # 60 s TTL: per-tick callers (default tick = 90 s; manual refresh bursts
-        # may fire several calls within seconds) reuse the same value instead
-        # of re-running astral_elevation in an executor each time. Drift at
-        # 60 s is well below the resolution of the brightness/CT curves.
-        now_ts = now.timestamp()
-        cached = self._sun_elevation_cache
-        if cached is not None and abs(now_ts - cached[0]) < 60.0:
-            return cached[1]
-        observer = get_solar_observer(self.hass)
-        # astral_elevation takes an absolute instant; `now` is UTC (dt_util.utcnow / HA scheduler).
-        elevation = await self.hass.async_add_executor_job(lambda: float(astral_elevation(observer, now)))
-        self._sun_elevation_cache = (now_ts, elevation)
-        return elevation
-
     async def async_get_current_sun_elevation_deg(self) -> float:
-        return await self._async_get_sun_elevation_deg(dt_util.utcnow())
+        """Return the current solar elevation for diagnostics."""
+        now = dt_util.utcnow()
+        observer = get_solar_observer(self.hass)
+        return await self.hass.async_add_executor_job(lambda: float(astral_elevation(observer, now)))
 
     async def async_get_current_adaptive_values(self, entity_id: str) -> AdaptiveValues | None:
         now = dt_util.utcnow()
@@ -1464,14 +1444,12 @@ class Controller:
                 if cached is not None and cached[0] == cache_key
                 else self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
             )
-            sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
             self.dispatcher.dispatch(
                 ControllerTick(
                     now=now,
                     solar_events=self._solar_events,
                     transition=runtime.transition,
                     sun_position=sun_pos,
-                    sun_elevation_deg=sun_elevation_deg,
                     daylight_window_user=self._daylight_window_user,
                 )
             )

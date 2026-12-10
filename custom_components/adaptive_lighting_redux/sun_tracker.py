@@ -123,9 +123,7 @@ class SunTracker:
     Algorithm:
       1. Compute normalized sun_position in [-1, 1] from configured anchor events
          via piecewise parabola. Positive = daytime, negative = nighttime.
-      2. Map sun_position -> brightness via selected mode (anchor-driven).
-      3. Map TRUE sun elevation (degrees) -> color_temp_kelvin via linear ramp,
-         independent of configured anchors so CT always tracks the real sun.
+      2. Compute brightness and color temperature from the daylight ramps.
     """
 
     def __init__(self, config: CurveConfig) -> None:
@@ -134,21 +132,18 @@ class SunTracker:
     def compute_from_position(
         self,
         sun_pos: float | None,
-        sun_elevation_deg: float,
         *,
         now: datetime,
         events: SolarEvents | None,
         daylight_window: DaylightWindow | None = None,
         brightness_overrides: BrightnessRampOverrides | None = None,
     ) -> AdaptiveValues | None:
-        """Compute adaptive values from sun position (anchor-based) and true sun elevation."""
+        """Compute adaptive values from the solar events and daylight window."""
         if sun_pos is None and events is None and daylight_window is None:
             return None
 
         cfg = self._config
-        brightness = self._compute_brightness(
-            sun_pos, cfg, now, events, sun_elevation_deg, daylight_window, brightness_overrides
-        )
+        brightness = self._compute_brightness(cfg, now, events, daylight_window, brightness_overrides)
         color_temp = _circadian_color_temp(now, events, cfg, daylight_window)
         stored_sun_pos = 0.0 if sun_pos is None else round(sun_pos, 4)
         return AdaptiveValues(
@@ -178,11 +173,9 @@ class SunTracker:
 
     @staticmethod
     def _compute_brightness(
-        sun_pos: float | None,
         cfg: CurveConfig,
         now: datetime,
         events: SolarEvents | None,
-        current_elevation_deg: float,
         daylight_window: DaylightWindow | None = None,
         brightness_overrides: BrightnessRampOverrides | None = None,
     ) -> int:
