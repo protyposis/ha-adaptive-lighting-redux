@@ -98,11 +98,11 @@ async def async_register_services(hass: HomeAssistant) -> None:
                 continue
             if expired:
                 controller.clear_clock_override()
+                hass.async_create_task(controller.async_refresh(targets, transition_override=0))
             else:
                 running = True
-            if expired or first or clock.end is not None:
-                transition = 0 if expired or first else 1
-                hass.async_create_task(controller.async_refresh(targets, transition_override=transition))
+                if first or clock.end is not None:
+                    controller.queue_tick(dt_util.utcnow(), clock_override=clock, transition_override=0 if first else 1)
         if running:
             _, deadline = clock.frame(now)
             preview_timer = hass.loop.call_at(deadline, update_preview, clock)

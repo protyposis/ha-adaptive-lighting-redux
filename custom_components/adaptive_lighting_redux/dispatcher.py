@@ -19,6 +19,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TypeVar, cast
 
+from .clock import AdaptationClock
 from .daylight_control import DaylightWindow
 from .sun_tracker import AdaptiveValues, SolarEvents
 
@@ -27,7 +28,7 @@ from .sun_tracker import AdaptiveValues, SolarEvents
 
 @dataclass(frozen=True)
 class ControllerTick:
-    """Fired once per interval, keeping device time separate from adaptation time."""
+    """Evaluate lights using the given clock, or the normal clock by default."""
 
     now: datetime
     adaptation_time: datetime
@@ -36,6 +37,8 @@ class ControllerTick:
     sun_position: float | None
     sun_elevation_deg: float
     daylight_window_user: DaylightWindow | None
+    clock_override: AdaptationClock | None = None
+    sleep_mode_override: bool | None = None
 
 
 @dataclass(frozen=True)

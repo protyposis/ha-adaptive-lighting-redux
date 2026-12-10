@@ -1491,24 +1491,34 @@ class Controller:
 
     def _on_controller_tick(self, event: ControllerTick) -> None:
         runtime = self._snapshot_runtime_options()
+        clock = self.adaptation_clock if event.clock_override is None else event.clock_override
         for entity_id, light in self._lights.items():
-            if not light.is_on or not self.is_enabled(entity_id):
+            if not light.is_on or not self.is_enabled(entity_id) or self._clock_for(entity_id) is not clock:
                 continue
             self.hass.async_create_task(self._async_apply_tick(entity_id, light, event, runtime))
 
     async def _async_apply_tick(
         self, entity_id: str, light: ManagedLight, tick: ControllerTick, runtime: RuntimeOptions
     ) -> None:
-        if not self.is_enabled(entity_id) or self._clock_for(entity_id) is not self.adaptation_clock:
+        clock = self.adaptation_clock if tick.clock_override is None else tick.clock_override
+        if not self.is_enabled(entity_id) or self._clock_for(entity_id) is not clock:
             return
-        if light.is_transitioning(tick.now):
+        # A playback frame can replace the last fade; normal ticks wait for it.
+        if tick.clock_override is None and light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
             return
         shared_values = await self._async_get_shared_adaptive_values(tick.adaptation_time, runtime)
         if shared_values is None:
             return
         await self._async_apply_light(
-            entity_id, light, shared=shared_values, runtime=runtime, transition=tick.transition, now=tick.now
+            entity_id,
+            light,
+            shared=shared_values,
+            runtime=runtime,
+            transition=tick.transition,
+            now=tick.now,
+            clock_sample=(clock, tick.adaptation_time),
+            sleep_mode=tick.sleep_mode_override,
         )
 
     async def async_compute_adaptive_patch(self, entity_id: str) -> dict[str, object] | None:
@@ -1580,17 +1590,31 @@ class Controller:
 
     @callback
     def _async_handle_interval(self, wall_now: datetime) -> None:
-        """Compute solar events and fire a ControllerTick."""
-        now = self.adaptation_clock()
+        self.queue_tick(wall_now)
+
+    @callback
+    def queue_tick(
+        self,
+        wall_now: datetime,
+        *,
+        clock_override: AdaptationClock | None = None,
+        transition_override: int | None = None,
+    ) -> None:
+        """Publish the next tick for the lights that use this clock."""
+        if clock_override is not None and self._active_lights.isdisjoint(self._clock_targets):
+            return
+        clock = self.adaptation_clock if clock_override is None else clock_override
+        now = clock()
 
         async def _fire() -> None:
             runtime = self._snapshot_runtime_options()
-            shared_values = await self._async_get_shared_adaptive_values(now, runtime)
+            shared_values, sleep_mode = await self._async_adaptation_at(clock, now, runtime)
             if shared_values is None:
                 return
-            self.dispatcher.dispatch(
-                AdaptiveValuesUpdated(entity_id=self.entry.entry_id, adaptive_values=shared_values)
-            )
+            if clock_override is None:
+                self.dispatcher.dispatch(
+                    AdaptiveValuesUpdated(entity_id=self.entry.entry_id, adaptive_values=shared_values)
+                )
             solar = await self._async_solar_at(now)
             events = self._solar_events if solar is None else solar.events
             window = self._daylight_window_user if solar is None else solar.user_window
@@ -1601,10 +1625,12 @@ class Controller:
                     now=wall_now,
                     adaptation_time=now,
                     solar_events=events,
-                    transition=runtime.transition,
+                    transition=runtime.transition if transition_override is None else transition_override,
                     sun_position=sun_pos,
                     sun_elevation_deg=sun_elevation_deg,
                     daylight_window_user=window,
+                    clock_override=clock_override,
+                    sleep_mode_override=sleep_mode,
                 )
             )
 

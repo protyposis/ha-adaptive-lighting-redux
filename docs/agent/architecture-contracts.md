@@ -9,7 +9,7 @@ Use this when changing runtime behavior, Home Assistant boundaries, adaptation l
 - **Lightweight adapter:** per-tick work stays O(lights) with cheap per-light operations.
 - **Independent adaptation strategies:** brightness, color temperature, manual control, sleep mode, room clamp, and device workarounds stay separated.
 - **Adaptation clock:** refreshes, turn-on, and periodic evaluation use the controller's injected UTC clock. Home Assistant timers and device transition deadlines still use wall-clock time. Tests that only need to choose an adaptation time can pass a callable as `adaptation_clock`.
-- **Clock overrides:** one playback clock is shared by the targets of a preview. The action owns playback scheduling; the controller only selects the clock and loads solar geometry for its date when needed.
+- **Clock overrides:** one playback clock is shared by the targets of a preview. The action schedules faster `ControllerTick` events for that clock; the controller delivers each tick only to lights using its clock. Controller-wide `AdaptiveValuesUpdated` events still report the normal clock.
 
 ## Performance discipline
 
@@ -39,7 +39,7 @@ Rules:
 
 | Event | Payload | Published by | Subscribed by |
 |---|---|---|---|
-| `ControllerTick` | `now` (wall time), `adaptation_time`, `solar_events`, `transition`, `sun_position`, `sun_elevation_deg`, `daylight_window_user` | `coordinator` interval timer | `coordinator._on_controller_tick` |
+| `ControllerTick` | `now` (wall time), `adaptation_time`, `solar_events`, `transition`, `sun_position`, `sun_elevation_deg`, `daylight_window_user`, optional `clock_override` and `sleep_mode_override` | Controller's normal interval or preview timer | `coordinator._on_controller_tick` |
 | `AdaptiveValuesUpdated` | `entity_id`, `adaptive_values` | `coordinator._async_handle_interval` | `sensor` |
 | `LightStateChanged` | `entity_id`, `new_state`, `old_state`, `attributes` | `coordinator._async_handle_state_change` | `coordinator`, `sensor` |
 | `ManualServiceCall` | `entity_id`, `context_id`, `has_brightness`, `has_color`, `light_was_on` | `coordinator` interceptor adapter | `coordinator` |

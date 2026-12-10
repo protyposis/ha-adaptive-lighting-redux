@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -47,6 +47,7 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
 )
+from custom_components.adaptive_lighting_redux.dispatcher import AdaptiveValuesUpdated, ControllerTick
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
 _CONTROLLER_OPTIONS = {
@@ -366,6 +367,52 @@ async def test_preview_uses_selected_dates_solar_curve_without_changing_live_ada
         same_time = _light_state(hass, other)
         assert same_time.attributes["brightness"] == summer.attributes["brightness"]
         assert same_time.attributes["color_temp_kelvin"] == summer.attributes["color_temp_kelvin"]
+
+
+async def test_preview_and_live_ticks_update_only_lights_using_their_clock(hass: HomeAssistant) -> None:
+    with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
+        await hass.config.async_set_time_zone("UTC")
+        entry, (selected, other) = await _setup_integration(
+            hass, [_make_demo_light("tick_a", "Tick A"), _make_demo_light("tick_b", "Tick B")]
+        )
+        await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: [selected, other]}, blocking=True)
+        await hass.async_block_till_done()
+        daytime = _light_state(hass, other).attributes["brightness"]
+
+        controller = entry.runtime_data
+        ticks: list[ControllerTick] = []
+        live_values: list[AdaptiveValuesUpdated] = []
+        controller.dispatcher.subscribe(ControllerTick, ticks.append)
+        controller.dispatcher.subscribe(AdaptiveValuesUpdated, live_values.append)
+        loop_time = hass.loop.time
+        offset = 0.0
+        with patch.object(hass.loop, "time", side_effect=lambda: loop_time() + offset):
+            await hass.services.async_call(
+                DOMAIN,
+                SERVICE_PREVIEW,
+                {ATTR_ENTITY_ID: selected, "end_time": "12:00", "duration": 4},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+            nighttime = _light_state(hass, selected).attributes["brightness"]
+            assert nighttime < daytime
+
+            offset = 3
+            await asyncio.sleep(0)
+            await hass.async_block_till_done()
+            assert ticks[-1].clock_override is not None
+            assert ticks[-1].adaptation_time == _PREVIEW_TEST_NOON
+            assert _light_state(hass, selected).attributes["brightness"] == daytime
+            assert _light_state(hass, other).attributes["brightness"] == daytime
+            assert not live_values
+
+            controller.adaptation_clock = lambda: _PREVIEW_TEST_NOON.replace(hour=0)
+            controller._async_handle_interval(_PREVIEW_TEST_NOON + timedelta(minutes=5))
+            await hass.async_block_till_done()
+            assert ticks[-1].clock_override is None
+            assert _light_state(hass, selected).attributes["brightness"] == daytime
+            assert _light_state(hass, other).attributes["brightness"] == nighttime
+            assert len(live_values) == 1
 
 
 @pytest.mark.parametrize(
