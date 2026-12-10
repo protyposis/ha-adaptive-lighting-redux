@@ -491,7 +491,6 @@ class Controller:
             values, sleep = await self._async_adaptation_at(self.adaptation_clock, at, runtime)
             samples[id(self.adaptation_clock)] = at, values, sleep
 
-        concurrent_updates: list[asyncio.Task[None]] = []
         for entity_id in targets:
             light = self._lights.get(entity_id)
             if light is None or not light.is_on:
@@ -508,7 +507,7 @@ class Controller:
             at, values, sleep = samples[id(clock)]
             if values is None:
                 continue
-            apply = self._async_apply_light(
+            await self._async_apply_light(
                 entity_id,
                 light,
                 shared=values,
@@ -518,12 +517,6 @@ class Controller:
                 clock_sample=(clock, at),
                 sleep_mode=sleep,
             )
-            if clock is self.adaptation_clock:
-                await apply
-            else:
-                concurrent_updates.append(self.hass.async_create_task(apply))
-        if concurrent_updates:
-            await asyncio.gather(*concurrent_updates)
 
     @callback
     def set_clock_override(self, clock: AdaptationClock, entity_ids: list[str]) -> None:
