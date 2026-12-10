@@ -39,7 +39,7 @@ Rules:
 
 | Event | Payload | Published by | Subscribed by |
 |---|---|---|---|
-| `ControllerTick` | `now` (wall time), `clock`, `adaptation_time`, `solar_events`, `transition`, `sun_position`, `sun_elevation_deg`, `daylight_window_user`, optional `sleep_mode_override` | Controller's normal interval or preview timer | `coordinator._on_controller_tick` |
+| `ControllerTick` | `now` (wall time), `clock`, `adaptation_time`, `adaptive_values`, `solar_events`, `transition`, `sun_position`, `sun_elevation_deg`, `daylight_window_user`, optional `sleep_mode_override` | Controller's normal interval or preview timer | `coordinator._on_controller_tick` |
 | `AdaptiveValuesUpdated` | `entity_id`, `adaptive_values` | `coordinator._async_handle_interval` | `sensor` |
 | `LightStateChanged` | `entity_id`, `new_state`, `old_state`, `attributes` | `coordinator._async_handle_state_change` | `coordinator`, `sensor` |
 | `ManualServiceCall` | `entity_id`, `context_id`, `has_brightness`, `has_color`, `light_was_on` | `coordinator` interceptor adapter | `coordinator` |

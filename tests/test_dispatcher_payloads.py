@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick
-from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
+from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues, SolarEvents
 
 
 def _events() -> SolarEvents:
@@ -34,6 +34,7 @@ def test_controller_tick_carries_sun_elevation_deg() -> None:
         now=now,
         clock=lambda: now,
         adaptation_time=now,
+        adaptive_values=AdaptiveValues(100, 5500, 1),
         solar_events=_events(),
         transition=45,
         sun_position=1.0,
@@ -49,6 +50,7 @@ def test_controller_tick_sun_elevation_deg_can_be_negative() -> None:
         now=now,
         clock=lambda: now,
         adaptation_time=now,
+        adaptive_values=AdaptiveValues(10, 2700, -1),
         solar_events=_events(),
         transition=45,
         sun_position=-1.0,
@@ -65,6 +67,7 @@ def test_controller_tick_daylight_window_user_can_be_set() -> None:
         now=now,
         clock=lambda: now,
         adaptation_time=now,
+        adaptive_values=AdaptiveValues(100, 5500, 1),
         solar_events=_events(),
         transition=45,
         sun_position=1.0,

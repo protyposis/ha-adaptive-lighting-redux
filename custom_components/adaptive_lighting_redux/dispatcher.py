@@ -33,6 +33,7 @@ class ControllerTick:
     now: datetime
     clock: AdaptationClock
     adaptation_time: datetime
+    adaptive_values: AdaptiveValues
     solar_events: SolarEvents | None
     transition: int
     sun_position: float | None

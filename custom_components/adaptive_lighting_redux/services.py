@@ -74,6 +74,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
     store = hass.data.setdefault(DOMAIN, {})
     preview_setup_lock = asyncio.Lock()
     active_clock: PlaybackClock | None = None
+    preview_controllers: tuple[Controller, ...] = ()
     preview_timer: asyncio.TimerHandle | None = None
 
     @callback
@@ -85,20 +86,21 @@ async def async_register_services(hass: HomeAssistant) -> None:
 
     @callback
     def update_preview(clock: PlaybackClock, *, first: bool = False) -> None:
-        nonlocal active_clock, preview_timer
+        nonlocal active_clock, preview_controllers, preview_timer
         if active_clock is not clock:
             return
         preview_timer = None
         now = hass.loop.time()
         expired = now >= clock.expires_at
         running = False
-        for controller in _get_controllers(store).values():
+        for controller in preview_controllers:
             targets = controller.clock_targets(clock)
             if not targets:
                 continue
             if expired:
+                entity_ids = list(targets)
                 controller.clear_clock_override()
-                hass.async_create_task(controller.async_refresh(targets, transition_override=0))
+                hass.async_create_task(controller.async_refresh(entity_ids, transition_override=0))
             else:
                 running = True
                 if first or clock.end is not None:
@@ -108,6 +110,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
             preview_timer = hass.loop.call_at(deadline, update_preview, clock)
         else:
             active_clock = None
+            preview_controllers = ()
 
     async def async_handle_set_manual_control(call: ServiceCall) -> None:
         manual_control = bool(call.data["manual_control"])
@@ -122,7 +125,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
     )
 
     async def async_handle_preview(call: ServiceCall) -> None:
-        nonlocal active_clock
+        nonlocal active_clock, preview_controllers
         start_time: time = call.data["start_time"]
         end_time: time | None = call.data.get("end_time")
         duration: float = call.data.get("duration", 30 if end_time is None else 120)
@@ -131,7 +134,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
         # A light cannot follow two preview clocks. Allow one preview across all
         # controllers rather than track concurrent sessions and detect overlapping targets.
         if preview_setup_lock.locked() or any(
-            controller.clock_targets(active_clock) for controller in _get_controllers(store).values()
+            controller.clock_targets(active_clock) for controller in preview_controllers
         ):
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_already_running")
         targets = _resolve_light_targets(hass, store, call)
@@ -148,6 +151,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
             if preview_timer is not None:
                 preview_timer.cancel()
             active_clock = PlaybackClock(start, end, hass.loop.time, hass.loop.time(), duration)
+            preview_controllers = tuple(controller for controller, _ in targets)
             for controller, entity_ids in targets:
                 controller.set_clock_override(active_clock, entity_ids)
             update_preview(active_clock, first=True)

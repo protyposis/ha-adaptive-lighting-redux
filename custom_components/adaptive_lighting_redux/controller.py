@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from datetime import tzinfo as TzInfo
@@ -532,8 +532,8 @@ class Controller:
         self._clock_targets = self._lights.keys() & entity_ids
         self._clock_override = clock if self._clock_targets else None
 
-    def clock_targets(self, clock: AdaptationClock | None) -> list[str]:
-        return list(self._clock_targets) if clock is self._clock_override else []
+    def clock_targets(self, clock: AdaptationClock | None) -> Collection[str]:
+        return self._clock_targets if clock is self._clock_override else ()
 
     @callback
     def clear_clock_override(self) -> None:
@@ -1491,7 +1491,9 @@ class Controller:
 
     def _on_controller_tick(self, event: ControllerTick) -> None:
         runtime = self._snapshot_runtime_options()
-        for entity_id, light in self._lights.items():
+        entity_ids = self._lights if event.clock is self.adaptation_clock else self.clock_targets(event.clock)
+        for entity_id in entity_ids:
+            light = self._lights[entity_id]
             if not light.is_on or not self.is_enabled(entity_id) or self._clock_for(entity_id) is not event.clock:
                 continue
             self.hass.async_create_task(self._async_apply_tick(entity_id, light, event, runtime))
@@ -1505,13 +1507,10 @@ class Controller:
         if tick.clock is self.adaptation_clock and light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
             return
-        shared_values = await self._async_get_shared_adaptive_values(tick.adaptation_time, runtime)
-        if shared_values is None:
-            return
         await self._async_apply_light(
             entity_id,
             light,
-            shared=shared_values,
+            shared=tick.adaptive_values,
             runtime=runtime,
             transition=tick.transition,
             now=tick.now,
@@ -1622,6 +1621,7 @@ class Controller:
                     now=wall_now,
                     clock=clock,
                     adaptation_time=now,
+                    adaptive_values=shared_values,
                     solar_events=events,
                     transition=runtime.transition if transition_override is None else transition_override,
                     sun_position=sun_pos,

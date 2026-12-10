@@ -325,11 +325,6 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
 
     with (
         patch.object(LightAdapter, "async_apply", apply_mock),
-        patch.object(
-            controller,
-            "_async_compute_shared_adaptive_values",
-            AsyncMock(return_value=AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.0)),
-        ),
         patch(
             "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
             return_value=_MOCK_LOCATION,
@@ -340,6 +335,7 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
                 now=tick_now,
                 clock=controller.adaptation_clock,
                 adaptation_time=tick_now,
+                adaptive_values=AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.0),
                 solar_events=solar,
                 transition=30,
                 sun_position=0.0,

@@ -1303,6 +1303,7 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
         clock=controller.adaptation_clock,
         adaptation_time=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        adaptive_values=AdaptiveValues(60, 4000, 0.5),
         solar_events=make_solar_events(),
         transition=30,
         sun_position=0.5,
@@ -1320,8 +1321,37 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
     assert apply_tick.call_args.args[0] == "light.enabled"
 
 
+def test_preview_tick_checks_only_lights_using_its_clock() -> None:
+    controller = Controller(make_hass(), make_entry())
+    selected = "light.selected"
+    controller._lights[selected] = make_managed_light(selected, is_on=True)
+    controller._lights["light.live"] = make_managed_light("light.live", is_on=True)
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
+    tick = ControllerTick(
+        now=now,
+        clock=lambda: now,
+        adaptation_time=now,
+        adaptive_values=AdaptiveValues(60, 4000, 0.5),
+        solar_events=make_solar_events(),
+        transition=1,
+        sun_position=0.5,
+        sun_elevation_deg=45.0,
+        daylight_window_user=None,
+    )
+    controller._clock_override = tick.clock
+    controller._clock_targets.add(selected)
+    with (
+        patch.object(controller, "is_enabled", return_value=True) as enabled,
+        patch.object(controller, "_async_apply_tick", AsyncMock()) as apply_tick,
+    ):
+        controller._on_controller_tick(tick)
+
+    enabled.assert_called_once_with(selected)
+    apply_tick.assert_called_once()
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("reason", ["disabled", "transitioning", "no_geometry"])
+@pytest.mark.parametrize("reason", ["disabled", "transitioning", "different_clock"])
 async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
     controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.kitchen", is_on=True)
@@ -1329,6 +1359,7 @@ async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
         clock=controller.adaptation_clock,
         adaptation_time=datetime(2024, 6, 21, 18, tzinfo=UTC),
+        adaptive_values=AdaptiveValues(60, 4000, 0.5),
         solar_events=make_solar_events(),
         transition=30,
         sun_position=0.5,
@@ -1337,19 +1368,16 @@ async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
     )
     if reason == "transitioning":
         light.mark_transition(tick.now, transition_s=10, safety_margin_s=0)
+    elif reason == "different_clock":
+        controller._clock_override = lambda: tick.adaptation_time
+        controller._clock_targets.add(light.entity_id)
 
     with (
         patch.object(controller, "is_enabled", return_value=reason != "disabled"),
-        patch.object(
-            controller, "_async_get_shared_adaptive_values", new_callable=AsyncMock, return_value=None
-        ) as compute,
         patch.object(controller, "_async_apply_light", new_callable=AsyncMock) as apply,
     ):
         await controller._async_apply_tick(light.entity_id, light, tick, controller._snapshot_runtime_options())
 
-    assert compute.await_count == (1 if reason == "no_geometry" else 0)
-    if reason == "no_geometry":
-        assert compute.await_args == call(tick.adaptation_time, controller._snapshot_runtime_options())
     apply.assert_not_awaited()
 
 
