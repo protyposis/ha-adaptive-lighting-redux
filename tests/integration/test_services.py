@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import asyncio
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from astral import Observer
+from freezegun import freeze_time
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.translation import async_get_translations
@@ -38,6 +41,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SLEEP_COLOR_TEMP,
     DEFAULT_TRANSITION,
     DOMAIN,
+    SERVICE_PREVIEW,
     SERVICE_SET_MANUAL_CONTROL,
     SERVICE_SET_SCHEDULE,
     SUBENTRY_TYPE_LIGHT,
@@ -60,6 +64,13 @@ _CONTROLLER_OPTIONS = {
 }
 
 _MOCK_LOCATION = Observer(52.0, 4.0)
+_PREVIEW_TEST_NOON = datetime(2026, 6, 21, 12, tzinfo=UTC)
+
+
+def _light_state(hass: HomeAssistant, entity_id: str) -> State:
+    state = hass.states.get(entity_id)
+    assert state is not None
+    return state
 
 
 async def test_set_manual_control_missing_target_has_translation(hass: HomeAssistant) -> None:
@@ -123,12 +134,10 @@ async def _setup_integration(
     )
     entry.add_to_hass(hass)
 
-    with patch(
-        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
-        return_value=_MOCK_LOCATION,
-    ):
-        await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    hass.config.latitude = _MOCK_LOCATION.latitude
+    hass.config.longitude = _MOCK_LOCATION.longitude
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
 
     return entry, entity_ids
 
@@ -279,3 +288,233 @@ async def test_services_survive_last_controller_unload(hass: HomeAssistant) -> N
         {"controller_id": entry.entry_id, "manual_control": True},
         blocking=True,
     )
+
+
+async def test_preview_held_time_applies_on_turn_on_and_restores_real_time(hass: HomeAssistant) -> None:
+    with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
+        await hass.config.async_set_time_zone("UTC")
+        _, (selected, other) = await _setup_integration(
+            hass, [_make_demo_light("preview_a", "Preview A"), _make_demo_light("preview_b", "Preview B")]
+        )
+        await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: other}, blocking=True)
+        noon = _light_state(hass, other)
+        assert _light_state(hass, selected).state == "off"
+
+        loop_time = hass.loop.time
+        offset = 0.0
+        with patch.object(hass.loop, "time", side_effect=lambda: loop_time() + offset):
+            await hass.services.async_call(
+                DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: selected, "start_time": "00:00"}, blocking=True
+            )
+            await hass.async_block_till_done()
+            assert _light_state(hass, selected).state == "off"
+            for action in ("turn_on", "toggle"):
+                await hass.services.async_call("light", action, {ATTR_ENTITY_ID: selected}, blocking=True)
+                await hass.async_block_till_done()
+                night = _light_state(hass, selected)
+                assert night.state == "on"
+                assert night.attributes["brightness"] < noon.attributes["brightness"]
+                assert night.attributes["color_temp_kelvin"] < noon.attributes["color_temp_kelvin"]
+                if action == "turn_on":
+                    await hass.services.async_call("light", "turn_off", {ATTR_ENTITY_ID: selected}, blocking=True)
+                    await hass.async_block_till_done()
+                    assert _light_state(hass, selected).state == "off"
+
+            offset = 31
+            await asyncio.sleep(0)
+            await hass.async_block_till_done()
+            restored = _light_state(hass, selected)
+            assert restored.state == "on"
+            assert restored.attributes["brightness"] == noon.attributes["brightness"]
+            assert restored.attributes["color_temp_kelvin"] == noon.attributes["color_temp_kelvin"]
+            assert hass.states.get(other) is noon
+
+
+async def test_preview_uses_selected_dates_solar_curve_without_changing_live_adaptation(hass: HomeAssistant) -> None:
+    with freeze_time("2026-12-21 18:00:00", real_asyncio=True):
+        zone = "Europe/Amsterdam"
+        await hass.config.async_set_time_zone(zone)
+        entry, (selected, other) = await _setup_integration(
+            hass, [_make_demo_light("date_a", "Date A"), _make_demo_light("date_b", "Date B")]
+        )
+        await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: [selected, other]}, blocking=True)
+        await hass.async_block_till_done()
+        winter = _light_state(hass, other)
+
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_PREVIEW,
+            {ATTR_ENTITY_ID: selected, "date": "2027-06-21", "start_time": "19:00"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        summer = _light_state(hass, selected)
+        assert summer.attributes["brightness"] > winter.attributes["brightness"]
+        assert summer.attributes["color_temp_kelvin"] > winter.attributes["color_temp_kelvin"]
+
+        await hass.services.async_call("light", "turn_off", {ATTR_ENTITY_ID: selected}, blocking=True)
+        await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: selected}, blocking=True)
+        turned_back_on = _light_state(hass, selected)
+        assert turned_back_on.attributes["brightness"] == summer.attributes["brightness"]
+        assert turned_back_on.attributes["color_temp_kelvin"] == summer.attributes["color_temp_kelvin"]
+        assert hass.states.get(other) is winter
+        assert hass.config.time_zone == zone
+
+        controller = entry.runtime_data
+        controller.adaptation_clock = lambda: datetime(2027, 6, 21, 17, tzinfo=UTC)
+        await controller.async_refresh([other])
+        same_time = _light_state(hass, other)
+        assert same_time.attributes["brightness"] == summer.attributes["brightness"]
+        assert same_time.attributes["color_temp_kelvin"] == summer.attributes["color_temp_kelvin"]
+
+
+@pytest.mark.parametrize(
+    ("day", "error_key"),
+    [("2027-03-14", "preview_time_nonexistent"), ("9999-12-31", "preview_date_out_of_range")],
+)
+async def test_preview_rejects_invalid_local_dates_and_times(hass: HomeAssistant, day: str, error_key: str) -> None:
+    await hass.config.async_set_time_zone("America/Los_Angeles")
+    entry, _ = await _setup_integration(hass, [_make_demo_light("date_dst", "Date DST")])
+
+    with pytest.raises(ServiceValidationError) as error:
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_PREVIEW,
+            {"controller_id": entry.entry_id, "date": day, "start_time": "02:30"},
+            blocking=True,
+        )
+    assert error.value.translation_key == error_key
+
+
+async def test_preview_playback_advances_and_blocks_another_preview_until_it_ends(hass: HomeAssistant) -> None:
+    with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
+        await hass.config.async_set_time_zone("UTC")
+        entry, (first, second) = await _setup_integration(
+            hass, [_make_demo_light("play_a", "Play A"), _make_demo_light("play_b", "Play B")]
+        )
+        await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: [first, second]}, blocking=True)
+        await hass.async_block_till_done()
+        daytime_brightness = _light_state(hass, first).attributes["brightness"]
+
+        controller = entry.runtime_data
+        loop_time = hass.loop.time
+        offset = 0.0
+        with (
+            patch.object(hass.loop, "time", side_effect=lambda: loop_time() + offset),
+            patch.object(
+                controller, "_async_calculate_solar_geometry", wraps=controller._async_calculate_solar_geometry
+            ) as calculate_solar,
+        ):
+            await hass.services.async_call(
+                DOMAIN,
+                SERVICE_PREVIEW,
+                {ATTR_ENTITY_ID: first, "controller_id": entry.entry_id, "end_time": "00:00", "duration": 8},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+            night_brightness = _light_state(hass, first).attributes["brightness"]
+            assert night_brightness < daytime_brightness
+            assert _light_state(hass, second).attributes["brightness"] == night_brightness
+            calculate_solar.assert_not_awaited()
+
+            await hass.services.async_call("light", "turn_off", {ATTR_ENTITY_ID: second}, blocking=True)
+            offset = 3.5
+            await asyncio.sleep(0)
+            await hass.async_block_till_done()
+            assert _light_state(hass, first).attributes["brightness"] == daytime_brightness
+            assert _light_state(hass, second).state == "off"
+            await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: second}, blocking=True)
+            assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
+
+            with pytest.raises(ServiceValidationError) as error:
+                await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: first}, blocking=True)
+            assert error.value.translation_key == "preview_already_running"
+            assert _light_state(hass, first).attributes["brightness"] == daytime_brightness
+            assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
+
+            offset = 6.7
+            await asyncio.sleep(0)
+            await hass.async_block_till_done()
+            assert _light_state(hass, first).attributes["brightness"] == night_brightness
+            assert _light_state(hass, second).attributes["brightness"] == night_brightness
+            calculate_solar.assert_awaited_once()
+            assert calculate_solar.await_args is not None
+            assert calculate_solar.await_args.args[0] == date(2026, 6, 22)
+
+            offset = 8.5
+            await asyncio.sleep(0)
+            await hass.async_block_till_done()
+            assert _light_state(hass, first).attributes["brightness"] == daytime_brightness
+            assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
+
+            await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: first}, blocking=True)
+            await hass.async_block_till_done()
+            assert _light_state(hass, first).attributes["brightness"] == night_brightness
+            assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
+
+
+@pytest.mark.parametrize("sleep_time", ["22:00", "00:00"])
+async def test_preview_simulates_sleep_without_toggling_it_and_ends_on_disable(
+    hass: HomeAssistant, sleep_time: str
+) -> None:
+    with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
+        await hass.config.async_set_time_zone("UTC")
+        entry, (light,) = await _setup_integration(hass, [_make_demo_light("preview_sleep", "Preview Sleep")])
+        controller_switch = "switch.test_controller_adaptive_lighting"
+        sleep_switch = "switch.test_controller_sleep_mode"
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_SET_SCHEDULE,
+            {
+                ATTR_ENTITY_ID: controller_switch,
+                "wake_time": "07:00",
+                "sleep_time": sleep_time,
+                "auto_sleep_mode": True,
+            },
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: light}, blocking=True)
+        noon_brightness = _light_state(hass, light).attributes["brightness"]
+
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_PREVIEW,
+            {"controller_id": entry.entry_id, "start_time": "02:00", "duration": 300},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        attrs = _light_state(hass, light).attributes
+        assert attrs["color_temp_kelvin"] == max(DEFAULT_SLEEP_COLOR_TEMP, attrs["min_color_temp_kelvin"])
+        assert hass.states.is_state(sleep_switch, "off")
+
+        await hass.services.async_call("switch", "turn_off", {ATTR_ENTITY_ID: controller_switch}, blocking=True)
+        await hass.services.async_call("switch", "turn_on", {ATTR_ENTITY_ID: controller_switch}, blocking=True)
+        await hass.async_block_till_done()
+        assert _light_state(hass, light).attributes["brightness"] == noon_brightness
+
+        await hass.services.async_call("switch", "turn_off", {ATTR_ENTITY_ID: controller_switch}, blocking=True)
+        await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: light}, blocking=True)
+        await hass.services.async_call("switch", "turn_on", {ATTR_ENTITY_ID: controller_switch}, blocking=True)
+        await hass.async_block_till_done()
+        assert _light_state(hass, light).attributes["brightness"] == noon_brightness
+
+
+@pytest.mark.parametrize(
+    ("data", "error_key"),
+    [
+        ({"duration": 301}, "preview_duration_invalid"),
+        ({"duration": 0}, "preview_duration_invalid"),
+        ({}, "manual_control_target_required"),
+        ({ATTR_ENTITY_ID: "light.not_attached"}, "no_managed_target"),
+    ],
+)
+async def test_preview_rejects_invalid_duration_or_targets(
+    hass: HomeAssistant, data: dict[str, object], error_key: str
+) -> None:
+    assert await async_setup_component(hass, DOMAIN, {})
+
+    with pytest.raises(ServiceValidationError) as error:
+        await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, data, blocking=True)
+
+    assert error.value.translation_key == error_key

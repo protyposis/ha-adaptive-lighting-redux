@@ -3,7 +3,7 @@ title: Services
 description: Service calls exposed by Adaptive Lighting Redux.
 ---
 
-Adaptive Lighting Redux exposes two services. Most workflows do not need them — the per-light and per-controller switches and automatic manual-control detection cover normal use.
+Adaptive Lighting Redux exposes the following actions. Most workflows do not need them — the per-light and per-controller switches and automatic manual-control detection cover normal use.
 
 ## `adaptive_lighting_redux.set_schedule`
 
@@ -112,3 +112,41 @@ data:
 - Manual flags also reset automatically when a light turns off (off → on transitions are always considered automatic until the user changes a value).
 
 See the [manual control guide](/ha-adaptive-lighting-redux/guides/manual-control/) for how this interacts with the interceptor and the per-attribute (brightness vs. color) tracking.
+
+## `adaptive_lighting_redux.preview`
+
+A preview runs Adaptive Lighting as if the clock were set to the selected date and time. With an end time, that clock runs faster so you can watch the lighting change over the selected period. Turn lights on or off, adjust them manually, or use the adaptation switches as usual. The same adaptation rules apply throughout the preview. When it ends, the lights return to adapting to the current time. Home Assistant's clock and automations continue to run normally.
+
+| Field | Default | Description |
+|---|---|---|
+| `entity_id` | — | Attached lights or light groups to preview. |
+| `controller_id` | — | Preview every attached light on the selected controllers. Specify lights, controllers, or both. |
+| `date` | today | Start date (`YYYY-MM-DD`). The lighting curve uses that date's solar events at your Home Assistant location. |
+| `start_time` | `00:00:00` | Local time to hold or begin playback. |
+| `end_time` | omitted | Omit to hold `start_time`. An end time at or before `start_time` falls on the next day. Use `00:00:00` for both times to play the full day. |
+| `duration` | 30 s for a hold; 120 s for playback | Real elapsed seconds before normal adaptation resumes. Must be between 1 and 300 seconds. |
+
+Hold the look of a summer evening at 7 p.m. for 30 seconds:
+
+```yaml
+action: adaptive_lighting_redux.preview
+data:
+  entity_id: light.living_room
+  date: "2027-06-21"
+  start_time: "19:00:00"
+```
+
+Play a full day in two minutes:
+
+```yaml
+action: adaptive_lighting_redux.preview
+data:
+  controller_id: 01HZK4N9V8JBQ1S5W7XYZ0EXAMPLE
+  end_time: "00:00:00"
+```
+
+Times use Home Assistant's time zone. Playback crossing midnight uses the next day's lighting curve after midnight. On a daylight-saving change, playback follows the clock change. If a selected start or end time is skipped by the clock change, choose a different time.
+
+A preview can show scheduled sleep lighting without changing the sleep-mode switch or triggering the schedule.
+
+Only one preview can run at a time, even across different controllers. Select all the lights or controllers you want to preview in one call. Turning off a controller ends the preview for its attached lights. Previews do not persist across Home Assistant restarts.

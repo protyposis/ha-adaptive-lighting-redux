@@ -288,6 +288,7 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
     controller.dispatcher.subscribe(ControllerTick, dispatched.append)
 
     now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
+    controller.adaptation_clock = lambda: now
     mock_loc = _make_location(latitude=80.0)
 
     with (
@@ -339,6 +340,7 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
     controller.dispatcher.subscribe(ControllerTick, dispatched.append)
 
     now = datetime.datetime(2024, 12, 21, 12, tzinfo=datetime.UTC)
+    controller.adaptation_clock = lambda: now
     mock_loc = _make_location(latitude=80.0)
 
     with (

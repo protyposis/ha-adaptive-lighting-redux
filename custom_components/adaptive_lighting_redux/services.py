@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-from datetime import time
-from typing import TYPE_CHECKING
+import asyncio
+from collections.abc import Mapping
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from typing import TYPE_CHECKING, Never
 
 import probatio
 from homeassistant.components.switch.const import DATA_COMPONENT as SWITCH_COMPONENT
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.util import dt as dt_util
 
-from .const import _UNSET, DOMAIN, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
+from .clock import PlaybackClock
+from .const import _UNSET, DOMAIN, SERVICE_PREVIEW, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
 from .group_expansion import expand_light_groups
 from .switch import ControllerSwitch
 
@@ -19,12 +24,27 @@ if TYPE_CHECKING:
     from .controller import Controller
 
 _CONTROLLERS = "controllers"
+_MAX_PREVIEW_DURATION = 300
+
+_LIGHT_TARGET_FIELDS = {
+    probatio.Optional("entity_id"): probatio.All(cv.ensure_list, [cv.entity_id]),
+    probatio.Optional("controller_id"): probatio.All(cv.ensure_list, [cv.string]),
+}
 
 _SET_MANUAL_CONTROL_SCHEMA = probatio.Schema(
     {
-        probatio.Optional("entity_id"): probatio.All(cv.ensure_list, [cv.entity_id]),
-        probatio.Optional("controller_id"): probatio.All(cv.ensure_list, [cv.string]),
+        **_LIGHT_TARGET_FIELDS,
         probatio.Required("manual_control"): cv.boolean,
+    }
+)
+
+_PREVIEW_SCHEMA = probatio.Schema(
+    {
+        **_LIGHT_TARGET_FIELDS,
+        probatio.Optional("start_time", default=time.min): cv.time,
+        probatio.Optional("end_time"): cv.time,
+        probatio.Optional("date"): cv.date,
+        probatio.Optional("duration"): probatio.Coerce(float),
     }
 )
 
@@ -52,54 +72,47 @@ async def async_register_services(hass: HomeAssistant) -> None:
         return
 
     store = hass.data.setdefault(DOMAIN, {})
+    preview_setup_lock = asyncio.Lock()
+    active_clock: PlaybackClock | None = None
+    preview_timer: asyncio.TimerHandle | None = None
+
+    @callback
+    def cancel_preview_timer(_event: Event[Mapping[str, Never]]) -> None:
+        if preview_timer is not None:
+            preview_timer.cancel()
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, cancel_preview_timer)
+
+    @callback
+    def update_preview(clock: PlaybackClock, *, first: bool = False) -> None:
+        nonlocal active_clock, preview_timer
+        if active_clock is not clock:
+            return
+        preview_timer = None
+        now = hass.loop.time()
+        expired = now >= clock.expires_at
+        running = False
+        for controller in _get_controllers(store).values():
+            targets = controller.clock_targets(clock)
+            if not targets:
+                continue
+            if expired:
+                controller.clear_clock_override()
+            else:
+                running = True
+            if expired or first or clock.end is not None:
+                transition = 0 if expired or first else 1
+                hass.async_create_task(controller.async_refresh(targets, transition_override=transition))
+        if running:
+            _, deadline = clock.frame(now)
+            preview_timer = hass.loop.call_at(deadline, update_preview, clock)
+        else:
+            active_clock = None
 
     async def async_handle_set_manual_control(call: ServiceCall) -> None:
-        raw_entity_ids = call.data.get("entity_id")
-        raw_controller_ids = call.data.get("controller_id")
-        if not raw_entity_ids and not raw_controller_ids:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="manual_control_target_required",
-            )
         manual_control = bool(call.data["manual_control"])
-        controllers = _get_controllers(store)
-
-        grouped: dict[str, list[str]] = {}
-
-        if raw_entity_ids:
-            entity_ids = list(raw_entity_ids)
-            owners = store.get("light_owners", {})
-            owner_map = owners if isinstance(owners, dict) else {}
-            for entity_id in expand_light_groups(hass, entity_ids):
-                entry_id = owner_map.get(entity_id)
-                if entry_id is None:
-                    continue
-                grouped.setdefault(entry_id, []).append(entity_id)
-
-        if raw_controller_ids:
-            for entry_id in raw_controller_ids:
-                controller = controllers.get(entry_id)
-                if controller is None:
-                    continue
-                bucket = grouped.setdefault(entry_id, [])
-                seen = set(bucket)
-                for entity_id in controller.managed_entity_ids:
-                    if entity_id not in seen:
-                        bucket.append(entity_id)
-                        seen.add(entity_id)
-
-        applied = False
-        for entry_id, target_entity_ids in grouped.items():
-            target_controller = controllers.get(entry_id)
-            if target_controller is None or not target_entity_ids:
-                continue
-            await target_controller.async_set_manual_control(
-                target_entity_ids,
-                manual_control,
-            )
-            applied = True
-        if not applied:
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_managed_target")
+        for controller, entity_ids in _resolve_light_targets(hass, store, call):
+            await controller.async_set_manual_control(entity_ids, manual_control)
 
     hass.services.async_register(
         DOMAIN,
@@ -107,6 +120,39 @@ async def async_register_services(hass: HomeAssistant) -> None:
         async_handle_set_manual_control,
         schema=_SET_MANUAL_CONTROL_SCHEMA,
     )
+
+    async def async_handle_preview(call: ServiceCall) -> None:
+        nonlocal active_clock
+        start_time: time = call.data["start_time"]
+        end_time: time | None = call.data.get("end_time")
+        duration: float = call.data.get("duration", 30 if end_time is None else 120)
+        if not 1 <= duration <= _MAX_PREVIEW_DURATION:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_duration_invalid")
+        # A light cannot follow two preview clocks. Allow one preview across all
+        # controllers rather than track concurrent sessions and detect overlapping targets.
+        if preview_setup_lock.locked() or any(
+            controller.clock_targets(active_clock) for controller in _get_controllers(store).values()
+        ):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_already_running")
+        targets = _resolve_light_targets(hass, store, call)
+        async with preview_setup_lock:
+            zone = await dt_util.async_get_time_zone(str(hass.config.time_zone)) or UTC
+            day: date = call.data.get("date") or dt_util.now(zone).date()
+            if isinstance(day, datetime):
+                day = day.date()
+            start = _preview_datetime(day, start_time, zone)
+            end = None
+            if end_time is not None:
+                end_day = day + timedelta(days=1) if end_time.replace(tzinfo=None) <= start.time() else day
+                end = _preview_datetime(end_day, end_time, zone)
+            if preview_timer is not None:
+                preview_timer.cancel()
+            active_clock = PlaybackClock(start, end, hass.loop.time, hass.loop.time(), duration)
+            for controller, entity_ids in targets:
+                controller.set_clock_override(active_clock, entity_ids)
+            update_preview(active_clock, first=True)
+
+    hass.services.async_register(DOMAIN, SERVICE_PREVIEW, async_handle_preview, schema=_PREVIEW_SCHEMA)
 
     async def async_set_schedule(call: ServiceCall) -> None:
         raw_entity_ids: list[str] = list(call.data["entity_id"])
@@ -163,3 +209,38 @@ def _async_remove_controller(hass: HomeAssistant, controller: Controller) -> boo
 def _get_controllers(store: dict[str, object]) -> dict[str, Controller]:
     controllers = store.get(_CONTROLLERS, {})
     return controllers if isinstance(controllers, dict) else {}
+
+
+def _preview_datetime(day: date, clock_time: time, zone: tzinfo) -> datetime:
+    if day.year in (1, 9999):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_date_out_of_range")
+    local = datetime.combine(day, clock_time, zone).replace(fold=0)
+    if local.astimezone(UTC).astimezone(zone) != local:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_time_nonexistent")
+    return local
+
+
+def _resolve_light_targets(
+    hass: HomeAssistant, store: dict[str, object], call: ServiceCall
+) -> list[tuple[Controller, list[str]]]:
+    entity_ids: list[str] = call.data.get("entity_id", [])
+    controller_ids: list[str] = call.data.get("controller_id", [])
+    if not entity_ids and not controller_ids:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="manual_control_target_required")
+
+    controllers = _get_controllers(store)
+    grouped: dict[str, dict[str, None]] = {}
+    owners = store.get("light_owners", {})
+    owner_map = owners if isinstance(owners, dict) else {}
+    for entity_id in expand_light_groups(hass, entity_ids):
+        entry_id = owner_map.get(entity_id, "")
+        if entry_id in controllers:
+            grouped.setdefault(entry_id, {})[entity_id] = None
+
+    for entry_id in controller_ids:
+        if (controller := controllers.get(entry_id)) is not None and (attached := controller.managed_entity_ids):
+            grouped.setdefault(entry_id, {}).update(dict.fromkeys(attached))
+
+    if not grouped:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_managed_target")
+    return [(controllers[entry_id], list(lights)) for entry_id, lights in grouped.items()]

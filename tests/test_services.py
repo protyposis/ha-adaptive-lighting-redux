@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -50,7 +50,7 @@ class FakeServiceRegistry:
 
 def make_hass() -> SimpleNamespace:
     """Create a minimal hass stub."""
-    return SimpleNamespace(data={}, services=FakeServiceRegistry())
+    return SimpleNamespace(data={}, services=FakeServiceRegistry(), bus=Mock())
 
 
 def make_controller(entry_id: str, entity_ids: list[str]) -> SimpleNamespace:

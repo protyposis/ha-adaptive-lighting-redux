@@ -9,6 +9,7 @@ Use this when changing runtime behavior, Home Assistant boundaries, adaptation l
 - **Lightweight adapter:** per-tick work stays O(lights) with cheap per-light operations.
 - **Independent adaptation strategies:** brightness, color temperature, manual control, sleep mode, room clamp, and device workarounds stay separated.
 - **Adaptation clock:** refreshes, turn-on, and periodic evaluation use the controller's injected UTC clock. Home Assistant timers and device transition deadlines still use wall-clock time. Tests that only need to choose an adaptation time can pass a callable as `adaptation_clock`.
+- **Clock overrides:** one playback clock is shared by the targets of a preview. The action owns playback scheduling; the controller only selects the clock and loads solar geometry for its date when needed.
 
 ## Performance discipline
 

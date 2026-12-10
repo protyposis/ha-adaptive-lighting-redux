@@ -483,6 +483,18 @@
     "no_managed_target": {
       "message": "None of the selected targets can be changed by this Adaptive Lighting Redux action."
     },
+    "preview_already_running": {
+      "message": "A lighting preview is already running. Wait for it to finish before starting another."
+    },
+    "preview_date_out_of_range": {
+      "message": "The preview start and end dates must be between years 2 and 9998."
+    },
+    "preview_duration_invalid": {
+      "message": "Preview duration must be between 1 and 300 seconds."
+    },
+    "preview_time_nonexistent": {
+      "message": "The preview start or end time does not exist on that date in Home Assistant's time zone. Choose a different time."
+    },
     "schedule_save_failed": {
       "message": "The schedule could not be saved. Check Home Assistant's storage and try again."
     },
