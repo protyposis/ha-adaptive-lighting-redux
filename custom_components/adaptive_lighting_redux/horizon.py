@@ -16,6 +16,7 @@ from astral import Observer
 from astral.sun import azimuth, elevation, sunrise, sunset
 
 PVGIS_PRINTHORIZON_URL = "https://re.jrc.ec.europa.eu/api/v5_3/printhorizon"
+_PVGIS_TIMEOUT_SECONDS = 5
 
 
 class HorizonError(Exception):
@@ -71,7 +72,7 @@ async def async_fetch_pvgis_horizon(
     session: aiohttp.ClientSession,
     latitude: float,
     longitude: float,
-    timeout_seconds: int = 20,
+    timeout_seconds: int = _PVGIS_TIMEOUT_SECONDS,
 ) -> HorizonProfile:
     """Fetch PVGIS terrain horizon data for one location (async)."""
 
@@ -224,7 +225,7 @@ async def async_visible_sun_events(
     day: date,
     timezone_name: str,
     step_seconds: int = 60,
-    timeout_seconds: int = 20,
+    timeout_seconds: int = _PVGIS_TIMEOUT_SECONDS,
 ) -> tuple[VisibleSunEvents, HorizonProfile]:
     """Fetch PVGIS horizon and calculate visible sunrise and sunset (async)."""
 
