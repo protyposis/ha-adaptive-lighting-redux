@@ -337,8 +337,8 @@ def test_fetch_pvgis_raises_on_url_error() -> None:
 
 def test_fetch_pvgis_raises_on_timeout() -> None:
     session = _FakeSession(raise_exc=TimeoutError())
-    with pytest.raises(HorizonRequestError, match="timed out"):
-        _run_fetch(session, timeout_seconds=5)
+    with pytest.raises(HorizonRequestError, match="timed out after 5 seconds"):
+        _run_fetch(session)
 
 
 def test_fetch_pvgis_raises_on_bad_http_status() -> None:
