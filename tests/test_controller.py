@@ -1578,8 +1578,8 @@ async def test_controller_gets_visible_sun_events_for_configured_location() -> N
     hass.config.latitude = 52.0
     hass.config.longitude = 4.0
     controller = Controller(hass, make_entry())
-    with patch.object(HorizonCache, "async_get_horizon", return_value=HorizonProfile((0.0, 180.0), (1.0, 2.0))):
-        sunrise, sunset = await controller._async_get_visible_sun_events(date(2024, 6, 21))
+    with patch.object(HorizonCache, "get_cached_horizon", return_value=HorizonProfile((0.0, 180.0), (1.0, 2.0))):
+        sunrise, sunset = await controller._async_get_visible_sun_events(date(2024, 6, 21), (52.0, 4.0))
     assert sunrise is not None
     assert sunset is not None
     assert sunrise < sunset

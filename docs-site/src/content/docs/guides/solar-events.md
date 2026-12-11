@@ -41,7 +41,7 @@ Listed in chronological order of when each occurs during the day.
 
 Standard sunrise/sunset assume a flat horizon. If you live in a valley, behind a mountain, or in a city with a tall horizon line, the sun *appears* much later in the morning and disappears much earlier in the evening than the geometric calculation suggests.
 
-Adaptive Lighting Redux fetches a **terrain horizon profile** for your location from the EU's [PVGIS *printhorizon* service](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis_en) the first time it is needed (`https://re.jrc.ec.europa.eu/api/v5_3/printhorizon`). The profile contains horizon height in degrees for many compass-azimuth samples around your home. *Visible sunrise* and *visible sunset* are the moments the sun actually clears (or drops behind) that real horizon.
+Adaptive Lighting Redux loads a **terrain horizon profile** for your location in the background when a controller first needs it. It checks the disk cache and, if necessary, fetches it from the EU's [PVGIS *printhorizon* service](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis_en) (`https://re.jrc.ec.europa.eu/api/v5_3/printhorizon`). The profile contains horizon height in degrees for many compass-azimuth samples around your home. *Visible sunrise* and *visible sunset* are the moments the sun actually clears (or drops behind) that real horizon.
 
 ### Caching
 
@@ -54,7 +54,7 @@ Subsequent restarts read from the disk cache and do **not** make outbound reques
 
 ### Failure handling
 
-If the PVGIS request fails (no internet, service down, location unsupported), visible sunrise and sunset fall back to their geometric equivalents. While a visible anchor is configured, the first retry is after 15 minutes. The delay doubles after each failure, up to 6 hours, and resets when a terrain profile is available. The Home Assistant log shows when the first retry is due; enable debug logging to see later retry times. The diagnostics dump reports whether a readable profile is cached ([Debugging](../debugging/)).
+While the terrain profile loads or if PVGIS is unavailable, live adaptation and previews use geometric sunrise and sunset. They switch to terrain-aware times as soon as the profile is available. While a visible anchor is configured, the first retry is after 15 minutes. The delay doubles after each failure, up to 6 hours. The Home Assistant log shows the first failure, its retry time, and recovery. Enable debug logging to see each fetch, retry attempt, and scheduled retry. The diagnostics dump reports whether a readable profile is cached ([Debugging](../debugging/)).
 
 ## Polar conditions
 
