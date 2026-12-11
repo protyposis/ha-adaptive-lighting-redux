@@ -87,9 +87,7 @@ set_manual_control:
 preview:
   name: Preview adaptive lighting
   description: >-
-    Hold the lighting at a chosen time or play through a time range.
-    Normal adaptation resumes automatically after at most five minutes.
-    Starting a new preview replaces any preview already running.
+    Preview your home's adaptive lighting for a specific date and time, or fast-forward through the day.
   fields:
     entity_id:
       name: Lights
@@ -113,7 +111,7 @@ preview:
         time:
     date:
       name: Date
-      description: Date to preview or start playback, in Home Assistant's time zone. Defaults to today.
+      description: Date to preview or start playback. Defaults to today.
       selector:
         date:
     end_time:
