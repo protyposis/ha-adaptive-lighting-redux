@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from pathlib import Path
 
 import probatio
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
@@ -233,7 +234,8 @@ CONFIG_SCHEMA = probatio.Schema(
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    await async_register_services(hass)
+    marker = Path(hass.config.path(".alx-dev-mode-enabled"))
+    await async_register_services(hass, debug_preview=await hass.async_add_executor_job(marker.is_file))
     async_register_discovery(hass)
     raw = config.get(DOMAIN, [])
     if isinstance(raw, list):

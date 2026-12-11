@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from zoneinfo import ZoneInfo
+from datetime import tzinfo as TzInfo
 
 from .dt import to_utc
 
@@ -57,7 +57,7 @@ def _clamp(td: timedelta, lo: timedelta, hi: timedelta) -> timedelta:
 def _resolve_local_target(
     target_date: date,
     target_time: time,
-    tzinfo: ZoneInfo,
+    tzinfo: TzInfo,
     ramp_name: str,
 ) -> datetime | None:
     """Resolve a local wall-clock ``(date, time)`` to a UTC instant.
@@ -133,7 +133,7 @@ def _invalid_shifted_ramp(
 def _morning_underflows_midnight(
     shifted_start: datetime,
     today_local: date,
-    tzinfo: ZoneInfo,
+    tzinfo: TzInfo,
 ) -> bool:
     midnight = datetime.combine(today_local, time.min, tzinfo=tzinfo)
     if shifted_start >= midnight:
@@ -155,7 +155,7 @@ def _apply_ramp_override(
     target_time: time | None,
     target_date: date,
     now_local: datetime,
-    tzinfo: ZoneInfo,
+    tzinfo: TzInfo,
     reject_morning_underflow: bool,
 ) -> tuple[datetime | None, datetime | None]:
     if target_time is None:
@@ -184,7 +184,7 @@ def apply_brightness_ramp_overrides(
     wake_time: time | None,
     sleep_time: time | None,
     now_local: datetime,
-    tzinfo: ZoneInfo,
+    tzinfo: TzInfo,
 ) -> BrightnessRampOverrides:
     fallback_date = now_local.date()
     morning_date = (

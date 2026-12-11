@@ -163,6 +163,7 @@ async def test_suspend_on_geometry_loss(hass: HomeAssistant, caplog: pytest.LogC
             "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
             return_value=mock_loc,
         ):
+            await controller._async_refresh_solar_events()
             controller._async_handle_interval(now)
             await hass.async_block_till_done()
 

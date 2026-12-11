@@ -19,6 +19,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TypeVar, cast
 
+from .clock import AdaptationClock
 from .sun_tracker import AdaptiveValues
 
 # ── Event types ───────────────────────────────────────────────────────────────
@@ -26,12 +27,14 @@ from .sun_tracker import AdaptiveValues
 
 @dataclass(frozen=True)
 class ControllerTick:
-    """Fired once per interval, keeping device time separate from adaptation time."""
+    """Evaluate lights assigned to the given clock."""
 
     now: datetime
+    clock: AdaptationClock
     adaptation_time: datetime
     adaptive_values: AdaptiveValues
-    transition: int
+    transition: float
+    sleep_mode_override: bool | None = None
 
 
 @dataclass(frozen=True)

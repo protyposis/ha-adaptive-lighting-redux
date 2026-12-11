@@ -49,6 +49,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_SLEEP_COLOR_TEMP,
     DEFAULT_TRANSITION,
     DOMAIN,
+    SERVICE_PREVIEW,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     WorkaroundType,
@@ -176,6 +177,26 @@ def _group_config(name: str, unique_id: str, members: list[str]) -> dict[str, ob
         CONF_UNIQUE_ID: unique_id,
         CONF_ENTITIES: members,
     }
+
+
+async def test_preview_replaces_preview_on_another_controller(hass: HomeAssistant) -> None:
+    first = RecordingLight("light.preview_first")
+    second = RecordingLight("light.preview_second")
+    await _setup_lights_and_groups(hass, [first, second], [])
+    entries = [
+        _controller_entry(hass, title=light.entity_id, options=_BASE_CONTROLLER_OPTIONS, entity_ids=[light.entity_id])
+        for light in (first, second)
+    ]
+    await _setup_entries(hass, entries)
+
+    first_controller, second_controller = (entry.runtime_data for entry in entries)
+    await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {"controller_id": entries[0].entry_id}, blocking=True)
+    old_clock = first_controller._clock_for(first.entity_id)
+    assert old_clock is not first_controller.adaptation_clock
+
+    await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {"controller_id": entries[1].entry_id}, blocking=True)
+    assert first_controller._clock_for(first.entity_id) is first_controller.adaptation_clock
+    assert second_controller._clock_for(second.entity_id) is not second_controller.adaptation_clock
 
 
 async def test_cross_controller_group_turn_on_fires_per_child_with_per_controller_params(

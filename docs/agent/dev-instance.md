@@ -27,6 +27,12 @@ It kills any running instance (`kill -9`), removes stale PID/lock files, starts 
 
 `kill -9` is intentional: `pkill -f` sends SIGTERM and waits for child processes, which can hang for minutes.
 
+### Preview debug settings
+
+Create an empty `.alx-dev-mode-enabled` file in the Home Assistant configuration directory (for example, `/config/.alx-dev-mode-enabled`) and restart Home Assistant. The preview action then exposes **Debug** fields for playback frequency (`debug_playback_frequency`, 0.25–4 Hz) and fade duration (`debug_playback_transition`, 0–5 seconds).
+
+Remove the file and restart to hide the fields and reject those parameters again. This opt-in works regardless of the installed integration version.
+
 ## Restart ownership rule
 
 After finishing a change that affects runtime behavior, restart HA **if and only if you started the current instance**. If HA was already running when the session began, leave it untouched; the user will restart it themselves.
