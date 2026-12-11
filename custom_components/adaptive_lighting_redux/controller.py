@@ -202,7 +202,6 @@ class SolarGeometry:
     events: SolarEvents | None = None
     real_window: DaylightWindow | None = None
     user_window: DaylightWindow | None = None
-    retry_horizon_at: datetime | None = None
 
 
 class Controller:
@@ -238,7 +237,10 @@ class Controller:
         self._solar_events: SolarEvents | None = None
         self._solar_day: date | None = None
         self._dated_solar: dict[date, SolarGeometry] = {}
-        self._dated_solar_lock = asyncio.Lock()
+        self._solar_lock = asyncio.Lock()
+        self._solar_revision = 0
+        self._horizon_subscription: tuple[tuple[float, float], _Unsub] | None = None
+        self._horizon_refresh_task: asyncio.Task[None] | None = None
         self._daylight_window_real: DaylightWindow | None = None
         self._daylight_window_user: DaylightWindow | None = None
         self._midnight_unsub: _Unsub | None = None
@@ -366,9 +368,12 @@ class Controller:
         cached = self._shared_adaptive_values_cache
         if cached is not None and cached[0] == bucket:
             return cached[1]
-        shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
-        self._shared_adaptive_values_cache = (bucket, shared_values)
-        return shared_values
+        while True:
+            revision = self._solar_revision
+            shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
+            if revision == self._solar_revision:
+                self._shared_adaptive_values_cache = (bucket, shared_values)
+                return shared_values
 
     def _invalidate_shared_adaptive_values_cache(self) -> None:
         self._shared_adaptive_values_cache = None
@@ -941,6 +946,10 @@ class Controller:
         """Cancel interval, midnight refresh, and schedule timers."""
         self._stop_timer()
         self.clear_clock_override()
+        self._track_horizon(None)
+        if self._horizon_refresh_task is not None:
+            self._horizon_refresh_task.cancel()
+            self._horizon_refresh_task = None
         if self._midnight_unsub is not None:
             self._midnight_unsub()
             self._midnight_unsub = None
@@ -961,17 +970,44 @@ class Controller:
 
     async def _async_refresh_solar_events(self) -> None:
         """Recompute solar events and daylight windows for today, then schedule next midnight refresh."""
-        self._invalidate_shared_adaptive_values_cache()
-        self._dated_solar = {}
-        zone = self._get_tzinfo() or UTC
-        day = self.adaptation_clock().astimezone(zone).date()
-        solar = await self._async_calculate_solar_geometry(day, zone)
-        self._solar_day = day
-        self._solar_events = solar.events
-        self._daylight_window_real = solar.real_window
-        self._daylight_window_user = solar.user_window
-        self._invalidate_shared_adaptive_values_cache()
-        self._schedule_next_midnight_refresh(retry_horizon_at=solar.retry_horizon_at)
+        async with self._solar_lock:
+            zone = self._get_tzinfo() or UTC
+            day = self.adaptation_clock().astimezone(zone).date()
+            solar = await self._async_calculate_solar_geometry(day, zone)
+            self._solar_day = day
+            self._solar_events = solar.events
+            self._daylight_window_real = solar.real_window
+            self._daylight_window_user = solar.user_window
+            self._dated_solar.clear()
+            self._solar_revision += 1
+            self._invalidate_shared_adaptive_values_cache()
+            self._schedule_next_midnight_refresh()
+
+    def _track_horizon(self, location: tuple[float, float] | None) -> None:
+        if self._horizon_subscription is not None:
+            previous, unsubscribe = self._horizon_subscription
+            if previous == location:
+                return
+            unsubscribe()
+            self._horizon_subscription = None
+        if location is not None:
+            unsubscribe = get_horizon_cache(self.hass).async_subscribe(*location, self._on_horizon_ready)
+            self._horizon_subscription = (location, unsubscribe)
+
+    @callback
+    def _on_horizon_ready(self) -> None:
+        if self._horizon_refresh_task is not None:
+            self._horizon_refresh_task.cancel()
+        self._horizon_refresh_task = self.hass.async_create_task(self._async_refresh_for_horizon())
+
+    async def _async_refresh_for_horizon(self) -> None:
+        await self._async_refresh_solar_events()
+        if self._suspended and (self._solar_events is not None or self._daylight_window_user is not None):
+            await self._exit_suspension()
+            return
+        if self._adaptation_sensors_enabled:
+            await self._async_seed_adaptive_values()
+        await self.async_refresh()
 
     async def async_get_solar_geometry_at(self, now: datetime) -> SolarGeometry | None:
         """Return date-specific geometry, or None to use the live solar fields."""
@@ -979,22 +1015,21 @@ class Controller:
         day = now.astimezone(zone).date()
         if self._solar_day is None or day == self._solar_day:
             return None
-        async with self._dated_solar_lock:
+        async with self._solar_lock:
             if day == self._solar_day:
                 return None
             cache = self._dated_solar
             if day not in cache:
-                solar = await self._async_calculate_solar_geometry(day, zone, fetch_horizon=False)
+                solar = await self._async_calculate_solar_geometry(day, zone)
                 cache.clear()
                 cache[day] = solar
             return cache[day]
 
-    async def _async_calculate_solar_geometry(
-        self, today: date, tzinfo: TzInfo, *, fetch_horizon: bool = True
-    ) -> SolarGeometry:
+    async def _async_calculate_solar_geometry(self, today: date, tzinfo: TzInfo) -> SolarGeometry:
         try:
             observer = get_solar_observer(self.hass)
         except ValueError:
+            self._track_horizon(None)
             _LOGGER.debug("No location configured, solar events unavailable for %s", self.entry_id)
             return SolarGeometry()
         options = self.entry.options
@@ -1003,6 +1038,14 @@ class Controller:
         sunset_event = _coerce_sun_event(options.get(CONF_SUNSET_EVENT), DEFAULT_SUNSET_EVENT)
         sunrise_offset = int(options.get(CONF_SUNRISE_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
         sunset_offset = int(options.get(CONF_SUNSET_OFFSET_MINUTES, DEFAULT_OFFSET_MINUTES))
+
+        visible_events = (SunEventId.VISIBLE_SUNRISE, SunEventId.VISIBLE_SUNSET)
+        location = (
+            (float(observer.latitude), float(observer.longitude))
+            if sunrise_event in visible_events or sunset_event in visible_events
+            else None
+        )
+        self._track_horizon(location)
 
         raw_dawn = await self._astral_utc(lambda: astral_dawn(observer, today, depression=6, tzinfo=tzinfo))
         raw_sunrise = await self._astral_utc(lambda: astral_sunrise(observer, today, tzinfo=tzinfo))
@@ -1019,15 +1062,11 @@ class Controller:
         raw_dusk = await self._astral_utc(lambda: astral_dusk(observer, today, depression=6, tzinfo=tzinfo))
 
         visible_sunrise = visible_sunset = None
-        retry_horizon_at = None
-        visible_events = (SunEventId.VISIBLE_SUNRISE, SunEventId.VISIBLE_SUNSET)
-        if sunrise_event in visible_events or sunset_event in visible_events:
+        if location is not None:
             try:
-                visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(
-                    today, fetch_horizon=fetch_horizon
-                )
-            except HorizonError:
-                retry_horizon_at = get_horizon_cache(self.hass).retry_at(observer.latitude, observer.longitude)
+                visible_sunrise, visible_sunset = await self._async_get_visible_sun_events(today, location)
+            except HorizonError as exc:
+                _LOGGER.debug("Using geometric solar events for %s on %s: %s", self.entry_id, today, exc)
 
         resolved_sunrise = await self.hass.async_add_executor_job(
             lambda: resolve_anchor(
@@ -1070,7 +1109,7 @@ class Controller:
                 today,
                 exc,
             )
-            return SolarGeometry(retry_horizon_at=retry_horizon_at)
+            return SolarGeometry()
         try:
             daylight_window_user = synthesize_daylight_window(
                 user_sunrise,
@@ -1108,10 +1147,10 @@ class Controller:
                 evening_ramp_end=raw_dusk,
             )
 
-        return SolarGeometry(events, daylight_window_real, daylight_window_user, retry_horizon_at)
+        return SolarGeometry(events, daylight_window_real, daylight_window_user)
 
-    def _schedule_next_midnight_refresh(self, *, retry_horizon_at: datetime | None = None) -> None:
-        """Refresh at local midnight or sooner while waiting for PVGIS."""
+    def _schedule_next_midnight_refresh(self) -> None:
+        """Refresh when the configured local date changes."""
         if self._midnight_unsub is not None:
             self._midnight_unsub()
             self._midnight_unsub = None
@@ -1121,9 +1160,6 @@ class Controller:
         next_day = now_local.date() + timedelta(days=1)
         target_local = datetime.combine(next_day, time.min, tzinfo=tzinfo)
         target_time = dt_util.as_utc(target_local)
-        if retry_horizon_at is not None:
-            target_time = min(target_time, retry_horizon_at)
-
         self._midnight_unsub = async_track_point_in_time(self.hass, self._async_midnight_refresh, target_time)
 
     @callback
@@ -1169,20 +1205,13 @@ class Controller:
         )
 
     async def _async_get_visible_sun_events(
-        self, day: date, *, fetch_horizon: bool = True
+        self, day: date, location: tuple[float, float]
     ) -> tuple[datetime | None, datetime | None]:
-        observer = get_solar_observer(self.hass)
-        latitude = float(observer.latitude)
-        longitude = float(observer.longitude)
+        horizon = get_horizon_cache(self.hass).get_cached_horizon(*location)
+        if horizon is None:
+            return None, None
+        latitude, longitude = location
         timezone_name = str(self.hass.config.time_zone)
-        cache = get_horizon_cache(self.hass)
-        if fetch_horizon:
-            horizon = await cache.async_get_horizon(latitude, longitude)
-        else:
-            cached_horizon = cache.get_cached_horizon(latitude, longitude)
-            if cached_horizon is None:
-                return None, None
-            horizon = cached_horizon
         visible = await self.hass.async_add_executor_job(
             lambda: visible_sun_events_from_horizon(
                 latitude=latitude,

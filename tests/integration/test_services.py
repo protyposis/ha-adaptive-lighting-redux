@@ -21,6 +21,7 @@ from homeassistant.loader import async_get_integration
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
 
+from custom_components.adaptive_lighting_redux import horizon_cache
 from custom_components.adaptive_lighting_redux.const import (
     CONF_ADAPT_MODE,
     CONF_CONTROLLER_NAME,
@@ -53,7 +54,7 @@ from custom_components.adaptive_lighting_redux.const import (
     AdaptMode,
 )
 from custom_components.adaptive_lighting_redux.dispatcher import AdaptiveValuesUpdated, ControllerTick
-from custom_components.adaptive_lighting_redux.horizon_cache import HorizonCache
+from custom_components.adaptive_lighting_redux.horizon import HorizonProfile
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 from custom_components.adaptive_lighting_redux.sun_events import SunEventId
 
@@ -378,27 +379,49 @@ async def test_preview_uses_selected_dates_solar_curve_without_changing_live_ada
         assert same_time.attributes["color_temp_kelvin"] == summer.attributes["color_temp_kelvin"]
 
 
-async def test_preview_prepares_first_day_without_fetching_missing_terrain(hass: HomeAssistant) -> None:
-    with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
+async def test_preview_uses_fallback_while_terrain_loads_then_refreshes_its_solar_geometry(hass: HomeAssistant) -> None:
+    fetch_started = asyncio.Event()
+    allow_fetch = asyncio.Event()
+
+    async def fetch_profile(*_args: object) -> HorizonProfile:
+        fetch_started.set()
+        await allow_fetch.wait()
+        return HorizonProfile((0.0, 180.0), (15.0, 15.0))
+
+    with (
+        freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True),
+        patch.object(horizon_cache, "async_fetch_pvgis_horizon", side_effect=fetch_profile) as fetch,
+    ):
         await hass.config.async_set_time_zone("UTC")
-        entry, (light_id,) = await _setup_integration(
-            hass,
-            [_make_demo_light("horizon_preview", "Horizon Preview")],
-            options={CONF_SUNRISE_EVENT: SunEventId.VISIBLE_SUNRISE},
-        )
-        controller = entry.runtime_data
-        with patch.object(HorizonCache, "async_get_horizon", side_effect=AssertionError("unexpected terrain fetch")):
+        preview_day = date(2027, 6, 21)
+        try:
+            async with asyncio.timeout(5):
+                entry, (light_id,) = await _setup_integration(
+                    hass,
+                    [_make_demo_light("horizon_preview", "Horizon Preview")],
+                    options={CONF_SUNRISE_EVENT: SunEventId.VISIBLE_SUNRISE},
+                )
+                await fetch_started.wait()
+            controller = entry.runtime_data
             await hass.services.async_call(
                 DOMAIN,
                 SERVICE_PREVIEW,
-                {ATTR_ENTITY_ID: light_id, "date": "2027-06-21", "start_time": "12:00", "duration": 5},
+                {ATTR_ENTITY_ID: light_id, "date": preview_day.isoformat(), "start_time": "04:00"},
                 blocking=True,
             )
-            assert tuple(controller._dated_solar) == (date(2027, 6, 21),)
+            fallback = controller._dated_solar[preview_day]
+            assert fallback.events is not None and fallback.events.visible_sunrise is None
             await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: light_id}, blocking=True)
             await hass.async_block_till_done()
-
-        assert _light_state(hass, light_id).attributes["brightness"] > 200
+            fallback_brightness = _light_state(hass, light_id).attributes["brightness"]
+        finally:
+            allow_fetch.set()
+        await hass.async_block_till_done(wait_background_tasks=True)
+        fetch.assert_awaited_once()
+        assert controller._solar_events is not None and controller._solar_events.visible_sunrise is not None
+        updated = controller._dated_solar[preview_day]
+        assert updated.events is not None and updated.events.visible_sunrise is not None
+        assert _light_state(hass, light_id).attributes["brightness"] < fallback_brightness
 
 
 async def test_preview_and_live_ticks_update_only_lights_using_their_clock(hass: HomeAssistant) -> None:
