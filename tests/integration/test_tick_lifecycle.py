@@ -62,9 +62,8 @@ from custom_components.adaptive_lighting_redux.daylight_control import (
     DaylightLimitsConfig,
     DaylightWindow,
 )
-from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick
+from custom_components.adaptive_lighting_redux.dispatcher import AdaptiveValuesUpdated, ControllerTick
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
-from custom_components.adaptive_lighting_redux.sun_tracker import SolarEvents
 
 _CONTROLLER_OPTIONS: dict[str, object] = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -150,8 +149,7 @@ async def _setup_integration(
     return entry, entity_ids
 
 
-async def test_tick_payload_has_7_fields_and_daylight_windows(hass: HomeAssistant) -> None:
-    """Tick payload has all 7 required fields; daylight_window_* are non-None on a normal day."""
+async def test_tick_and_sensor_event_share_the_same_adaptive_values(hass: HomeAssistant) -> None:
     with patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
@@ -160,7 +158,9 @@ async def test_tick_payload_has_7_fields_and_daylight_windows(hass: HomeAssistan
 
     controller = entry.runtime_data
     dispatched: list[ControllerTick] = []
+    updates: list[AdaptiveValuesUpdated] = []
     controller.dispatcher.subscribe(ControllerTick, dispatched.append)
+    controller.dispatcher.subscribe(AdaptiveValuesUpdated, updates.append)
 
     now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
     mock_loc = _make_location()
@@ -173,16 +173,9 @@ async def test_tick_payload_has_7_fields_and_daylight_windows(hass: HomeAssistan
         await hass.async_block_till_done()
 
     assert len(dispatched) == 1
-    tick = dispatched[0]
-
-    assert isinstance(tick.now, datetime.datetime)
-    assert tick.solar_events is None or isinstance(tick.solar_events, SolarEvents)
-    assert isinstance(tick.transition, int)
-    assert tick.sun_position is None or isinstance(tick.sun_position, float)
-    assert isinstance(tick.sun_elevation_deg, float)
-    assert tick.daylight_window_user is None or isinstance(tick.daylight_window_user, DaylightWindow)
-
-    assert tick.daylight_window_user is not None
+    assert len(updates) == 1
+    assert dispatched[0].now == now
+    assert dispatched[0].adaptive_values is updates[0].adaptive_values
 
 
 async def test_daily_cache_reuse_same_object(hass: HomeAssistant) -> None:
@@ -320,10 +313,7 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
     await hass.async_block_till_done()
 
     assert len(dispatched) == 1
-    tick = dispatched[0]
-    assert tick.solar_events is None
-    assert tick.sun_position is None or isinstance(tick.sun_position, float)
-    assert isinstance(tick.sun_elevation_deg, float)
+    assert dispatched[0].adaptive_values.sun_position > 0.0
 
 
 async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAssistant) -> None:
@@ -379,10 +369,7 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
         await hass.async_block_till_done()
 
     assert len(dispatched) == 1
-    tick = dispatched[0]
-    assert tick.solar_events is None
-    assert tick.sun_position is None or isinstance(tick.sun_position, float)
-    assert tick.sun_elevation_deg < 0.0
+    assert dispatched[0].adaptive_values.sun_position > 0.0
 
 
 async def test_inverted_input_dedup_warning_logged_once_per_day(

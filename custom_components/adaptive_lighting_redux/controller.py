@@ -1382,11 +1382,8 @@ class Controller:
         if light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
             return
-        shared_values = await self._async_get_shared_adaptive_values(tick.adaptation_time, runtime)
-        if shared_values is None:
-            return
         await self._async_apply_light(
-            entity_id, light, shared=shared_values, runtime=runtime, transition=tick.transition, now=tick.now
+            entity_id, light, shared=tick.adaptive_values, runtime=runtime, transition=tick.transition, now=tick.now
         )
 
     async def async_compute_adaptive_patch(self, entity_id: str) -> dict[str, object] | None:
@@ -1454,7 +1451,7 @@ class Controller:
 
     @callback
     def _async_handle_interval(self, wall_now: datetime) -> None:
-        """Compute solar events and fire a ControllerTick."""
+        """Compute adaptive values and fire a ControllerTick."""
         now = self.adaptation_clock()
 
         async def _fire() -> None:
@@ -1465,23 +1462,12 @@ class Controller:
             self.dispatcher.dispatch(
                 AdaptiveValuesUpdated(entity_id=self.entry.entry_id, adaptive_values=shared_values)
             )
-            cache_key = (now, self._solar_events, self._daylight_window_user)
-            cached = self._sun_position_cache
-            sun_pos = (
-                cached[1]
-                if cached is not None and cached[0] == cache_key
-                else self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
-            )
-            sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
             self.dispatcher.dispatch(
                 ControllerTick(
                     now=wall_now,
                     adaptation_time=now,
-                    solar_events=self._solar_events,
+                    adaptive_values=shared_values,
                     transition=runtime.transition,
-                    sun_position=sun_pos,
-                    sun_elevation_deg=sun_elevation_deg,
-                    daylight_window_user=self._daylight_window_user,
                 )
             )
 
