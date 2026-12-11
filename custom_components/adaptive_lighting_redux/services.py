@@ -18,7 +18,7 @@ from homeassistant.helpers.service import async_set_service_schema
 from homeassistant.util import dt as dt_util
 from homeassistant.util.yaml import load_yaml_dict
 
-from .clock import PlaybackClock
+from .clock import DEFAULT_PLAYBACK_FREQUENCY, PlaybackClock
 from .const import _UNSET, DOMAIN, SERVICE_PREVIEW, SERVICE_SET_MANUAL_CONTROL, SERVICE_SET_SCHEDULE
 from .group_expansion import expand_light_groups
 from .switch import ControllerSwitch
@@ -52,14 +52,14 @@ _PREVIEW_FIELDS = {
 _DEBUG_PREVIEW_FIELDS = {
     "debug_playback_frequency": (
         "Debug: Playback update frequency",
-        "Development mode only. Target frames per real second. Omit for about one frame per second.",
+        "Development mode only. Target frames per real second. Defaults to 0.5 Hz.",
         0.25,
         4.0,
         "Hz",
     ),
     "debug_playback_transition": (
         "Debug: Playback transition duration",
-        "Development mode only. Requested fade after the first frame. Omit for half the frame interval.",
+        "Development mode only. Requested fade after the first frame. Defaults to 1 second.",
         0.0,
         5.0,
         "s",
@@ -205,12 +205,12 @@ async def async_register_services(hass: HomeAssistant, *, debug_preview: bool = 
                 hass.loop.time,
                 hass.loop.time(),
                 duration,
-                frequency=call.data.get("debug_playback_frequency", 1),
+                frequency=call.data.get("debug_playback_frequency", DEFAULT_PLAYBACK_FREQUENCY),
             )
             preview_controllers = tuple(targets)
             for controller, entity_ids in targets.items():
                 controller.set_clock_override(active_clock, entity_ids)
-            transition = call.data.get("debug_playback_transition", active_clock.frame_interval / 2)
+            transition = call.data.get("debug_playback_transition", 1)
             update_preview(active_clock, transition, first=True)
 
     hass.services.async_register(DOMAIN, SERVICE_PREVIEW, async_handle_preview, schema=probatio.Schema(preview_fields))

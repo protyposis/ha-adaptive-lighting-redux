@@ -435,7 +435,7 @@ async def test_preview_and_live_ticks_update_only_lights_using_their_clock(hass:
             await hass.async_block_till_done()
             assert ticks[-1].clock is not controller.adaptation_clock
             assert ticks[-1].adaptation_time == _PREVIEW_TEST_NOON
-            assert ticks[-1].transition == pytest.approx(0.4)
+            assert ticks[-1].transition == 1
             assert _light_state(hass, selected).attributes["brightness"] == daytime
             assert _light_state(hass, other).attributes["brightness"] == daytime
             assert not live_values

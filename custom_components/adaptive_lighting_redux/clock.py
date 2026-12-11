@@ -7,6 +7,8 @@ from math import ceil
 
 type AdaptationClock = Callable[[], datetime]
 
+DEFAULT_PLAYBACK_FREQUENCY = 0.5
+
 
 @dataclass(frozen=True)
 class PlaybackClock:
@@ -15,7 +17,7 @@ class PlaybackClock:
     monotonic: Callable[[], float]
     started_at: float
     duration: float
-    frequency: float = 1
+    frequency: float = DEFAULT_PLAYBACK_FREQUENCY
 
     @property
     def expires_at(self) -> float:
