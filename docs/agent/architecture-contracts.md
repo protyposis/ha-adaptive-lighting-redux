@@ -8,6 +8,7 @@ Use this when changing runtime behavior, Home Assistant boundaries, adaptation l
 - **Layered HA boundary:** pure computation modules stay importable without Home Assistant.
 - **Lightweight adapter:** per-tick work stays O(lights) with cheap per-light operations.
 - **Independent adaptation strategies:** brightness, color temperature, manual control, sleep mode, room clamp, and device workarounds stay separated.
+- **Adaptation clock:** refreshes, turn-on, and periodic evaluation use the controller's injected UTC clock. Home Assistant timers and device transition deadlines still use wall-clock time. Tests that only need to choose an adaptation time can pass a callable as `adaptation_clock`.
 
 ## Performance discipline
 
@@ -37,7 +38,7 @@ Rules:
 
 | Event | Payload | Published by | Subscribed by |
 |---|---|---|---|
-| `ControllerTick` | `now`, `solar_events`, `transition`, `sun_position`, `sun_elevation_deg`, `daylight_window_user` | `coordinator` interval timer | `coordinator._on_controller_tick` |
+| `ControllerTick` | `now` (wall time), `adaptation_time`, `adaptive_values`, `transition` | Controller's interval timer | `controller._on_controller_tick` |
 | `AdaptiveValuesUpdated` | `entity_id`, `adaptive_values` | `coordinator._async_handle_interval` | `sensor` |
 | `LightStateChanged` | `entity_id`, `new_state`, `old_state`, `attributes` | `coordinator._async_handle_state_change` | `coordinator`, `sensor` |
 | `ManualServiceCall` | `entity_id`, `context_id`, `has_brightness`, `has_color`, `light_was_on` | `coordinator` interceptor adapter | `coordinator` |

@@ -817,7 +817,8 @@ async def test_handle_interval_dispatches_tick_when_solar_events_none() -> None:
         return task
 
     hass.async_create_task = MagicMock(side_effect=async_create_task)
-    controller = Controller(hass, make_entry())
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
+    controller = Controller(hass, make_entry(), adaptation_clock=lambda: now)
     window = DaylightWindow(
         effective_dawn=datetime(2024, 6, 21, 3, tzinfo=UTC),
         effective_sunrise=datetime(2024, 6, 21, 4, tzinfo=UTC),
@@ -829,18 +830,24 @@ async def test_handle_interval_dispatches_tick_when_solar_events_none() -> None:
     controller._daylight_window_user = window
     ticks: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, ticks.append)
-    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
 
-    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)):
+    with (
+        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)) as elevation,
+        patch.object(
+            SunTracker, "compute_from_position", autospec=True, side_effect=SunTracker.compute_from_position
+        ) as compute,
+    ):
         controller._async_handle_interval(now)
         await tasks[0]
 
+    elevation.assert_awaited_once_with(now)
+    compute.assert_called_once()
+    assert compute.call_args.args[1:] == (1.0, 10.0)
+    assert compute.call_args.kwargs["daylight_window"] is window
     assert len(ticks) == 1
     assert ticks[0].now == now
-    assert ticks[0].solar_events is None
-    assert ticks[0].sun_position is not None
-    assert ticks[0].sun_elevation_deg == 10.0
-    assert ticks[0].daylight_window_user is window
+    assert ticks[0].adaptation_time == now
+    assert ticks[0].adaptive_values.sun_position == 1.0
 
 
 @pytest.mark.asyncio
@@ -854,6 +861,7 @@ async def test_handle_interval_applies_configured_sleep_time_before_natural_even
         return task
 
     hass.async_create_task = MagicMock(side_effect=async_create_task)
+    now = datetime(2024, 6, 21, 20, 30, tzinfo=UTC)
     controller = Controller(
         hass,
         make_entry(
@@ -863,6 +871,7 @@ async def test_handle_interval_applies_configured_sleep_time_before_natural_even
                 CONF_SLEEP_TIME: "23:00:00",
             }
         ),
+        adaptation_clock=lambda: now,
     )
     window = DaylightWindow(
         effective_dawn=datetime(2024, 6, 21, 5, tzinfo=UTC),
@@ -874,16 +883,11 @@ async def test_handle_interval_applies_configured_sleep_time_before_natural_even
     controller._daylight_window_user = window
     ticks: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, ticks.append)
-    now = datetime(2024, 6, 21, 20, 30, tzinfo=UTC)
-
-    with (
-        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=0.0)),
-        patch("custom_components.adaptive_lighting_redux.controller.dt_util.now", return_value=now),
-    ):
+    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=0.0)):
         controller._async_handle_interval(now)
         await tasks[0]
 
-    assert ticks[0].sun_position is not None
+    assert ticks[0].adaptive_values.brightness_pct == 100
 
 
 @pytest.mark.asyncio
@@ -897,8 +901,8 @@ async def test_handle_interval_does_not_compute_sun_position_without_sunrise() -
         return task
 
     hass.async_create_task = MagicMock(side_effect=async_create_task)
-    controller = Controller(hass, make_entry())
     base = datetime(2024, 6, 21, tzinfo=UTC)
+    controller = Controller(hass, make_entry(), adaptation_clock=lambda: base.replace(hour=12))
     solar_events = SolarEvents(
         dawn=base.replace(hour=3),
         sunrise=None,
@@ -921,8 +925,7 @@ async def test_handle_interval_does_not_compute_sun_position_without_sunrise() -
         await tasks[0]
 
     assert len(ticks) == 1
-    assert ticks[0].solar_events is solar_events
-    assert ticks[0].sun_position is None
+    assert ticks[0].adaptive_values.sun_position == 0.0
 
 
 @pytest.mark.asyncio
@@ -1303,11 +1306,9 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
     controller._lights["light.disabled"] = disabled
     tick = ControllerTick(
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
-        solar_events=make_solar_events(),
+        adaptation_time=datetime(2024, 6, 21, 12, tzinfo=UTC),
+        adaptive_values=AdaptiveValues(60, 4000, 0.5),
         transition=30,
-        sun_position=0.5,
-        sun_elevation_deg=45.0,
-        daylight_window_user=None,
     )
 
     with (
@@ -1321,31 +1322,25 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("reason", ["disabled", "transitioning", "no_geometry"])
+@pytest.mark.parametrize("reason", ["disabled", "transitioning"])
 async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
     controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.kitchen", is_on=True)
     tick = ControllerTick(
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
-        solar_events=make_solar_events(),
+        adaptation_time=datetime(2024, 6, 21, 18, tzinfo=UTC),
+        adaptive_values=AdaptiveValues(60, 4000, 0.5),
         transition=30,
-        sun_position=0.5,
-        sun_elevation_deg=45.0,
-        daylight_window_user=None,
     )
     if reason == "transitioning":
         light.mark_transition(tick.now, transition_s=10, safety_margin_s=0)
 
     with (
         patch.object(controller, "is_enabled", return_value=reason != "disabled"),
-        patch.object(
-            controller, "_async_get_shared_adaptive_values", new_callable=AsyncMock, return_value=None
-        ) as compute,
         patch.object(controller, "_async_apply_light", new_callable=AsyncMock) as apply,
     ):
         await controller._async_apply_tick(light.entity_id, light, tick, controller._snapshot_runtime_options())
 
-    assert compute.await_count == (1 if reason == "no_geometry" else 0)
     apply.assert_not_awaited()
 
 
@@ -1551,11 +1546,8 @@ async def test_controller_gets_visible_sun_events_for_configured_location() -> N
     assert sunrise is not None
     assert sunset is not None
     assert sunrise < sunset
-    with patch(
-        "custom_components.adaptive_lighting_redux.controller.dt_util.utcnow",
-        return_value=sunrise + (sunset - sunrise) / 2,
-    ):
-        assert await controller.async_get_current_sun_elevation_deg() > 0
+    controller.adaptation_clock = lambda: sunrise + (sunset - sunrise) / 2
+    assert await controller.async_get_current_sun_elevation_deg() > 0
 
 
 @pytest.mark.parametrize("value", [{"minutes": "bad"}, "bad", None])
