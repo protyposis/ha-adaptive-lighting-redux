@@ -571,7 +571,7 @@ class Controller:
         *,
         shared: AdaptiveValues,
         runtime: RuntimeOptions,
-        transition: int,
+        transition: float,
         now: datetime,
         clock_sample: tuple[AdaptationClock, datetime] | None = None,
         sleep_mode: bool | None = None,
@@ -1255,7 +1255,7 @@ class Controller:
         entity_id: str,
         light: ManagedLight,
         adaptive_values: AdaptiveValues,
-        transition: int,
+        transition: float,
         runtime: RuntimeOptions,
         sleep_mode: bool | None = None,
     ) -> AdaptationDecision:
@@ -1601,7 +1601,7 @@ class Controller:
         wall_now: datetime,
         clock: AdaptationClock,
         *,
-        transition_override: int | None = None,
+        transition_override: float | None = None,
     ) -> None:
         """Publish the next tick for the lights that use this clock."""
         if clock is not self.adaptation_clock and self._active_lights.isdisjoint(self._clock_targets):

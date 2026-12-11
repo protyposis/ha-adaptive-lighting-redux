@@ -18,7 +18,6 @@ from homeassistant.const import (
     STATE_ON,
 )
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -180,7 +179,7 @@ def _group_config(name: str, unique_id: str, members: list[str]) -> dict[str, ob
     }
 
 
-async def test_preview_blocks_other_controllers_until_last_target_is_removed(hass: HomeAssistant) -> None:
+async def test_preview_replaces_preview_on_another_controller(hass: HomeAssistant) -> None:
     first = RecordingLight("light.preview_first")
     second = RecordingLight("light.preview_second")
     await _setup_lights_and_groups(hass, [first, second], [])
@@ -190,14 +189,14 @@ async def test_preview_blocks_other_controllers_until_last_target_is_removed(has
     ]
     await _setup_entries(hass, entries)
 
+    first_controller, second_controller = (entry.runtime_data for entry in entries)
     await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {"controller_id": entries[0].entry_id}, blocking=True)
-    with pytest.raises(ServiceValidationError) as error:
-        await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {"controller_id": entries[1].entry_id}, blocking=True)
-    assert error.value.translation_key == "preview_already_running"
+    old_clock = first_controller._clock_for(first.entity_id)
+    assert old_clock is not first_controller.adaptation_clock
 
-    hass.config_entries.async_remove_subentry(entries[0], next(iter(entries[0].subentries)))
-    await hass.async_block_till_done()
     await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {"controller_id": entries[1].entry_id}, blocking=True)
+    assert first_controller._clock_for(first.entity_id) is first_controller.adaptation_clock
+    assert second_controller._clock_for(second.entity_id) is not second_controller.adaptation_clock
 
 
 async def test_cross_controller_group_turn_on_fires_per_child_with_per_controller_params(

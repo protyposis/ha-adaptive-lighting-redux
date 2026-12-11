@@ -15,10 +15,20 @@ class PlaybackClock:
     monotonic: Callable[[], float]
     started_at: float
     duration: float
+    frequency: float = 1
 
     @property
     def expires_at(self) -> float:
         return self.started_at + self.duration
+
+    @property
+    def _steps(self) -> int:
+        return ceil(self.duration * self.frequency)
+
+    @property
+    def frame_interval(self) -> float:
+        """Real seconds per frame, including time to show the final endpoint."""
+        return self.duration / (self._steps + 1)
 
     def __call__(self) -> datetime:
         return self.frame(self.monotonic())[0]
@@ -29,10 +39,12 @@ class PlaybackClock:
         if self.end is None:
             return start, self.expires_at
 
-        # Show both endpoints, with roughly two seconds between playback frames.
-        steps = ceil(self.duration / 2)
-        interval = self.duration / (steps + 1)
+        steps = self._steps
+        interval = self.frame_interval
         frame = max(0, min(steps, int((now - self.started_at) / interval)))
+        # Rounding the absolute deadline can leave the quotient just below the next frame.
+        if frame < steps and now >= self.started_at + (frame + 1) * interval:
+            frame += 1
         span = self.end.astimezone(UTC) - start
         deadline = self.expires_at if frame == steps else self.started_at + (frame + 1) * interval
         return start + span * (frame / steps), deadline

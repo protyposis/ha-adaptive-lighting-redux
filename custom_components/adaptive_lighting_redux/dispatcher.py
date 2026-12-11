@@ -35,7 +35,7 @@ class ControllerTick:
     adaptation_time: datetime
     adaptive_values: AdaptiveValues
     solar_events: SolarEvents | None
-    transition: int
+    transition: float
     sun_position: float | None
     sun_elevation_deg: float
     daylight_window_user: DaylightWindow | None

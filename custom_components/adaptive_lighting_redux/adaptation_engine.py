@@ -36,7 +36,7 @@ class AdaptationDecision:
     def has_changes(self) -> bool:
         return bool(self.service_data)
 
-    def with_transition(self, transition_seconds: int) -> AdaptationDecision:
+    def with_transition(self, transition_seconds: float) -> AdaptationDecision:
         """Return a copy with transition added to service_data."""
         if not self.service_data:
             return self

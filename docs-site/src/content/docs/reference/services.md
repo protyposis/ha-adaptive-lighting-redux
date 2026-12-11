@@ -124,7 +124,7 @@ A preview runs Adaptive Lighting as if the clock were set to the selected date a
 | `date` | today | Start date (`YYYY-MM-DD`). The lighting curve uses that date's solar events at your Home Assistant location. |
 | `start_time` | `00:00:00` | Local time to hold or begin playback. |
 | `end_time` | omitted | Omit to hold `start_time`. An end time at or before `start_time` falls on the next day. Use `00:00:00` for both times to play the full day. |
-| `duration` | 30 s for a hold; 120 s for playback | Real elapsed seconds before normal adaptation resumes. Must be between 1 and 300 seconds. |
+| `duration` | 30 s | Real elapsed seconds before normal adaptation resumes. Must be between 1 and 300 seconds. |
 
 Hold the look of a summer evening at 7 p.m. for 30 seconds:
 
@@ -136,7 +136,7 @@ data:
   start_time: "19:00:00"
 ```
 
-Play a full day in two minutes:
+Play a full day in 30 seconds:
 
 ```yaml
 action: adaptive_lighting_redux.preview
@@ -147,8 +147,10 @@ data:
 
 Times use Home Assistant's time zone. Playback crossing midnight uses the next day's lighting curve after midnight. On a daylight-saving change, playback follows the clock change. If a selected start or end time is skipped by the clock change, choose a different time.
 
+Playback updates about once a second. After the first frame, it requests a fade lasting half the time between frames; the light's control mode may shorten or skip that fade.
+
 Previews use terrain data that Adaptive Lighting has already loaded. If that data isn't available, they use geometric sunrise and sunset so playback and light turn-on don't wait for a download.
 
 A preview can show scheduled sleep lighting without changing the sleep-mode switch or triggering the schedule.
 
-Only one preview can run at a time, even across different controllers. Select all the lights or controllers you want to preview in one call. Turning off a controller ends the preview for its attached lights. Previews do not persist across Home Assistant restarts.
+Starting a new preview replaces the current one, even across different controllers. Lights left out of the new preview return to adapting to the current time. Turning off a controller ends the preview for its attached lights. Previews do not persist across Home Assistant restarts.

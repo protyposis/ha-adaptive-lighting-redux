@@ -11,8 +11,24 @@ def test_playback_clock_crosses_midnight_and_includes_both_endpoints() -> None:
 
     assert clock.frame(100)[0] == start
     assert clock() == datetime(2027, 6, 22, tzinfo=UTC)
-    assert clock.frame(103) == (end, 104)
+    assert clock.frame(103.2) == (end, 104)
     assert clock.frame(105) == (end, 104)
+
+
+def test_default_playback_duration_advances_at_each_frame_deadline() -> None:
+    start = datetime(2027, 6, 21, tzinfo=UTC)
+    end = start + timedelta(days=1)
+    clock = PlaybackClock(start, end, lambda: 100, started_at=100, duration=30)
+    sampled, deadline = clock.frame(100)
+    assert sampled == start
+
+    for step in range(1, 31):
+        assert deadline == 100 + step * (30 / 31)
+        sampled, deadline = clock.frame(deadline)
+        assert sampled == start + (end - start) * (step / 30)
+
+    assert sampled == end
+    assert deadline == 130
 
 
 def test_playback_clock_can_hold_time() -> None:

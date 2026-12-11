@@ -89,7 +89,7 @@ preview:
   description: >-
     Hold the lighting at a chosen time or play through a time range.
     Normal adaptation resumes automatically after at most five minutes.
-    Only one preview can run at a time.
+    Starting a new preview replaces any preview already running.
   fields:
     entity_id:
       name: Lights
@@ -125,7 +125,7 @@ preview:
         time:
     duration:
       name: Duration
-      description: Real time to hold or play. Defaults to 30 seconds for a hold or 120 seconds for playback.
+      description: Real time to hold or play. Defaults to 30 seconds.
       selector:
         number:
           min: 1

@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+import probatio
 import pytest
 from astral import Observer
 from freezegun import freeze_time
@@ -13,7 +15,9 @@ from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.service import async_get_all_descriptions
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.loader import async_get_integration
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
 
@@ -424,12 +428,14 @@ async def test_preview_and_live_ticks_update_only_lights_using_their_clock(hass:
             await hass.async_block_till_done()
             nighttime = _light_state(hass, selected).attributes["brightness"]
             assert nighttime < daytime
+            assert ticks[-1].transition == 0
 
-            offset = 3
+            offset = 3.3
             await asyncio.sleep(0)
             await hass.async_block_till_done()
             assert ticks[-1].clock is not controller.adaptation_clock
             assert ticks[-1].adaptation_time == _PREVIEW_TEST_NOON
+            assert ticks[-1].transition == pytest.approx(0.4)
             assert _light_state(hass, selected).attributes["brightness"] == daytime
             assert _light_state(hass, other).attributes["brightness"] == daytime
             assert not live_values
@@ -461,7 +467,7 @@ async def test_preview_rejects_invalid_local_dates_and_times(hass: HomeAssistant
     assert error.value.translation_key == error_key
 
 
-async def test_preview_playback_advances_and_blocks_another_preview_until_it_ends(hass: HomeAssistant) -> None:
+async def test_preview_playback_advances_and_is_replaced_by_a_new_preview(hass: HomeAssistant) -> None:
     with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
         await hass.config.async_set_time_zone("UTC")
         entry, (first, second) = await _setup_integration(
@@ -501,13 +507,7 @@ async def test_preview_playback_advances_and_blocks_another_preview_until_it_end
             await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: second}, blocking=True)
             assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
 
-            with pytest.raises(ServiceValidationError) as error:
-                await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: first}, blocking=True)
-            assert error.value.translation_key == "preview_already_running"
-            assert _light_state(hass, first).attributes["brightness"] == daytime_brightness
-            assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
-
-            offset = 6.7
+            offset = 7.3
             await asyncio.sleep(0)
             await hass.async_block_till_done()
             assert _light_state(hass, first).attributes["brightness"] == night_brightness
@@ -516,16 +516,82 @@ async def test_preview_playback_advances_and_blocks_another_preview_until_it_end
             assert calculate_solar.await_args is not None
             assert calculate_solar.await_args.args[0] == date(2026, 6, 22)
 
-            offset = 8.5
-            await asyncio.sleep(0)
-            await hass.async_block_till_done()
-            assert _light_state(hass, first).attributes["brightness"] == daytime_brightness
-            assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
-
-            await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: first}, blocking=True)
+            await hass.services.async_call(
+                DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: first, "end_time": "00:01"}, blocking=True
+            )
             await hass.async_block_till_done()
             assert _light_state(hass, first).attributes["brightness"] == night_brightness
             assert _light_state(hass, second).attributes["brightness"] == daytime_brightness
+
+            offset = 8.5
+            await asyncio.sleep(0)
+            await hass.async_block_till_done()
+            assert _light_state(hass, first).attributes["brightness"] == night_brightness
+
+            offset = 37.6
+            await asyncio.sleep(0)
+            await hass.async_block_till_done()
+            assert controller._clock_for(first) is controller.adaptation_clock
+            assert _light_state(hass, first).attributes["brightness"] == daytime_brightness
+
+
+async def test_concurrent_preview_requests_leave_the_latest_preview_running(hass: HomeAssistant) -> None:
+    await hass.config.async_set_time_zone("UTC")
+    entry, (light_id,) = await _setup_integration(hass, [_make_demo_light("concurrent_preview", "Concurrent Preview")])
+
+    await asyncio.gather(
+        *(
+            hass.services.async_call(
+                DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: light_id, "start_time": start_time}, blocking=True
+            )
+            for start_time in ("00:00", "12:00")
+        )
+    )
+    controller = entry.runtime_data
+    clock = controller._clock_for(light_id)
+    assert clock is not controller.adaptation_clock
+    assert clock().hour == 12
+
+
+@pytest.mark.parametrize(("version", "development_mode"), [("0.0.0-pr.88.abcdef0", False), ("2.0.1", True)])
+async def test_preview_debug_settings_require_development_mode_marker(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, version: str, development_mode: bool
+) -> None:
+    integration = await async_get_integration(hass, DOMAIN)
+    monkeypatch.setitem(integration.manifest, "version", version)
+    if development_mode:
+        marker = Path(hass.config.path(".alx-dev-mode-enabled"))
+        await hass.async_add_executor_job(marker.touch)
+    assert await async_setup_component(hass, DOMAIN, {})
+    fields = (await async_get_all_descriptions(hass))[DOMAIN][SERVICE_PREVIEW]["fields"]
+    entry, (light_id,) = await _setup_integration(hass, [_make_demo_light("debug_preview", "Debug Preview")])
+    controller = entry.runtime_data
+    overrides = {"debug_playback_frequency": 2, "debug_playback_transition": 0.1}
+    request = {ATTR_ENTITY_ID: light_id, "end_time": "12:00", "duration": 4, **overrides}
+
+    if not development_mode:
+        assert not fields.keys() & overrides.keys()
+        with pytest.raises(probatio.Invalid):
+            await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, request, blocking=True)
+        return
+
+    assert fields.keys() >= overrides.keys()
+    assert all("Debug" in fields[field]["name"] for field in overrides)
+    assert all("Development mode only" in fields[field]["description"] for field in overrides)
+    for field in overrides:
+        with pytest.raises(probatio.Invalid):
+            await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {**request, field: -1}, blocking=True)
+    with patch.object(controller, "queue_tick") as queue_tick:
+        await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, request, blocking=True)
+        assert queue_tick.call_args.kwargs["transition_override"] == 0
+        clock = queue_tick.call_args.args[1]
+        assert clock.frame_interval == pytest.approx(4 / 9)
+
+        loop_time = hass.loop.time
+        with patch.object(hass.loop, "time", side_effect=lambda: loop_time() + 0.5):
+            await asyncio.sleep(0)
+            await hass.async_block_till_done()
+        assert queue_tick.call_args.kwargs["transition_override"] == 0.1
 
 
 @pytest.mark.parametrize("sleep_time", ["22:00", "00:00"])

@@ -483,9 +483,6 @@
     "no_managed_target": {
       "message": "None of the selected targets can be changed by this Adaptive Lighting Redux action."
     },
-    "preview_already_running": {
-      "message": "A lighting preview is already running. Wait for it to finish before starting another."
-    },
     "preview_date_out_of_range": {
       "message": "The preview start and end dates must be between years 2 and 9998."
     },
