@@ -831,17 +831,23 @@ async def test_handle_interval_dispatches_tick_when_solar_events_none() -> None:
     ticks: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, ticks.append)
 
-    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)):
+    with (
+        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)) as elevation,
+        patch.object(
+            SunTracker, "compute_from_position", autospec=True, side_effect=SunTracker.compute_from_position
+        ) as compute,
+    ):
         controller._async_handle_interval(now)
         await tasks[0]
 
+    elevation.assert_awaited_once_with(now)
+    compute.assert_called_once()
+    assert compute.call_args.args[1:] == (1.0, 10.0)
+    assert compute.call_args.kwargs["daylight_window"] is window
     assert len(ticks) == 1
     assert ticks[0].now == now
     assert ticks[0].adaptation_time == now
-    assert ticks[0].solar_events is None
-    assert ticks[0].sun_position is not None
-    assert ticks[0].sun_elevation_deg == 10.0
-    assert ticks[0].daylight_window_user is window
+    assert ticks[0].adaptive_values.sun_position == 1.0
 
 
 @pytest.mark.asyncio
@@ -881,7 +887,7 @@ async def test_handle_interval_applies_configured_sleep_time_before_natural_even
         controller._async_handle_interval(now)
         await tasks[0]
 
-    assert ticks[0].sun_position is not None
+    assert ticks[0].adaptive_values.brightness_pct == 100
 
 
 @pytest.mark.asyncio
@@ -919,8 +925,7 @@ async def test_handle_interval_does_not_compute_sun_position_without_sunrise() -
         await tasks[0]
 
     assert len(ticks) == 1
-    assert ticks[0].solar_events is solar_events
-    assert ticks[0].sun_position is None
+    assert ticks[0].adaptive_values.sun_position == 0.0
 
 
 @pytest.mark.asyncio
@@ -1304,11 +1309,7 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
         clock=controller.adaptation_clock,
         adaptation_time=datetime(2024, 6, 21, 12, tzinfo=UTC),
         adaptive_values=AdaptiveValues(60, 4000, 0.5),
-        solar_events=make_solar_events(),
         transition=30,
-        sun_position=0.5,
-        sun_elevation_deg=45.0,
-        daylight_window_user=None,
     )
 
     with (
@@ -1332,11 +1333,7 @@ def test_preview_tick_checks_only_lights_using_its_clock() -> None:
         clock=lambda: now,
         adaptation_time=now,
         adaptive_values=AdaptiveValues(60, 4000, 0.5),
-        solar_events=make_solar_events(),
         transition=1,
-        sun_position=0.5,
-        sun_elevation_deg=45.0,
-        daylight_window_user=None,
     )
     controller._clock_override = tick.clock
     controller._clock_targets.add(selected)
@@ -1360,11 +1357,7 @@ async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
         clock=controller.adaptation_clock,
         adaptation_time=datetime(2024, 6, 21, 18, tzinfo=UTC),
         adaptive_values=AdaptiveValues(60, 4000, 0.5),
-        solar_events=make_solar_events(),
         transition=30,
-        sun_position=0.5,
-        sun_elevation_deg=45.0,
-        daylight_window_user=None,
     )
     if reason == "transitioning":
         light.mark_transition(tick.now, transition_s=10, safety_margin_s=0)

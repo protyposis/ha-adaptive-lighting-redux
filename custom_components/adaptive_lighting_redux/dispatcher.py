@@ -20,8 +20,7 @@ from enum import StrEnum
 from typing import TypeVar, cast
 
 from .clock import AdaptationClock
-from .daylight_control import DaylightWindow
-from .sun_tracker import AdaptiveValues, SolarEvents
+from .sun_tracker import AdaptiveValues
 
 # ── Event types ───────────────────────────────────────────────────────────────
 
@@ -34,11 +33,7 @@ class ControllerTick:
     clock: AdaptationClock
     adaptation_time: datetime
     adaptive_values: AdaptiveValues
-    solar_events: SolarEvents | None
     transition: float
-    sun_position: float | None
-    sun_elevation_deg: float
-    daylight_window_user: DaylightWindow | None
     sleep_mode_override: bool | None = None
 
 

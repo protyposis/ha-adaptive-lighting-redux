@@ -1617,22 +1617,13 @@ class Controller:
                 self.dispatcher.dispatch(
                     AdaptiveValuesUpdated(entity_id=self.entry.entry_id, adaptive_values=shared_values)
                 )
-            solar = await self.async_get_solar_geometry_at(now)
-            events = self._solar_events if solar is None else solar.events
-            window = self._daylight_window_user if solar is None else solar.user_window
-            sun_pos = self._safe_sun_position(now, events, window)
-            sun_elevation_deg = await self._async_get_sun_elevation_deg(now)
             self.dispatcher.dispatch(
                 ControllerTick(
                     now=wall_now,
                     clock=clock,
                     adaptation_time=now,
                     adaptive_values=shared_values,
-                    solar_events=events,
                     transition=runtime.transition if transition_override is None else transition_override,
-                    sun_position=sun_pos,
-                    sun_elevation_deg=sun_elevation_deg,
-                    daylight_window_user=window,
                     sleep_mode_override=sleep_mode,
                 )
             )
