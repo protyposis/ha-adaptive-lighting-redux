@@ -90,6 +90,7 @@ async def async_register_services(hass: HomeAssistant, *, debug_preview: bool = 
         return
 
     preview_fields = dict(_PREVIEW_FIELDS)
+    preview_description = None
     if debug_preview:
         descriptions = await hass.async_add_executor_job(load_yaml_dict, Path(__file__).with_name("services.yaml"))
         if hass.services.has_service(DOMAIN, SERVICE_SET_MANUAL_CONTROL):
@@ -112,7 +113,6 @@ async def async_register_services(hass: HomeAssistant, *, debug_preview: bool = 
                     }
                 },
             }
-        async_set_service_schema(hass, DOMAIN, SERVICE_PREVIEW, preview_description)
 
     store = hass.data.setdefault(DOMAIN, {})
     preview_setup_lock = asyncio.Lock()
@@ -214,6 +214,8 @@ async def async_register_services(hass: HomeAssistant, *, debug_preview: bool = 
             update_preview(active_clock, transition, first=True)
 
     hass.services.async_register(DOMAIN, SERVICE_PREVIEW, async_handle_preview, schema=probatio.Schema(preview_fields))
+    if preview_description is not None:
+        async_set_service_schema(hass, DOMAIN, SERVICE_PREVIEW, preview_description)
 
     async def async_set_schedule(call: ServiceCall) -> None:
         raw_entity_ids: list[str] = list(call.data["entity_id"])
