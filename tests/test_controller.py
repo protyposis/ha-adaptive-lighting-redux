@@ -831,11 +831,19 @@ async def test_handle_interval_dispatches_tick_when_solar_events_none() -> None:
     ticks: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, ticks.append)
 
-    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)) as elevation:
+    with (
+        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)) as elevation,
+        patch.object(
+            SunTracker, "compute_from_position", autospec=True, side_effect=SunTracker.compute_from_position
+        ) as compute,
+    ):
         controller._async_handle_interval(now)
         await tasks[0]
 
     elevation.assert_awaited_once_with(now)
+    compute.assert_called_once()
+    assert compute.call_args.args[1:] == (1.0, 10.0)
+    assert compute.call_args.kwargs["daylight_window"] is window
     assert len(ticks) == 1
     assert ticks[0].now == now
     assert ticks[0].adaptation_time == now
