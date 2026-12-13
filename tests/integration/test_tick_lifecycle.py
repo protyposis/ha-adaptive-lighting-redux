@@ -281,6 +281,7 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
     controller.dispatcher.subscribe(ControllerTick, dispatched.append)
 
     now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
+    controller.adaptation_clock = Mock(return_value=now)
     mock_loc = _make_location(latitude=80.0)
 
     with (
@@ -313,6 +314,7 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
     await hass.async_block_till_done()
 
     assert len(dispatched) == 1
+    assert dispatched[0].adaptation_time == now
     assert dispatched[0].adaptive_values.sun_position > 0.0
 
 
@@ -329,6 +331,7 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
     controller.dispatcher.subscribe(ControllerTick, dispatched.append)
 
     now = datetime.datetime(2024, 12, 21, 12, tzinfo=datetime.UTC)
+    controller.adaptation_clock = Mock(return_value=now)
     mock_loc = _make_location(latitude=80.0)
 
     with (
@@ -369,6 +372,7 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
         await hass.async_block_till_done()
 
     assert len(dispatched) == 1
+    assert dispatched[0].adaptation_time == now
     assert dispatched[0].adaptive_values.sun_position > 0.0
 
 
