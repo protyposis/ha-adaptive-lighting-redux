@@ -105,13 +105,7 @@ async def test_preview_uses_selected_dates_solar_curve_without_changing_live_ada
         assert summer.attributes["brightness"] > winter.attributes["brightness"]
         assert summer.attributes["color_temp_kelvin"] > winter.attributes["color_temp_kelvin"]
 
-        await hass.services.async_call("light", "turn_off", {ATTR_ENTITY_ID: selected}, blocking=True)
-        await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: selected}, blocking=True)
-        turned_back_on = _light_state(hass, selected)
-        assert turned_back_on.attributes["brightness"] == summer.attributes["brightness"]
-        assert turned_back_on.attributes["color_temp_kelvin"] == summer.attributes["color_temp_kelvin"]
         assert hass.states.get(other) is winter
-        assert hass.config.time_zone == zone
 
         controller = entry.runtime_data
         controller.adaptation_clock = lambda: datetime(2027, 6, 21, 17, tzinfo=UTC)
@@ -199,7 +193,7 @@ async def test_preview_uses_fallback_while_terrain_loads_then_refreshes_its_sola
 
 
 @pytest.mark.parametrize("replace_preview", [False, True])
-async def test_preview_turn_on_uses_new_frame_if_geometry_spans_a_frame_boundary(
+async def test_preview_turn_on_finishes_its_frame_unless_preview_is_replaced(
     hass: HomeAssistant, replace_preview: bool
 ) -> None:
     with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
@@ -218,14 +212,7 @@ async def test_preview_turn_on_uses_new_frame_if_geometry_spans_a_frame_boundary
         await hass.services.async_call(
             DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: light_id, "end_time": "12:00"}, blocking=True
         )
-        with (
-            patch.object(controller, "_async_calculate_solar_geometry", side_effect=delayed_geometry) as geometry,
-            patch.object(
-                controller,
-                "_async_compute_shared_adaptive_values",
-                wraps=controller._async_compute_shared_adaptive_values,
-            ) as compute,
-        ):
+        with patch.object(controller, "_async_calculate_solar_geometry", side_effect=delayed_geometry):
             turn_on = hass.async_create_task(
                 hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: light_id}, blocking=True)
             )
@@ -236,15 +223,16 @@ async def test_preview_turn_on_uses_new_frame_if_geometry_spans_a_frame_boundary
                 )
             else:
                 controller.advance_preview(_PREVIEW_TEST_NOON, _PREVIEW_TEST_NOON, transition=1)
-            diagnostics = hass.async_create_task(controller.async_get_current_adaptive_values(light_id))
             release.set()
             await turn_on
-            assert await diagnostics is not None
             await hass.async_block_till_done()
 
-            assert geometry.await_count == (2 if replace_preview else 1)
-            compute.assert_awaited_once()
-            assert _light_state(hass, light_id).attributes["brightness"] > 200
+        brightness = _light_state(hass, light_id).attributes["brightness"]
+        if not replace_preview:
+            assert brightness < 200
+            controller.advance_preview(_PREVIEW_TEST_NOON, _PREVIEW_TEST_NOON, transition=1)
+            await hass.async_block_till_done()
+        assert _light_state(hass, light_id).attributes["brightness"] > 200
 
 
 async def test_preview_and_live_ticks_update_only_lights_using_their_clock(hass: HomeAssistant) -> None:

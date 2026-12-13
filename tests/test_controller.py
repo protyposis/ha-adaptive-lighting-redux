@@ -1374,11 +1374,15 @@ def test_preview_tick_checks_only_lights_using_its_frame() -> None:
 async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
     controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.kitchen", is_on=True)
+    controller._lights[light.entity_id] = light
+    light._capabilities = LightCapabilities(entity_id=light.entity_id, supported_color_modes=frozenset({"brightness"}))
+    at = datetime(2024, 6, 21, 18, tzinfo=UTC)
     tick = ControllerTick(
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
-        adaptation_time=datetime(2024, 6, 21, 18, tzinfo=UTC),
+        adaptation_time=at,
         adaptive_values=AdaptiveValues(60, 4000, 0.5),
         transition=30,
+        preview_frame=_PreviewFrame(at) if reason == "different_frame" else None,
     )
     if reason == "transitioning":
         light.mark_transition(tick.now, transition_s=10, safety_margin_s=0)
@@ -1387,11 +1391,11 @@ async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
 
     with (
         patch.object(controller, "is_enabled", return_value=reason != "disabled"),
-        patch.object(controller, "_async_apply_light", new_callable=AsyncMock) as apply,
+        patch.object(controller, "_build_decision") as build_decision,
     ):
         await controller._async_apply_tick(light.entity_id, light, tick, controller._snapshot_runtime_options())
 
-    apply.assert_not_awaited()
+    build_decision.assert_not_called()
 
 
 def test_runtime_options_cache_invalidates_on_controller_config_update() -> None:

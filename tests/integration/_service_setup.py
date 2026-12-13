@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from astral import Observer
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.core import HomeAssistant
@@ -11,48 +10,13 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
 
 from custom_components.adaptive_lighting_redux.const import (
-    CONF_ADAPT_MODE,
     CONF_CONTROLLER_NAME,
-    CONF_INTERVAL,
     CONF_LIGHT_ENTITY_ID,
-    CONF_MAX_BRIGHTNESS,
-    CONF_MAX_COLOR_TEMP,
-    CONF_MIN_BRIGHTNESS,
-    CONF_MIN_COLOR_TEMP,
-    CONF_SLEEP_BRIGHTNESS,
-    CONF_SLEEP_COLOR_TEMP,
-    CONF_SUNRISE_OFFSET_MINUTES,
-    CONF_SUNSET_OFFSET_MINUTES,
-    CONF_TRANSITION,
-    DEFAULT_INTERVAL,
-    DEFAULT_MAX_BRIGHTNESS,
-    DEFAULT_MAX_COLOR_TEMP,
-    DEFAULT_MIN_BRIGHTNESS,
-    DEFAULT_MIN_COLOR_TEMP,
-    DEFAULT_OFFSET_MINUTES,
-    DEFAULT_SLEEP_BRIGHTNESS,
-    DEFAULT_SLEEP_COLOR_TEMP,
-    DEFAULT_TRANSITION,
     DOMAIN,
     SUBENTRY_TYPE_LIGHT,
-    AdaptMode,
 )
 
-_CONTROLLER_OPTIONS = {
-    CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
-    CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
-    CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
-    CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-    CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
-    CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
-    CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
-    CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
-    CONF_TRANSITION: DEFAULT_TRANSITION,
-    CONF_INTERVAL: DEFAULT_INTERVAL,
-    CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
-}
-
-_MOCK_LOCATION = Observer(52.0, 4.0)
+from .test_setup import CONTROLLER_OPTIONS
 
 
 def _make_demo_light(unique_id: str, name: str) -> DemoLight:
@@ -96,13 +60,13 @@ async def _setup_integration(
         domain=DOMAIN,
         title="Test Controller",
         data={CONF_CONTROLLER_NAME: "Test Controller"},
-        options={**_CONTROLLER_OPTIONS, **(options or {})},
+        options={**CONTROLLER_OPTIONS, **(options or {})},
         subentries_data=subentries_data,
     )
     entry.add_to_hass(hass)
 
-    hass.config.latitude = _MOCK_LOCATION.latitude
-    hass.config.longitude = _MOCK_LOCATION.longitude
+    hass.config.latitude = 52.0
+    hass.config.longitude = 4.0
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
