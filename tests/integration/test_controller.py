@@ -41,6 +41,7 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
 )
+from custom_components.adaptive_lighting_redux.controller import SolarGeometry
 from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick, ManualStateChanged, SleepModeChanged
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
@@ -355,9 +356,7 @@ async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssis
         effective_sunset=noon.replace(hour=20),
         effective_dusk=noon.replace(hour=21),
     )
-    controller._daylight_window_real = window
-    controller._daylight_window_user = window
-    controller._solar_events = None
+    controller._solar_geometry = SolarGeometry(real_window=window, user_window=window)
 
     with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=12.5)):
         await hass.services.async_call("light", SERVICE_TURN_ON, {ATTR_ENTITY_ID: light_id}, blocking=True)
