@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from datetime import tzinfo as TzInfo
 from typing import TYPE_CHECKING, Literal, Never
@@ -206,18 +206,10 @@ class SolarGeometry:
 
 
 @dataclass
-class PreviewSolarGeometry:
-    zone: TzInfo
-    days: dict[date, SolarGeometry]
-    cached_values: tuple[datetime, AdaptiveValues | None] | None = None
-
-
-@dataclass
 class _Preview:
     clock: PlaybackClock
     targets: set[str]
-    geometry: PreviewSolarGeometry
-    rebuild_id: int = 0
+    solar_by_day: dict[date, asyncio.Task[SolarGeometry]] = field(default_factory=dict)
 
 
 class Controller:
@@ -382,8 +374,6 @@ class Controller:
 
     def _invalidate_shared_adaptive_values_cache(self) -> None:
         self._shared_adaptive_values_cache = None
-        if self._preview is not None:
-            self._preview.geometry.cached_values = None
 
     @property
     def managed_entity_ids(self) -> list[str]:
@@ -531,11 +521,11 @@ class Controller:
             )
 
     @callback
-    def set_clock_override(self, clock: PlaybackClock, entity_ids: list[str], geometry: PreviewSolarGeometry) -> None:
+    def set_clock_override(self, clock: PlaybackClock, entity_ids: list[str]) -> None:
         if self.entry.state is not ConfigEntryState.LOADED or not is_controller_enabled(self.hass, self.entry_id):
             return
         targets = self._lights.keys() & entity_ids
-        self._preview = _Preview(clock, targets, geometry) if targets else None
+        self._preview = _Preview(clock, targets) if targets else None
 
     def clock_targets(self, clock: AdaptationClock | None) -> Collection[str]:
         preview = self._preview
@@ -568,22 +558,21 @@ class Controller:
         if preview is None or preview.clock is not clock:
             return None, None
 
-        bucket = self._shared_adaptive_values_cache_bucket(at)
-        while True:
-            geometry = preview.geometry
-            solar = geometry.days.get(at.astimezone(geometry.zone).date())
-            if solar is None:
-                return None, None
-            cached = geometry.cached_values
-            if cached is not None and cached[0] == bucket:
-                values = cached[1]
-                break
+        while self._preview is preview:
+            solar_by_day = preview.solar_by_day
+            zone = self._get_tzinfo() or UTC
+            day = at.astimezone(zone).date()
+            task = solar_by_day.get(day)
+            if task is None or (task.done() and (task.cancelled() or task.exception() is not None)):
+                task = self.hass.async_create_task(self._async_calculate_solar_geometry(day, zone, fetch_horizon=False))
+                solar_by_day[day] = task
+            # A cancelled turn-on or tick must not cancel the shared calculation.
+            solar = await asyncio.shield(task)
             values = await self._async_compute_shared_adaptive_values(at, runtime, solar=solar)
-            if self._preview is not preview:
-                return None, None
-            if preview.geometry is geometry:
-                geometry.cached_values = (bucket, values)
+            if self._preview is preview and preview.solar_by_day is solar_by_day:
                 break
+        else:
+            return None, None
 
         if values is None or not self._auto_sleep_active():
             return values, None
@@ -1007,28 +996,8 @@ class Controller:
         self._daylight_window_user = solar.user_window
         self._invalidate_shared_adaptive_values_cache()
         self._schedule_next_midnight_refresh(retry_horizon_at=solar.retry_horizon_at)
-        await self._async_refresh_preview_geometry()
-
-    async def async_prepare_preview_geometry(self, start: datetime, end: datetime | None) -> PreviewSolarGeometry:
-        """Prepare local dates before the preview can dispatch or turn on lights."""
-        zone = self._get_tzinfo() or UTC
-        first = start.astimezone(zone).date()
-        last = (end or start).astimezone(zone).date()
-        days = {}
-        for offset in range((last - first).days + 1):
-            day = first + timedelta(days=offset)
-            days[day] = await self._async_calculate_solar_geometry(day, zone, fetch_horizon=False)
-        return PreviewSolarGeometry(zone, days)
-
-    async def _async_refresh_preview_geometry(self) -> None:
-        preview = self._preview
-        if preview is None:
-            return
-        preview.rebuild_id += 1
-        rebuild_id = preview.rebuild_id
-        geometry = await self.async_prepare_preview_geometry(preview.clock.start, preview.clock.end)
-        if self._preview is preview and preview.rebuild_id == rebuild_id:
-            preview.geometry = geometry
+        if (preview := self._preview) is not None:
+            preview.solar_by_day = {}
             self.queue_tick(dt_util.utcnow(), preview.clock, transition_override=0)
 
     async def _async_calculate_solar_geometry(

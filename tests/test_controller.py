@@ -42,7 +42,6 @@ from custom_components.adaptive_lighting_redux.const import (
 )
 from custom_components.adaptive_lighting_redux.controller import (
     Controller,
-    PreviewSolarGeometry,
     ScheduleOverride,
     _coerce_sun_event,
     _daylight_duration_from_options,
@@ -1339,7 +1338,7 @@ def test_preview_tick_checks_only_lights_using_its_clock() -> None:
         adaptive_values=AdaptiveValues(60, 4000, 0.5),
         transition=1,
     )
-    controller._preview = _Preview(clock, {selected}, PreviewSolarGeometry(UTC, {}))
+    controller._preview = _Preview(clock, {selected})
     with (
         patch.object(controller, "is_enabled", return_value=True) as enabled,
         patch.object(controller, "_async_apply_tick", AsyncMock()) as apply_tick,
@@ -1366,7 +1365,7 @@ async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
         light.mark_transition(tick.now, transition_s=10, safety_margin_s=0)
     elif reason == "different_clock":
         clock = PlaybackClock(tick.adaptation_time, None, lambda: 0, started_at=0, duration=30)
-        controller._preview = _Preview(clock, {light.entity_id}, PreviewSolarGeometry(UTC, {}))
+        controller._preview = _Preview(clock, {light.entity_id})
 
     with (
         patch.object(controller, "is_enabled", return_value=reason != "disabled"),

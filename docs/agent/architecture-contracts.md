@@ -10,7 +10,7 @@ Use this when changing runtime behavior, Home Assistant boundaries, adaptation l
 - **Independent adaptation strategies:** brightness, color temperature, manual control, sleep mode, room clamp, and device workarounds stay separated.
 - **Adaptation clock:** refreshes, turn-on, and periodic evaluation use the controller's injected UTC clock. Home Assistant timers and device transition deadlines still use wall-clock time. Tests that only need to choose an adaptation time can pass a callable as `adaptation_clock`.
 - **Clock overrides:** one playback clock is shared by the targets of a preview. The action schedules faster `ControllerTick` events for that clock; the controller delivers each tick only to lights using its clock. Controller-wide `AdaptiveValuesUpdated` events still report the normal clock.
-- **Preview solar geometry:** prepare each preview date before starting its clock. Keep each controller's snapshots with its active preview targets; ticks and turn-on share those snapshots. Solar refreshes replace the snapshots, and clearing the override drops them.
+- **Preview solar geometry:** compute each date when first sampled. Ticks and turn-on share the calculation for that date while the preview is active. Solar refreshes invalidate the results, and clearing the override drops them.
 
 ## Performance discipline
 

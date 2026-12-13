@@ -402,7 +402,7 @@ async def test_held_preview_rebuilds_solar_geometry_after_settings_change(hass: 
         assert _light_state(hass, light_id).attributes["brightness"] < original_brightness
 
 
-async def test_preview_prepares_first_day_without_fetching_missing_terrain(hass: HomeAssistant) -> None:
+async def test_preview_calculates_solar_geometry_on_turn_on_without_fetching_terrain(hass: HomeAssistant) -> None:
     with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
         await hass.config.async_set_time_zone("UTC")
         entry, (light_id,) = await _setup_integration(
@@ -411,17 +411,24 @@ async def test_preview_prepares_first_day_without_fetching_missing_terrain(hass:
             options={CONF_SUNRISE_EVENT: SunEventId.VISIBLE_SUNRISE},
         )
         controller = entry.runtime_data
-        with patch.object(HorizonCache, "async_get_horizon", side_effect=AssertionError("unexpected terrain fetch")):
+        with (
+            patch.object(HorizonCache, "async_get_horizon", side_effect=AssertionError("unexpected terrain fetch")),
+            patch.object(
+                controller, "_async_calculate_solar_geometry", wraps=controller._async_calculate_solar_geometry
+            ) as calculate_solar,
+        ):
             await hass.services.async_call(
                 DOMAIN,
                 SERVICE_PREVIEW,
                 {ATTR_ENTITY_ID: light_id, "date": "2027-06-21", "start_time": "12:00", "duration": 5},
                 blocking=True,
             )
-            assert controller._preview is not None
-            assert tuple(controller._preview.geometry.days) == (date(2027, 6, 21),)
+            calculate_solar.assert_not_awaited()
             await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: light_id}, blocking=True)
             await hass.async_block_till_done()
+            calculate_solar.assert_awaited_once()
+            assert calculate_solar.await_args is not None
+            assert calculate_solar.await_args.args[0] == date(2027, 6, 21)
 
         assert _light_state(hass, light_id).attributes["brightness"] > 200
 
@@ -521,8 +528,7 @@ async def test_preview_playback_advances_and_is_replaced_by_a_new_preview(hass: 
             night_brightness = _light_state(hass, first).attributes["brightness"]
             assert night_brightness < daytime_brightness
             assert _light_state(hass, second).attributes["brightness"] == night_brightness
-            prepared_days = [args.args[0] for args in calculate_solar.await_args_list]
-            assert prepared_days == [date(2026, 6, 21), date(2026, 6, 22)]
+            assert [args.args[0] for args in calculate_solar.await_args_list] == [date(2026, 6, 21)]
 
             await hass.services.async_call("light", "turn_off", {ATTR_ENTITY_ID: second}, blocking=True)
             offset = 3.5
@@ -538,7 +544,10 @@ async def test_preview_playback_advances_and_is_replaced_by_a_new_preview(hass: 
             await hass.async_block_till_done()
             assert _light_state(hass, first).attributes["brightness"] == night_brightness
             assert _light_state(hass, second).attributes["brightness"] == night_brightness
-            assert calculate_solar.await_count == 2
+            assert [args.args[0] for args in calculate_solar.await_args_list] == [
+                date(2026, 6, 21),
+                date(2026, 6, 22),
+            ]
 
             await hass.services.async_call(
                 DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: first, "end_time": "00:01"}, blocking=True

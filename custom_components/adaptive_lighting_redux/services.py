@@ -185,10 +185,6 @@ async def async_register_services(hass: HomeAssistant, *, debug_preview: bool = 
             if end_time is not None:
                 end_day = day + timedelta(days=1) if end_time.replace(tzinfo=None) <= start.time() else day
                 end = _preview_datetime(end_day, end_time, zone)
-            # Start the countdown after every preview date is ready.
-            geometries = await asyncio.gather(
-                *(controller.async_prepare_preview_geometry(start, end) for controller in targets)
-            )
             if preview_timer is not None:
                 preview_timer.cancel()
             for controller in preview_controllers:
@@ -208,8 +204,8 @@ async def async_register_services(hass: HomeAssistant, *, debug_preview: bool = 
                 frequency=call.data.get("debug_playback_frequency", DEFAULT_PLAYBACK_FREQUENCY),
             )
             preview_controllers = tuple(targets)
-            for (controller, entity_ids), geometry in zip(targets.items(), geometries, strict=True):
-                controller.set_clock_override(active_clock, entity_ids, geometry)
+            for controller, entity_ids in targets.items():
+                controller.set_clock_override(active_clock, entity_ids)
             transition = call.data.get("debug_playback_transition", 1)
             update_preview(active_clock, transition, first=True)
 
