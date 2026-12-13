@@ -34,6 +34,7 @@ User-facing terminology: users create Adaptive Lighting controllers and attach l
 
 - Use **Definition of Done**: `scripts/check` must pass before completion. Details: [`docs/agent/testing.md`](docs/agent/testing.md).
 - Use targeted-test-first workflow when fixing or writing tests, then run the full suite.
+- Use a controlled clock for [time-dependent tests](docs/agent/testing.md#time-dependent-tests).
 - Use **Plain English + BLUF** for communication and **Conventional Commits** when explicitly asked to commit.
 - Preserve project contracts: schema parity, dispatcher state propagation, layered HA boundary, lightweight adapter, event-loop-only mutation, and atomic workaround cancellation.
 - Do not replace detailed project rules with vague anchors such as “best practices”; link the relevant contract instead.
