@@ -232,9 +232,7 @@ class Controller:
         self._last_options_snapshot: dict[str, object] = {}
         self._runtime_options: RuntimeOptions | None = None
         self._configured_schedule_times: tuple[time | None, time | None] | None = None
-        self._solar_events: SolarEvents | None = None
-        self._daylight_window_real: DaylightWindow | None = None
-        self._daylight_window_user: DaylightWindow | None = None
+        self._solar_geometry = SolarGeometry()
         self._midnight_unsub: _Unsub | None = None
         self._sun_elevation_cache: tuple[float, float] | None = None
         self._sun_position_cache: (
@@ -311,7 +309,7 @@ class Controller:
         if not self._suspended:
             return
         await self._async_refresh_solar_events()
-        if self._solar_events is not None or self._daylight_window_user is not None:
+        if self._solar_geometry.events is not None or self._solar_geometry.user_window is not None:
             await self._exit_suspension()
 
     async def _async_compute_shared_adaptive_values(
@@ -324,7 +322,7 @@ class Controller:
         """
         if self._suspended:
             return None
-        if self._solar_events is None and self._daylight_window_user is None:
+        if self._solar_geometry.events is None and self._solar_geometry.user_window is None:
             await self._enter_suspension()
             return None
         try:
@@ -333,13 +331,14 @@ class Controller:
             _LOGGER.debug("Elevation lookup failed (%s); entering suspension", exc)
             await self._enter_suspension()
             return None
-        sun_pos = self._safe_sun_position(now, self._solar_events, self._daylight_window_user)
+        solar = self._solar_geometry
+        sun_pos = self._safe_sun_position(now, solar.events, solar.user_window)
         shared_values = SunTracker(runtime.curve_config).compute_from_position(
             sun_pos,
             sun_elevation_deg,
             now=now,
-            events=self._solar_events,
-            daylight_window=self._daylight_window_user,
+            events=solar.events,
+            daylight_window=solar.user_window,
             brightness_overrides=self._current_brightness_overrides(now),
         )
         if shared_values is None:
@@ -441,7 +440,7 @@ class Controller:
         await self._async_seed_adaptive_values()
 
     async def _async_seed_adaptive_values(self) -> None:
-        if self._solar_events is None and self._daylight_window_user is None:
+        if self._solar_geometry.events is None and self._solar_geometry.user_window is None:
             return
         now = self.adaptation_clock()
         runtime = self._snapshot_runtime_options()
@@ -889,9 +888,7 @@ class Controller:
         tzinfo = self._get_tzinfo() or UTC
         today = self.adaptation_clock().astimezone(tzinfo).date()
         solar = await self._async_calculate_solar_geometry(today, tzinfo)
-        self._solar_events = solar.events
-        self._daylight_window_real = solar.real_window
-        self._daylight_window_user = solar.user_window
+        self._solar_geometry = solar
         self._schedule_next_midnight_refresh(retry_horizon_at=solar.retry_horizon_at)
 
     async def _async_calculate_solar_geometry(self, today: date, tzinfo: TzInfo) -> SolarGeometry:
@@ -1293,7 +1290,7 @@ class Controller:
         self.hass.async_create_task(self.async_refresh([event.entity_id], transition_override=0))
 
     def _current_brightness_overrides(self, now: datetime) -> BrightnessRampOverrides | None:
-        window = self._daylight_window_user
+        window = self._solar_geometry.user_window
         if window is None:
             return None
         tzinfo = self._get_tzinfo()

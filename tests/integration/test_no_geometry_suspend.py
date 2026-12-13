@@ -59,6 +59,7 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
 )
+from custom_components.adaptive_lighting_redux.controller import SolarGeometry
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
 _CONTROLLER_OPTIONS: dict[str, object] = {
@@ -169,8 +170,7 @@ async def test_suspend_on_geometry_loss(hass: HomeAssistant, caplog: pytest.LogC
         assert not controller.is_suspended
 
         # Force geometry loss.
-        controller._solar_events = None
-        controller._daylight_window_user = None
+        controller._solar_geometry = SolarGeometry()
 
         apply_call_count_before = mock_apply.call_count
 
