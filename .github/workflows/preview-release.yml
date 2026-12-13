@@ -1,6 +1,6 @@
 name: PR Preview Release
 # Builds and publishes preview releases for open PRs after CI passes,
-# enabling HACS installation of in-progress work via "Show beta versions".
+# making in-progress work available to install through the Marketplace.
 
 on:
   workflow_run:
@@ -175,7 +175,7 @@ jobs:
             "adaptive_lighting_redux-${PREVIEW_VERSION}.zip" \
             --target "$HEAD_SHA" \
             --title "Preview for PR #${PR} (${SHORT_SHA})" \
-            --notes "Preview build for [#${PR}](https://github.com/${REPO}/pull/${PR}) at commit \`${HEAD_SHA}\`. Install via HACS with 'Show beta versions' enabled. Auto-deleted when the PR closes." \
+            --notes "Preview build for [#${PR}](https://github.com/${REPO}/pull/${PR}) at commit \`${HEAD_SHA}\`. [Install this preview through the Marketplace](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/installation/#preview-releases). Auto-deleted when the PR closes." \
             --prerelease
 
       - name: Comment on PR
@@ -186,7 +186,7 @@ jobs:
           set -euo pipefail
           TAG="${{ steps.push_tag.outputs.tag }}"
           REPO="${{ github.repository }}"
-          BODY="> **Preview release available:** [\`${TAG}\`](https://github.com/${REPO}/releases/tag/${TAG}). Enable \"Show beta versions\" in HACS to install. Auto-deleted when this PR closes."
+          BODY="> **Preview release available:** [\`${TAG}\`](https://github.com/${REPO}/releases/tag/${TAG}). [Install this preview through the Marketplace](https://protyposis.github.io/ha-adaptive-lighting-redux/guides/installation/#preview-releases). Auto-deleted when this PR closes."
           comments="repos/$REPO/issues/$PR/comments"
           # Other workflows post as the same bot. Only edit a preview release comment.
           if ! comment_id=$(gh api --paginate "$comments" --jq \
