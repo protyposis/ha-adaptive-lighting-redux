@@ -169,6 +169,7 @@ async def test_refresh_solar_events_preserves_unresolved_user_anchors(terrain_er
         patch("custom_components.adaptive_lighting_redux.controller.astral_dusk", return_value=base.replace(hour=21)),
         patch("custom_components.adaptive_lighting_redux.controller.resolve_anchor", side_effect=[None, None]),
         patch.object(controller, "_track_horizon"),
+        patch.object(HorizonCache, "get_cached_horizon", return_value=HorizonProfile((0.0, 180.0), (1.0, 2.0))),
         patch.object(controller, "_async_get_visible_sun_events", side_effect=HorizonRequestError("no crossing")),
         patch.object(controller, "_schedule_next_midnight_refresh"),
     ):
@@ -1595,8 +1596,8 @@ async def test_controller_gets_visible_sun_events_for_configured_location() -> N
     hass.config.latitude = 52.0
     hass.config.longitude = 4.0
     controller = Controller(hass, make_entry())
-    with patch.object(HorizonCache, "get_cached_horizon", return_value=HorizonProfile((0.0, 180.0), (1.0, 2.0))):
-        sunrise, sunset = await controller._async_get_visible_sun_events(date(2024, 6, 21), (52.0, 4.0))
+    horizon = HorizonProfile((0.0, 180.0), (1.0, 2.0))
+    sunrise, sunset = await controller._async_get_visible_sun_events(date(2024, 6, 21), (52.0, 4.0), horizon)
     assert sunrise is not None
     assert sunset is not None
     assert sunrise < sunset
