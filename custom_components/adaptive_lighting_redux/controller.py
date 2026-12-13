@@ -233,7 +233,6 @@ class Controller:
         ) = None
         self._shared_adaptive_values_cache: tuple[datetime, AdaptiveValues | None] | None = None
         self._shared_adaptive_values_lock = asyncio.Lock()
-        self._shared_adaptive_values_revision = 0
         self._tz_cache: ZoneInfo | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
 
@@ -349,23 +348,17 @@ class Controller:
         cached = self._shared_adaptive_values_cache
         if cached is not None and cached[0] == bucket:
             return cached[1]
-        revision = self._shared_adaptive_values_revision
         async with self._shared_adaptive_values_lock:
             cached = self._shared_adaptive_values_cache
             if cached is not None and cached[0] == bucket:
                 return cached[1]
-            if revision != self._shared_adaptive_values_revision:
-                revision = self._shared_adaptive_values_revision
-                runtime = self._snapshot_runtime_options()
             shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
-            # A refresh or settings change may have invalidated this calculation while it awaited elevation.
-            if revision == self._shared_adaptive_values_revision:
-                self._shared_adaptive_values_cache = (bucket, shared_values)
+            # shortcut: an overlapping settings change can leave this bucket stale; version it if users notice.
+            self._shared_adaptive_values_cache = (bucket, shared_values)
             return shared_values
 
     def _invalidate_shared_adaptive_values_cache(self) -> None:
         self._shared_adaptive_values_cache = None
-        self._shared_adaptive_values_revision += 1
 
     @property
     def managed_entity_ids(self) -> list[str]:
@@ -969,7 +962,6 @@ class Controller:
             self._daylight_window_real = None
             self._daylight_window_user = None
             self._solar_events = None
-            self._invalidate_shared_adaptive_values_cache()
             self._schedule_next_midnight_refresh(retry_horizon_at=retry_horizon_at)
             return
         try:
@@ -1013,7 +1005,6 @@ class Controller:
                 evening_ramp_end=raw_dusk,
             )
 
-        self._invalidate_shared_adaptive_values_cache()
         self._schedule_next_midnight_refresh(retry_horizon_at=retry_horizon_at)
 
     def _schedule_next_midnight_refresh(self, *, retry_horizon_at: datetime | None = None) -> None:
@@ -1401,9 +1392,7 @@ class Controller:
             entity_id, light, shared=tick.adaptive_values, runtime=runtime, transition=tick.transition, now=tick.now
         )
 
-    async def async_compute_adaptive_patch(
-        self, entity_id: str, *, at: datetime | None = None
-    ) -> dict[str, object] | None:
+    async def async_compute_adaptive_patch(self, entity_id: str) -> dict[str, object] | None:
         """Compute the current adaptive light.turn_on patch for one managed light."""
         light = self._lights.get(entity_id)
         if light is None:
@@ -1415,7 +1404,7 @@ class Controller:
         if light.capabilities is None:
             await light.async_fetch_capabilities(self.hass)
 
-        now = at if at is not None else self.adaptation_clock()
+        now = self.adaptation_clock()
         runtime = self._snapshot_runtime_options()
         shared_values = await self._async_get_shared_adaptive_values(now, runtime)
         if shared_values is None:

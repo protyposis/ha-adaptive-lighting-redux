@@ -7,7 +7,6 @@
 # adding type safety. See AGENTS.md.
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -58,15 +57,12 @@ def make_controller(
 ) -> SimpleNamespace:
     return SimpleNamespace(
         entry_id=entry_id,
-        adaptation_clock=MagicMock(return_value=datetime(2026, 6, 21, 12, tzinfo=UTC)),
         _lights=lights,
         is_enabled=MagicMock(return_value=True),
         get_light=lambda entity_id: lights.get(entity_id),
         get_turn_on_transition=lambda entity_id: None,
         light_controller=LightAdapter(hass),
-        async_compute_adaptive_patch=AsyncMock(
-            side_effect=lambda entity_id, **_kwargs: dict(patch_by_entity[entity_id])
-        ),
+        async_compute_adaptive_patch=AsyncMock(side_effect=lambda entity_id: dict(patch_by_entity[entity_id])),
         dispatcher=SimpleNamespace(dispatch=MagicMock()),
     )
 
@@ -288,12 +284,8 @@ async def test_cross_controller_group_routes_each_leaf_to_owning_controller(monk
     result = await integration._async_intercept_light_service(hass, "turn_on", call, {"entity_id": "light.group_all"})
 
     assert result == INTERCEPT_SUPPRESS
-    controller_a.async_compute_adaptive_patch.assert_awaited_once_with(
-        "light.a", at=controller_a.adaptation_clock.return_value
-    )
-    controller_b.async_compute_adaptive_patch.assert_awaited_once_with(
-        "light.b", at=controller_b.adaptation_clock.return_value
-    )
+    controller_a.async_compute_adaptive_patch.assert_awaited_once_with("light.a")
+    controller_b.async_compute_adaptive_patch.assert_awaited_once_with("light.b")
     assert hass.services.async_call.await_args_list[0].args[2]["brightness"] == 110
     assert hass.services.async_call.await_args_list[1].args[2]["brightness"] == 220
 
@@ -340,7 +332,7 @@ async def test_area_turn_on_passes_through_if_disabled_during_patch_computation(
     hass.data[DOMAIN]["controllers"] = {"entry-1": controller}
     hass.data[DOMAIN]["light_owners"] = {entity_id: "entry-1"}
 
-    async def compute_patch(_entity_id: str, *, at: datetime) -> dict[str, object]:
+    async def compute_patch(_entity_id: str) -> dict[str, object]:
         controller.is_enabled.return_value = False
         return {"brightness": 200}
 
