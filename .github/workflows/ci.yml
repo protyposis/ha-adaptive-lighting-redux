@@ -91,6 +91,7 @@ jobs:
   checks:
     name: ${{ matrix.name }}
     needs: resolve
+    if: ${{ !cancelled() && needs.resolve.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
