@@ -4,6 +4,8 @@
 
 ## v2.1.0 (2026-12-13)
 
+Preview your home’s adaptive lighting for a specific date and time, or fast-forward through the day to see how it changes. Try it with the new `adaptive_lighting_redux.preview` action.
+
 ### Features
 
 - Preview and fast-forward your home's adaptive lighting ([#88](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/88), [`adef3df`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/adef3df4881508a3e886a1355c0ed0b32f558b2f))
