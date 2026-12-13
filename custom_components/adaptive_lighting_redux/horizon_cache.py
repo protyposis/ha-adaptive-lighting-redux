@@ -60,6 +60,10 @@ class HorizonCache:
         retry = self._retry_after.get((round(latitude, 6), round(longitude, 6)))
         return retry[0] if retry is not None else None
 
+    def get_cached_horizon(self, latitude: float, longitude: float) -> HorizonProfile | None:
+        """Return the in-memory horizon without waiting on a pending fetch."""
+        return self._cache.get((round(latitude, 6), round(longitude, 6)))
+
     async def async_get_horizon(self, latitude: float, longitude: float, *, cache_only: bool = False) -> HorizonProfile:
         key: _CacheKey = (round(latitude, 6), round(longitude, 6))
 

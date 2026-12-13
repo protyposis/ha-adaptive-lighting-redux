@@ -83,3 +83,50 @@ set_manual_control:
       required: true
       selector:
         boolean:
+
+preview:
+  name: Preview adaptive lighting
+  description: >-
+    Preview your home's adaptive lighting for a specific date and time, or fast-forward through the day.
+  fields:
+    entity_id:
+      name: Lights
+      description: Select attached lights or light groups. Combined with any selected controllers.
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    controller_id:
+      name: Controllers
+      description: >-
+        Preview all attached lights on these controllers. Select controllers, lights, or both.
+      selector:
+        config_entry:
+          integration: adaptive_lighting_redux
+    start_time:
+      name: Start time
+      description: Local time to preview or start playback. Defaults to midnight.
+      default: "00:00:00"
+      selector:
+        time:
+    date:
+      name: Date
+      description: Date to preview or start playback. Defaults to today.
+      selector:
+        date:
+    end_time:
+      name: End time
+      description: >-
+        Omit to hold the start time. An end time at or before the start time falls
+        on the next day; set both to midnight to play a full day.
+      selector:
+        time:
+    duration:
+      name: Duration
+      description: Real time to hold or play. Defaults to 30 seconds.
+      selector:
+        number:
+          min: 1
+          max: 300
+          unit_of_measurement: s
+          mode: box

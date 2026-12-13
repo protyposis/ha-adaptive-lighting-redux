@@ -336,6 +336,7 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
 
 
 async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssistant) -> None:
+    await hass.config.async_set_time_zone("UTC")
     entry, (light_id,) = await _setup_integration(
         hass,
         [_make_demo_light("coord_tick_payload", "Coord Tick Payload")],
@@ -381,6 +382,7 @@ async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssis
     assert len(dispatched) == 1
     tick = dispatched[0]
     assert tick.now == wall_now
+    assert tick.preview_frame is None
     assert tick.adaptation_time == midnight
     assert tick.adaptive_values.sun_position == -1.0
 

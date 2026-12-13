@@ -1,0 +1,178 @@
+"""Preview Adaptive Lighting at a selected time."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from pathlib import Path
+from typing import TYPE_CHECKING, Never
+
+import probatio
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_set_service_schema
+from homeassistant.util import dt as dt_util
+from homeassistant.util.yaml import load_yaml_dict
+
+from ..clock import DEFAULT_PLAYBACK_FREQUENCY, PlaybackClock
+from ..const import DOMAIN, SERVICE_PREVIEW
+from ._targets import _LIGHT_TARGET_FIELDS, _resolve_light_targets
+
+if TYPE_CHECKING:
+    from ..controller import Controller
+
+_MAX_PREVIEW_DURATION = 300
+
+_PREVIEW_FIELDS = {
+    **_LIGHT_TARGET_FIELDS,
+    probatio.Optional("start_time", default=time.min): cv.time,
+    probatio.Optional("end_time"): cv.time,
+    probatio.Optional("date"): cv.date,
+    probatio.Optional("duration"): probatio.Coerce(float),
+}
+
+_DEBUG_PREVIEW_FIELDS = {
+    "debug_playback_frequency": (
+        "Debug: Playback update frequency",
+        "Development mode only. Target frames per real second. Defaults to 0.5 Hz.",
+        0.25,
+        4.0,
+        "Hz",
+    ),
+    "debug_playback_transition": (
+        "Debug: Playback transition duration",
+        "Development mode only. Requested fade after the first frame. Defaults to 1 second.",
+        0.0,
+        5.0,
+        "s",
+    ),
+}
+
+
+async def async_register_preview(hass: HomeAssistant, store: dict[str, object], *, debug_preview: bool) -> None:
+    """Register the preview action."""
+    if hass.services.has_service(DOMAIN, SERVICE_PREVIEW):
+        return
+
+    preview_fields = dict(_PREVIEW_FIELDS)
+    preview_description = None
+    if debug_preview:
+        descriptions = await hass.async_add_executor_job(load_yaml_dict, Path(__file__).parents[1] / "services.yaml")
+        if hass.services.has_service(DOMAIN, SERVICE_PREVIEW):
+            return
+        preview_description = descriptions[SERVICE_PREVIEW]
+        for key, (name, description, minimum, maximum, unit) in _DEBUG_PREVIEW_FIELDS.items():
+            preview_fields[probatio.Optional(key)] = probatio.All(
+                probatio.Coerce(float), probatio.Range(min=minimum, max=maximum)
+            )
+            preview_description["fields"][key] = {
+                "name": name,
+                "description": description,
+                "selector": {
+                    "number": {
+                        "min": minimum,
+                        "max": maximum,
+                        "step": "any",
+                        "unit_of_measurement": unit,
+                        "mode": "box",
+                    }
+                },
+            }
+
+    preview_setup_lock = asyncio.Lock()
+    active_clock: PlaybackClock | None = None
+    preview_controllers: tuple[Controller, ...] = ()
+    preview_timer: asyncio.TimerHandle | None = None
+
+    @callback
+    def cancel_preview_timer(_event: Event[Mapping[str, Never]]) -> None:
+        if preview_timer is not None:
+            preview_timer.cancel()
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, cancel_preview_timer)
+
+    @callback
+    def update_preview(clock: PlaybackClock, transition: float, *, first: bool = False) -> None:
+        nonlocal active_clock, preview_controllers, preview_timer
+        if active_clock is not clock:
+            return
+        preview_timer = None
+        now = hass.loop.time()
+        if now >= clock.expires_at:
+            for controller in preview_controllers:
+                if targets := controller.clear_preview():
+                    hass.async_create_task(controller.async_refresh(list(targets), transition_override=0))
+            active_clock = None
+            preview_controllers = ()
+            return
+
+        if not first and clock.end is None:
+            # A timer can wake just before expiry; a hold needs no additional frame.
+            preview_timer = hass.loop.call_at(clock.expires_at, update_preview, clock, transition)
+            return
+
+        at, deadline = clock.frame(now)
+        wall_now = dt_util.utcnow()
+        running = False
+        for controller in preview_controllers:
+            if controller.advance_preview(wall_now, at, transition=0 if first else transition):
+                running = True
+        if running:
+            preview_timer = hass.loop.call_at(deadline, update_preview, clock, transition)
+        else:
+            active_clock = None
+            preview_controllers = ()
+
+    async def async_handle_preview(call: ServiceCall) -> None:
+        nonlocal active_clock, preview_controllers
+        start_time: time = call.data["start_time"]
+        end_time: time | None = call.data.get("end_time")
+        duration: float = call.data.get("duration", 30)
+        if not 1 <= duration <= _MAX_PREVIEW_DURATION:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_duration_invalid")
+        async with preview_setup_lock:
+            targets = dict(_resolve_light_targets(hass, store, call))
+            zone = await dt_util.async_get_time_zone(str(hass.config.time_zone)) or UTC
+            day: date = call.data.get("date") or dt_util.now(zone).date()
+            if isinstance(day, datetime):
+                day = day.date()
+            start = _preview_datetime(day, start_time, zone)
+            end = None
+            if end_time is not None:
+                end_day = day + timedelta(days=1) if end_time.replace(tzinfo=None) <= start.time() else day
+                end = _preview_datetime(end_day, end_time, zone)
+            if preview_timer is not None:
+                preview_timer.cancel()
+            for controller in preview_controllers:
+                previous = controller.clear_preview()
+                dropped = previous.difference(targets.get(controller, ()))
+                if dropped:
+                    hass.async_create_task(controller.async_refresh(list(dropped), transition_override=0))
+            active_clock = PlaybackClock(
+                start,
+                end,
+                hass.loop.time(),
+                duration,
+                frequency=call.data.get("debug_playback_frequency", DEFAULT_PLAYBACK_FREQUENCY),
+            )
+            preview_controllers = tuple(targets)
+            for controller, entity_ids in targets.items():
+                controller.set_preview(entity_ids, start.astimezone(UTC))
+            transition = call.data.get("debug_playback_transition", 1)
+            update_preview(active_clock, transition, first=True)
+
+    hass.services.async_register(DOMAIN, SERVICE_PREVIEW, async_handle_preview, schema=probatio.Schema(preview_fields))
+    if preview_description is not None:
+        async_set_service_schema(hass, DOMAIN, SERVICE_PREVIEW, preview_description)
+
+
+def _preview_datetime(day: date, clock_time: time, zone: tzinfo) -> datetime:
+    if day.year in (1, 9999):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_date_out_of_range")
+    local = datetime.combine(day, clock_time, zone).replace(fold=0)
+    if local.astimezone(UTC).astimezone(zone) != local:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="preview_time_nonexistent")
+    return local

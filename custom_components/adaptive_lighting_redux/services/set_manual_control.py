@@ -5,12 +5,11 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 
 from ..const import DOMAIN, SERVICE_SET_MANUAL_CONTROL
-from ._targets import _resolve_light_targets
+from ._targets import _LIGHT_TARGET_FIELDS, _resolve_light_targets
 
 _SET_MANUAL_CONTROL_SCHEMA = probatio.Schema(
     {
-        probatio.Optional("entity_id"): probatio.All(cv.ensure_list, [cv.entity_id]),
-        probatio.Optional("controller_id"): probatio.All(cv.ensure_list, [cv.string]),
+        **_LIGHT_TARGET_FIELDS,
         probatio.Required("manual_control"): cv.boolean,
     }
 )

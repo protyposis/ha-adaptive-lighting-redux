@@ -17,21 +17,26 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
 from .sun_tracker import AdaptiveValues
+
+if TYPE_CHECKING:
+    from .controller import _PreviewFrame
 
 # ── Event types ───────────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)
 class ControllerTick:
-    """Fired once per interval, keeping device time separate from adaptation time."""
+    """Apply a shared live or preview sample."""
 
     now: datetime
     adaptation_time: datetime
     adaptive_values: AdaptiveValues
-    transition: int
+    transition: float
+    preview_frame: _PreviewFrame | None = None
+    sleep_mode_override: bool | None = None
 
 
 @dataclass(frozen=True)

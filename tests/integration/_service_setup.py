@@ -31,6 +31,8 @@ def _make_demo_light(unique_id: str, name: str) -> DemoLight:
 async def _setup_integration(
     hass: HomeAssistant,
     lights: list[DemoLight],
+    *,
+    options: dict[str, object] | None = None,
 ) -> tuple[MockConfigEntry, list[str]]:
     setup_test_component_platform(hass, "light", lights)
     await async_setup_component(hass, "light", {"light": {"platform": "test"}})
@@ -58,7 +60,7 @@ async def _setup_integration(
         domain=DOMAIN,
         title="Test Controller",
         data={CONF_CONTROLLER_NAME: "Test Controller"},
-        options=CONTROLLER_OPTIONS,
+        options={**CONTROLLER_OPTIONS, **(options or {})},
         subentries_data=subentries_data,
     )
     entry.add_to_hass(hass)

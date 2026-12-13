@@ -195,7 +195,7 @@ class ManagedLight:
         return self._last_applied_attrs
 
     def invalidate_applied(self, *, brightness: bool, color: bool) -> None:
-        """Forget values that a manual command may change outside ALX."""
+        """Forget values that may no longer match the light."""
         last = self._last_applied_attrs
         if last is None:
             return
@@ -309,6 +309,8 @@ class ManagedLight:
         sleep_color_temp: int,
         kelvin_to_rgb: KelvinToRgb,
         kelvin_clamp: tuple[int, int] | None = None,
+        *,
+        sleep_mode: bool | None = None,
     ) -> dict[str, object] | None:
         """
         Return the service_data to inject into an intercepted turn_on call.
@@ -328,7 +330,8 @@ class ManagedLight:
         tracker = ManualControlTracker()
         tracker._states[self.entity_id] = self._manual
 
-        if self.sleep_mode:
+        effective_sleep_mode = self.sleep_mode if sleep_mode is None else sleep_mode
+        if effective_sleep_mode:
             brightness_pct = sleep_brightness_pct
             color_temp_k = sleep_color_temp
         else:

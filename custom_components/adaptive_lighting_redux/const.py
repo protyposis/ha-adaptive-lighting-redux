@@ -169,6 +169,7 @@ class WorkaroundType(StrEnum):
 
 
 # ── Service names ─────────────────────────────────────────────────────────────
+SERVICE_PREVIEW = "preview"
 SERVICE_SET_MANUAL_CONTROL = "set_manual_control"
 SERVICE_SET_SCHEDULE = "set_schedule"
 SERVICE_TURN_ON = "turn_on"

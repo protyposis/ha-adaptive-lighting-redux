@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import probatio
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
 
 from ..const import DOMAIN
 from ..group_expansion import expand_light_groups
@@ -14,6 +16,11 @@ if TYPE_CHECKING:
     from ..controller import Controller
 
 _CONTROLLERS = "controllers"
+
+_LIGHT_TARGET_FIELDS = {
+    probatio.Optional("entity_id"): probatio.All(cv.ensure_list, [cv.entity_id]),
+    probatio.Optional("controller_id"): probatio.All(cv.ensure_list, [cv.string]),
+}
 
 
 def async_add_controller(hass: HomeAssistant, controller: Controller) -> None:

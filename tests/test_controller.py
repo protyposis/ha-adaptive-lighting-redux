@@ -46,6 +46,8 @@ from custom_components.adaptive_lighting_redux.controller import (
     SolarGeometry,
     _coerce_sun_event,
     _daylight_duration_from_options,
+    _Preview,
+    _PreviewFrame,
 )
 from custom_components.adaptive_lighting_redux.daylight_control import BrightnessRampOverrides, DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import (
@@ -1339,27 +1341,58 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
     assert apply_tick.call_args.args[0] == "light.enabled"
 
 
+def test_preview_tick_checks_only_lights_using_its_frame() -> None:
+    controller = Controller(make_hass(), make_entry())
+    selected = "light.selected"
+    controller._lights[selected] = make_managed_light(selected, is_on=True)
+    controller._lights["light.live"] = make_managed_light("light.live", is_on=True)
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
+    frame = _PreviewFrame(now)
+    tick = ControllerTick(
+        now=now,
+        preview_frame=frame,
+        adaptation_time=now,
+        adaptive_values=AdaptiveValues(60, 4000, 0.5),
+        transition=1,
+    )
+    controller._preview = _Preview({selected}, frame)
+    with (
+        patch.object(controller, "is_enabled", return_value=True) as enabled,
+        patch.object(controller, "_async_apply_tick", AsyncMock()) as apply_tick,
+    ):
+        controller._on_controller_tick(tick)
+
+    enabled.assert_called_once_with(selected)
+    apply_tick.assert_called_once()
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("reason", ["disabled", "transitioning"])
+@pytest.mark.parametrize("reason", ["disabled", "transitioning", "different_frame"])
 async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
     controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.kitchen", is_on=True)
+    controller._lights[light.entity_id] = light
+    light._capabilities = LightCapabilities(entity_id=light.entity_id, supported_color_modes=frozenset({"brightness"}))
+    at = datetime(2024, 6, 21, 18, tzinfo=UTC)
     tick = ControllerTick(
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
-        adaptation_time=datetime(2024, 6, 21, 18, tzinfo=UTC),
+        adaptation_time=at,
         adaptive_values=AdaptiveValues(60, 4000, 0.5),
         transition=30,
+        preview_frame=_PreviewFrame(at) if reason == "different_frame" else None,
     )
     if reason == "transitioning":
         light.mark_transition(tick.now, transition_s=10, safety_margin_s=0)
+    elif reason == "different_frame":
+        controller._preview = _Preview({light.entity_id}, _PreviewFrame(tick.adaptation_time))
 
     with (
         patch.object(controller, "is_enabled", return_value=reason != "disabled"),
-        patch.object(controller, "_async_apply_light", new_callable=AsyncMock) as apply,
+        patch.object(controller, "_build_decision") as build_decision,
     ):
         await controller._async_apply_tick(light.entity_id, light, tick, controller._snapshot_runtime_options())
 
-    apply.assert_not_awaited()
+    build_decision.assert_not_called()
 
 
 def test_runtime_options_cache_invalidates_on_controller_config_update() -> None:
