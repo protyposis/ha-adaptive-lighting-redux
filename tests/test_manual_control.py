@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from freezegun import freeze_time
+
 from custom_components.adaptive_lighting_redux.const import AdaptMode
 from custom_components.adaptive_lighting_redux.manual_control import (
     ManualControlTracker,
@@ -157,14 +159,16 @@ def test_adapt_partial_respects_manual_flags() -> None:
 
 # ── Auto-reset ────────────────────────────────────────────────────────────────
 
+_MANUAL_CHANGE_AT = datetime(2024, 6, 21, 12, tzinfo=UTC)
+
 
 def test_auto_reset_expired() -> None:
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True)
     state = tracker.get_state("light.test")
-    # Manually backdate the timestamp
-    state.last_manual_at = datetime.now(tz=UTC) - timedelta(seconds=120)
-    reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=60)
+    state.last_manual_at = _MANUAL_CHANGE_AT
+    with freeze_time(_MANUAL_CHANGE_AT + timedelta(minutes=1)):
+        reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=60)
     assert reset
     assert not state.any_manual
 
@@ -172,7 +176,10 @@ def test_auto_reset_expired() -> None:
 def test_auto_reset_not_expired() -> None:
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", color=True)
-    reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=300)
+    tracker.get_state("light.test").last_manual_at = _MANUAL_CHANGE_AT
+    reset = tracker.auto_reset_if_expired(
+        "light.test", autoreset_seconds=60, now=_MANUAL_CHANGE_AT + timedelta(seconds=59)
+    )
     assert not reset
     assert tracker.get_state("light.test").color_manual
 
@@ -181,6 +188,6 @@ def test_auto_reset_zero_disabled() -> None:
     tracker = ManualControlTracker(_is_al)
     tracker.mark("light.test", brightness=True)
     state = tracker.get_state("light.test")
-    state.last_manual_at = datetime.now(tz=UTC) - timedelta(seconds=9999)
-    reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=0)
+    state.last_manual_at = _MANUAL_CHANGE_AT
+    reset = tracker.auto_reset_if_expired("light.test", autoreset_seconds=0, now=_MANUAL_CHANGE_AT + timedelta(days=1))
     assert not reset  # autoreset disabled

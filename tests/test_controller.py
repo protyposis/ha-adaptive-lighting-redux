@@ -1157,20 +1157,20 @@ async def test_horizon_cache_repeated_unavailable_raises_without_fetch() -> None
 
     key = (48.0, 16.0)
     interval = timedelta(minutes=15)
-    cache._retry_after[key] = (datetime.now(UTC) + interval, interval)
+    retry_at = datetime(2024, 6, 21, 12, tzinfo=UTC)
+    cache._retry_after[key] = (retry_at, interval)
+    hass.async_add_executor_job = AsyncMock()
 
-    fetch_called = False
-
-    async def _fetch(*_a: object, **_kw: object) -> None:
-        nonlocal fetch_called
-        fetch_called = True
-
-    hass.async_add_executor_job = AsyncMock(side_effect=_fetch)
-
-    with pytest.raises(HorizonRequestError):
+    with (
+        patch(
+            "custom_components.adaptive_lighting_redux.horizon_cache.dt_util.utcnow",
+            return_value=retry_at - timedelta(seconds=1),
+        ),
+        pytest.raises(HorizonRequestError, match="temporarily unavailable"),
+    ):
         await cache.async_get_horizon(48.0, 16.0)
 
-    assert not fetch_called
+    hass.async_add_executor_job.assert_not_awaited()
 
 
 def test_horizon_cache_core_config_update_clears_state() -> None:
@@ -1180,7 +1180,7 @@ def test_horizon_cache_core_config_update_clears_state() -> None:
 
     profile = MagicMock()
     cache._cache[(48.0, 16.0)] = profile
-    cache._retry_after[(48.0, 16.0)] = (datetime.now(UTC), timedelta(minutes=15))
+    cache._retry_after[(48.0, 16.0)] = (datetime(2024, 6, 21, 12, tzinfo=UTC), timedelta(minutes=15))
 
     cache._async_handle_core_config_update(MagicMock())
 
