@@ -232,6 +232,7 @@ class Controller:
             tuple[tuple[datetime, SolarEvents | None, DaylightWindow | None], float | None] | None
         ) = None
         self._shared_adaptive_values_cache: tuple[datetime, AdaptiveValues | None] | None = None
+        self._shared_adaptive_values_lock = asyncio.Lock()
         self._tz_cache: ZoneInfo | None = None
         self._dispatcher_unsubs: list[_Unsub] = []
 
@@ -347,9 +348,14 @@ class Controller:
         cached = self._shared_adaptive_values_cache
         if cached is not None and cached[0] == bucket:
             return cached[1]
-        shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
-        self._shared_adaptive_values_cache = (bucket, shared_values)
-        return shared_values
+        async with self._shared_adaptive_values_lock:
+            cached = self._shared_adaptive_values_cache
+            if cached is not None and cached[0] == bucket:
+                return cached[1]
+            shared_values = await self._async_compute_shared_adaptive_values(now, runtime)
+            # shortcut: an overlapping settings change can leave this bucket stale; version it if users notice.
+            self._shared_adaptive_values_cache = (bucket, shared_values)
+            return shared_values
 
     def _invalidate_shared_adaptive_values_cache(self) -> None:
         self._shared_adaptive_values_cache = None
