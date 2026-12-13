@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from homeassistant.const import (
@@ -306,6 +307,14 @@ async def _async_intercept_light_service(
     base_service_data = _service_data_without_targets(data)
     has_brightness, has_color = _manual_attr_flags(data)
     user_transition = _user_transition_or_none(data)
+    adaptation_times: dict[str, datetime] = {}
+
+    async def compute_group_patch(controller: Controller, entity_id: str) -> dict[str, object] | None:
+        at = adaptation_times.get(controller.entry_id)
+        if at is None:
+            at = controller.adaptation_clock()
+            adaptation_times[controller.entry_id] = at
+        return await controller.async_compute_adaptive_patch(entity_id, at=at)
 
     if (
         service == SERVICE_TURN_ON
@@ -313,7 +322,7 @@ async def _async_intercept_light_service(
         and (has_brightness or has_color)
         and _ADJUSTMENT_KEYS.issuperset(base_service_data)
         and await _async_prepare_adjustment_passthrough(
-            hass, controllers, owners, managed_leaves, base_service_data, user_transition
+            hass, controllers, owners, managed_leaves, base_service_data, user_transition, compute_group_patch
         )
     ):
         if was_group_call:
@@ -366,7 +375,7 @@ async def _async_intercept_light_service(
             )
             continue
 
-        patch = await controller.async_compute_adaptive_patch(entity_id)
+        patch = await compute_group_patch(controller, entity_id)
         if not controller.is_enabled(entity_id):
             _LOGGER.debug("interceptor: %s passing through unchanged (adaptation disabled during lookup)", entity_id)
             foreign_leaves.append(entity_id)
@@ -452,6 +461,7 @@ async def _async_prepare_adjustment_passthrough(
     entity_ids: list[str],
     adjustment: Mapping[str, object],
     transition: float | None,
+    compute_patch: Callable[[Controller, str], Awaitable[dict[str, object] | None]],
 ) -> bool:
     has_brightness, has_color = _manual_attr_flags(adjustment)
     # Home Assistant's white-mode setting can also carry a brightness value.
@@ -480,7 +490,7 @@ async def _async_prepare_adjustment_passthrough(
             return False
         if controller.light_controller.refresh_requires_rewrite(entity_id, adjustment, transition):
             return False
-        patch = await controller.async_compute_adaptive_patch(entity_id)
+        patch = await compute_patch(controller, entity_id)
         if patch and any(
             attr in adjusted_attrs or state.attributes.get(attr) != value for attr, value in patch.items()
         ):

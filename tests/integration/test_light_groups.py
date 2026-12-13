@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import get_ident
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from astral import Observer
@@ -234,6 +234,35 @@ async def test_cross_controller_group_turn_on_fires_per_child_with_per_controlle
     _assert_turn_on_payload(bulb_a2, expected_a2)
     _assert_turn_on_payload(bulb_b1, expected_b1)
     assert expected_a1 != expected_b1
+
+
+@pytest.mark.parametrize(("service", "target_group"), [("turn_on", True), ("turn_on", False), ("toggle", True)])
+async def test_live_group_uses_one_sample_across_a_cache_boundary(
+    hass: HomeAssistant, service: str, target_group: bool
+) -> None:
+    at = datetime(2026, 6, 21, 12, 0, 4, 900000, tzinfo=UTC)
+    with freeze_time(at, real_asyncio=True):
+        lights = [RecordingLight("light.boundary_a"), RecordingLight("light.boundary_b")]
+        targets = [light.entity_id for light in lights]
+        await _setup_lights_and_groups(hass, lights, [_group_config("Boundary Group", "boundary_group", targets)])
+        entry = _controller_entry(hass, title="Boundary", options=_BASE_CONTROLLER_OPTIONS, entity_ids=targets)
+        await _setup_entries(hass, [entry])
+        controller = entry.runtime_data
+        controller._invalidate_shared_adaptive_values_cache()
+        clock = Mock(side_effect=[at, at + timedelta(milliseconds=200)])
+        controller.adaptation_clock = clock
+
+        with patch.object(
+            controller, "_async_compute_shared_adaptive_values", wraps=controller._async_compute_shared_adaptive_values
+        ) as compute:
+            await hass.services.async_call(
+                "light", service, {"entity_id": "light.boundary_group" if target_group else targets}, blocking=True
+            )
+            await hass.async_block_till_done()
+
+        assert all(light.turn_on_calls for light in lights)
+        clock.assert_called_once()
+        compute.assert_awaited_once()
 
 
 @pytest.mark.parametrize(("switch_kind", "service"), [("controller", "turn_on"), ("light", "toggle")])

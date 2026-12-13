@@ -1626,6 +1626,43 @@ async def test_shared_adaptive_values_cache_reuses_value_within_bucket() -> None
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("invalidate", [False, True])
+async def test_concurrent_live_cache_misses_share_valid_values(invalidate: bool) -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._solar_events = make_solar_events()
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
+    calculating = asyncio.Event()
+    waiting = asyncio.Event()
+    release = asyncio.Event()
+
+    async def elevation(_now: datetime) -> float:
+        calculating.set()
+        await release.wait()
+        return 45
+
+    async def second_lookup() -> AdaptiveValues | None:
+        waiting.set()
+        return await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+
+    with patch.object(controller, "_async_get_sun_elevation_deg", side_effect=elevation) as lookup:
+        first = asyncio.create_task(
+            controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+        )
+        await calculating.wait()
+        second = asyncio.create_task(second_lookup())
+        await waiting.wait()
+        if invalidate:
+            controller._invalidate_shared_adaptive_values_cache()
+        release.set()
+        first_values, second_values = await asyncio.gather(first, second)
+
+    assert first_values is not None
+    assert second_values is not None
+    assert (first_values is second_values) == (not invalidate)
+    assert lookup.await_count == (2 if invalidate else 1)
+
+
+@pytest.mark.asyncio
 async def test_shared_adaptive_values_cache_recomputes_after_invalidation() -> None:
     controller = Controller(make_hass(), make_entry())
     controller._solar_events = make_solar_events()

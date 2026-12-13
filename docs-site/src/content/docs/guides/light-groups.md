@@ -3,7 +3,7 @@ title: Light groups
 description: Auto-split behavior, cross-controller groups, and edge cases.
 ---
 
-Adaptive Lighting Redux **never attaches a light-group entity directly** to a controller. Groups are stateless aggregations in Home Assistant and adaptive values must be computed per-bulb, so the integration always operates on individual member lights.
+Adaptive Lighting Redux **never attaches a light-group entity directly** to a controller. Each member light has its own capabilities and can have its own adaptation settings.
 
 ## Auto-split on Add
 
@@ -32,9 +32,9 @@ The **Reconfigure** action on an existing subentry deliberately does **not** aut
 
 You can keep using HA light groups in dashboards and automations even when their members live across multiple Adaptive Lighting controllers. When you call `light.turn_on` on a group:
 
-1. Home Assistant expands the group to its members.
-2. Adaptive Lighting's interceptor sees one `light.turn_on` per member (or one batched call HA splits internally) and looks up the **owning controller for each member**.
-3. Each member is adapted using its own controller's settings.
+1. Adaptive Lighting expands the group and looks up the **owning controller for each member**.
+2. Lights on the same controller use the same point in its lighting cycle for that request.
+3. Each light still gets its own brightness and color limits, manual-control settings, and device handling.
 
 So a group containing *Living room* (controller A) and *Hallway* (controller B) lights will adapt the living-room bulbs against A's curve and the hallway bulbs against B's curve, in the same `light.turn_on` call. There is no "group controller" — the bulbs are always the unit of adaptation.
 
