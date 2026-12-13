@@ -14,17 +14,17 @@ from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from homeassistant.exceptions import ServiceValidationError
 
-from custom_components.adaptive_lighting_redux import services as services_module
 from custom_components.adaptive_lighting_redux.const import (
     DOMAIN,
     SERVICE_SET_MANUAL_CONTROL,
 )
-from custom_components.adaptive_lighting_redux.services import (
+from custom_components.adaptive_lighting_redux.services import _targets, async_register_services
+from custom_components.adaptive_lighting_redux.services._targets import (
     _async_remove_controller,
     _get_controllers,
     async_add_controller,
-    async_register_services,
 )
 
 
@@ -71,7 +71,7 @@ async def test_set_manual_control_delegates_to_controller(monkeypatch: pytest.Mo
     await async_register_services(hass)
     async_add_controller(hass, controller)
     hass.data[DOMAIN]["light_owners"] = {"light.one": "entry-1"}
-    monkeypatch.setattr(services_module, "expand_light_groups", lambda _hass, entity_ids: list(entity_ids))
+    monkeypatch.setattr(_targets, "expand_light_groups", lambda _hass, entity_ids: list(entity_ids))
     await hass.services.async_call(
         DOMAIN,
         SERVICE_SET_MANUAL_CONTROL,
@@ -90,7 +90,7 @@ async def test_set_manual_control_expands_light_groups(monkeypatch: pytest.Monke
     async_add_controller(hass, controller)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-1"}
     monkeypatch.setattr(
-        services_module,
+        _targets,
         "expand_light_groups",
         lambda _hass, entity_ids: ["light.a", "light.b"],
     )
@@ -115,7 +115,7 @@ async def test_set_manual_control_routes_to_owning_controller(monkeypatch: pytes
     async_add_controller(hass, controller_two)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.b": "entry-2"}
     monkeypatch.setattr(
-        services_module,
+        _targets,
         "expand_light_groups",
         lambda _hass, entity_ids: ["light.a", "light.b"],
     )
@@ -156,7 +156,7 @@ async def test_set_manual_control_unions_entity_id_and_controller_id(monkeypatch
     async_add_controller(hass, controller_one)
     async_add_controller(hass, controller_two)
     hass.data[DOMAIN]["light_owners"] = {"light.a": "entry-1", "light.c": "entry-2"}
-    monkeypatch.setattr(services_module, "expand_light_groups", lambda _hass, entity_ids: list(entity_ids))
+    monkeypatch.setattr(_targets, "expand_light_groups", lambda _hass, entity_ids: list(entity_ids))
 
     await hass.services.async_call(
         DOMAIN,
@@ -181,7 +181,7 @@ async def test_set_manual_control_rejects_unknown_controller_id() -> None:
 
     await async_register_services(hass)
     async_add_controller(hass, controller)
-    with pytest.raises(services_module.ServiceValidationError) as error:
+    with pytest.raises(ServiceValidationError) as error:
         await hass.services.async_call(
             DOMAIN,
             SERVICE_SET_MANUAL_CONTROL,
