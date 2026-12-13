@@ -36,6 +36,7 @@ async def test_pvgis_only_receives_coordinates_for_visible_anchors(hass: HomeAss
         return_value=HorizonProfile((0.0, 180.0), (1.0, 2.0)),
     ) as fetch:
         assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
         dump = await async_get_config_entry_diagnostics(hass, entry)
 
     horizon = dump["horizon_profile"]

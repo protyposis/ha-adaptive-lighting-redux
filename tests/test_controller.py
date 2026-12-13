@@ -33,6 +33,7 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_OVERRIDE_MAX_BRIGHTNESS,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_SLEEP_TIME,
+    CONF_SUNRISE_EVENT,
     CONF_TRANSITION,
     CONF_WAKE_TIME,
     CONF_WORKAROUND,
@@ -152,12 +153,14 @@ class _NoopAwaitable:
 
 
 @pytest.mark.asyncio
-async def test_refresh_solar_events_preserves_unresolved_user_anchors() -> None:
+@pytest.mark.parametrize("terrain_error", [False, True])
+async def test_refresh_solar_events_preserves_unresolved_user_anchors(terrain_error: bool) -> None:
     base = datetime(2024, 6, 21, tzinfo=UTC)
-    controller = Controller(make_hass(), make_entry())
+    options = {CONF_SUNRISE_EVENT: SunEventId.VISIBLE_SUNRISE.value} if terrain_error else {}
+    controller = Controller(make_hass(), make_entry(options=options))
 
     with (
-        patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer") as mock_loc,
+        patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", return_value=Observer(52, 4)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", return_value=base.replace(hour=3)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
@@ -165,10 +168,11 @@ async def test_refresh_solar_events_preserves_unresolved_user_anchors() -> None:
         patch("custom_components.adaptive_lighting_redux.controller.astral_sunset", return_value=base.replace(hour=20)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_dusk", return_value=base.replace(hour=21)),
         patch("custom_components.adaptive_lighting_redux.controller.resolve_anchor", side_effect=[None, None]),
-        patch.object(controller, "_async_get_visible_sun_events", AsyncMock(return_value=(None, None))),
+        patch.object(controller, "_track_horizon"),
+        patch.object(HorizonCache, "get_cached_horizon", return_value=HorizonProfile((0.0, 180.0), (1.0, 2.0))),
+        patch.object(controller, "_async_get_visible_sun_events", side_effect=HorizonRequestError("no crossing")),
         patch.object(controller, "_schedule_next_midnight_refresh"),
     ):
-        mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
     events = controller._solar_geometry.events
@@ -1592,8 +1596,8 @@ async def test_controller_gets_visible_sun_events_for_configured_location() -> N
     hass.config.latitude = 52.0
     hass.config.longitude = 4.0
     controller = Controller(hass, make_entry())
-    with patch.object(HorizonCache, "async_get_horizon", return_value=HorizonProfile((0.0, 180.0), (1.0, 2.0))):
-        sunrise, sunset = await controller._async_get_visible_sun_events(date(2024, 6, 21))
+    horizon = HorizonProfile((0.0, 180.0), (1.0, 2.0))
+    sunrise, sunset = await controller._async_get_visible_sun_events(date(2024, 6, 21), (52.0, 4.0), horizon)
     assert sunrise is not None
     assert sunset is not None
     assert sunrise < sunset
