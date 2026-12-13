@@ -1644,7 +1644,7 @@ async def test_shared_adaptive_values_cache_reuses_value_within_bucket() -> None
 @pytest.mark.asyncio
 async def test_concurrent_live_cache_misses_share_values() -> None:
     controller = Controller(make_hass(), make_entry())
-    controller._solar_events = make_solar_events()
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
     now = datetime(2024, 6, 21, 12, tzinfo=UTC)
     calculating = asyncio.Event()
     waiting = asyncio.Event()
