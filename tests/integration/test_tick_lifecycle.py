@@ -280,8 +280,8 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
     dispatched: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, dispatched.append)
 
-    now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
-    controller.adaptation_clock = Mock(return_value=now)
+    solstice_noon = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
+    controller.adaptation_clock = Mock(return_value=solstice_noon)
     mock_loc = _make_location(latitude=80.0)
 
     with (
@@ -310,11 +310,11 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
 
     assert controller._solar_events is None
 
-    controller._async_handle_interval(now)
+    controller._async_handle_interval(solstice_noon)
     await hass.async_block_till_done()
 
     assert len(dispatched) == 1
-    assert dispatched[0].adaptation_time == now
+    assert dispatched[0].adaptation_time == solstice_noon
     assert dispatched[0].adaptive_values.sun_position > 0.0
 
 
@@ -330,8 +330,8 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
     dispatched: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, dispatched.append)
 
-    now = datetime.datetime(2024, 12, 21, 12, tzinfo=datetime.UTC)
-    controller.adaptation_clock = Mock(return_value=now)
+    solstice_noon = datetime.datetime(2024, 12, 21, 12, tzinfo=datetime.UTC)
+    controller.adaptation_clock = Mock(return_value=solstice_noon)
     mock_loc = _make_location(latitude=80.0)
 
     with (
@@ -368,11 +368,11 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
         "custom_components.adaptive_lighting_redux.controller.astral_elevation",
         return_value=-20.0,
     ):
-        controller._async_handle_interval(now)
+        controller._async_handle_interval(solstice_noon)
         await hass.async_block_till_done()
 
     assert len(dispatched) == 1
-    assert dispatched[0].adaptation_time == now
+    assert dispatched[0].adaptation_time == solstice_noon
     assert dispatched[0].adaptive_values.sun_position > 0.0
 
 
