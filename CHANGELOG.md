@@ -2,6 +2,35 @@
 
 <!-- version list -->
 
+## v2.1.0 (2026-12-13)
+
+Preview your home’s adaptive lighting for a specific date and time, or fast-forward through the day to see how it changes. Try it with the new `adaptive_lighting_redux.preview` action.
+
+### Features
+
+- Preview and fast-forward your home's adaptive lighting ([#88](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/88), [`adef3df`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/adef3df4881508a3e886a1355c0ed0b32f558b2f))
+
+### Bug Fixes
+
+- Fall back sooner when terrain data is unavailable ([#90](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/90), [`75d459a`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/75d459a6032d75094908aed8724eaebc8546fe95))
+
+### Performance Improvements
+
+- **pvgis**: Load terrain without delaying adaptation ([#92](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/92), [`0fe2cb3`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/0fe2cb31fb6544ad75af65620d3754d82cf4e5a4))
+- **adaptation**: Avoid duplicate live curve calculations ([#97](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/97), [`012c219`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/012c219a878ba294eb2e81b9d31f1cf90cbb4db1))
+
+### Other Changes
+
+- Replace HACS naming with Marketplace ([#101](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/101), [`927402d`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/927402d7da3cbe775f958f0c468611836b2a2657))
+- Show tested Home Assistant versions in check titles ([#100](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/100), [`faa5338`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/faa53385c4963cc0e6d65f3ce091a2adb058fc4d))
+- **services**: Put each action in its own module ([#98](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/98), [`7df8076`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/7df80768fc07d7a4127d6217063f772aca810ca3))
+- **solar**: Extract date-based geometry calculation ([#96](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/96), [`c9e6d5a`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/c9e6d5ab210faa6d1aacb14c65ed84cdfb4e34f9))
+- Inject the adaptation clock ([#87](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/87), [`f111bdf`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/f111bdfc6913c3e774a4a991086f52dad525c2b1))
+- **services**: Extract attached light target resolution ([#93](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/93), [`9476998`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/9476998b81ef1197ddbedb36811b992af20b65a1))
+- **services**: Share action integration setup ([#99](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/99), [`6f73c2d`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/6f73c2d0929a5c7ce245dba48f9111b33cc4b0c2))
+- Make time-sensitive tests deterministic ([#95](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/95), [`878e194`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/878e194a5e992f6dffe9b14fdd8aef0f488acfd3))
+
+
 ## v2.0.1 (2026-12-09)
 
 Improves compatibility with lights that report intermediate brightness or color temperature values during turn-on transitions.
