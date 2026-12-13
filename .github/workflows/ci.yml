@@ -69,10 +69,28 @@ jobs:
             echo "due=true" >> "$GITHUB_OUTPUT"
           fi
 
-  checks:
-    name: "HA ${{ matrix.ha-label }}"
+  resolve:
+    name: Resolve Home Assistant test matrix
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve matrix
+        id: matrix
+        run: |
+          matrix=$(python3 .github/workflows/resolve-ci-versions matrix)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: ${{ matrix.name }}
+    needs: resolve
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -81,17 +99,7 @@ jobs:
 
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - ha-label: oldest supported release
-            ha-version: minimum
-          - ha-label: previous stable release
-            ha-version: previous_stable
-          - ha-label: latest stable release
-            ha-version: latest_stable
-          - ha-label: development branch
-            ha-version: dev
-            continue-on-error: true
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
 
     continue-on-error: ${{ matrix.continue-on-error || false }}
 
@@ -99,7 +107,7 @@ jobs:
       UV_PROJECT_ENVIRONMENT: .venv
       # Keep uv run from replacing the matrix environment with the dev lockfile.
       UV_NO_SYNC: 1
-      TEST_COVERAGE: ${{ matrix.ha-version == 'latest_stable' && '1' || '0' }}
+      TEST_COVERAGE: ${{ matrix.slot == 'latest_stable' && '1' || '0' }}
 
     steps:
       - name: Checkout
@@ -113,13 +121,13 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Resolve versions
+      - name: Resolve dependencies
         id: resolve
+        env:
+          HA_REF: ${{ matrix.ref }}
         run: >-
-          python3 .github/workflows/resolve-ci-versions
-          --label "${{ matrix.ha-label }}"
-          --ha-version "${{ matrix.ha-version }}"
-          --requirements-file "$RUNNER_TEMP/dev-requirements.txt"
+          python3 .github/workflows/resolve-ci-versions requirements
+          "$HA_REF" "$RUNNER_TEMP/dev-requirements.txt"
 
       - name: Install Python ${{ steps.resolve.outputs.python-version }}
         run: uv python install "${UV_PYTHON}"
@@ -152,7 +160,7 @@ jobs:
 
       - name: Upload coverage data
         id: coverage_data
-        if: matrix.ha-version == 'latest_stable' && github.server_url == 'https://github.com'
+        if: matrix.slot == 'latest_stable' && github.server_url == 'https://github.com'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: line-coverage-${{ github.run_attempt }}
@@ -161,7 +169,7 @@ jobs:
           if-no-files-found: error
 
       - name: Combined line coverage (non-GitHub runners)
-        if: matrix.ha-version == 'latest_stable' && github.server_url != 'https://github.com'
+        if: matrix.slot == 'latest_stable' && github.server_url != 'https://github.com'
         run: |
           uv run coverage combine
           uv run coverage report --show-missing --precision=2
