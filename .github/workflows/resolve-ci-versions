@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import tomllib
 import urllib.request
@@ -12,16 +13,19 @@ from collections.abc import Mapping
 from pathlib import Path
 
 PYTEST_PACKAGE = "pytest-homeassistant"
-HA_CORE_GIT_URL = "git+https://github.com/home-assistant/core"
+HA_CORE_GIT_URL = "https://github.com/home-assistant/core"
 HA_CORE_RAW_URL = "https://raw.githubusercontent.com/home-assistant/core"
 STABLE_VERSION_PATTERN = re.compile(r"\d{4}\.\d+\.\d+")
+COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--label", required=True)
-    parser.add_argument("--ha-version", required=True)
-    parser.add_argument("--requirements-file", type=Path, required=True)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("matrix")
+    requirements = commands.add_parser("requirements")
+    requirements.add_argument("ha_ref")
+    requirements.add_argument("requirements_file", type=Path)
     return parser.parse_args()
 
 
@@ -53,32 +57,54 @@ def stable_pytest_versions() -> list[str]:
     return versions
 
 
-def resolve_from_selector(selector: str) -> str:
-    if selector == "minimum":
-        minimum = json.loads(Path("hacs.json").read_text())["homeassistant"]
-        if not isinstance(minimum, str) or not STABLE_VERSION_PATTERN.fullmatch(minimum):
-            raise ValueError("hacs.json must specify a stable Home Assistant version")
-        return minimum
-    if selector == "dev" or STABLE_VERSION_PATTERN.fullmatch(selector):
-        return selector
+def dev_ref() -> str:
+    try:
+        result = subprocess.run(
+            ["git", "ls-remote", "--exit-code", HA_CORE_GIT_URL, "refs/heads/dev"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        commit, _, _ = result.stdout.partition("\t")
+        if not COMMIT_PATTERN.fullmatch(commit):
+            raise ValueError("git ls-remote did not return a commit SHA")
+        return commit
+    except (OSError, ValueError, subprocess.SubprocessError) as err:
+        print(f"Could not resolve the Home Assistant dev commit: {err}", file=sys.stderr)
+        # Report this in the non-blocking dev check so the stable checks still run.
+        return ""
+
+
+def build_matrix() -> dict[str, list[dict[str, str | bool]]]:
+    minimum = json.loads(Path("hacs.json").read_text())["homeassistant"]
+    if not isinstance(minimum, str) or not STABLE_VERSION_PATTERN.fullmatch(minimum):
+        raise ValueError("hacs.json must specify a stable Home Assistant version")
     versions = stable_pytest_versions()
-    if versions:
-        latest = versions[0]
-        if selector == "latest_stable":
-            return latest
-        if selector == "previous_stable":
-            latest_minor = version_key(latest)[:2]
-            for version in versions[1:]:
-                if version_key(version)[:2] != latest_minor:
-                    return version
-    raise ValueError(f"Unsupported Home Assistant selector: {selector}")
+    if not versions:
+        raise ValueError("No stable Home Assistant releases found on PyPI")
+    latest = versions[0]
+    latest_minor = version_key(latest)[:2]
+    previous = next((version for version in versions[1:] if version_key(version)[:2] != latest_minor), None)
+    if previous is None:
+        raise ValueError("No previous stable Home Assistant release found on PyPI")
+    dev = dev_ref()
+    dev_label = dev[:8] or "commit unavailable"
+    return {
+        "include": [
+            {"slot": "minimum", "ref": minimum, "name": f"HA {minimum} (oldest supported)"},
+            {"slot": "previous_stable", "ref": previous, "name": f"HA {previous} (previous stable)"},
+            {"slot": "latest_stable", "ref": latest, "name": f"HA {latest} (latest stable)"},
+            {"slot": "dev", "ref": dev, "name": f"HA dev ({dev_label})", "continue-on-error": True},
+        ],
+    }
 
 
-def python_version_for(ha_version: str) -> str:
-    return fetch_text(f"{HA_CORE_RAW_URL}/{ha_version}/.python-version")
+def python_version_for(ha_ref: str) -> str:
+    return fetch_text(f"{HA_CORE_RAW_URL}/{ha_ref}/.python-version")
 
 
-def write_requirements(path: Path, ha_version: str) -> None:
+def write_requirements(path: Path, ha_ref: str) -> None:
     with Path("pyproject.toml").open("rb") as project_file:
         dev_dependencies = tomllib.load(project_file)["dependency-groups"]["dev"]
     # Resolve each matrix slot from its own HA and fixture pins in a clean venv.
@@ -88,22 +114,22 @@ def write_requirements(path: Path, ha_version: str) -> None:
         if not requirement.startswith(("homeassistant==", f"{PYTEST_PACKAGE}==", "aiohasupervisor=="))
     ]
     # Core's MQTT config flow imports the optional Supervisor client.
-    manifest = fetch_mapping(f"{HA_CORE_RAW_URL}/{ha_version}/homeassistant/components/hassio/manifest.json")
+    manifest = fetch_mapping(f"{HA_CORE_RAW_URL}/{ha_ref}/homeassistant/components/hassio/manifest.json")
     supervisor_requirements = manifest.get("requirements")
     if not isinstance(supervisor_requirements, list) or not all(
         isinstance(requirement, str) for requirement in supervisor_requirements
     ):
-        raise ValueError(f"Missing hassio requirements for Home Assistant {ha_version}")
+        raise ValueError(f"Missing hassio requirements for Home Assistant {ha_ref}")
     requirements.extend(supervisor_requirements)
-    if ha_version == "dev":
+    if STABLE_VERSION_PATTERN.fullmatch(ha_ref):
+        requirements.extend([f"homeassistant=={ha_ref}", f"{PYTEST_PACKAGE}=={ha_ref}"])
+    else:
         requirements.extend(
             [
-                f"homeassistant @ {HA_CORE_GIT_URL}@dev",
-                f"{PYTEST_PACKAGE} @ {HA_CORE_GIT_URL}@dev#subdirectory=packages/pytest-homeassistant",
+                f"homeassistant @ git+{HA_CORE_GIT_URL}@{ha_ref}",
+                f"{PYTEST_PACKAGE} @ git+{HA_CORE_GIT_URL}@{ha_ref}#subdirectory=packages/pytest-homeassistant",
             ]
         )
-    else:
-        requirements.extend([f"homeassistant=={ha_version}", f"{PYTEST_PACKAGE}=={ha_version}"])
     path.write_text("\n".join(requirements) + "\n")
 
 
@@ -117,18 +143,22 @@ def append_line(path: str | None, line: str) -> None:
 def main() -> int:
     args = parse_args()
     try:
-        ha_version = resolve_from_selector(args.ha_version)
-        python_version = python_version_for(ha_version)
-        write_requirements(args.requirements_file, ha_version)
+        if args.command == "matrix":
+            print(json.dumps(build_matrix()))
+            return 0
+        if not (STABLE_VERSION_PATTERN.fullmatch(args.ha_ref) or COMMIT_PATTERN.fullmatch(args.ha_ref)):
+            raise ValueError("Expected a resolved Home Assistant release or commit SHA")
+        python_version = python_version_for(args.ha_ref)
+        write_requirements(args.requirements_file, args.ha_ref)
     except (OSError, ValueError) as err:
-        print(f"Failed to resolve versions for {args.label}: {err}", file=sys.stderr)
+        print(f"Failed to resolve Home Assistant {args.command}: {err}", file=sys.stderr)
         return 1
 
     github_output = os.environ.get("GITHUB_OUTPUT")
     append_line(github_output, f"python-version={python_version}")
     append_line(os.environ.get("GITHUB_ENV"), f"UV_PYTHON={python_version}")
 
-    print(f"{args.label}: HA {ha_version}, Python {python_version}")
+    print(f"HA {args.ha_ref}, Python {python_version}")
     return 0
 
 
