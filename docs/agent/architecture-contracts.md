@@ -86,6 +86,7 @@ Brightness curve, color-temperature curve, manual-control gating, sleep-mode ove
 Rules:
 
 - Add brightness behavior in the brightness strategy path, not in service interception.
+- Keep each action handler and its schema in its own module under `services/`. The package registers the actions and shares controller lookup and target resolution.
 - Add color-temperature behavior in the color strategy path, not in manual-control code.
 - Keep device workaround logic in `light_workarounds` / `light_adapter.py`.
 - If a feature must touch controller, managed light, interceptor, and sensor at once, define the event/data boundary first and review the architecture.
