@@ -9,8 +9,8 @@ Use this when changing runtime behavior, Home Assistant boundaries, adaptation l
 - **Lightweight adapter:** per-tick work stays O(lights) with cheap per-light operations.
 - **Independent adaptation strategies:** brightness, color temperature, manual control, sleep mode, room clamp, and device workarounds stay separated.
 - **Adaptation clock:** refreshes, turn-on, and periodic evaluation use the controller's injected UTC clock. Home Assistant timers and device transition deadlines still use wall-clock time. Tests that only need to choose an adaptation time can pass a callable as `adaptation_clock`.
-- **Clock overrides:** one playback clock is shared by the targets of a preview. The action schedules faster `ControllerTick` events for that clock; the controller delivers each tick only to lights using its clock. Controller-wide `AdaptiveValuesUpdated` events still report the normal clock.
-- **Preview solar geometry:** compute each date when first sampled. Ticks and turn-on share the calculation for that date while the preview is active. Solar refreshes invalidate the results, and clearing the override drops them.
+- **Preview frames:** the action samples one playback clock and passes the simulated time to each participating controller. Each controller shares one on-demand curve sample per frame between ticks, refresh, and turn-on, then applies each light's constraints. Frame identity guards against stale results. Controller-wide `AdaptiveValuesUpdated` events still report live adaptation.
+- **Preview solar geometry:** compute each date when first sampled. One preview-local lock serializes misses for geometry and frame samples; completed results are reused. Solar refreshes invalidate the results, and clearing the preview drops them.
 
 ## Performance discipline
 
@@ -40,7 +40,7 @@ Rules:
 
 | Event | Payload | Published by | Subscribed by |
 |---|---|---|---|
-| `ControllerTick` | `now` (wall time), `clock`, `adaptation_time`, `adaptive_values`, `transition`, optional `sleep_mode_override` | Controller's normal interval or preview timer | `controller._on_controller_tick` |
+| `ControllerTick` | `now` (wall time), `adaptation_time`, `adaptive_values`, `transition`, optional `preview_frame` and `sleep_mode_override` | Controller's normal interval or preview timer | `controller._on_controller_tick` |
 | `AdaptiveValuesUpdated` | `entity_id`, `adaptive_values` | `coordinator._async_handle_interval` | `sensor` |
 | `LightStateChanged` | `entity_id`, `new_state`, `old_state`, `attributes` | `coordinator._async_handle_state_change` | `coordinator`, `sensor` |
 | `ManualServiceCall` | `entity_id`, `context_id`, `has_brightness`, `has_color`, `light_was_on` | `coordinator` interceptor adapter | `coordinator` |

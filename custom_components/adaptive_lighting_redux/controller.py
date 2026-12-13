@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from datetime import tzinfo as TzInfo
@@ -37,7 +37,6 @@ from homeassistant.util.color import color_temperature_to_rgb as _ha_kelvin_to_r
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
 from .area_resolver import RoomClampCalculator
 from .capability_checker import LightCapabilities
-from .clock import AdaptationClock, PlaybackClock
 from .const import (
     _UNSET,
     CONF_ADAPT_MODE,
@@ -150,6 +149,7 @@ _SCHEDULE_OVERRIDE_STORAGE_KEY_FMT = f"{DOMAIN}.schedule_override.{{entry_id}}"
 
 type _EntityId = str
 type _Unsub = Callable[[], None]
+type _Sample = tuple[AdaptiveValues | None, bool | None]
 
 
 def _kelvin_to_rgb(kelvin: int) -> tuple[int, int, int]:
@@ -206,10 +206,17 @@ class SolarGeometry:
 
 
 @dataclass
+class _PreviewFrame:
+    at: datetime
+    sample: _Sample | None = None
+
+
+@dataclass
 class _Preview:
-    clock: PlaybackClock
     targets: set[str]
-    solar_by_day: dict[date, asyncio.Task[SolarGeometry]] = field(default_factory=dict)
+    frame: _PreviewFrame
+    solar_by_day: dict[date, SolarGeometry] = field(default_factory=dict)
+    sample_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 class Controller:
@@ -220,7 +227,7 @@ class Controller:
         hass: HomeAssistant,
         entry: AdaptiveLightingConfigEntry,
         *,
-        adaptation_clock: AdaptationClock = dt_util.utcnow,
+        adaptation_clock: Callable[[], datetime] = dt_util.utcnow,
     ) -> None:
         self.hass = hass
         self.entry = entry
@@ -487,11 +494,9 @@ class Controller:
         runtime = self._snapshot_runtime_options()
         transition = transition_override if transition_override is not None else runtime.transition
         targets = entity_ids or self.managed_entity_ids
-        samples: dict[int, tuple[datetime, AdaptiveValues | None, bool | None]] = {}
-        if self._preview is None or not self._preview.targets.issuperset(targets):
-            at = self.adaptation_clock()
-            values, sleep = await self._async_adaptation_at(self.adaptation_clock, at, runtime)
-            samples[id(self.adaptation_clock)] = at, values, sleep
+        preview = self._preview
+        preview_frame = preview.frame if preview is not None else None
+        live_sample = (await self._async_sample(None)) if preview is None else None
 
         for entity_id in targets:
             light = self._lights.get(entity_id)
@@ -501,12 +506,13 @@ class Controller:
                 continue
             if self.hass.states.get(entity_id) is None:
                 continue
-            clock = self._clock_for(entity_id)
-            if id(clock) not in samples:
-                at = clock()
-                values, sleep = await self._async_adaptation_at(clock, at, runtime)
-                samples[id(clock)] = at, values, sleep
-            at, values, sleep = samples[id(clock)]
+            frame = preview_frame if preview is not None and entity_id in preview.targets else None
+            if frame is None:
+                if live_sample is None:
+                    live_sample = await self._async_sample(None)
+                values, sleep = live_sample
+            else:
+                values, sleep = frame.sample if frame.sample is not None else await self._async_sample(frame)
             if values is None:
                 continue
             await self._async_apply_light(
@@ -516,64 +522,87 @@ class Controller:
                 runtime=runtime,
                 transition=transition,
                 now=wall_now,
-                clock_sample=(clock, at),
+                preview_frame=frame,
                 sleep_mode=sleep,
             )
 
     @callback
-    def set_clock_override(self, clock: PlaybackClock, entity_ids: list[str]) -> None:
+    def set_preview(self, entity_ids: list[str], at: datetime) -> None:
         if self.entry.state is not ConfigEntryState.LOADED or not is_controller_enabled(self.hass, self.entry_id):
             return
         targets = self._lights.keys() & entity_ids
-        self._preview = _Preview(clock, targets) if targets else None
-
-    def clock_targets(self, clock: AdaptationClock | None) -> Collection[str]:
-        preview = self._preview
-        return preview.targets if preview is not None and clock is preview.clock else ()
+        self._preview = _Preview(targets, _PreviewFrame(at)) if targets else None
 
     @callback
-    def clear_clock_override(self) -> None:
+    def advance_preview(self, wall_now: datetime, at: datetime, transition: float) -> bool:
         preview = self._preview
         if preview is None:
-            return
+            return False
+        if preview.frame.at != at:
+            preview.frame = _PreviewFrame(at)
+        if not self._active_lights.isdisjoint(preview.targets):
+            self._queue_tick(wall_now, preview.frame, transition_override=transition)
+        return True
+
+    @callback
+    def clear_preview(self) -> set[str]:
+        preview = self._preview
+        if preview is None:
+            return set()
         self._preview = None
         for entity_id in preview.targets:
             light = self._lights[entity_id]
             if light.is_on:
                 light.cancel_inflight()
                 light.invalidate_applied(brightness=True, color=True)
+        return preview.targets
 
-    def _clock_for(self, entity_id: str) -> AdaptationClock:
+    def _preview_frame_for(self, entity_id: str) -> _PreviewFrame | None:
         preview = self._preview
         if preview is not None and entity_id in preview.targets:
-            return preview.clock
-        return self.adaptation_clock
+            return preview.frame
+        return None
 
-    async def _async_adaptation_at(
-        self, clock: AdaptationClock, at: datetime, runtime: RuntimeOptions
-    ) -> tuple[AdaptiveValues | None, bool | None]:
-        if clock is self.adaptation_clock:
-            return await self._async_get_shared_adaptive_values(at, runtime), None
+    async def _async_sample(self, frame: _PreviewFrame | None) -> _Sample:
+        if frame is None:
+            values = await self._async_get_shared_adaptive_values(
+                self.adaptation_clock(), self._snapshot_runtime_options()
+            )
+            return values, None
+
         preview = self._preview
-        if preview is None or preview.clock is not clock:
+        if preview is None or preview.frame is not frame:
             return None, None
+        if frame.sample is not None:
+            return frame.sample
+        async with preview.sample_lock:
+            if self._preview is not preview or preview.frame is not frame:
+                return None, None
+            if frame.sample is None:
+                frame.sample = await self._async_compute_preview_sample(preview, frame)
+            return frame.sample if self._preview is preview and preview.frame is frame else (None, None)
 
-        while self._preview is preview:
-            solar_by_day = preview.solar_by_day
-            zone = self._get_tzinfo() or UTC
-            day = at.astimezone(zone).date()
-            task = solar_by_day.get(day)
-            if task is None or (task.done() and (task.cancelled() or task.exception() is not None)):
-                task = self.hass.async_create_task(self._async_calculate_solar_geometry(day, zone, fetch_horizon=False))
-                solar_by_day[day] = task
-            # A cancelled turn-on or tick must not cancel the shared calculation.
-            solar = await asyncio.shield(task)
-            values = await self._async_compute_shared_adaptive_values(at, runtime, solar=solar)
-            if self._preview is preview and preview.solar_by_day is solar_by_day:
-                break
-        else:
+    async def _async_current_sample(self, entity_id: str) -> _Sample:
+        frame = self._preview_frame_for(entity_id)
+        sample = await self._async_sample(frame)
+        current = self._preview_frame_for(entity_id)
+        if current is frame:
+            return sample
+        # Try the latest frame once if playback advanced or expired during the lookup.
+        sample = await self._async_sample(current)
+        return sample if self._preview_frame_for(entity_id) is current else (None, None)
+
+    async def _async_compute_preview_sample(self, preview: _Preview, frame: _PreviewFrame) -> _Sample:
+        at = frame.at
+        zone = self._get_tzinfo() or UTC
+        day = at.astimezone(zone).date()
+        solar = preview.solar_by_day.get(day)
+        if solar is None:
+            solar = await self._async_calculate_solar_geometry(day, zone, fetch_horizon=False)
+            preview.solar_by_day[day] = solar
+        if self._preview is not preview or preview.frame is not frame:
             return None, None
-
+        values = await self._async_compute_shared_adaptive_values(at, self._snapshot_runtime_options(), solar=solar)
         if values is None or not self._auto_sleep_active():
             return values, None
         overrides = self._brightness_overrides(at, solar.user_window)
@@ -598,7 +627,7 @@ class Controller:
         runtime: RuntimeOptions,
         transition: float,
         now: datetime,
-        clock_sample: tuple[AdaptationClock, datetime] | None = None,
+        preview_frame: _PreviewFrame | None = None,
         sleep_mode: bool | None = None,
     ) -> None:
         caps = light.capabilities
@@ -608,8 +637,7 @@ class Controller:
             return
         if self._lights.get(entity_id) is not light or not light.is_on or not self.is_enabled(entity_id):
             return
-        clock, at = clock_sample or (self.adaptation_clock, now)
-        if self._clock_for(entity_id) is not clock or (clock is not self.adaptation_clock and clock() != at):
+        if self._preview_frame_for(entity_id) is not preview_frame:
             return
 
         adaptive_values = clamp_adaptive_values(
@@ -690,7 +718,7 @@ class Controller:
         if self._preview is not None:
             self._preview.targets.discard(entity_id)
             if not self._preview.targets:
-                self._preview = None
+                self.clear_preview()
         if light is not None:
             light.cancel_inflight()
             light.detach()
@@ -966,7 +994,7 @@ class Controller:
     def _cancel_timers(self) -> None:
         """Cancel interval, midnight refresh, and schedule timers."""
         self._stop_timer()
-        self.clear_clock_override()
+        self.clear_preview()
         if self._midnight_unsub is not None:
             self._midnight_unsub()
             self._midnight_unsub = None
@@ -988,6 +1016,8 @@ class Controller:
     async def _async_refresh_solar_events(self) -> None:
         """Recompute solar events and daylight windows for today, then schedule next midnight refresh."""
         self._invalidate_shared_adaptive_values_cache()
+        if (preview := self._preview) is not None:
+            self._preview = _Preview(preview.targets, _PreviewFrame(preview.frame.at))
         zone = self._get_tzinfo() or UTC
         day = self.adaptation_clock().astimezone(zone).date()
         solar = await self._async_calculate_solar_geometry(day, zone)
@@ -997,8 +1027,10 @@ class Controller:
         self._invalidate_shared_adaptive_values_cache()
         self._schedule_next_midnight_refresh(retry_horizon_at=solar.retry_horizon_at)
         if (preview := self._preview) is not None:
-            preview.solar_by_day = {}
-            self.queue_tick(dt_util.utcnow(), preview.clock, transition_override=0)
+            # A turn-on during the refresh may have used terrain fallback.
+            if preview.solar_by_day or preview.sample_lock.locked():
+                self._preview = _Preview(preview.targets, _PreviewFrame(preview.frame.at))
+            self.advance_preview(dt_util.utcnow(), preview.frame.at, transition=0)
 
     async def _async_calculate_solar_geometry(
         self, today: date, tzinfo: TzInfo, *, fetch_horizon: bool = True
@@ -1161,10 +1193,8 @@ class Controller:
         return await self._async_get_sun_elevation_deg(self.adaptation_clock())
 
     async def async_get_current_adaptive_values(self, entity_id: str) -> AdaptiveValues | None:
-        clock = self._clock_for(entity_id)
-        runtime = self._snapshot_runtime_options()
         light = self._lights.get(entity_id)
-        shared, _ = await self._async_adaptation_at(clock, clock(), runtime)
+        shared, _ = await self._async_current_sample(entity_id)
         if light is None:
             return shared
         if shared is None:
@@ -1381,7 +1411,7 @@ class Controller:
         enable toggle adapts immediately with a zero transition override.
         """
         if not is_controller_enabled(self.hass, self.entry_id):
-            self.clear_clock_override()
+            self.clear_preview()
         on_entity_ids = [eid for eid in self.managed_entity_ids if (light := self._lights.get(eid)) and light.is_on]
         if on_entity_ids:
             self.hass.async_create_task(self.async_refresh(on_entity_ids, transition_override=0))
@@ -1507,21 +1537,27 @@ class Controller:
         light.cancel_inflight()
 
     def _on_controller_tick(self, event: ControllerTick) -> None:
+        preview = self._preview
+        frame = event.preview_frame
+        if frame is not None and (preview is None or preview.frame is not frame):
+            return
         runtime = self._snapshot_runtime_options()
-        entity_ids = self._lights if event.clock is self.adaptation_clock else self.clock_targets(event.clock)
+        entity_ids = preview.targets if frame is not None and preview is not None else self._lights
         for entity_id in entity_ids:
             light = self._lights[entity_id]
-            if not light.is_on or not self.is_enabled(entity_id) or self._clock_for(entity_id) is not event.clock:
+            if frame is None and preview is not None and entity_id in preview.targets:
+                continue
+            if not light.is_on or not self.is_enabled(entity_id):
                 continue
             self.hass.async_create_task(self._async_apply_tick(entity_id, light, event, runtime))
 
     async def _async_apply_tick(
         self, entity_id: str, light: ManagedLight, tick: ControllerTick, runtime: RuntimeOptions
     ) -> None:
-        if not self.is_enabled(entity_id) or self._clock_for(entity_id) is not tick.clock:
+        if not self.is_enabled(entity_id) or self._preview_frame_for(entity_id) is not tick.preview_frame:
             return
         # A playback frame can replace the last fade; normal ticks wait for it.
-        if tick.clock is self.adaptation_clock and light.is_transitioning(tick.now):
+        if tick.preview_frame is None and light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)
             return
         await self._async_apply_light(
@@ -1531,7 +1567,7 @@ class Controller:
             runtime=runtime,
             transition=tick.transition,
             now=tick.now,
-            clock_sample=(tick.clock, tick.adaptation_time),
+            preview_frame=tick.preview_frame,
             sleep_mode=tick.sleep_mode_override,
         )
 
@@ -1547,14 +1583,10 @@ class Controller:
         if light.capabilities is None:
             await light.async_fetch_capabilities(self.hass)
 
-        runtime = self._snapshot_runtime_options()
-        while True:
-            clock = self._clock_for(entity_id)
-            shared_values, sleep_mode = await self._async_adaptation_at(clock, clock(), runtime)
-            if self._clock_for(entity_id) is clock:
-                break
-        if shared_values is None:
+        shared_values, sleep_mode = await self._async_current_sample(entity_id)
+        if shared_values is None or self._lights.get(entity_id) is not light or not self.is_enabled(entity_id):
             return None
+        runtime = self._snapshot_runtime_options()
         adaptive_values = clamp_adaptive_values(
             shared_values,
             LightClamp(
@@ -1604,37 +1636,39 @@ class Controller:
 
     @callback
     def _async_handle_interval(self, wall_now: datetime) -> None:
-        self.queue_tick(wall_now, self.adaptation_clock)
+        self._queue_tick(wall_now)
 
     @callback
-    def queue_tick(
+    def _queue_tick(
         self,
         wall_now: datetime,
-        clock: AdaptationClock,
+        frame: _PreviewFrame | None = None,
         *,
         transition_override: float | None = None,
     ) -> None:
-        """Publish the next tick for the lights that use this clock."""
-        if clock is not self.adaptation_clock and self._active_lights.isdisjoint(self.clock_targets(clock)):
-            return
-        now = clock()
+        """Publish one sample to the lights using live time or this preview frame."""
+        now = self.adaptation_clock() if frame is None else frame.at
 
         async def _fire() -> None:
             runtime = self._snapshot_runtime_options()
-            shared_values, sleep_mode = await self._async_adaptation_at(clock, now, runtime)
+            if frame is None:
+                shared_values = await self._async_get_shared_adaptive_values(now, runtime)
+                sleep_mode = None
+            else:
+                shared_values, sleep_mode = await self._async_sample(frame)
             if shared_values is None:
                 return
-            if clock is self.adaptation_clock:
+            if frame is None:
                 self.dispatcher.dispatch(
                     AdaptiveValuesUpdated(entity_id=self.entry.entry_id, adaptive_values=shared_values)
                 )
             self.dispatcher.dispatch(
                 ControllerTick(
                     now=wall_now,
-                    clock=clock,
                     adaptation_time=now,
                     adaptive_values=shared_values,
                     transition=runtime.transition if transition_override is None else transition_override,
+                    preview_frame=frame,
                     sleep_mode_override=sleep_mode,
                 )
             )

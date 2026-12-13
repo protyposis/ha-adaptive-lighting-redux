@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from threading import get_ident
 from unittest.mock import patch
@@ -193,12 +194,58 @@ async def test_preview_replaces_preview_on_another_controller(hass: HomeAssistan
 
     first_controller, second_controller = (entry.runtime_data for entry in entries)
     await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {"controller_id": entries[0].entry_id}, blocking=True)
-    old_clock = first_controller._clock_for(first.entity_id)
-    assert old_clock is not first_controller.adaptation_clock
+    assert first_controller._preview_frame_for(first.entity_id) is not None
 
     await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {"controller_id": entries[1].entry_id}, blocking=True)
-    assert first_controller._clock_for(first.entity_id) is first_controller.adaptation_clock
-    assert second_controller._clock_for(second.entity_id) is not second_controller.adaptation_clock
+    assert first_controller._preview_frame_for(first.entity_id) is None
+    assert second_controller._preview_frame_for(second.entity_id) is not None
+
+
+@pytest.mark.parametrize(("service", "target_group"), [("turn_on", True), ("turn_on", False), ("toggle", True)])
+async def test_preview_group_turn_on_shares_the_curve_sample(
+    hass: HomeAssistant, service: str, target_group: bool
+) -> None:
+    with freeze_time("2026-06-21 12:00:00", real_asyncio=True):
+        await hass.config.async_set_time_zone("UTC")
+        first = RecordingLight("light.preview_a")
+        second = RecordingLight("light.preview_b")
+        targets = [first.entity_id, second.entity_id]
+        await _setup_lights_and_groups(
+            hass, [first, second], [_group_config("Preview Group", "preview_group", targets)]
+        )
+        entry = _controller_entry(hass, title="Preview", options=_BASE_CONTROLLER_OPTIONS, entity_ids=targets)
+        await _setup_entries(hass, [entry])
+        controller = entry.runtime_data
+        managed = controller.get_light(second.entity_id)
+        assert managed is not None
+        managed.overrides = replace(managed.overrides, max_brightness=50)
+
+        with (
+            patch(
+                "custom_components.adaptive_lighting_redux.controller.get_solar_observer", return_value=_mock_location()
+            ),
+            patch.object(
+                controller,
+                "_async_compute_shared_adaptive_values",
+                wraps=controller._async_compute_shared_adaptive_values,
+            ) as compute,
+        ):
+            await hass.services.async_call(
+                DOMAIN,
+                SERVICE_PREVIEW,
+                {"entity_id": targets, "date": "2027-06-21", "start_time": "12:00"},
+                blocking=True,
+            )
+            compute.assert_not_awaited()
+            await hass.services.async_call(
+                "light", service, {"entity_id": "light.preview_group" if target_group else targets}, blocking=True
+            )
+            await hass.async_block_till_done()
+            compute.assert_awaited_once()
+
+        brightness = first.turn_on_calls[0][ATTR_BRIGHTNESS]
+        assert isinstance(brightness, int) and brightness > 200
+        assert second.turn_on_calls[0][ATTR_BRIGHTNESS] == 128
 
 
 async def test_cross_controller_group_turn_on_fires_per_child_with_per_controller_params(

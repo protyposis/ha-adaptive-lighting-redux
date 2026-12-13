@@ -134,22 +134,26 @@ async def async_register_services(hass: HomeAssistant, *, debug_preview: bool = 
             return
         preview_timer = None
         now = hass.loop.time()
-        expired = now >= clock.expires_at
+        if now >= clock.expires_at:
+            for controller in preview_controllers:
+                if targets := controller.clear_preview():
+                    hass.async_create_task(controller.async_refresh(list(targets), transition_override=0))
+            active_clock = None
+            preview_controllers = ()
+            return
+
+        if not first and clock.end is None:
+            # A timer can wake just before expiry; a hold needs no additional frame.
+            preview_timer = hass.loop.call_at(clock.expires_at, update_preview, clock, transition)
+            return
+
+        at, deadline = clock.frame(now)
+        wall_now = dt_util.utcnow()
         running = False
         for controller in preview_controllers:
-            targets = controller.clock_targets(clock)
-            if not targets:
-                continue
-            if expired:
-                entity_ids = list(targets)
-                controller.clear_clock_override()
-                hass.async_create_task(controller.async_refresh(entity_ids, transition_override=0))
-            else:
+            if controller.advance_preview(wall_now, at, transition=0 if first else transition):
                 running = True
-                if first or clock.end is not None:
-                    controller.queue_tick(dt_util.utcnow(), clock, transition_override=0 if first else transition)
         if running:
-            _, deadline = clock.frame(now)
             preview_timer = hass.loop.call_at(deadline, update_preview, clock, transition)
         else:
             active_clock = None
@@ -188,24 +192,20 @@ async def async_register_services(hass: HomeAssistant, *, debug_preview: bool = 
             if preview_timer is not None:
                 preview_timer.cancel()
             for controller in preview_controllers:
-                previous = set(controller.clock_targets(active_clock))
-                if not previous:
-                    continue
-                controller.clear_clock_override()
+                previous = controller.clear_preview()
                 dropped = previous.difference(targets.get(controller, ()))
                 if dropped:
                     hass.async_create_task(controller.async_refresh(list(dropped), transition_override=0))
             active_clock = PlaybackClock(
                 start,
                 end,
-                hass.loop.time,
                 hass.loop.time(),
                 duration,
                 frequency=call.data.get("debug_playback_frequency", DEFAULT_PLAYBACK_FREQUENCY),
             )
             preview_controllers = tuple(targets)
             for controller, entity_ids in targets.items():
-                controller.set_clock_override(active_clock, entity_ids)
+                controller.set_preview(entity_ids, start.astimezone(UTC))
             transition = call.data.get("debug_playback_transition", 1)
             update_preview(active_clock, transition, first=True)
 
