@@ -9,7 +9,7 @@ Use this when changing runtime behavior, Home Assistant boundaries, adaptation l
 - **Lightweight adapter:** per-tick work stays O(lights) with cheap per-light operations.
 - **Independent adaptation strategies:** brightness, color temperature, manual control, sleep mode, room clamp, and device workarounds stay separated.
 - **Adaptation clock:** refreshes, turn-on, and periodic evaluation use the controller's injected UTC clock. Home Assistant timers and device transition deadlines still use wall-clock time. Tests that only need to choose an adaptation time can pass a callable as `adaptation_clock`.
-- **Preview frames:** the action samples one playback clock and passes the simulated time to each participating controller. Each controller shares one on-demand curve sample per frame between ticks, refresh, and turn-on, then applies each light's constraints. Frame identity guards against stale results. Controller-wide `AdaptiveValuesUpdated` events still report live adaptation.
+- **Preview frames:** the action samples one playback clock and passes the simulated time to each participating controller. Each controller shares one on-demand curve sample per frame between ticks, refresh, and turn-on, then applies each light's constraints. Ticks apply only the current frame. An in-progress turn-on can finish its frame while playback advances, but replacement or expiry invalidates its sample. Controller-wide `AdaptiveValuesUpdated` events still report live adaptation.
 - **Preview solar geometry:** compute each date when first sampled. One preview-local lock serializes misses for geometry and frame samples; completed results are reused. Solar refreshes invalidate the results, and clearing the preview drops them.
 
 ## Performance discipline

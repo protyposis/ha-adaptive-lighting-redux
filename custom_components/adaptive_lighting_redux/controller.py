@@ -579,21 +579,21 @@ class Controller:
         if frame.sample is not None:
             return frame.sample
         async with preview.sample_lock:
-            if self._preview is not preview or preview.frame is not frame:
+            if self._preview is not preview:
                 return None, None
             if frame.sample is None:
                 frame.sample = await self._async_compute_preview_sample(preview, frame)
-            return frame.sample if self._preview is preview and preview.frame is frame else (None, None)
+            return frame.sample if self._preview is preview else (None, None)
 
     async def _async_current_sample(self, entity_id: str) -> _Sample:
-        frame = self._preview_frame_for(entity_id)
-        sample = await self._async_sample(frame)
-        current = self._preview_frame_for(entity_id)
-        if current is frame:
+        preview = self._preview
+        sample = await self._async_sample(self._preview_frame_for(entity_id))
+        current = self._preview
+        # shortcut: turn-on can finish an older frame; retry within a preview if the lag is noticeable.
+        if current is preview:
             return sample
-        # Try the latest frame once if playback advanced or expired during the lookup.
-        sample = await self._async_sample(current)
-        return sample if self._preview_frame_for(entity_id) is current else (None, None)
+        sample = await self._async_sample(self._preview_frame_for(entity_id))
+        return sample if self._preview is current else (None, None)
 
     async def _async_compute_preview_sample(self, preview: _Preview, frame: _PreviewFrame) -> _Sample:
         at = frame.at
@@ -603,8 +603,6 @@ class Controller:
         if solar is None:
             solar = await self._async_calculate_solar_geometry(day, zone, fetch_horizon=False)
             preview.solar_by_day[day] = solar
-        if self._preview is not preview or preview.frame is not frame:
-            return None, None
         values = await self._async_compute_shared_adaptive_values(at, self._snapshot_runtime_options(), solar=solar)
         if values is None or not self._auto_sleep_active():
             return values, None
@@ -1556,8 +1554,6 @@ class Controller:
     async def _async_apply_tick(
         self, entity_id: str, light: ManagedLight, tick: ControllerTick, runtime: RuntimeOptions
     ) -> None:
-        if not self.is_enabled(entity_id) or self._preview_frame_for(entity_id) is not tick.preview_frame:
-            return
         # A playback frame can replace the last fade; normal ticks wait for it.
         if tick.preview_frame is None and light.is_transitioning(tick.now):
             _LOGGER.debug("tick: skipping %s — still transitioning from previous turn-on", entity_id)

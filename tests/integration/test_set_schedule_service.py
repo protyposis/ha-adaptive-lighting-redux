@@ -4,64 +4,22 @@ from datetime import time
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from astral import Observer
-from homeassistant.components.demo.light import DemoLight
-from homeassistant.components.light.const import ColorMode
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
 
 from custom_components.adaptive_lighting_redux.const import (
-    CONF_ADAPT_MODE,
     CONF_AUTO_SLEEP_MODE,
-    CONF_CONTROLLER_NAME,
-    CONF_INTERVAL,
-    CONF_LIGHT_ENTITY_ID,
-    CONF_MAX_BRIGHTNESS,
-    CONF_MAX_COLOR_TEMP,
-    CONF_MIN_BRIGHTNESS,
-    CONF_MIN_COLOR_TEMP,
-    CONF_SLEEP_BRIGHTNESS,
-    CONF_SLEEP_COLOR_TEMP,
     CONF_SLEEP_TIME,
-    CONF_SUNRISE_OFFSET_MINUTES,
-    CONF_SUNSET_OFFSET_MINUTES,
-    CONF_TRANSITION,
     CONF_WAKE_TIME,
-    DEFAULT_INTERVAL,
-    DEFAULT_MAX_BRIGHTNESS,
-    DEFAULT_MAX_COLOR_TEMP,
-    DEFAULT_MIN_BRIGHTNESS,
-    DEFAULT_MIN_COLOR_TEMP,
-    DEFAULT_OFFSET_MINUTES,
-    DEFAULT_SLEEP_BRIGHTNESS,
-    DEFAULT_SLEEP_COLOR_TEMP,
-    DEFAULT_TRANSITION,
     DOMAIN,
     SERVICE_SET_MANUAL_CONTROL,
     SERVICE_SET_SCHEDULE,
-    SUBENTRY_TYPE_LIGHT,
-    AdaptMode,
 )
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
 
-_CONTROLLER_OPTIONS = {
-    CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
-    CONF_MAX_COLOR_TEMP: DEFAULT_MAX_COLOR_TEMP,
-    CONF_MIN_BRIGHTNESS: DEFAULT_MIN_BRIGHTNESS,
-    CONF_MAX_BRIGHTNESS: DEFAULT_MAX_BRIGHTNESS,
-    CONF_SUNRISE_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
-    CONF_SUNSET_OFFSET_MINUTES: DEFAULT_OFFSET_MINUTES,
-    CONF_SLEEP_COLOR_TEMP: DEFAULT_SLEEP_COLOR_TEMP,
-    CONF_SLEEP_BRIGHTNESS: DEFAULT_SLEEP_BRIGHTNESS,
-    CONF_TRANSITION: DEFAULT_TRANSITION,
-    CONF_INTERVAL: DEFAULT_INTERVAL,
-    CONF_ADAPT_MODE: AdaptMode.ADAPT_PARTIAL,
-}
-
-_MOCK_LOCATION = Observer(52.0, 4.0)
+from ._service_setup import _make_demo_light, _setup_integration
 
 
 @pytest.mark.parametrize(
@@ -79,60 +37,6 @@ async def test_actions_reject_unmanaged_targets(hass: HomeAssistant, service: st
 
     assert error.value.translation_domain == DOMAIN
     assert error.value.translation_key == "no_managed_target"
-
-
-def _make_demo_light(unique_id: str, name: str) -> DemoLight:
-    return DemoLight(
-        unique_id=unique_id,
-        device_name=name,
-        state=False,
-        supported_color_modes={ColorMode.COLOR_TEMP},
-    )
-
-
-async def _setup_integration(
-    hass: HomeAssistant,
-    lights: list[DemoLight],
-) -> tuple[MockConfigEntry, list[str]]:
-    setup_test_component_platform(hass, "light", lights)
-    await async_setup_component(hass, "light", {"light": {"platform": "test"}})
-    await hass.async_block_till_done()
-
-    registry = er.async_get(hass)
-    entity_ids: list[str] = []
-    for light in lights:
-        assert light.unique_id is not None
-        eid = registry.async_get_entity_id("light", "test", light.unique_id)
-        assert eid is not None
-        entity_ids.append(eid)
-
-    subentries_data = [
-        {
-            "subentry_type": SUBENTRY_TYPE_LIGHT,
-            "title": lights[i].name,
-            "unique_id": None,
-            "data": {CONF_LIGHT_ENTITY_ID: entity_ids[i]},
-        }
-        for i in range(len(lights))
-    ]
-
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="Test Controller",
-        data={CONF_CONTROLLER_NAME: "Test Controller"},
-        options=_CONTROLLER_OPTIONS,
-        subentries_data=subentries_data,
-    )
-    entry.add_to_hass(hass)
-
-    with patch(
-        "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
-        return_value=_MOCK_LOCATION,
-    ):
-        await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
-
-    return entry, entity_ids
 
 
 async def _call_set_schedule(hass: HomeAssistant, entity_id: str, **kwargs: object) -> None:
@@ -339,13 +243,7 @@ async def test_override_persists_across_reload(hass: HomeAssistant) -> None:
     )
     assert controller._schedule_override.wake_time == time(7, 15)
 
-    with (
-        patch.object(LightAdapter, "async_apply", AsyncMock()),
-        patch(
-            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
-            return_value=_MOCK_LOCATION,
-        ),
-    ):
+    with patch.object(LightAdapter, "async_apply", AsyncMock()):
         await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
 
