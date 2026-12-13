@@ -54,7 +54,7 @@ Subsequent restarts read from the disk cache and do **not** make outbound reques
 
 ### Failure handling
 
-While the terrain profile loads or if PVGIS is unavailable, live adaptation and previews use geometric sunrise and sunset. They switch to terrain-aware times as soon as the profile is available. While a visible anchor is configured, the first retry is after 15 minutes. The delay doubles after each failure, up to 6 hours. The Home Assistant log shows the first failure, its retry time, and recovery. Enable debug logging to see each fetch, retry attempt, and scheduled retry. The diagnostics dump reports whether a readable profile is cached ([Debugging](../debugging/)).
+While the terrain profile loads or if PVGIS is unavailable, live adaptation and previews use geometric sunrise and sunset. Once the profile is available, the next scheduled update can use terrain-aware times. While a visible anchor is configured, the first retry is after 15 minutes. The delay doubles after each failure, up to 6 hours. The Home Assistant log shows the first failure, its retry time, and recovery. Enable debug logging to see each fetch, retry attempt, and scheduled retry. The diagnostics dump reports whether a readable profile is cached ([Debugging](../debugging/)).
 
 ## Polar conditions
 

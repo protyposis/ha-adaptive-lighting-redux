@@ -149,7 +149,7 @@ Times use Home Assistant's time zone. Playback crossing midnight uses the next d
 
 Playback updates about every two seconds. After the first frame, it requests a one-second fade; the light's control mode may shorten or skip that fade.
 
-Previews use geometric sunrise and sunset while terrain data loads in the background. If the terrain profile becomes available during a preview, the preview switches to terrain-aware times without restarting.
+Previews use geometric sunrise and sunset while terrain data loads in the background. When the terrain profile becomes available, the next playback frame can use terrain-aware times without restarting.
 
 A preview can show scheduled sleep lighting without changing the sleep-mode switch or triggering the schedule.
 

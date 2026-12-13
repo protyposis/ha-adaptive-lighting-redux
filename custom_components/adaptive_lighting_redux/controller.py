@@ -250,7 +250,7 @@ class Controller:
         self._solar_geometry = SolarGeometry()
         self._solar_lock = asyncio.Lock()
         self._horizon_subscription: tuple[tuple[float, float], _Unsub] | None = None
-        self._horizon_refresh_task: asyncio.Task[None] | None = None
+        self._horizon_changed = False
         self._midnight_unsub: _Unsub | None = None
         self._sun_elevation_cache: tuple[float, float] | None = None
         self._sun_position_cache: (
@@ -999,9 +999,6 @@ class Controller:
         self._stop_timer()
         self.clear_preview()
         self._track_horizon(None)
-        if self._horizon_refresh_task is not None:
-            self._horizon_refresh_task.cancel()
-            self._horizon_refresh_task = None
         if self._midnight_unsub is not None:
             self._midnight_unsub()
             self._midnight_unsub = None
@@ -1023,6 +1020,7 @@ class Controller:
     async def _async_refresh_solar_events(self) -> None:
         """Recompute solar events and daylight windows for today, then schedule next midnight refresh."""
         async with self._solar_lock:
+            self._horizon_changed = False
             self._invalidate_shared_adaptive_values_cache()
             if (preview := self._preview) is not None:
                 self._preview = _Preview(preview.targets, _PreviewFrame(preview.frame.at))
@@ -1050,20 +1048,9 @@ class Controller:
 
     @callback
     def _on_horizon_ready(self) -> None:
-        if self._horizon_refresh_task is not None:
-            self._horizon_refresh_task.cancel()
-        self._horizon_refresh_task = self.hass.async_create_task(self._async_refresh_for_horizon())
-
-    async def _async_refresh_for_horizon(self) -> None:
-        await self._async_refresh_solar_events()
-        if self._suspended and (
-            self._solar_geometry.events is not None or self._solar_geometry.user_window is not None
-        ):
-            await self._exit_suspension()
-            return
-        if self._adaptation_sensors_enabled:
-            await self._async_seed_adaptive_values()
-        await self.async_refresh()
+        self._horizon_changed = True
+        if (preview := self._preview) is not None:
+            self._preview = _Preview(preview.targets, _PreviewFrame(preview.frame.at))
 
     async def _async_calculate_solar_geometry(self, today: date, tzinfo: TzInfo) -> SolarGeometry:
         """Calculate a day's solar geometry without publishing it as live state."""
@@ -1677,6 +1664,8 @@ class Controller:
         async def _fire() -> None:
             runtime = self._snapshot_runtime_options()
             if frame is None:
+                if self._horizon_changed:
+                    await self._async_refresh_solar_events()
                 shared_values = await self._async_get_shared_adaptive_values(now, runtime)
                 sleep_mode = None
             else:

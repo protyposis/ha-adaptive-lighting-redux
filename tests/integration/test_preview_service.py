@@ -183,10 +183,12 @@ async def test_preview_uses_fallback_while_terrain_loads_then_refreshes_its_sola
             allow_fetch.set()
         await hass.async_block_till_done(wait_background_tasks=True)
         fetch.assert_awaited_once()
-        live_events = controller._solar_geometry.events
-        assert live_events is not None and live_events.visible_sunrise is not None
+        assert _light_state(hass, light_id).attributes["brightness"] == fallback_brightness
+
         preview = controller._preview
         assert preview is not None
+        controller.advance_preview(_PREVIEW_TEST_NOON, preview.frame.at, transition=1)
+        await hass.async_block_till_done()
         updated = preview.solar_by_day[preview_day]
         assert updated.events is not None and updated.events.visible_sunrise is not None
         assert _light_state(hass, light_id).attributes["brightness"] < fallback_brightness

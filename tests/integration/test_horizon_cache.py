@@ -124,12 +124,14 @@ async def test_visible_anchor_recovers_on_scheduled_retry(
         await hass.async_block_till_done()
         assert fetch.await_count == 2
 
-        await controller._enter_suspension()
         freezer.move_to(now + interval * 2)
         async_fire_time_changed(hass, now + interval * 2)
         await hass.async_block_till_done(wait_background_tasks=True)
         assert fetch.await_count == 3
-        assert not controller.is_suspended
+        assert controller._solar_geometry.events is fallback
+
+        controller._async_handle_interval(dt_util.utcnow())
+        await hass.async_block_till_done()
         updated = controller._solar_geometry.events
         assert updated is not None and updated.visible_sunrise is not None
     assert sum("PVGIS horizon data is unavailable" in message for message in caplog.messages) == 1
