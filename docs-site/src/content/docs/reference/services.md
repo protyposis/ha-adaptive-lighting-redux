@@ -145,7 +145,7 @@ data:
   end_time: "00:00:00"
 ```
 
-Times use Home Assistant's time zone. Playback crossing midnight uses the next day's lighting curve after midnight. On a daylight-saving change, playback follows the clock change. If a selected start or end time is skipped by the clock change, choose a different time.
+Times use Home Assistant's time zone. If playback crosses midnight, both days' lighting curves are prepared before the countdown starts. On a daylight-saving change, playback follows the clock change. If a selected start or end time is skipped by the clock change, choose a different time.
 
 Playback updates about every two seconds. After the first frame, it requests a one-second fade; the light's control mode may shorten or skip that fade.
 

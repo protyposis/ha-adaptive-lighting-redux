@@ -37,7 +37,7 @@ from homeassistant.util.color import color_temperature_to_rgb as _ha_kelvin_to_r
 from .adaptation_engine import AdaptationDecision, AdaptationEngine
 from .area_resolver import RoomClampCalculator
 from .capability_checker import LightCapabilities
-from .clock import AdaptationClock
+from .clock import AdaptationClock, PlaybackClock
 from .const import (
     _UNSET,
     CONF_ADAPT_MODE,
@@ -205,6 +205,21 @@ class SolarGeometry:
     retry_horizon_at: datetime | None = None
 
 
+@dataclass
+class PreviewSolarGeometry:
+    zone: TzInfo
+    days: dict[date, SolarGeometry]
+    cached_values: tuple[datetime, AdaptiveValues | None] | None = None
+
+
+@dataclass
+class _Preview:
+    clock: PlaybackClock
+    targets: set[str]
+    geometry: PreviewSolarGeometry
+    rebuild_id: int = 0
+
+
 class Controller:
     """Wire HA runtime to the pure-Python adaptive lighting modules."""
 
@@ -218,8 +233,7 @@ class Controller:
         self.hass = hass
         self.entry = entry
         self.adaptation_clock = adaptation_clock
-        self._clock_override: AdaptationClock | None = None
-        self._clock_targets: set[str] = set()
+        self._preview: _Preview | None = None
 
         self.adaptation_engine = AdaptationEngine()
         self.light_controller = LightAdapter(hass)
@@ -236,9 +250,6 @@ class Controller:
         self._runtime_options: RuntimeOptions | None = None
         self._configured_schedule_times: tuple[time | None, time | None] | None = None
         self._solar_events: SolarEvents | None = None
-        self._solar_day: date | None = None
-        self._dated_solar: dict[date, SolarGeometry] = {}
-        self._dated_solar_lock = asyncio.Lock()
         self._daylight_window_real: DaylightWindow | None = None
         self._daylight_window_user: DaylightWindow | None = None
         self._midnight_unsub: _Unsub | None = None
@@ -320,14 +331,13 @@ class Controller:
             await self._exit_suspension()
 
     async def _async_compute_shared_adaptive_values(
-        self, now: datetime, runtime: RuntimeOptions
+        self, now: datetime, runtime: RuntimeOptions, *, solar: SolarGeometry | None = None
     ) -> AdaptiveValues | None:
         """Single entry point for adaptive-value computation.
 
         Returns None when solar geometry is unavailable; callers must skip
         adaptation. Side effect: enters suspended state on first None outcome.
         """
-        solar = await self.async_get_solar_geometry_at(now)
         if self._suspended and solar is None:
             return None
         events = self._solar_events if solar is None else solar.events
@@ -372,6 +382,8 @@ class Controller:
 
     def _invalidate_shared_adaptive_values_cache(self) -> None:
         self._shared_adaptive_values_cache = None
+        if self._preview is not None:
+            self._preview.geometry.cached_values = None
 
     @property
     def managed_entity_ids(self) -> list[str]:
@@ -486,7 +498,7 @@ class Controller:
         transition = transition_override if transition_override is not None else runtime.transition
         targets = entity_ids or self.managed_entity_ids
         samples: dict[int, tuple[datetime, AdaptiveValues | None, bool | None]] = {}
-        if self._clock_override is None or not self._clock_targets.issuperset(targets):
+        if self._preview is None or not self._preview.targets.issuperset(targets):
             at = self.adaptation_clock()
             values, sleep = await self._async_adaptation_at(self.adaptation_clock, at, runtime)
             samples[id(self.adaptation_clock)] = at, values, sleep
@@ -519,39 +531,63 @@ class Controller:
             )
 
     @callback
-    def set_clock_override(self, clock: AdaptationClock, entity_ids: list[str]) -> None:
+    def set_clock_override(self, clock: PlaybackClock, entity_ids: list[str], geometry: PreviewSolarGeometry) -> None:
         if self.entry.state is not ConfigEntryState.LOADED or not is_controller_enabled(self.hass, self.entry_id):
             return
-        self._clock_targets = self._lights.keys() & entity_ids
-        self._clock_override = clock if self._clock_targets else None
+        targets = self._lights.keys() & entity_ids
+        self._preview = _Preview(clock, targets, geometry) if targets else None
 
     def clock_targets(self, clock: AdaptationClock | None) -> Collection[str]:
-        return self._clock_targets if clock is self._clock_override else ()
+        preview = self._preview
+        return preview.targets if preview is not None and clock is preview.clock else ()
 
     @callback
     def clear_clock_override(self) -> None:
-        self._clock_override = None
-        for entity_id in self._clock_targets:
+        preview = self._preview
+        if preview is None:
+            return
+        self._preview = None
+        for entity_id in preview.targets:
             light = self._lights[entity_id]
             if light.is_on:
                 light.cancel_inflight()
                 light.invalidate_applied(brightness=True, color=True)
-        self._clock_targets.clear()
 
     def _clock_for(self, entity_id: str) -> AdaptationClock:
-        if self._clock_override is not None and entity_id in self._clock_targets:
-            return self._clock_override
+        preview = self._preview
+        if preview is not None and entity_id in preview.targets:
+            return preview.clock
         return self.adaptation_clock
 
     async def _async_adaptation_at(
         self, clock: AdaptationClock, at: datetime, runtime: RuntimeOptions
     ) -> tuple[AdaptiveValues | None, bool | None]:
-        values = await self._async_get_shared_adaptive_values(at, runtime)
-        if values is None or clock is self.adaptation_clock or not self._auto_sleep_active():
+        if clock is self.adaptation_clock:
+            return await self._async_get_shared_adaptive_values(at, runtime), None
+        preview = self._preview
+        if preview is None or preview.clock is not clock:
+            return None, None
+
+        bucket = self._shared_adaptive_values_cache_bucket(at)
+        while True:
+            geometry = preview.geometry
+            solar = geometry.days.get(at.astimezone(geometry.zone).date())
+            if solar is None:
+                return None, None
+            cached = geometry.cached_values
+            if cached is not None and cached[0] == bucket:
+                values = cached[1]
+                break
+            values = await self._async_compute_shared_adaptive_values(at, runtime, solar=solar)
+            if self._preview is not preview:
+                return None, None
+            if preview.geometry is geometry:
+                geometry.cached_values = (bucket, values)
+                break
+
+        if values is None or not self._auto_sleep_active():
             return values, None
-        solar = await self.async_get_solar_geometry_at(at)
-        window = self._daylight_window_user if solar is None else solar.user_window
-        overrides = self._brightness_overrides(at, window)
+        overrides = self._brightness_overrides(at, solar.user_window)
         if overrides is not None:
             morning, evening = overrides.morning_start, overrides.evening_end
             if morning is not None and evening is not None:
@@ -662,9 +698,10 @@ class Controller:
     async def async_remove_light(self, entity_id: str) -> None:
         """Remove a managed light at runtime."""
         light = self._lights.pop(entity_id, None)
-        self._clock_targets.discard(entity_id)
-        if not self._clock_targets:
-            self._clock_override = None
+        if self._preview is not None:
+            self._preview.targets.discard(entity_id)
+            if not self._preview.targets:
+                self._preview = None
         if light is not None:
             light.cancel_inflight()
             light.detach()
@@ -962,32 +999,37 @@ class Controller:
     async def _async_refresh_solar_events(self) -> None:
         """Recompute solar events and daylight windows for today, then schedule next midnight refresh."""
         self._invalidate_shared_adaptive_values_cache()
-        self._dated_solar = {}
         zone = self._get_tzinfo() or UTC
         day = self.adaptation_clock().astimezone(zone).date()
         solar = await self._async_calculate_solar_geometry(day, zone)
-        self._solar_day = day
         self._solar_events = solar.events
         self._daylight_window_real = solar.real_window
         self._daylight_window_user = solar.user_window
         self._invalidate_shared_adaptive_values_cache()
         self._schedule_next_midnight_refresh(retry_horizon_at=solar.retry_horizon_at)
+        await self._async_refresh_preview_geometry()
 
-    async def async_get_solar_geometry_at(self, now: datetime) -> SolarGeometry | None:
-        """Return date-specific geometry, or None to use the live solar fields."""
+    async def async_prepare_preview_geometry(self, start: datetime, end: datetime | None) -> PreviewSolarGeometry:
+        """Prepare local dates before the preview can dispatch or turn on lights."""
         zone = self._get_tzinfo() or UTC
-        day = now.astimezone(zone).date()
-        if self._solar_day is None or day == self._solar_day:
-            return None
-        async with self._dated_solar_lock:
-            if day == self._solar_day:
-                return None
-            cache = self._dated_solar
-            if day not in cache:
-                solar = await self._async_calculate_solar_geometry(day, zone, fetch_horizon=False)
-                cache.clear()
-                cache[day] = solar
-            return cache[day]
+        first = start.astimezone(zone).date()
+        last = (end or start).astimezone(zone).date()
+        days = {}
+        for offset in range((last - first).days + 1):
+            day = first + timedelta(days=offset)
+            days[day] = await self._async_calculate_solar_geometry(day, zone, fetch_horizon=False)
+        return PreviewSolarGeometry(zone, days)
+
+    async def _async_refresh_preview_geometry(self) -> None:
+        preview = self._preview
+        if preview is None:
+            return
+        preview.rebuild_id += 1
+        rebuild_id = preview.rebuild_id
+        geometry = await self.async_prepare_preview_geometry(preview.clock.start, preview.clock.end)
+        if self._preview is preview and preview.rebuild_id == rebuild_id:
+            preview.geometry = geometry
+            self.queue_tick(dt_util.utcnow(), preview.clock, transition_override=0)
 
     async def _async_calculate_solar_geometry(
         self, today: date, tzinfo: TzInfo, *, fetch_horizon: bool = True
@@ -1150,10 +1192,10 @@ class Controller:
         return await self._async_get_sun_elevation_deg(self.adaptation_clock())
 
     async def async_get_current_adaptive_values(self, entity_id: str) -> AdaptiveValues | None:
-        now = self._clock_for(entity_id)()
+        clock = self._clock_for(entity_id)
         runtime = self._snapshot_runtime_options()
         light = self._lights.get(entity_id)
-        shared = await self._async_get_shared_adaptive_values(now, runtime)
+        shared, _ = await self._async_adaptation_at(clock, clock(), runtime)
         if light is None:
             return shared
         if shared is None:
@@ -1604,7 +1646,7 @@ class Controller:
         transition_override: float | None = None,
     ) -> None:
         """Publish the next tick for the lights that use this clock."""
-        if clock is not self.adaptation_clock and self._active_lights.isdisjoint(self._clock_targets):
+        if clock is not self.adaptation_clock and self._active_lights.isdisjoint(self.clock_targets(clock)):
             return
         now = clock()
 

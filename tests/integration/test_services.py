@@ -372,10 +372,34 @@ async def test_preview_uses_selected_dates_solar_curve_without_changing_live_ada
 
         controller = entry.runtime_data
         controller.adaptation_clock = lambda: datetime(2027, 6, 21, 17, tzinfo=UTC)
+        await controller._async_refresh_solar_events()
         await controller.async_refresh([other])
         same_time = _light_state(hass, other)
         assert same_time.attributes["brightness"] == summer.attributes["brightness"]
         assert same_time.attributes["color_temp_kelvin"] == summer.attributes["color_temp_kelvin"]
+
+
+async def test_held_preview_rebuilds_solar_geometry_after_settings_change(hass: HomeAssistant) -> None:
+    with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
+        await hass.config.async_set_time_zone("UTC")
+        entry, (light_id,) = await _setup_integration(hass, [_make_demo_light("preview_config", "Preview Config")])
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_PREVIEW,
+            {ATTR_ENTITY_ID: light_id, "date": "2027-06-21", "start_time": "04:00"},
+            blocking=True,
+        )
+        await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: light_id}, blocking=True)
+        await hass.async_block_till_done()
+        original_brightness = _light_state(hass, light_id).attributes["brightness"]
+        controller = entry.runtime_data
+        clock = controller._clock_for(light_id)
+
+        hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SUNRISE_OFFSET_MINUTES: 120})
+        await hass.async_block_till_done()
+
+        assert controller._clock_for(light_id) is clock
+        assert _light_state(hass, light_id).attributes["brightness"] < original_brightness
 
 
 async def test_preview_prepares_first_day_without_fetching_missing_terrain(hass: HomeAssistant) -> None:
@@ -394,7 +418,8 @@ async def test_preview_prepares_first_day_without_fetching_missing_terrain(hass:
                 {ATTR_ENTITY_ID: light_id, "date": "2027-06-21", "start_time": "12:00", "duration": 5},
                 blocking=True,
             )
-            assert tuple(controller._dated_solar) == (date(2027, 6, 21),)
+            assert controller._preview is not None
+            assert tuple(controller._preview.geometry.days) == (date(2027, 6, 21),)
             await hass.services.async_call("light", "turn_on", {ATTR_ENTITY_ID: light_id}, blocking=True)
             await hass.async_block_till_done()
 
@@ -496,7 +521,8 @@ async def test_preview_playback_advances_and_is_replaced_by_a_new_preview(hass: 
             night_brightness = _light_state(hass, first).attributes["brightness"]
             assert night_brightness < daytime_brightness
             assert _light_state(hass, second).attributes["brightness"] == night_brightness
-            calculate_solar.assert_not_awaited()
+            prepared_days = [args.args[0] for args in calculate_solar.await_args_list]
+            assert prepared_days == [date(2026, 6, 21), date(2026, 6, 22)]
 
             await hass.services.async_call("light", "turn_off", {ATTR_ENTITY_ID: second}, blocking=True)
             offset = 3.5
@@ -512,9 +538,7 @@ async def test_preview_playback_advances_and_is_replaced_by_a_new_preview(hass: 
             await hass.async_block_till_done()
             assert _light_state(hass, first).attributes["brightness"] == night_brightness
             assert _light_state(hass, second).attributes["brightness"] == night_brightness
-            calculate_solar.assert_awaited_once()
-            assert calculate_solar.await_args is not None
-            assert calculate_solar.await_args.args[0] == date(2026, 6, 22)
+            assert calculate_solar.await_count == 2
 
             await hass.services.async_call(
                 DOMAIN, SERVICE_PREVIEW, {ATTR_ENTITY_ID: first, "end_time": "00:01"}, blocking=True
@@ -532,6 +556,7 @@ async def test_preview_playback_advances_and_is_replaced_by_a_new_preview(hass: 
             await asyncio.sleep(0)
             await hass.async_block_till_done()
             assert controller._clock_for(first) is controller.adaptation_clock
+            assert controller._preview is None
             assert _light_state(hass, first).attributes["brightness"] == daytime_brightness
 
 

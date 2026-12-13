@@ -358,7 +358,6 @@ async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssis
     )
     controller._daylight_window_real = window
     controller._daylight_window_user = window
-    controller._solar_day = noon.date()
     controller._solar_events = None
 
     with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=12.5)):
