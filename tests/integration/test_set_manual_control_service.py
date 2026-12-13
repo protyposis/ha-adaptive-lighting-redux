@@ -1,3 +1,5 @@
+"""Exercise the manual-control action and its registration lifecycle."""
+
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
