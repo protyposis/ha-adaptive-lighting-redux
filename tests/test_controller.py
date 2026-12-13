@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from zoneinfo import ZoneInfo
 
 import pytest
+from astral import Observer
 from homeassistant.const import STATE_ON
 
 from custom_components.adaptive_lighting_redux.adaptation_engine import AdaptationDecision
@@ -1231,6 +1232,29 @@ async def test_async_refresh_solar_events_updates_controller_state() -> None:
         await controller._async_refresh_solar_events()
 
     assert controller._solar_events is not None
+
+
+@pytest.mark.asyncio
+async def test_calculating_solar_geometry_for_another_date_preserves_live_state() -> None:
+    controller = Controller(make_hass(), make_entry())
+    live_events = make_solar_events()
+    controller._solar_events = live_events
+    requested_day = date(2027, 6, 21)
+    zone = ZoneInfo("Europe/Vienna")
+
+    with (
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=Observer(48.2, 16.4),
+        ),
+        patch.object(controller, "_schedule_next_midnight_refresh") as schedule_refresh,
+    ):
+        geometry = await controller._async_calculate_solar_geometry(requested_day, zone)
+
+    assert geometry.events is not None
+    assert geometry.events.noon.astimezone(zone).date() == requested_day
+    assert controller._solar_events is live_events
+    schedule_refresh.assert_not_called()
 
 
 @pytest.mark.asyncio

@@ -7,6 +7,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
+from datetime import tzinfo as TzInfo
 from typing import TYPE_CHECKING, Literal, Never
 from zoneinfo import ZoneInfo
 
@@ -193,6 +194,14 @@ class ScheduleOverride:
     wake_time: time | None
     sleep_time: time | None
     auto_sleep_mode: bool = False
+
+
+@dataclass(frozen=True)
+class SolarGeometry:
+    events: SolarEvents | None = None
+    real_window: DaylightWindow | None = None
+    user_window: DaylightWindow | None = None
+    retry_horizon_at: datetime | None = None
 
 
 class Controller:
@@ -877,17 +886,21 @@ class Controller:
     async def _async_refresh_solar_events(self) -> None:
         """Recompute solar events and daylight windows for today, then schedule next midnight refresh."""
         self._invalidate_shared_adaptive_values_cache()
+        tzinfo = self._get_tzinfo() or UTC
+        today = self.adaptation_clock().astimezone(tzinfo).date()
+        solar = await self._async_calculate_solar_geometry(today, tzinfo)
+        self._solar_events = solar.events
+        self._daylight_window_real = solar.real_window
+        self._daylight_window_user = solar.user_window
+        self._schedule_next_midnight_refresh(retry_horizon_at=solar.retry_horizon_at)
+
+    async def _async_calculate_solar_geometry(self, today: date, tzinfo: TzInfo) -> SolarGeometry:
+        """Calculate a day's solar geometry without publishing it as live state."""
         try:
             observer = get_solar_observer(self.hass)
         except ValueError:
             _LOGGER.debug("No location configured, solar events unavailable for %s", self.entry_id)
-            self._solar_events = None
-            self._daylight_window_real = None
-            self._daylight_window_user = None
-            self._schedule_next_midnight_refresh()
-            return
-        tzinfo = self._get_tzinfo() or UTC
-        today = self.adaptation_clock().astimezone(tzinfo).date()
+            return SolarGeometry()
         options = self.entry.options
 
         sunrise_event = _coerce_sun_event(options.get(CONF_SUNRISE_EVENT), DEFAULT_SUNRISE_EVENT)
@@ -959,11 +972,7 @@ class Controller:
                 today,
                 exc,
             )
-            self._daylight_window_real = None
-            self._daylight_window_user = None
-            self._solar_events = None
-            self._schedule_next_midnight_refresh(retry_horizon_at=retry_horizon_at)
-            return
+            return SolarGeometry(retry_horizon_at=retry_horizon_at)
         try:
             daylight_window_user = synthesize_daylight_window(
                 user_sunrise,
@@ -983,13 +992,9 @@ class Controller:
             )
             daylight_window_user = daylight_window_real
 
-        self._daylight_window_real = daylight_window_real
-        self._daylight_window_user = daylight_window_user
-
-        if raw_dawn is None or raw_dusk is None or raw_solar_noon is None:
-            self._solar_events = None
-        else:
-            self._solar_events = SolarEvents(
+        events = None
+        if raw_dawn is not None and raw_dusk is not None and raw_solar_noon is not None:
+            events = SolarEvents(
                 dawn=raw_dawn,
                 sunrise=user_sunrise,
                 noon=raw_solar_noon,
@@ -1005,7 +1010,7 @@ class Controller:
                 evening_ramp_end=raw_dusk,
             )
 
-        self._schedule_next_midnight_refresh(retry_horizon_at=retry_horizon_at)
+        return SolarGeometry(events, daylight_window_real, daylight_window_user, retry_horizon_at)
 
     def _schedule_next_midnight_refresh(self, *, retry_horizon_at: datetime | None = None) -> None:
         """Refresh at local midnight or sooner while waiting for PVGIS."""
