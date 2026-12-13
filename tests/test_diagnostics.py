@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from custom_components.adaptive_lighting_redux import AdaptiveLightingConfigEntry
 from custom_components.adaptive_lighting_redux.capability_checker import LightCapabilities
 from custom_components.adaptive_lighting_redux.const import WorkaroundType
-from custom_components.adaptive_lighting_redux.controller import ScheduleOverride
+from custom_components.adaptive_lighting_redux.controller import ScheduleOverride, SolarGeometry
 from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
 from custom_components.adaptive_lighting_redux.diagnostics import (
     _visible_event_fields,
@@ -68,8 +68,7 @@ def _make_entry(
             self.managed_entity_ids = list(lights.keys())
             self._lights = lights
             self.light_controller = FakeLightController()
-            self._daylight_window_real = daylight_window_real
-            self._daylight_window_user = daylight_window_user
+            self._solar_geometry = SolarGeometry(solar_events, daylight_window_real, daylight_window_user)
             self._schedule_override = (
                 schedule_override
                 if schedule_override is not None
@@ -78,8 +77,6 @@ def _make_entry(
 
         def get_light(self, entity_id: str) -> ManagedLight | None:
             return self._lights.get(entity_id)
-
-        _solar_events: SolarEvents | None = solar_events
 
         async def async_get_current_sun_elevation_deg(self) -> float:
             return 42.0
@@ -228,7 +225,7 @@ async def test_diagnostics_unmanaged_light_marked_not_managed() -> None:
         def get_light(self, _entity_id: str) -> None:
             return None
 
-        _solar_events: None = None
+        _solar_geometry = SolarGeometry()
 
         async def async_get_current_sun_elevation_deg(self) -> float:
             return 0.0
