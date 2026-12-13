@@ -97,7 +97,7 @@ async def test_visible_anchor_recovers_on_scheduled_retry(
         attempted.clear()
         assert fetch.await_count == 1
         controller = entry.runtime_data
-        fallback = controller._solar_events
+        fallback = controller._solar_geometry.events
         assert fallback is not None and fallback.visible_sunrise is None
         interval = horizon_cache.HORIZON_RETRY_INTERVAL
         now = datetime.now(UTC) + interval
@@ -112,7 +112,7 @@ async def test_visible_anchor_recovers_on_scheduled_retry(
         await asyncio.wait_for(attempted.wait(), timeout=5)
         attempted.clear()
         assert fetch.await_count == 2
-        assert controller._solar_events is fallback
+        assert controller._solar_geometry.events is fallback
         assert (
             horizon_cache.__name__,
             logging.DEBUG,
@@ -124,11 +124,14 @@ async def test_visible_anchor_recovers_on_scheduled_retry(
         await hass.async_block_till_done()
         assert fetch.await_count == 2
 
+        await controller._enter_suspension()
         freezer.move_to(now + interval * 2)
         async_fire_time_changed(hass, now + interval * 2)
         await hass.async_block_till_done(wait_background_tasks=True)
         assert fetch.await_count == 3
-        assert controller._solar_events is not None and controller._solar_events.visible_sunrise is not None
+        assert not controller.is_suspended
+        updated = controller._solar_geometry.events
+        assert updated is not None and updated.visible_sunrise is not None
     assert sum("PVGIS horizon data is unavailable" in message for message in caplog.messages) == 1
     assert sum("PVGIS horizon data is available again" in message for message in caplog.messages) == 1
     assert caplog.messages.count("Fetching PVGIS horizon data") == 1

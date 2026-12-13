@@ -17,28 +17,25 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
-from .clock import AdaptationClock
-from .daylight_control import DaylightWindow
-from .sun_tracker import AdaptiveValues, SolarEvents
+from .sun_tracker import AdaptiveValues
+
+if TYPE_CHECKING:
+    from .controller import _PreviewFrame
 
 # ── Event types ───────────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)
 class ControllerTick:
-    """Evaluate lights assigned to the given clock."""
+    """Apply a shared live or preview sample."""
 
     now: datetime
-    clock: AdaptationClock
     adaptation_time: datetime
     adaptive_values: AdaptiveValues
-    solar_events: SolarEvents | None
     transition: float
-    sun_position: float | None
-    sun_elevation_deg: float
-    daylight_window_user: DaylightWindow | None
+    preview_frame: _PreviewFrame | None = None
     sleep_mode_override: bool | None = None
 
 

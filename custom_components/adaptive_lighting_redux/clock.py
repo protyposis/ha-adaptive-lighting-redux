@@ -1,11 +1,8 @@
 """Time sources for the adaptation curve."""
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import ceil
-
-type AdaptationClock = Callable[[], datetime]
 
 DEFAULT_PLAYBACK_FREQUENCY = 0.5
 
@@ -14,7 +11,6 @@ DEFAULT_PLAYBACK_FREQUENCY = 0.5
 class PlaybackClock:
     start: datetime
     end: datetime | None
-    monotonic: Callable[[], float]
     started_at: float
     duration: float
     frequency: float = DEFAULT_PLAYBACK_FREQUENCY
@@ -31,9 +27,6 @@ class PlaybackClock:
     def frame_interval(self) -> float:
         """Real seconds per frame, including time to show the final endpoint."""
         return self.duration / (self._steps + 1)
-
-    def __call__(self) -> datetime:
-        return self.frame(self.monotonic())[0]
 
     def frame(self, now: float) -> tuple[datetime, float]:
         """Return the sampled UTC instant and the next monotonic deadline."""

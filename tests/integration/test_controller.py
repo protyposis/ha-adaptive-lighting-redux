@@ -41,10 +41,11 @@ from custom_components.adaptive_lighting_redux.const import (
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
 )
+from custom_components.adaptive_lighting_redux.controller import SolarGeometry
 from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import ControllerTick, ManualStateChanged, SleepModeChanged
 from custom_components.adaptive_lighting_redux.light_adapter import LightAdapter
-from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues, SolarEvents
+from custom_components.adaptive_lighting_redux.sun_tracker import AdaptiveValues
 
 _CONTROLLER_OPTIONS = {
     CONF_MIN_COLOR_TEMP: DEFAULT_MIN_COLOR_TEMP,
@@ -314,38 +315,24 @@ async def test_controller_tick_dispatches_to_on_lights(hass: HomeAssistant) -> N
     # False (the turn-on above sets _transition_until to real_now + margin).
     now = datetime.datetime.now(tz=datetime.UTC)
     tick_now = now + datetime.timedelta(minutes=5)
-    solar = SolarEvents(
-        dawn=tick_now.replace(hour=5, minute=0, second=0, microsecond=0),
-        sunrise=tick_now.replace(hour=6, minute=0, second=0, microsecond=0),
-        noon=tick_now.replace(hour=13, minute=0, second=0, microsecond=0),
-        sunset=tick_now.replace(hour=20, minute=0, second=0, microsecond=0),
-        dusk=tick_now.replace(hour=21, minute=0, second=0, microsecond=0),
-    )
-    controller._solar_events = solar
-
     with (
         patch.object(LightAdapter, "async_apply", apply_mock),
-        patch(
-            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
-            return_value=_MOCK_LOCATION,
-        ),
+        patch.object(controller, "_async_get_shared_adaptive_values", new_callable=AsyncMock) as compute,
     ):
         controller.dispatcher.dispatch(
             ControllerTick(
                 now=tick_now,
-                clock=controller.adaptation_clock,
                 adaptation_time=tick_now,
                 adaptive_values=AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.0),
-                solar_events=solar,
                 transition=30,
-                sun_position=0.0,
-                sun_elevation_deg=-5.0,
-                daylight_window_user=None,
             )
         )
         await hass.async_block_till_done()
 
-    assert apply_mock.await_count >= 1
+    compute.assert_not_awaited()
+    apply_mock.assert_awaited_once()
+    assert apply_mock.await_args is not None
+    assert apply_mock.await_args.args[0].service_data["color_temp_kelvin"] == 4000
 
 
 async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssistant) -> None:
@@ -369,10 +356,7 @@ async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssis
         effective_sunset=noon.replace(hour=20),
         effective_dusk=noon.replace(hour=21),
     )
-    controller._daylight_window_real = window
-    controller._daylight_window_user = window
-    controller._solar_day = noon.date()
-    controller._solar_events = None
+    controller._solar_geometry = SolarGeometry(real_window=window, user_window=window)
 
     with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=12.5)):
         await hass.services.async_call("light", SERVICE_TURN_ON, {ATTR_ENTITY_ID: light_id}, blocking=True)
@@ -398,12 +382,9 @@ async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssis
     assert len(dispatched) == 1
     tick = dispatched[0]
     assert tick.now == wall_now
-    assert tick.clock is clock
+    assert tick.preview_frame is None
     assert tick.adaptation_time == midnight
-    assert tick.solar_events is None
-    assert isinstance(tick.sun_position, float)
-    assert tick.sun_elevation_deg == 12.5
-    assert tick.daylight_window_user is window
+    assert tick.adaptive_values.sun_position == -1.0
 
 
 async def test_manual_state_event_dispatched_on_set_manual_control(hass: HomeAssistant) -> None:

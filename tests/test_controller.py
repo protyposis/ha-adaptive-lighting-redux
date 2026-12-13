@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from zoneinfo import ZoneInfo
 
 import pytest
+from astral import Observer
 from homeassistant.const import STATE_ON
 
 from custom_components.adaptive_lighting_redux.adaptation_engine import AdaptationDecision
@@ -32,6 +33,7 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_OVERRIDE_MAX_BRIGHTNESS,
     CONF_OVERRIDE_MIN_BRIGHTNESS,
     CONF_SLEEP_TIME,
+    CONF_SUNRISE_EVENT,
     CONF_TRANSITION,
     CONF_WAKE_TIME,
     CONF_WORKAROUND,
@@ -42,8 +44,11 @@ from custom_components.adaptive_lighting_redux.const import (
 from custom_components.adaptive_lighting_redux.controller import (
     Controller,
     ScheduleOverride,
+    SolarGeometry,
     _coerce_sun_event,
     _daylight_duration_from_options,
+    _Preview,
+    _PreviewFrame,
 )
 from custom_components.adaptive_lighting_redux.daylight_control import BrightnessRampOverrides, DaylightWindow
 from custom_components.adaptive_lighting_redux.dispatcher import (
@@ -148,12 +153,14 @@ class _NoopAwaitable:
 
 
 @pytest.mark.asyncio
-async def test_refresh_solar_events_preserves_unresolved_user_anchors() -> None:
+@pytest.mark.parametrize("terrain_error", [False, True])
+async def test_refresh_solar_events_preserves_unresolved_user_anchors(terrain_error: bool) -> None:
     base = datetime(2024, 6, 21, tzinfo=UTC)
-    controller = Controller(make_hass(), make_entry())
+    options = {CONF_SUNRISE_EVENT: SunEventId.VISIBLE_SUNRISE.value} if terrain_error else {}
+    controller = Controller(make_hass(), make_entry(options=options))
 
     with (
-        patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer") as mock_loc,
+        patch("custom_components.adaptive_lighting_redux.controller.get_solar_observer", return_value=Observer(52, 4)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_dawn", return_value=base.replace(hour=3)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_sunrise", return_value=base.replace(hour=4)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_noon", return_value=base.replace(hour=12)),
@@ -161,13 +168,13 @@ async def test_refresh_solar_events_preserves_unresolved_user_anchors() -> None:
         patch("custom_components.adaptive_lighting_redux.controller.astral_sunset", return_value=base.replace(hour=20)),
         patch("custom_components.adaptive_lighting_redux.controller.astral_dusk", return_value=base.replace(hour=21)),
         patch("custom_components.adaptive_lighting_redux.controller.resolve_anchor", side_effect=[None, None]),
-        patch.object(controller, "_async_get_visible_sun_events", AsyncMock(return_value=(None, None))),
+        patch.object(controller, "_track_horizon"),
+        patch.object(controller, "_async_get_visible_sun_events", side_effect=HorizonRequestError("no crossing")),
         patch.object(controller, "_schedule_next_midnight_refresh"),
     ):
-        mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
-    events = controller._solar_events
+    events = controller._solar_geometry.events
     assert events is not None
     assert events.dawn == base.replace(hour=3)
     assert events.sunrise is None
@@ -204,10 +211,11 @@ async def test_refresh_solar_events_populates_daylight_windows() -> None:
         mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
-    assert controller._daylight_window_real is not None
-    assert controller._daylight_window_user is not None
-    assert controller._daylight_window_real.effective_sunrise == base.replace(hour=4)
-    assert controller._daylight_window_user.effective_sunrise == base.replace(hour=5)
+    solar = controller._solar_geometry
+    assert solar.real_window is not None
+    assert solar.user_window is not None
+    assert solar.real_window.effective_sunrise == base.replace(hour=4)
+    assert solar.user_window.effective_sunrise == base.replace(hour=5)
 
 
 @pytest.mark.asyncio
@@ -246,8 +254,8 @@ async def test_refresh_solar_events_daylight_user_window_falls_back_to_real_on_v
         mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
-    assert controller._daylight_window_real is real_window
-    assert controller._daylight_window_user is real_window
+    assert controller._solar_geometry.real_window is real_window
+    assert controller._solar_geometry.user_window is real_window
     assert caplog.text.count("Failed to synthesize user daylight window") == 1
 
 
@@ -271,7 +279,7 @@ async def test_refresh_solar_events_sets_none_when_required_raw_event_missing() 
         mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
-    assert controller._solar_events is None
+    assert controller._solar_geometry.events is None
 
 
 @pytest.mark.asyncio
@@ -311,7 +319,7 @@ async def test_async_refresh_skips_off_lights() -> None:
     entry = make_entry()
     controller = Controller(hass, entry)
     controller._lights["light.test"] = make_managed_light("light.test", is_on=False)
-    controller._solar_events = make_solar_events()
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
     hass.states.get.return_value = make_state("light.test", "off")
     controller.light_controller.async_apply = AsyncMock()
 
@@ -327,7 +335,7 @@ async def test_async_refresh_applies_to_on_lights() -> None:
     controller = Controller(hass, entry)
     light = make_managed_light("light.test", is_on=True)
     controller._lights["light.test"] = light
-    controller._solar_events = make_solar_events()
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
     hass.states.get.return_value = make_state(
         "light.test",
         STATE_ON,
@@ -358,7 +366,6 @@ async def test_async_refresh_handles_none_solar_events() -> None:
     controller = Controller(hass, entry)
     light = make_managed_light("light.test", is_on=True)
     controller._lights["light.test"] = light
-    controller._solar_events = None
     hass.states.get.return_value = make_state(
         "light.test",
         STATE_ON,
@@ -394,7 +401,7 @@ async def test_async_refresh_skips_when_decision_matches_last_applied() -> None:
     controller = Controller(hass, entry)
     light = make_managed_light("light.test", is_on=True)
     controller._lights["light.test"] = light
-    controller._solar_events = make_solar_events()
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
     hass.states.get.return_value = make_state(
         "light.test",
         STATE_ON,
@@ -423,7 +430,6 @@ async def test_async_compute_adaptive_patch_handles_none_solar_events() -> None:
         supported_color_modes=frozenset({"brightness"}),
     )
     controller._lights["light.test"] = light
-    controller._solar_events = None
 
     with (
         patch.object(controller, "is_enabled", return_value=True),
@@ -692,8 +698,7 @@ def test_controller_config_updated_schedules_solar_refresh() -> None:
         effective_dusk=base.replace(hour=21),
     )
     controller._last_options_snapshot = {CONF_INTERVAL: 90}
-    controller._daylight_window_real = window
-    controller._daylight_window_user = window
+    controller._solar_geometry = SolarGeometry(real_window=window, user_window=window)
 
     object.__setattr__(controller.entry, "options", {CONF_INTERVAL: 30})
 
@@ -825,23 +830,27 @@ async def test_handle_interval_dispatches_tick_when_solar_events_none() -> None:
         effective_sunset=datetime(2024, 6, 21, 20, tzinfo=UTC),
         effective_dusk=datetime(2024, 6, 21, 21, tzinfo=UTC),
     )
-    controller._solar_events = None
-    controller._daylight_window_real = window
-    controller._daylight_window_user = window
+    controller._solar_geometry = SolarGeometry(real_window=window, user_window=window)
     ticks: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, ticks.append)
 
-    with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)):
+    with (
+        patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=10.0)) as elevation,
+        patch.object(
+            SunTracker, "compute_from_position", autospec=True, side_effect=SunTracker.compute_from_position
+        ) as compute,
+    ):
         controller._async_handle_interval(now)
         await tasks[0]
 
+    elevation.assert_awaited_once_with(now)
+    compute.assert_called_once()
+    assert compute.call_args.args[1:] == (1.0, 10.0)
+    assert compute.call_args.kwargs["daylight_window"] is window
     assert len(ticks) == 1
     assert ticks[0].now == now
     assert ticks[0].adaptation_time == now
-    assert ticks[0].solar_events is None
-    assert ticks[0].sun_position is not None
-    assert ticks[0].sun_elevation_deg == 10.0
-    assert ticks[0].daylight_window_user is window
+    assert ticks[0].adaptive_values.sun_position == 1.0
 
 
 @pytest.mark.asyncio
@@ -873,15 +882,14 @@ async def test_handle_interval_applies_configured_sleep_time_before_natural_even
         effective_sunset=datetime(2024, 6, 21, 19, tzinfo=UTC),
         effective_dusk=datetime(2024, 6, 21, 21, tzinfo=UTC),
     )
-    controller._solar_events = None
-    controller._daylight_window_user = window
+    controller._solar_geometry = SolarGeometry(user_window=window)
     ticks: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, ticks.append)
     with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=0.0)):
         controller._async_handle_interval(now)
         await tasks[0]
 
-    assert ticks[0].sun_position is not None
+    assert ticks[0].adaptive_values.brightness_pct == 100
 
 
 @pytest.mark.asyncio
@@ -904,7 +912,7 @@ async def test_handle_interval_does_not_compute_sun_position_without_sunrise() -
         sunset=base.replace(hour=20),
         dusk=base.replace(hour=21),
     )
-    controller._solar_events = solar_events
+    controller._solar_geometry = SolarGeometry(events=solar_events)
     ticks: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, ticks.append)
 
@@ -919,8 +927,7 @@ async def test_handle_interval_does_not_compute_sun_position_without_sunrise() -
         await tasks[0]
 
     assert len(ticks) == 1
-    assert ticks[0].solar_events is solar_events
-    assert ticks[0].sun_position is None
+    assert ticks[0].adaptive_values.sun_position == 0.0
 
 
 @pytest.mark.asyncio
@@ -1152,20 +1159,20 @@ async def test_horizon_cache_repeated_unavailable_raises_without_fetch() -> None
 
     key = (48.0, 16.0)
     interval = timedelta(minutes=15)
-    cache._retry_after[key] = (datetime.now(UTC) + interval, interval)
+    retry_at = datetime(2024, 6, 21, 12, tzinfo=UTC)
+    cache._retry_after[key] = (retry_at, interval)
+    hass.async_add_executor_job = AsyncMock()
 
-    fetch_called = False
-
-    async def _fetch(*_a: object, **_kw: object) -> None:
-        nonlocal fetch_called
-        fetch_called = True
-
-    hass.async_add_executor_job = AsyncMock(side_effect=_fetch)
-
-    with pytest.raises(HorizonRequestError):
+    with (
+        patch(
+            "custom_components.adaptive_lighting_redux.horizon_cache.dt_util.utcnow",
+            return_value=retry_at - timedelta(seconds=1),
+        ),
+        pytest.raises(HorizonRequestError, match="temporarily unavailable"),
+    ):
         await cache.async_get_horizon(48.0, 16.0)
 
-    assert not fetch_called
+    hass.async_add_executor_job.assert_not_awaited()
 
 
 def test_horizon_cache_core_config_update_clears_state() -> None:
@@ -1175,7 +1182,7 @@ def test_horizon_cache_core_config_update_clears_state() -> None:
 
     profile = MagicMock()
     cache._cache[(48.0, 16.0)] = profile
-    cache._retry_after[(48.0, 16.0)] = (datetime.now(UTC), timedelta(minutes=15))
+    cache._retry_after[(48.0, 16.0)] = (datetime(2024, 6, 21, 12, tzinfo=UTC), timedelta(minutes=15))
 
     cache._async_handle_core_config_update(MagicMock())
 
@@ -1225,13 +1232,36 @@ async def test_async_refresh_solar_events_updates_controller_state() -> None:
         mock_loc.return_value = object()
         await controller._async_refresh_solar_events()
 
-    assert controller._solar_events is not None
+    assert controller._solar_geometry.events is not None
+
+
+@pytest.mark.asyncio
+async def test_calculating_solar_geometry_for_another_date_preserves_live_state() -> None:
+    controller = Controller(make_hass(), make_entry())
+    live_geometry = SolarGeometry(events=make_solar_events())
+    controller._solar_geometry = live_geometry
+    requested_day = date(2027, 6, 21)
+    zone = ZoneInfo("Europe/Vienna")
+
+    with (
+        patch(
+            "custom_components.adaptive_lighting_redux.controller.get_solar_observer",
+            return_value=Observer(48.2, 16.4),
+        ),
+        patch.object(controller, "_schedule_next_midnight_refresh") as schedule_refresh,
+    ):
+        geometry = await controller._async_calculate_solar_geometry(requested_day, zone)
+
+    assert geometry.events is not None
+    assert geometry.events.noon.astimezone(zone).date() == requested_day
+    assert controller._solar_geometry is live_geometry
+    schedule_refresh.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_async_refresh_solar_events_clears_state_on_no_location() -> None:
     controller = Controller(make_hass(), make_entry())
-    controller._solar_events = make_solar_events()
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
 
     with (
         patch(
@@ -1242,14 +1272,12 @@ async def test_async_refresh_solar_events_clears_state_on_no_location() -> None:
     ):
         await controller._async_refresh_solar_events()
 
-    assert controller._solar_events is None
-    assert controller._daylight_window_real is None
-    assert controller._daylight_window_user is None
+    assert controller._solar_geometry == SolarGeometry()
 
 
 def test_schedule_next_midnight_refresh_registers_callback() -> None:
     controller = Controller(make_hass(), make_entry())
-    controller._solar_events = make_solar_events()
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
     now_utc = datetime(2024, 6, 21, 12, tzinfo=UTC)
 
     with (
@@ -1272,7 +1300,7 @@ def test_schedule_next_midnight_refresh_registers_callback() -> None:
 
 def test_schedule_next_midnight_refresh_waits_for_local_date_change() -> None:
     controller = Controller(make_hass(), make_entry())
-    controller._solar_events = make_solar_events()
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
     timezone = ZoneInfo("America/New_York")
     now_utc = datetime(2024, 6, 21, 23, 30, tzinfo=UTC)
 
@@ -1301,14 +1329,9 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
     controller._lights["light.disabled"] = disabled
     tick = ControllerTick(
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
-        clock=controller.adaptation_clock,
         adaptation_time=datetime(2024, 6, 21, 12, tzinfo=UTC),
         adaptive_values=AdaptiveValues(60, 4000, 0.5),
-        solar_events=make_solar_events(),
         transition=30,
-        sun_position=0.5,
-        sun_elevation_deg=45.0,
-        daylight_window_user=None,
     )
 
     with (
@@ -1321,25 +1344,21 @@ def test_on_controller_tick_skips_disabled_lights_before_task_creation() -> None
     assert apply_tick.call_args.args[0] == "light.enabled"
 
 
-def test_preview_tick_checks_only_lights_using_its_clock() -> None:
+def test_preview_tick_checks_only_lights_using_its_frame() -> None:
     controller = Controller(make_hass(), make_entry())
     selected = "light.selected"
     controller._lights[selected] = make_managed_light(selected, is_on=True)
     controller._lights["light.live"] = make_managed_light("light.live", is_on=True)
     now = datetime(2024, 6, 21, 12, tzinfo=UTC)
+    frame = _PreviewFrame(now)
     tick = ControllerTick(
         now=now,
-        clock=lambda: now,
+        preview_frame=frame,
         adaptation_time=now,
         adaptive_values=AdaptiveValues(60, 4000, 0.5),
-        solar_events=make_solar_events(),
         transition=1,
-        sun_position=0.5,
-        sun_elevation_deg=45.0,
-        daylight_window_user=None,
     )
-    controller._clock_override = tick.clock
-    controller._clock_targets.add(selected)
+    controller._preview = _Preview({selected}, frame)
     with (
         patch.object(controller, "is_enabled", return_value=True) as enabled,
         patch.object(controller, "_async_apply_tick", AsyncMock()) as apply_tick,
@@ -1351,26 +1370,20 @@ def test_preview_tick_checks_only_lights_using_its_clock() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("reason", ["disabled", "transitioning", "different_clock"])
+@pytest.mark.parametrize("reason", ["disabled", "transitioning", "different_frame"])
 async def test_tick_does_not_apply_when_light_cannot_adapt(reason: str) -> None:
     controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.kitchen", is_on=True)
     tick = ControllerTick(
         now=datetime(2024, 6, 21, 12, tzinfo=UTC),
-        clock=controller.adaptation_clock,
         adaptation_time=datetime(2024, 6, 21, 18, tzinfo=UTC),
         adaptive_values=AdaptiveValues(60, 4000, 0.5),
-        solar_events=make_solar_events(),
         transition=30,
-        sun_position=0.5,
-        sun_elevation_deg=45.0,
-        daylight_window_user=None,
     )
     if reason == "transitioning":
         light.mark_transition(tick.now, transition_s=10, safety_margin_s=0)
-    elif reason == "different_clock":
-        controller._clock_override = lambda: tick.adaptation_time
-        controller._clock_targets.add(light.entity_id)
+    elif reason == "different_frame":
+        controller._preview = _Preview({light.entity_id}, _PreviewFrame(tick.adaptation_time))
 
     with (
         patch.object(controller, "is_enabled", return_value=reason != "disabled"),
@@ -1417,7 +1430,7 @@ async def test_async_refresh_computes_once_for_multiple_lights() -> None:
     hass = make_hass()
     entry = make_entry()
     controller = Controller(hass, entry)
-    controller._solar_events = make_solar_events()
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
 
     shared = AdaptiveValues(brightness_pct=60, color_temp_kelvin=4500, sun_position=0.6)
 
@@ -1601,8 +1614,6 @@ def test_configured_sun_event_uses_valid_value_or_fallback() -> None:
 @pytest.mark.asyncio
 async def test_helper_returns_none_when_no_geometry() -> None:
     controller = Controller(make_hass(), make_entry())
-    controller._solar_events = None
-    controller._daylight_window_user = None
     now = datetime(2024, 6, 21, 12, tzinfo=UTC)
 
     result = await controller._async_compute_shared_adaptive_values(now, controller._snapshot_runtime_options())
@@ -1615,8 +1626,7 @@ async def test_helper_returns_none_when_no_geometry() -> None:
 @pytest.mark.asyncio
 async def test_helper_returns_none_when_elevation_raises() -> None:
     controller = Controller(make_hass(), make_entry())
-    controller._solar_events = make_solar_events()
-    controller._daylight_window_user = None
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
     now = datetime(2024, 6, 21, 12, tzinfo=UTC)
 
     with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(side_effect=ValueError("no elevation"))):
@@ -1629,13 +1639,15 @@ async def test_helper_returns_none_when_elevation_raises() -> None:
 @pytest.mark.asyncio
 async def test_helper_returns_values_when_geometry_present() -> None:
     controller = Controller(make_hass(), make_entry())
-    controller._solar_events = make_solar_events()
     base = datetime(2024, 6, 21, tzinfo=UTC)
-    controller._daylight_window_user = DaylightWindow(
-        effective_dawn=base.replace(hour=3),
-        effective_sunrise=base.replace(hour=4),
-        effective_sunset=base.replace(hour=20),
-        effective_dusk=base.replace(hour=21),
+    controller._solar_geometry = SolarGeometry(
+        events=make_solar_events(),
+        user_window=DaylightWindow(
+            effective_dawn=base.replace(hour=3),
+            effective_sunrise=base.replace(hour=4),
+            effective_sunset=base.replace(hour=20),
+            effective_dusk=base.replace(hour=21),
+        ),
     )
     now = datetime(2024, 6, 21, 12, tzinfo=UTC)
 
@@ -1649,8 +1661,7 @@ async def test_helper_returns_values_when_geometry_present() -> None:
 @pytest.mark.asyncio
 async def test_shared_adaptive_values_cache_reuses_value_within_bucket() -> None:
     controller = Controller(make_hass(), make_entry())
-    controller._solar_events = make_solar_events()
-    controller._daylight_window_user = None
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
     now = datetime(2024, 6, 21, 12, 0, 0, tzinfo=UTC)
 
     with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=45.0)) as mock_elevation:
@@ -1663,10 +1674,42 @@ async def test_shared_adaptive_values_cache_reuses_value_within_bucket() -> None
 
 
 @pytest.mark.asyncio
+async def test_concurrent_live_cache_misses_share_values() -> None:
+    controller = Controller(make_hass(), make_entry())
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
+    now = datetime(2024, 6, 21, 12, tzinfo=UTC)
+    calculating = asyncio.Event()
+    waiting = asyncio.Event()
+    release = asyncio.Event()
+
+    async def elevation(_now: datetime) -> float:
+        calculating.set()
+        await release.wait()
+        return 45
+
+    async def second_lookup() -> AdaptiveValues | None:
+        waiting.set()
+        return await controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+
+    with patch.object(controller, "_async_get_sun_elevation_deg", side_effect=elevation) as lookup:
+        first = asyncio.create_task(
+            controller._async_get_shared_adaptive_values(now, controller._snapshot_runtime_options())
+        )
+        await calculating.wait()
+        second = asyncio.create_task(second_lookup())
+        await waiting.wait()
+        release.set()
+        first_values, second_values = await asyncio.gather(first, second)
+
+    assert first_values is not None
+    assert first_values is second_values
+    lookup.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_shared_adaptive_values_cache_recomputes_after_invalidation() -> None:
     controller = Controller(make_hass(), make_entry())
-    controller._solar_events = make_solar_events()
-    controller._daylight_window_user = None
+    controller._solar_geometry = SolarGeometry(events=make_solar_events())
     now = datetime(2024, 6, 21, 12, 0, 0, tzinfo=UTC)
 
     with patch.object(controller, "_async_get_sun_elevation_deg", AsyncMock(return_value=45.0)) as mock_elevation:
@@ -1728,12 +1771,10 @@ async def test_try_resume_no_op_when_not_suspended() -> None:
 async def test_try_resume_exits_when_geometry_recovered() -> None:
     controller = Controller(make_hass(), make_entry())
     controller._suspended = True
-    controller._solar_events = None
-    controller._daylight_window_user = None
     fake_unsub = MagicMock()
 
     def _set_events() -> None:
-        controller._solar_events = make_solar_events()
+        controller._solar_geometry = SolarGeometry(events=make_solar_events())
 
     with (
         patch.object(

@@ -44,6 +44,12 @@ scripts/test-integration -k test_name -v
 
 Only proceed to `scripts/check` once the targeted test passes.
 
+## Time-dependent tests
+
+If a test's result depends on the date, time of day, or elapsed time, use an explicit clock input or inject a clock that starts at a fixed instant. Cover every clock the code path reads: the timestamp on a Home Assistant event does not set the controller's `adaptation_clock`. Pin the time before setup if setup computes or caches time-dependent state.
+
+For rollovers, expiration, or scheduled work, advance the test clock explicitly and check the relevant boundary. Use `freezegun` for a narrowly scoped wall-clock freeze when no clock can be supplied directly, and keep the asyncio event loop's monotonic clock running (`real_asyncio=True`) in async tests. Use events to coordinate async work instead of sleeping to make it happen.
+
 ## Warnings and suppressions
 
 Fix every error. Keep exceptions limited to the cases documented in [`typing.md`](typing.md).
