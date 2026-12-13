@@ -306,6 +306,9 @@ jobs:
 
       - name: Marketplace validation
         uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
+        env:
+          # A merged PR's source branch may disappear before HACS reads it.
+          REPOSITORY_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         with:
           category: integration
 
