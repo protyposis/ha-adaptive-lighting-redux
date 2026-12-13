@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from astral import Observer
+from freezegun import freeze_time
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.core import HomeAssistant
@@ -180,8 +181,10 @@ async def test_tick_and_sensor_event_share_the_same_adaptive_values(hass: HomeAs
 
 async def test_daily_cache_reuse_same_object(hass: HomeAssistant) -> None:
     """Two ticks on the same day reuse the same DaylightWindow object (cache hit)."""
+    first_tick = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
+    second_tick = first_tick + datetime.timedelta(minutes=10)
     mock_loc = _make_location()
-    with patch.object(LightAdapter, "async_apply", AsyncMock()):
+    with freeze_time(first_tick, real_asyncio=True), patch.object(LightAdapter, "async_apply", AsyncMock()):
         entry, _ = await _setup_integration(
             hass,
             [_make_demo_light("cache_reuse_a", "Cache Reuse A")],
@@ -189,19 +192,18 @@ async def test_daily_cache_reuse_same_object(hass: HomeAssistant) -> None:
         )
 
     controller = entry.runtime_data
-    now = controller.adaptation_clock().replace(minute=0, second=0, microsecond=0)
-    clock = Mock(return_value=now)
+    clock = Mock(return_value=first_tick)
     controller.adaptation_clock = clock
 
     window_after_setup = controller._daylight_window_real
     assert window_after_setup is not None
 
-    controller._async_handle_interval(now)
+    controller._async_handle_interval(first_tick)
     await hass.async_block_till_done()
     window_after_first = controller._daylight_window_real
 
-    clock.return_value = now + datetime.timedelta(minutes=10)
-    controller._async_handle_interval(now)
+    clock.return_value = second_tick
+    controller._async_handle_interval(second_tick)
     await hass.async_block_till_done()
     window_after_second = controller._daylight_window_real
 
@@ -280,8 +282,8 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
     dispatched: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, dispatched.append)
 
-    now = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
-    controller.adaptation_clock = lambda: now
+    solstice_noon = datetime.datetime(2024, 6, 21, 12, tzinfo=datetime.UTC)
+    controller.adaptation_clock = Mock(return_value=solstice_noon)
     mock_loc = _make_location(latitude=80.0)
 
     with (
@@ -310,10 +312,11 @@ async def test_polar_day_tick_fires_with_daylight_window_fallback(hass: HomeAssi
 
     assert controller._solar_events is None
 
-    controller._async_handle_interval(now)
+    controller._async_handle_interval(solstice_noon)
     await hass.async_block_till_done()
 
     assert len(dispatched) == 1
+    assert dispatched[0].adaptation_time == solstice_noon
     assert dispatched[0].adaptive_values.sun_position > 0.0
 
 
@@ -329,8 +332,8 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
     dispatched: list[ControllerTick] = []
     controller.dispatcher.subscribe(ControllerTick, dispatched.append)
 
-    now = datetime.datetime(2024, 12, 21, 12, tzinfo=datetime.UTC)
-    controller.adaptation_clock = lambda: now
+    solstice_noon = datetime.datetime(2024, 12, 21, 12, tzinfo=datetime.UTC)
+    controller.adaptation_clock = Mock(return_value=solstice_noon)
     mock_loc = _make_location(latitude=80.0)
 
     with (
@@ -367,10 +370,11 @@ async def test_polar_night_tick_fires_with_daylight_window_fallback(hass: HomeAs
         "custom_components.adaptive_lighting_redux.controller.astral_elevation",
         return_value=-20.0,
     ):
-        controller._async_handle_interval(now)
+        controller._async_handle_interval(solstice_noon)
         await hass.async_block_till_done()
 
     assert len(dispatched) == 1
+    assert dispatched[0].adaptation_time == solstice_noon
     assert dispatched[0].adaptive_values.sun_position > 0.0
 
 

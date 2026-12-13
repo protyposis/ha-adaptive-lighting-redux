@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from threading import get_ident
 from unittest.mock import patch
 
 import pytest
 from astral import Observer
+from freezegun import freeze_time
 from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_BRIGHTNESS_STEP, ATTR_COLOR_TEMP_KELVIN, LightEntity
 from homeassistant.components.light.const import ColorMode, LightEntityFeature
 from homeassistant.config_entries import ConfigEntryState
@@ -705,11 +707,13 @@ async def test_fractional_transition_reaches_each_light_and_is_tracked(hass: Hom
     entry = _controller_entry(hass, title="Fade", options=dict(_BASE_CONTROLLER_OPTIONS), entity_ids=entity_ids)
     await _setup_entries(hass, [entry])
 
-    await hass.services.async_call("light", "turn_on", {"entity_id": entity_ids, "transition": 0.5}, blocking=True)
-    await hass.async_block_till_done()
+    started = datetime(2024, 6, 21, 12, tzinfo=UTC)
+    with freeze_time(started, real_asyncio=True):
+        await hass.services.async_call("light", "turn_on", {"entity_id": entity_ids, "transition": 0.5}, blocking=True)
+        await hass.async_block_till_done()
 
     assert [light.turn_on_calls[-1]["transition"] for light in lights] == [0.5, 0.5]
     for entity_id in entity_ids:
         managed = entry.runtime_data.get_light(entity_id)
         assert managed is not None
-        assert managed.is_transitioning(dt_util.utcnow())
+        assert managed.is_transitioning(started)
