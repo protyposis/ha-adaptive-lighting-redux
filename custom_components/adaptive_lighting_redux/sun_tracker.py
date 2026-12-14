@@ -73,44 +73,59 @@ class CurveConfig:
 
 
 @dataclass(frozen=True)
+class _CurveSample:
+    config: CurveConfig
+    brightness_progress: float
+    color_progress: float
+
+
+@dataclass(frozen=True)
 class AdaptiveValues:
     """Output of the sun tracker for a given moment."""
 
     brightness_pct: int  # 1-100
     color_temp_kelvin: int  # e.g. 2700-6500
     sun_position: float  # -1.0 to 1.0 (informational)
+    _curve: _CurveSample | None = field(default=None, repr=False, compare=False)
+
+    def with_overrides(
+        self,
+        *,
+        min_brightness: int | None = None,
+        max_brightness: int | None = None,
+        min_color_temp: int | None = None,
+        max_color_temp: int | None = None,
+    ) -> AdaptiveValues:
+        """Evaluate the same curve sample with this light's configured endpoints."""
+        curve = self._curve
+        if curve is None or (min_brightness, max_brightness, min_color_temp, max_color_temp) == (
+            None,
+            None,
+            None,
+            None,
+        ):
+            return self
+        cfg = curve.config
+        return AdaptiveValues(
+            brightness_pct=_interpolate(
+                curve.brightness_progress, cfg.min_brightness, cfg.max_brightness, min_brightness, max_brightness
+            ),
+            color_temp_kelvin=_interpolate(
+                curve.color_progress, cfg.min_color_temp, cfg.max_color_temp, min_color_temp, max_color_temp
+            ),
+            sun_position=self.sun_position,
+        )
 
 
-@dataclass(frozen=True)
-class LightClamp:
-    """Per-light min/max overrides applied after shared curve computation."""
-
-    min_brightness: int | None = None
-    max_brightness: int | None = None
-    min_color_temp: int | None = None
-    max_color_temp: int | None = None
-
-
-def clamp_adaptive_values(values: AdaptiveValues, clamp: LightClamp) -> AdaptiveValues:
-    brightness = values.brightness_pct
-    color_temp = values.color_temp_kelvin
-
-    if clamp.min_brightness is not None:
-        brightness = max(brightness, clamp.min_brightness)
-    if clamp.max_brightness is not None:
-        brightness = min(brightness, clamp.max_brightness)
-    if clamp.min_color_temp is not None:
-        color_temp = max(color_temp, clamp.min_color_temp)
-    if clamp.max_color_temp is not None:
-        color_temp = min(color_temp, clamp.max_color_temp)
-
-    if brightness == values.brightness_pct and color_temp == values.color_temp_kelvin:
-        return values
-    return AdaptiveValues(
-        brightness_pct=brightness,
-        color_temp_kelvin=color_temp,
-        sun_position=values.sun_position,
-    )
+def _interpolate(
+    progress: float, minimum: int, maximum: int, min_override: int | None = None, max_override: int | None = None
+) -> int:
+    low = minimum if min_override is None else min_override
+    high = maximum if max_override is None else max_override
+    if low > high:
+        # A lone override wins over the inherited endpoint; two conflicting overrides keep the ceiling.
+        return low if max_override is None else high
+    return round(low + (high - low) * progress)
 
 
 # ── Core computation ──────────────────────────────────────────────────────────
@@ -123,9 +138,8 @@ class SunTracker:
     Algorithm:
       1. Compute normalized sun_position in [-1, 1] from configured anchor events
          via piecewise parabola. Positive = daytime, negative = nighttime.
-      2. Map sun_position -> brightness via selected mode (anchor-driven).
-      3. Map TRUE sun elevation (degrees) -> color_temp_kelvin via linear ramp,
-         independent of configured anchors so CT always tracks the real sun.
+      2. Compute brightness progress using the configured ramps and schedule.
+      3. Compute color temperature progress using the daylight ramps.
     """
 
     def __init__(self, config: CurveConfig) -> None:
@@ -146,15 +160,22 @@ class SunTracker:
             return None
 
         cfg = self._config
-        brightness = self._compute_brightness(
-            sun_pos, cfg, now, events, sun_elevation_deg, daylight_window, brightness_overrides
+        brightness_progress = (
+            _smoothstep(
+                _ramp_progress(
+                    now, events, _ramp_times(events, daylight_window, brightness_overrides), missing_geometry=1.0
+                )
+            )
+            if cfg.brightness_mode == "circadian"
+            else 1.0
         )
-        color_temp = _circadian_color_temp(now, events, cfg, daylight_window)
+        color_progress = _ramp_progress(now, events, _ramp_times(events, daylight_window), missing_geometry=0.0)
         stored_sun_pos = 0.0 if sun_pos is None else round(sun_pos, 4)
         return AdaptiveValues(
-            brightness_pct=brightness,
-            color_temp_kelvin=color_temp,
+            brightness_pct=_interpolate(brightness_progress, cfg.min_brightness, cfg.max_brightness),
+            color_temp_kelvin=_interpolate(color_progress, cfg.min_color_temp, cfg.max_color_temp),
             sun_position=stored_sun_pos,
+            _curve=_CurveSample(cfg, brightness_progress, color_progress),
         )
 
     # ── Internal helpers ──────────────────────────────────────────────────────
@@ -175,26 +196,6 @@ class SunTracker:
             return _sun_position_from_anchors(now, events.sunrise, events.noon, events.sunset)
 
         return None
-
-    @staticmethod
-    def _compute_brightness(
-        sun_pos: float | None,
-        cfg: CurveConfig,
-        now: datetime,
-        events: SolarEvents | None,
-        current_elevation_deg: float,
-        daylight_window: DaylightWindow | None = None,
-        brightness_overrides: BrightnessRampOverrides | None = None,
-    ) -> int:
-        bmin = cfg.min_brightness
-        bmax = cfg.max_brightness
-
-        if cfg.brightness_mode == "circadian":
-            raw = _circadian_brightness(now, events, bmin, bmax, daylight_window, brightness_overrides)
-        else:
-            raw = bmax
-
-        return max(bmin, min(bmax, round(raw)))
 
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
@@ -280,74 +281,28 @@ def _ramp_times(
     return (morning_start, morning_end, evening_start, evening_end)
 
 
-def _circadian_brightness(
+def _ramp_progress(
     now: datetime,
     events: SolarEvents | None,
-    bmin: int,
-    bmax: int,
-    daylight_window: DaylightWindow | None = None,
-    brightness_overrides: BrightnessRampOverrides | None = None,
+    ramps: tuple[datetime | None, datetime | None, datetime | None, datetime | None],
+    *,
+    missing_geometry: float,
 ) -> float:
-    morning_start, morning_end, evening_start, evening_end = _ramp_times(events, daylight_window, brightness_overrides)
+    morning_start, morning_end, evening_start, evening_end = ramps
 
     if morning_start is None or morning_end is None or evening_start is None or evening_end is None:
         if events is not None and events.sunrise is not None and events.sunset is not None:
-            return float(bmax) if events.sunrise <= now <= events.sunset else float(bmin)
-        return float(bmax)
+            return 1.0 if events.sunrise <= now <= events.sunset else 0.0
+        return missing_geometry
 
     if now < morning_start:
-        return float(bmin)
+        return 0.0
     if now <= morning_end:
         span = (morning_end - morning_start).total_seconds()
-        if span <= 0.0:
-            return float(bmax)
-        t = (now - morning_start).total_seconds() / span
-        return float(bmin) + (bmax - bmin) * _smoothstep(t)
+        return (now - morning_start).total_seconds() / span if span > 0 else 1.0
     if now < evening_start:
-        return float(bmax)
+        return 1.0
     if now <= evening_end:
         span = (evening_end - evening_start).total_seconds()
-        if span <= 0.0:
-            return float(bmin)
-        t = (now - evening_start).total_seconds() / span
-        return float(bmax) - (bmax - bmin) * _smoothstep(t)
-    return float(bmin)
-
-
-def _circadian_color_temp(
-    now: datetime,
-    events: SolarEvents | None,
-    cfg: CurveConfig,
-    daylight_window: DaylightWindow | None = None,
-) -> int:
-    morning_start, morning_end, evening_start, evening_end = _ramp_times(events, daylight_window)
-    tmin = cfg.min_color_temp
-    tmax = cfg.max_color_temp
-
-    if morning_start is None or morning_end is None or evening_start is None or evening_end is None:
-        if (
-            events is not None
-            and events.sunrise is not None
-            and events.sunset is not None
-            and events.sunrise <= now <= events.sunset
-        ):
-            return tmax
-        return tmin
-
-    if now < morning_start:
-        return tmin
-    if now <= morning_end:
-        span = (morning_end - morning_start).total_seconds()
-        if span <= 0:
-            return tmax
-        t = (now - morning_start).total_seconds() / span
-        return round(tmin + (tmax - tmin) * t)
-    if now < evening_start:
-        return tmax
-    if now <= evening_end:
-        span = (evening_end - evening_start).total_seconds()
-        if span <= 0:
-            return tmin
-        t = (now - evening_start).total_seconds() / span
-        return round(tmax - (tmax - tmin) * t)
-    return tmin
+        return (evening_end - now).total_seconds() / span if span > 0 else 0.0
+    return 0.0

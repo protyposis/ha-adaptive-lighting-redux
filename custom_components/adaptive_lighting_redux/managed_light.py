@@ -87,6 +87,14 @@ class LightOverrides:
             turn_on_transition_override=bool(data.get(CONF_OVERRIDE_TURN_ON_TRANSITION_OVERRIDE, False)),
         )
 
+    def apply_to(self, values: AdaptiveValues) -> AdaptiveValues:
+        return values.with_overrides(
+            min_brightness=self.min_brightness,
+            max_brightness=self.max_brightness,
+            min_color_temp=self.min_color_temp,
+            max_color_temp=self.max_color_temp,
+        )
+
 
 @dataclass(frozen=True)
 class StateChangeResult:

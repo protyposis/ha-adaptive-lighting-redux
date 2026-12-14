@@ -12,13 +12,9 @@ from custom_components.adaptive_lighting_redux.daylight_control import DaylightW
 from custom_components.adaptive_lighting_redux.sun_tracker import (
     AdaptiveValues,
     CurveConfig,
-    LightClamp,
     SolarEvents,
     SunTracker,
-    _circadian_brightness,
-    _circadian_color_temp,
     _parabola,
-    clamp_adaptive_values,
 )
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -472,7 +468,7 @@ def test_sun_position_returns_none_when_both_events_and_daylight_window_none() -
     assert SunTracker.sun_position(at_hour(12), None, None) is None
 
 
-# ── _circadian_color_temp ─────────────────────────────────────────────────────
+# ── Circadian color temperature ──────────────────────────────────────────────
 
 
 def make_events_with_ramps(
@@ -504,31 +500,39 @@ def make_ct_config(min_ct: int = 2700, max_ct: int = 6500) -> CurveConfig:
     return make_config(min_color_temp=min_ct, max_color_temp=max_ct)
 
 
+def _sample(
+    now: datetime, events: SolarEvents | None, cfg: CurveConfig, daylight_window: DaylightWindow | None = None
+) -> AdaptiveValues:
+    result = SunTracker(cfg).compute_from_position(0.0, 0.0, now=now, events=events, daylight_window=daylight_window)
+    assert result is not None
+    return result
+
+
 def test_circadian_ct_before_dawn_returns_min() -> None:
     events = make_events_with_ramps()
     cfg = make_ct_config()
-    result = _circadian_color_temp(at_hour(2), events, cfg)
+    result = _sample(at_hour(2), events, cfg).color_temp_kelvin
     assert result == cfg.min_color_temp
 
 
 def test_circadian_ct_after_dusk_returns_min() -> None:
     events = make_events_with_ramps()
     cfg = make_ct_config()
-    result = _circadian_color_temp(at_hour(22), events, cfg)
+    result = _sample(at_hour(22), events, cfg).color_temp_kelvin
     assert result == cfg.min_color_temp
 
 
 def test_circadian_ct_at_midday_returns_max() -> None:
     events = make_events_with_ramps()
     cfg = make_ct_config()
-    result = _circadian_color_temp(at_hour(12), events, cfg)
+    result = _sample(at_hour(12), events, cfg).color_temp_kelvin
     assert result == cfg.max_color_temp
 
 
 def test_circadian_ct_morning_ramp_midpoint_is_interpolated() -> None:
     events = make_events_with_ramps(dawn_h=4, sunrise_h=6)
     cfg = make_ct_config(min_ct=2000, max_ct=6000)
-    result = _circadian_color_temp(at_hour(5), events, cfg)
+    result = _sample(at_hour(5), events, cfg).color_temp_kelvin
     # Linear at t=0.5: 2000 + (6000-2000)*0.5 = 4000
     assert result == pytest.approx(4000, abs=50)
 
@@ -536,7 +540,7 @@ def test_circadian_ct_morning_ramp_midpoint_is_interpolated() -> None:
 def test_circadian_ct_evening_ramp_midpoint_is_interpolated() -> None:
     events = make_events_with_ramps(sunset_h=20, dusk_h=22)
     cfg = make_ct_config(min_ct=2000, max_ct=6000)
-    result = _circadian_color_temp(at_hour(21), events, cfg)
+    result = _sample(at_hour(21), events, cfg).color_temp_kelvin
     # Linear at t=0.5: 6000 - (6000-2000)*0.5 = 4000
     assert result == pytest.approx(4000, abs=50)
 
@@ -551,7 +555,7 @@ def test_circadian_ct_polar_fallback_during_day_returns_max() -> None:
         dusk=base.replace(hour=21),
     )
     cfg = make_ct_config()
-    result = _circadian_color_temp(at_hour(12), events, cfg)
+    result = _sample(at_hour(12), events, cfg).color_temp_kelvin
     assert result == cfg.max_color_temp
 
 
@@ -565,7 +569,7 @@ def test_circadian_ct_polar_fallback_at_night_returns_min() -> None:
         dusk=base.replace(hour=21),
     )
     cfg = make_ct_config()
-    result = _circadian_color_temp(at_hour(2), events, cfg)
+    result = _sample(at_hour(2), events, cfg).color_temp_kelvin
     assert result == cfg.min_color_temp
 
 
@@ -584,7 +588,7 @@ def test_circadian_ct_zero_duration_morning_ramp_returns_max() -> None:
         evening_ramp_end=base.replace(hour=21),
     )
     cfg = make_ct_config()
-    result = _circadian_color_temp(same_time, events, cfg)
+    result = _sample(same_time, events, cfg).color_temp_kelvin
     assert result == cfg.max_color_temp
 
 
@@ -603,7 +607,7 @@ def test_circadian_ct_zero_duration_evening_ramp_returns_min() -> None:
         evening_ramp_end=same_time,
     )
     cfg = make_ct_config()
-    result = _circadian_color_temp(same_time, events, cfg)
+    result = _sample(same_time, events, cfg).color_temp_kelvin
     assert result == cfg.min_color_temp
 
 
@@ -622,57 +626,41 @@ def test_compute_from_position_no_events_returns_min_ct() -> None:
     assert result.color_temp_kelvin == make_config().min_color_temp
 
 
-# ── clamp_adaptive_values ─────────────────────────────────────────────────────
-
-_BASE = AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.5)
+# ── Per-light curve endpoints ────────────────────────────────────────────────
 
 
-def test_clamp_all_none_returns_same_object() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp())
-    assert result is _BASE
-
-
-def test_clamp_min_brightness_clamps_up() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp(min_brightness=70))
-    assert result.brightness_pct == 70
-    assert result.color_temp_kelvin == 4000
-    assert result.sun_position == 0.5
-
-
-def test_clamp_max_brightness_clamps_down() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp(max_brightness=30))
-    assert result.brightness_pct == 30
-
-
-def test_clamp_min_color_temp_clamps_up() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp(min_color_temp=5000))
-    assert result.color_temp_kelvin == 5000
-    assert result.brightness_pct == 50
-
-
-def test_clamp_max_color_temp_clamps_down() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp(max_color_temp=3000))
-    assert result.color_temp_kelvin == 3000
-
-
-def test_clamp_multiple_overrides_applied_together() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp(min_brightness=60, max_color_temp=3500))
-    assert result.brightness_pct == 60
-    assert result.color_temp_kelvin == 3500
-    assert result.sun_position == 0.5
-
-
-def test_clamp_sun_position_always_unchanged() -> None:
-    v = AdaptiveValues(brightness_pct=20, color_temp_kelvin=2000, sun_position=-0.8)
-    result = clamp_adaptive_values(v, LightClamp(min_brightness=80, min_color_temp=6000))
-    assert result.sun_position == -0.8
-
-
-def test_clamp_no_change_when_values_already_within_bounds_returns_same_object() -> None:
-    result = clamp_adaptive_values(
-        _BASE, LightClamp(min_brightness=10, max_brightness=90, min_color_temp=2000, max_color_temp=6000)
+@pytest.mark.parametrize(
+    ("hour", "brightness", "kelvin"),
+    [(2, 5, 2700), (4.25, 16, 3525), (12, 75, 6000), (20.75, 16, 3525)],
+)
+def test_curve_overrides_rescale_a_partial_range(hour: float, brightness: int, kelvin: int) -> None:
+    shared = _val(
+        make_tracker(min_brightness=15, max_brightness=75, max_color_temp=5000), make_events_with_ramps(), hour
     )
-    assert result is _BASE
+    assert shared.with_overrides() is shared
+    assert shared.with_overrides(min_brightness=5, max_color_temp=6000) == AdaptiveValues(
+        brightness, kelvin, shared.sun_position
+    )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "brightness", "kelvin"),
+    [
+        ({"min_brightness": 85, "min_color_temp": 5500}, 85, 5500),
+        ({"max_brightness": 5, "max_color_temp": 2400}, 5, 2400),
+        ({"min_brightness": 85, "max_brightness": 5, "min_color_temp": 5500, "max_color_temp": 2400}, 5, 2400),
+    ],
+)
+def test_curve_overrides_handle_crossed_endpoints(overrides: CurveOverrides, brightness: int, kelvin: int) -> None:
+    shared = _val(
+        make_tracker(min_brightness=15, max_brightness=75, max_color_temp=5000), make_events_with_ramps(), 4.5
+    )
+    assert shared.with_overrides(**overrides) == AdaptiveValues(brightness, kelvin, shared.sun_position)
+
+
+def test_curve_overrides_work_with_flat_controller_brightness() -> None:
+    shared = _val(make_tracker(min_brightness=15, max_brightness=15), make_events_with_ramps(), 4.5)
+    assert shared.with_overrides(min_brightness=5).brightness_pct == 10
 
 
 # ── DaylightWindow is authoritative for sun_position ─────────────────────────
@@ -703,10 +691,9 @@ def test_sun_position_daylight_window_uses_events_noon_when_available() -> None:
 def test_circadian_brightness_uses_daylight_window_ramps_over_events_ramps() -> None:
     events = make_circadian_events(morning_start_h=4.5, morning_end_h=5.0, evening_start_h=20.0, evening_end_h=21.0)
     dw = make_daylight_window(sunrise_h=8.0, sunset_h=16.0)
-    result_with_dw = _circadian_brightness(at_hour(6.0), events, 10, 100, dw)
-    result_without_dw = _circadian_brightness(at_hour(6.0), events, 10, 100)
-    assert result_with_dw == 10.0
-    assert result_without_dw == 100.0
+    cfg = make_config()
+    assert _sample(at_hour(6.0), events, cfg, dw).brightness_pct == 10
+    assert _sample(at_hour(6.0), events, cfg).brightness_pct == 100
 
 
 def test_circadian_brightness_daylight_window_ramp_midpoint() -> None:
@@ -719,7 +706,7 @@ def test_circadian_brightness_daylight_window_ramp_midpoint() -> None:
         effective_sunset=base.replace(hour=16),
         effective_dusk=base.replace(hour=int(dusk_h)),
     )
-    result = _circadian_brightness(at_hour(7.5), None, 10, 100, dw2)
+    result = _sample(at_hour(7.5), None, make_config(), dw2).brightness_pct
     assert 10 < result < 100
 
 
@@ -746,8 +733,8 @@ def test_circadian_ct_uses_daylight_window_ramps_over_events_ramps() -> None:
         effective_dusk=base.replace(hour=17),
     )
     cfg = make_ct_config()
-    result_with_dw = _circadian_color_temp(at_hour(6.0), events, cfg, dw)
-    result_without_dw = _circadian_color_temp(at_hour(6.0), events, cfg)
+    result_with_dw = _sample(at_hour(6.0), events, cfg, dw).color_temp_kelvin
+    result_without_dw = _sample(at_hour(6.0), events, cfg).color_temp_kelvin
     assert result_with_dw == cfg.min_color_temp
     assert result_without_dw == cfg.max_color_temp
 
@@ -761,7 +748,7 @@ def test_circadian_ct_daylight_window_ramp_midpoint() -> None:
         effective_dusk=base.replace(hour=18),
     )
     cfg = make_ct_config(min_ct=2000, max_ct=6000)
-    result = _circadian_color_temp(at_hour(7), None, cfg, dw)
+    result = _sample(at_hour(7), None, cfg, dw).color_temp_kelvin
     assert result == pytest.approx(4000, abs=50)
 
 

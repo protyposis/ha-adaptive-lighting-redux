@@ -23,6 +23,10 @@ from custom_components.adaptive_lighting_redux.const import (
     CONF_MAX_COLOR_TEMP,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_COLOR_TEMP,
+    CONF_OVERRIDE_MAX_BRIGHTNESS,
+    CONF_OVERRIDE_MAX_COLOR_TEMP,
+    CONF_OVERRIDE_MIN_BRIGHTNESS,
+    CONF_OVERRIDE_MIN_COLOR_TEMP,
     CONF_SLEEP_BRIGHTNESS,
     CONF_SLEEP_COLOR_TEMP,
     CONF_SUNRISE_OFFSET_MINUTES,
@@ -77,6 +81,8 @@ async def _setup_integration(
     hass: HomeAssistant,
     lights: list[DemoLight],
     options: dict[str, object] | None = None,
+    *,
+    light_options: dict[str, object] | None = None,
 ) -> tuple[MockConfigEntry, list[str]]:
     setup_test_component_platform(hass, "light", lights)
     await async_setup_component(hass, "light", {"light": {"platform": "test"}})
@@ -95,7 +101,7 @@ async def _setup_integration(
             "subentry_type": SUBENTRY_TYPE_LIGHT,
             "title": lights[i].name,
             "unique_id": None,
-            "data": {CONF_LIGHT_ENTITY_ID: entity_ids[i]},
+            "data": {CONF_LIGHT_ENTITY_ID: entity_ids[i], **(light_options or {})},
         }
         for i in range(len(lights))
     ]
@@ -340,6 +346,19 @@ async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssis
     entry, (light_id,) = await _setup_integration(
         hass,
         [_make_demo_light("coord_tick_payload", "Coord Tick Payload")],
+        {
+            **_CONTROLLER_OPTIONS,
+            CONF_MIN_BRIGHTNESS: 15,
+            CONF_MAX_BRIGHTNESS: 75,
+            CONF_MIN_COLOR_TEMP: 3000,
+            CONF_MAX_COLOR_TEMP: 5000,
+        },
+        light_options={
+            CONF_OVERRIDE_MIN_BRIGHTNESS: 5,
+            CONF_OVERRIDE_MAX_BRIGHTNESS: 90,
+            CONF_OVERRIDE_MIN_COLOR_TEMP: 2500,
+            CONF_OVERRIDE_MAX_COLOR_TEMP: 6000,
+        },
     )
     controller = entry.runtime_data
     dispatched: list[ControllerTick] = []
@@ -363,13 +382,15 @@ async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssis
         await hass.async_block_till_done()
         night = hass.states.get(light_id)
         assert night is not None
+        assert night.attributes["brightness"] == round(5 * 255 / 100)
+        assert night.attributes["color_temp_kelvin"] == 2500
 
         clock.return_value = noon
         await controller.async_refresh()
         day = hass.states.get(light_id)
         assert day is not None
-        assert day.attributes["brightness"] > night.attributes["brightness"]
-        assert day.attributes["color_temp_kelvin"] > night.attributes["color_temp_kelvin"]
+        assert day.attributes["brightness"] == round(90 * 255 / 100)
+        assert day.attributes["color_temp_kelvin"] == 6000
 
         clock.return_value = midnight
         controller._async_handle_interval(wall_now)
@@ -385,6 +406,8 @@ async def test_adaptation_clock_drives_turn_on_refresh_and_ticks(hass: HomeAssis
     assert tick.preview_frame is None
     assert tick.adaptation_time == midnight
     assert tick.adaptive_values.sun_position == -1.0
+    assert tick.adaptive_values.brightness_pct == 15
+    assert tick.adaptive_values.color_temp_kelvin == 3000
 
 
 async def test_manual_state_event_dispatched_on_set_manual_control(hass: HomeAssistant) -> None:

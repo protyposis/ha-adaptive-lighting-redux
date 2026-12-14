@@ -35,6 +35,10 @@ This section overrides how the controller responds to manual changes for this sp
 
 ## Brightness adaptation
 
+Each override replaces the corresponding endpoint of this light's daily curve. For example, with a controller minimum of 15 % and a light minimum of 5 %, the light targets 5 % at night and ramps from there. Leave an endpoint unset to inherit it from the controller. The same rules apply to the night and midday color temperatures.
+
+If an override crosses the inherited endpoint, the curve stays at the override value. If both endpoints are overridden and the minimum is higher than the maximum, the curve stays at the maximum.
+
 | Option | Default | Description |
 |---|---|---|
 | **Minimum brightness** | `None` | Per-light floor (1-100 %). Overrides the controller's minimum brightness. |
