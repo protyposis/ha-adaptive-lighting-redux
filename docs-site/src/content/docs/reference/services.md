@@ -115,7 +115,9 @@ See the [manual control guide](/ha-adaptive-lighting-redux/guides/manual-control
 
 ## `adaptive_lighting_redux.preview`
 
-A preview runs Adaptive Lighting as if the clock were set to the selected date and time. With an end time, that clock runs faster so you can watch the lighting change over the selected period. Lights you turn on during the preview use the current preview time. You can adjust them manually or use the adaptation switches as usual. When the preview ends, the lights return to adapting to the current time. Home Assistant's clock and automations continue to run normally.
+A preview runs normal Adaptive Lighting at the selected date and time. With the same settings and light state, each light gets the same brightness and color temperature it would get at that time during normal operation. Per-light overrides, sleep settings, manual control, and room and device limits still apply.
+
+With an end time, the preview clock runs faster so you can watch the lighting change over the selected period. Lights you turn on during the preview use the current preview time. When the preview ends, the lights return to adapting to the current time. Home Assistant's clock and automations continue to run normally.
 
 | Field | Default | Description |
 |---|---|---|

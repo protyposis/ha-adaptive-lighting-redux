@@ -20,6 +20,11 @@ from homeassistant.setup import async_setup_component
 from custom_components.adaptive_lighting_redux import horizon_cache
 from custom_components.adaptive_lighting_redux.clock import PlaybackClock
 from custom_components.adaptive_lighting_redux.const import (
+    CONF_LIGHT_ENTITY_ID,
+    CONF_MIN_BRIGHTNESS,
+    CONF_MIN_COLOR_TEMP,
+    CONF_OVERRIDE_MIN_BRIGHTNESS,
+    CONF_OVERRIDE_MIN_COLOR_TEMP,
     CONF_SUNRISE_EVENT,
     CONF_SUNRISE_OFFSET_MINUTES,
     DEFAULT_SLEEP_COLOR_TEMP,
@@ -114,6 +119,41 @@ async def test_preview_uses_selected_dates_solar_curve_without_changing_live_ada
         same_time = _light_state(hass, other)
         assert same_time.attributes["brightness"] == summer.attributes["brightness"]
         assert same_time.attributes["color_temp_kelvin"] == summer.attributes["color_temp_kelvin"]
+
+
+async def test_preview_matches_live_adaptation_with_per_light_overrides(hass: HomeAssistant) -> None:
+    with freeze_time(_PREVIEW_TEST_NOON, real_asyncio=True):
+        await hass.config.async_set_time_zone("UTC")
+        entry, (inherited, overridden) = await _setup_integration(
+            hass,
+            [_make_demo_light("parity_a", "Parity A"), _make_demo_light("parity_b", "Parity B")],
+            options={CONF_MIN_BRIGHTNESS: 15, CONF_MIN_COLOR_TEMP: 3000},
+        )
+        subentry = next(sub for sub in entry.subentries.values() if sub.data[CONF_LIGHT_ENTITY_ID] == overridden)
+        hass.config_entries.async_update_subentry(
+            entry,
+            subentry,
+            data={**subentry.data, CONF_OVERRIDE_MIN_BRIGHTNESS: 5, CONF_OVERRIDE_MIN_COLOR_TEMP: 2500},
+        )
+        await hass.async_block_till_done()
+
+        controller = entry.runtime_data
+        controller.adaptation_clock = lambda: _PREVIEW_TEST_NOON.replace(hour=0)
+        target = {ATTR_ENTITY_ID: [inherited, overridden]}
+        await hass.services.async_call("light", "turn_on", target, blocking=True)
+        live = [_light_state(hass, light) for light in (inherited, overridden)]
+        assert [state.attributes["brightness"] for state in live] == [38, 13]
+        assert [state.attributes["color_temp_kelvin"] for state in live] == [3000, 2500]
+
+        await hass.services.async_call("light", "turn_off", target, blocking=True)
+        controller.adaptation_clock = lambda: _PREVIEW_TEST_NOON
+        await hass.services.async_call(DOMAIN, SERVICE_PREVIEW, {**target, "start_time": "00:00"}, blocking=True)
+        await hass.services.async_call("light", "turn_on", target, blocking=True)
+
+        for expected in live:
+            preview = _light_state(hass, expected.entity_id)
+            assert preview.attributes["brightness"] == expected.attributes["brightness"]
+            assert preview.attributes["color_temp_kelvin"] == expected.attributes["color_temp_kelvin"]
 
 
 async def test_held_preview_rebuilds_solar_geometry_after_settings_change(hass: HomeAssistant) -> None:
