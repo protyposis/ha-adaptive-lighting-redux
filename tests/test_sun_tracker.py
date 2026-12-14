@@ -8,12 +8,14 @@ from typing import TypedDict, Unpack
 
 import pytest
 
-from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
+from custom_components.adaptive_lighting_redux.daylight_control import BrightnessRampOverrides, DaylightWindow
 from custom_components.adaptive_lighting_redux.sun_tracker import (
     AdaptiveValues,
     CurveConfig,
     SolarEvents,
     SunTracker,
+    _circadian_brightness,
+    _circadian_color_temp,
     _parabola,
 )
 
@@ -468,7 +470,7 @@ def test_sun_position_returns_none_when_both_events_and_daylight_window_none() -
     assert SunTracker.sun_position(at_hour(12), None, None) is None
 
 
-# ── Circadian color temperature ──────────────────────────────────────────────
+# ── _circadian_color_temp ─────────────────────────────────────────────────────
 
 
 def make_events_with_ramps(
@@ -500,39 +502,31 @@ def make_ct_config(min_ct: int = 2700, max_ct: int = 6500) -> CurveConfig:
     return make_config(min_color_temp=min_ct, max_color_temp=max_ct)
 
 
-def _sample(
-    now: datetime, events: SolarEvents | None, cfg: CurveConfig, daylight_window: DaylightWindow | None = None
-) -> AdaptiveValues:
-    result = SunTracker(cfg).compute_from_position(0.0, 0.0, now=now, events=events, daylight_window=daylight_window)
-    assert result is not None
-    return result
-
-
 def test_circadian_ct_before_dawn_returns_min() -> None:
     events = make_events_with_ramps()
     cfg = make_ct_config()
-    result = _sample(at_hour(2), events, cfg).color_temp_kelvin
+    result = _circadian_color_temp(at_hour(2), events, cfg)
     assert result == cfg.min_color_temp
 
 
 def test_circadian_ct_after_dusk_returns_min() -> None:
     events = make_events_with_ramps()
     cfg = make_ct_config()
-    result = _sample(at_hour(22), events, cfg).color_temp_kelvin
+    result = _circadian_color_temp(at_hour(22), events, cfg)
     assert result == cfg.min_color_temp
 
 
 def test_circadian_ct_at_midday_returns_max() -> None:
     events = make_events_with_ramps()
     cfg = make_ct_config()
-    result = _sample(at_hour(12), events, cfg).color_temp_kelvin
+    result = _circadian_color_temp(at_hour(12), events, cfg)
     assert result == cfg.max_color_temp
 
 
 def test_circadian_ct_morning_ramp_midpoint_is_interpolated() -> None:
     events = make_events_with_ramps(dawn_h=4, sunrise_h=6)
     cfg = make_ct_config(min_ct=2000, max_ct=6000)
-    result = _sample(at_hour(5), events, cfg).color_temp_kelvin
+    result = _circadian_color_temp(at_hour(5), events, cfg)
     # Linear at t=0.5: 2000 + (6000-2000)*0.5 = 4000
     assert result == pytest.approx(4000, abs=50)
 
@@ -540,7 +534,7 @@ def test_circadian_ct_morning_ramp_midpoint_is_interpolated() -> None:
 def test_circadian_ct_evening_ramp_midpoint_is_interpolated() -> None:
     events = make_events_with_ramps(sunset_h=20, dusk_h=22)
     cfg = make_ct_config(min_ct=2000, max_ct=6000)
-    result = _sample(at_hour(21), events, cfg).color_temp_kelvin
+    result = _circadian_color_temp(at_hour(21), events, cfg)
     # Linear at t=0.5: 6000 - (6000-2000)*0.5 = 4000
     assert result == pytest.approx(4000, abs=50)
 
@@ -555,7 +549,7 @@ def test_circadian_ct_polar_fallback_during_day_returns_max() -> None:
         dusk=base.replace(hour=21),
     )
     cfg = make_ct_config()
-    result = _sample(at_hour(12), events, cfg).color_temp_kelvin
+    result = _circadian_color_temp(at_hour(12), events, cfg)
     assert result == cfg.max_color_temp
 
 
@@ -569,7 +563,7 @@ def test_circadian_ct_polar_fallback_at_night_returns_min() -> None:
         dusk=base.replace(hour=21),
     )
     cfg = make_ct_config()
-    result = _sample(at_hour(2), events, cfg).color_temp_kelvin
+    result = _circadian_color_temp(at_hour(2), events, cfg)
     assert result == cfg.min_color_temp
 
 
@@ -588,7 +582,7 @@ def test_circadian_ct_zero_duration_morning_ramp_returns_max() -> None:
         evening_ramp_end=base.replace(hour=21),
     )
     cfg = make_ct_config()
-    result = _sample(same_time, events, cfg).color_temp_kelvin
+    result = _circadian_color_temp(same_time, events, cfg)
     assert result == cfg.max_color_temp
 
 
@@ -607,7 +601,7 @@ def test_circadian_ct_zero_duration_evening_ramp_returns_min() -> None:
         evening_ramp_end=same_time,
     )
     cfg = make_ct_config()
-    result = _sample(same_time, events, cfg).color_temp_kelvin
+    result = _circadian_color_temp(same_time, events, cfg)
     assert result == cfg.min_color_temp
 
 
@@ -663,6 +657,19 @@ def test_curve_overrides_work_with_flat_controller_brightness() -> None:
     assert shared.with_overrides(min_brightness=5).brightness_pct == 10
 
 
+def test_curve_overrides_keep_the_scheduled_brightness_ramp() -> None:
+    events = make_events_with_ramps()
+    now = at_hour(6.25)
+    schedule = BrightnessRampOverrides(at_hour(6), at_hour(7), None, None)
+    shared = make_tracker(min_brightness=15, max_brightness=75).compute_from_position(
+        _pos(events, 6.25), 0.0, now=now, events=events, brightness_overrides=schedule
+    )
+    assert shared is not None
+    light = shared.with_overrides(min_brightness=5)
+    assert light.brightness_pct == 16
+    assert light.color_temp_kelvin == shared.color_temp_kelvin == 6500
+
+
 # ── DaylightWindow is authoritative for sun_position ─────────────────────────
 
 
@@ -691,9 +698,10 @@ def test_sun_position_daylight_window_uses_events_noon_when_available() -> None:
 def test_circadian_brightness_uses_daylight_window_ramps_over_events_ramps() -> None:
     events = make_circadian_events(morning_start_h=4.5, morning_end_h=5.0, evening_start_h=20.0, evening_end_h=21.0)
     dw = make_daylight_window(sunrise_h=8.0, sunset_h=16.0)
-    cfg = make_config()
-    assert _sample(at_hour(6.0), events, cfg, dw).brightness_pct == 10
-    assert _sample(at_hour(6.0), events, cfg).brightness_pct == 100
+    result_with_dw = _circadian_brightness(at_hour(6.0), events, 10, 100, dw)
+    result_without_dw = _circadian_brightness(at_hour(6.0), events, 10, 100)
+    assert result_with_dw == 10.0
+    assert result_without_dw == 100.0
 
 
 def test_circadian_brightness_daylight_window_ramp_midpoint() -> None:
@@ -706,7 +714,7 @@ def test_circadian_brightness_daylight_window_ramp_midpoint() -> None:
         effective_sunset=base.replace(hour=16),
         effective_dusk=base.replace(hour=int(dusk_h)),
     )
-    result = _sample(at_hour(7.5), None, make_config(), dw2).brightness_pct
+    result = _circadian_brightness(at_hour(7.5), None, 10, 100, dw2)
     assert 10 < result < 100
 
 
@@ -733,8 +741,8 @@ def test_circadian_ct_uses_daylight_window_ramps_over_events_ramps() -> None:
         effective_dusk=base.replace(hour=17),
     )
     cfg = make_ct_config()
-    result_with_dw = _sample(at_hour(6.0), events, cfg, dw).color_temp_kelvin
-    result_without_dw = _sample(at_hour(6.0), events, cfg).color_temp_kelvin
+    result_with_dw = _circadian_color_temp(at_hour(6.0), events, cfg, dw)
+    result_without_dw = _circadian_color_temp(at_hour(6.0), events, cfg)
     assert result_with_dw == cfg.min_color_temp
     assert result_without_dw == cfg.max_color_temp
 
@@ -748,7 +756,7 @@ def test_circadian_ct_daylight_window_ramp_midpoint() -> None:
         effective_dusk=base.replace(hour=18),
     )
     cfg = make_ct_config(min_ct=2000, max_ct=6000)
-    result = _sample(at_hour(7), None, cfg, dw).color_temp_kelvin
+    result = _circadian_color_temp(at_hour(7), None, cfg, dw)
     assert result == pytest.approx(4000, abs=50)
 
 

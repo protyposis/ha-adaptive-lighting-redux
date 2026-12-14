@@ -4,23 +4,13 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from custom_components.adaptive_lighting_redux.daylight_control import (
-    BrightnessRampOverrides,
     DaylightWindow,
     apply_brightness_ramp_overrides,
 )
-from custom_components.adaptive_lighting_redux.sun_tracker import CurveConfig, SunTracker
+from custom_components.adaptive_lighting_redux.sun_tracker import _circadian_brightness
 
 UTC_TZ = ZoneInfo("UTC")
 BERLIN = ZoneInfo("Europe/Berlin")
-
-
-def _brightness_at(now: datetime, window: DaylightWindow, overrides: BrightnessRampOverrides) -> int:
-    tracker = SunTracker(CurveConfig(2700, 6500, 1, 100, 1000, 1))
-    sample = tracker.compute_from_position(
-        None, 0.0, now=now, events=None, daylight_window=window, brightness_overrides=overrides
-    )
-    assert sample is not None
-    return sample.brightness_pct
 
 
 def _window_for_day(tzinfo: ZoneInfo, year: int, month: int, day: int) -> DaylightWindow:
@@ -130,7 +120,14 @@ def test_circadian_brightness_stays_max_after_wake_time() -> None:
         tzinfo=UTC_TZ,
     )
 
-    brightness = _brightness_at(datetime(2024, 6, 21, 8, 0, tzinfo=UTC_TZ), window, overrides)
+    brightness = _circadian_brightness(
+        datetime(2024, 6, 21, 8, 0, tzinfo=UTC_TZ),
+        events=None,
+        bmin=1,
+        bmax=100,
+        daylight_window=window,
+        brightness_overrides=overrides,
+    )
 
     assert brightness == 100
 
@@ -159,7 +156,14 @@ def test_circadian_brightness_stays_min_after_sleep_time() -> None:
         tzinfo=UTC_TZ,
     )
 
-    brightness = _brightness_at(datetime(2024, 6, 21, 23, 0, tzinfo=UTC_TZ), window, overrides)
+    brightness = _circadian_brightness(
+        datetime(2024, 6, 21, 23, 0, tzinfo=UTC_TZ),
+        events=None,
+        bmin=1,
+        bmax=100,
+        daylight_window=window,
+        brightness_overrides=overrides,
+    )
 
     assert brightness == 1
 
@@ -174,7 +178,14 @@ def test_circadian_brightness_stays_min_after_sleep_time_across_midnight() -> No
         tzinfo=UTC_TZ,
     )
 
-    brightness = _brightness_at(datetime(2024, 6, 22, 0, 0, tzinfo=UTC_TZ), window, overrides)
+    brightness = _circadian_brightness(
+        datetime(2024, 6, 22, 0, 0, tzinfo=UTC_TZ),
+        events=None,
+        bmin=1,
+        bmax=100,
+        daylight_window=window,
+        brightness_overrides=overrides,
+    )
 
     assert overrides.evening_start == datetime(2024, 6, 21, 21, 0, tzinfo=UTC_TZ)
     assert overrides.evening_end == datetime(2024, 6, 21, 23, 0, tzinfo=UTC_TZ)
@@ -191,7 +202,14 @@ def test_sleep_time_delays_evening_brightness_ramp_start() -> None:
         tzinfo=UTC_TZ,
     )
 
-    brightness = _brightness_at(datetime(2024, 6, 21, 20, 30, tzinfo=UTC_TZ), window, overrides)
+    brightness = _circadian_brightness(
+        datetime(2024, 6, 21, 20, 30, tzinfo=UTC_TZ),
+        events=None,
+        bmin=1,
+        bmax=100,
+        daylight_window=window,
+        brightness_overrides=overrides,
+    )
 
     assert overrides.evening_start == datetime(2024, 6, 21, 21, 0, tzinfo=UTC_TZ)
     assert overrides.evening_end == datetime(2024, 6, 21, 23, 0, tzinfo=UTC_TZ)
