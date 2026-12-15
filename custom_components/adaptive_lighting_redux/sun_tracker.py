@@ -73,44 +73,72 @@ class CurveConfig:
 
 
 @dataclass(frozen=True)
+class _CurveSample:
+    config: CurveConfig
+    now: datetime
+    events: SolarEvents | None
+    daylight_window: DaylightWindow | None
+    brightness_overrides: BrightnessRampOverrides | None
+
+
+@dataclass(frozen=True)
 class AdaptiveValues:
     """Output of the sun tracker for a given moment."""
 
     brightness_pct: int  # 1-100
     color_temp_kelvin: int  # e.g. 2700-6500
     sun_position: float  # -1.0 to 1.0 (informational)
+    _curve: _CurveSample | None = field(default=None, repr=False, compare=False)
+
+    def with_overrides(
+        self,
+        *,
+        min_brightness: int | None = None,
+        max_brightness: int | None = None,
+        min_color_temp: int | None = None,
+        max_color_temp: int | None = None,
+    ) -> AdaptiveValues:
+        """Evaluate the same curve sample with this light's configured endpoints."""
+        curve = self._curve
+        if curve is None:
+            return self
+        brightness = self.brightness_pct
+        color_temp = self.color_temp_kelvin
+        cfg = curve.config
+        if min_brightness is not None or max_brightness is not None:
+            brightness = SunTracker._compute_brightness(
+                cfg,
+                curve.now,
+                curve.events,
+                curve.daylight_window,
+                curve.brightness_overrides,
+                bounds=_override_bounds(cfg.min_brightness, cfg.max_brightness, min_brightness, max_brightness),
+            )
+        if min_color_temp is not None or max_color_temp is not None:
+            color_temp = _circadian_color_temp(
+                curve.now,
+                curve.events,
+                cfg,
+                curve.daylight_window,
+                bounds=_override_bounds(cfg.min_color_temp, cfg.max_color_temp, min_color_temp, max_color_temp),
+            )
+        if brightness == self.brightness_pct and color_temp == self.color_temp_kelvin:
+            return self
+        return AdaptiveValues(
+            brightness_pct=brightness,
+            color_temp_kelvin=color_temp,
+            sun_position=self.sun_position,
+        )
 
 
-@dataclass(frozen=True)
-class LightClamp:
-    """Per-light min/max overrides applied after shared curve computation."""
-
-    min_brightness: int | None = None
-    max_brightness: int | None = None
-    min_color_temp: int | None = None
-    max_color_temp: int | None = None
-
-
-def clamp_adaptive_values(values: AdaptiveValues, clamp: LightClamp) -> AdaptiveValues:
-    brightness = values.brightness_pct
-    color_temp = values.color_temp_kelvin
-
-    if clamp.min_brightness is not None:
-        brightness = max(brightness, clamp.min_brightness)
-    if clamp.max_brightness is not None:
-        brightness = min(brightness, clamp.max_brightness)
-    if clamp.min_color_temp is not None:
-        color_temp = max(color_temp, clamp.min_color_temp)
-    if clamp.max_color_temp is not None:
-        color_temp = min(color_temp, clamp.max_color_temp)
-
-    if brightness == values.brightness_pct and color_temp == values.color_temp_kelvin:
-        return values
-    return AdaptiveValues(
-        brightness_pct=brightness,
-        color_temp_kelvin=color_temp,
-        sun_position=values.sun_position,
-    )
+def _override_bounds(minimum: int, maximum: int, min_override: int | None, max_override: int | None) -> tuple[int, int]:
+    low = minimum if min_override is None else min_override
+    high = maximum if max_override is None else max_override
+    if low > high:
+        # A lone override wins over the inherited endpoint; two conflicting overrides keep the ceiling.
+        fixed = low if max_override is None else high
+        return fixed, fixed
+    return low, high
 
 
 # ── Core computation ──────────────────────────────────────────────────────────
@@ -123,9 +151,8 @@ class SunTracker:
     Algorithm:
       1. Compute normalized sun_position in [-1, 1] from configured anchor events
          via piecewise parabola. Positive = daytime, negative = nighttime.
-      2. Map sun_position -> brightness via selected mode (anchor-driven).
-      3. Map TRUE sun elevation (degrees) -> color_temp_kelvin via linear ramp,
-         independent of configured anchors so CT always tracks the real sun.
+      2. Compute brightness using the configured ramps and schedule.
+      3. Compute color temperature using the daylight ramps.
     """
 
     def __init__(self, config: CurveConfig) -> None:
@@ -146,15 +173,14 @@ class SunTracker:
             return None
 
         cfg = self._config
-        brightness = self._compute_brightness(
-            sun_pos, cfg, now, events, sun_elevation_deg, daylight_window, brightness_overrides
-        )
+        brightness = self._compute_brightness(cfg, now, events, daylight_window, brightness_overrides)
         color_temp = _circadian_color_temp(now, events, cfg, daylight_window)
         stored_sun_pos = 0.0 if sun_pos is None else round(sun_pos, 4)
         return AdaptiveValues(
             brightness_pct=brightness,
             color_temp_kelvin=color_temp,
             sun_position=stored_sun_pos,
+            _curve=_CurveSample(cfg, now, events, daylight_window, brightness_overrides),
         )
 
     # ── Internal helpers ──────────────────────────────────────────────────────
@@ -178,16 +204,15 @@ class SunTracker:
 
     @staticmethod
     def _compute_brightness(
-        sun_pos: float | None,
         cfg: CurveConfig,
         now: datetime,
         events: SolarEvents | None,
-        current_elevation_deg: float,
         daylight_window: DaylightWindow | None = None,
         brightness_overrides: BrightnessRampOverrides | None = None,
+        *,
+        bounds: tuple[int, int] | None = None,
     ) -> int:
-        bmin = cfg.min_brightness
-        bmax = cfg.max_brightness
+        bmin, bmax = (cfg.min_brightness, cfg.max_brightness) if bounds is None else bounds
 
         if cfg.brightness_mode == "circadian":
             raw = _circadian_brightness(now, events, bmin, bmax, daylight_window, brightness_overrides)
@@ -319,10 +344,11 @@ def _circadian_color_temp(
     events: SolarEvents | None,
     cfg: CurveConfig,
     daylight_window: DaylightWindow | None = None,
+    *,
+    bounds: tuple[int, int] | None = None,
 ) -> int:
     morning_start, morning_end, evening_start, evening_end = _ramp_times(events, daylight_window)
-    tmin = cfg.min_color_temp
-    tmax = cfg.max_color_temp
+    tmin, tmax = (cfg.min_color_temp, cfg.max_color_temp) if bounds is None else bounds
 
     if morning_start is None or morning_end is None or evening_start is None or evening_end is None:
         if (

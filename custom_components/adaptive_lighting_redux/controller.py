@@ -136,7 +136,7 @@ from .managed_light import ManagedLight, from_subentry
 from .manual_control import ManualControlTracker, ServiceCallInfo
 from .services._targets import _async_remove_controller, async_add_controller
 from .sun_events import SunEventId
-from .sun_tracker import AdaptiveValues, CurveConfig, LightClamp, SolarEvents, SunTracker, clamp_adaptive_values
+from .sun_tracker import AdaptiveValues, CurveConfig, SolarEvents, SunTracker
 from .switch import is_adaptation_enabled, is_controller_enabled
 
 if TYPE_CHECKING:
@@ -644,15 +644,7 @@ class Controller:
         if self._preview_frame_for(entity_id) is not preview_frame:
             return
 
-        adaptive_values = clamp_adaptive_values(
-            shared,
-            LightClamp(
-                min_brightness=light.overrides.min_brightness,
-                max_brightness=light.overrides.max_brightness,
-                min_color_temp=light.overrides.min_color_temp,
-                max_color_temp=light.overrides.max_color_temp,
-            ),
-        )
+        adaptive_values = light.overrides.apply_to(shared)
         light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
         decision = self._build_decision(
             entity_id=entity_id,
@@ -1220,15 +1212,7 @@ class Controller:
             return shared
         if shared is None:
             return None
-        return clamp_adaptive_values(
-            shared,
-            LightClamp(
-                min_brightness=light.overrides.min_brightness,
-                max_brightness=light.overrides.max_brightness,
-                min_color_temp=light.overrides.min_color_temp,
-                max_color_temp=light.overrides.max_color_temp,
-            ),
-        )
+        return light.overrides.apply_to(shared)
 
     async def _async_get_visible_sun_events(
         self, day: date, location: tuple[float, float], horizon: HorizonProfile
@@ -1596,15 +1580,7 @@ class Controller:
         if shared_values is None or self._lights.get(entity_id) is not light or not self.is_enabled(entity_id):
             return None
         runtime = self._snapshot_runtime_options()
-        adaptive_values = clamp_adaptive_values(
-            shared_values,
-            LightClamp(
-                min_brightness=light.overrides.min_brightness,
-                max_brightness=light.overrides.max_brightness,
-                min_color_temp=light.overrides.min_color_temp,
-                max_color_temp=light.overrides.max_color_temp,
-            ),
-        )
+        adaptive_values = light.overrides.apply_to(shared_values)
         kelvin_clamp = self._kelvin_clamp_for(entity_id)
         light.record_compute_inputs(adaptive_values, kelvin_clamp)
         adapt_mode = (

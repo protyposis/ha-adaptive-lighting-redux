@@ -8,17 +8,15 @@ from typing import TypedDict, Unpack
 
 import pytest
 
-from custom_components.adaptive_lighting_redux.daylight_control import DaylightWindow
+from custom_components.adaptive_lighting_redux.daylight_control import BrightnessRampOverrides, DaylightWindow
 from custom_components.adaptive_lighting_redux.sun_tracker import (
     AdaptiveValues,
     CurveConfig,
-    LightClamp,
     SolarEvents,
     SunTracker,
     _circadian_brightness,
     _circadian_color_temp,
     _parabola,
-    clamp_adaptive_values,
 )
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -622,57 +620,54 @@ def test_compute_from_position_no_events_returns_min_ct() -> None:
     assert result.color_temp_kelvin == make_config().min_color_temp
 
 
-# ── clamp_adaptive_values ─────────────────────────────────────────────────────
-
-_BASE = AdaptiveValues(brightness_pct=50, color_temp_kelvin=4000, sun_position=0.5)
+# ── Per-light curve endpoints ────────────────────────────────────────────────
 
 
-def test_clamp_all_none_returns_same_object() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp())
-    assert result is _BASE
-
-
-def test_clamp_min_brightness_clamps_up() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp(min_brightness=70))
-    assert result.brightness_pct == 70
-    assert result.color_temp_kelvin == 4000
-    assert result.sun_position == 0.5
-
-
-def test_clamp_max_brightness_clamps_down() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp(max_brightness=30))
-    assert result.brightness_pct == 30
-
-
-def test_clamp_min_color_temp_clamps_up() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp(min_color_temp=5000))
-    assert result.color_temp_kelvin == 5000
-    assert result.brightness_pct == 50
-
-
-def test_clamp_max_color_temp_clamps_down() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp(max_color_temp=3000))
-    assert result.color_temp_kelvin == 3000
-
-
-def test_clamp_multiple_overrides_applied_together() -> None:
-    result = clamp_adaptive_values(_BASE, LightClamp(min_brightness=60, max_color_temp=3500))
-    assert result.brightness_pct == 60
-    assert result.color_temp_kelvin == 3500
-    assert result.sun_position == 0.5
-
-
-def test_clamp_sun_position_always_unchanged() -> None:
-    v = AdaptiveValues(brightness_pct=20, color_temp_kelvin=2000, sun_position=-0.8)
-    result = clamp_adaptive_values(v, LightClamp(min_brightness=80, min_color_temp=6000))
-    assert result.sun_position == -0.8
-
-
-def test_clamp_no_change_when_values_already_within_bounds_returns_same_object() -> None:
-    result = clamp_adaptive_values(
-        _BASE, LightClamp(min_brightness=10, max_brightness=90, min_color_temp=2000, max_color_temp=6000)
+@pytest.mark.parametrize(
+    ("hour", "brightness", "kelvin"),
+    [(2, 5, 2700), (4.25, 16, 3525), (12, 75, 6000), (20.75, 16, 3525)],
+)
+def test_curve_overrides_rescale_a_partial_range(hour: float, brightness: int, kelvin: int) -> None:
+    shared = _val(
+        make_tracker(min_brightness=15, max_brightness=75, max_color_temp=5000), make_events_with_ramps(), hour
     )
-    assert result is _BASE
+    assert shared.with_overrides() is shared
+    assert shared.with_overrides(min_brightness=5, max_color_temp=6000) == AdaptiveValues(
+        brightness, kelvin, shared.sun_position
+    )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "brightness", "kelvin"),
+    [
+        ({"min_brightness": 85, "min_color_temp": 5500}, 85, 5500),
+        ({"max_brightness": 5, "max_color_temp": 2400}, 5, 2400),
+        ({"min_brightness": 85, "max_brightness": 5, "min_color_temp": 5500, "max_color_temp": 2400}, 5, 2400),
+    ],
+)
+def test_curve_overrides_handle_crossed_endpoints(overrides: CurveOverrides, brightness: int, kelvin: int) -> None:
+    shared = _val(
+        make_tracker(min_brightness=15, max_brightness=75, max_color_temp=5000), make_events_with_ramps(), 4.5
+    )
+    assert shared.with_overrides(**overrides) == AdaptiveValues(brightness, kelvin, shared.sun_position)
+
+
+def test_curve_overrides_work_with_flat_controller_brightness() -> None:
+    shared = _val(make_tracker(min_brightness=15, max_brightness=15), make_events_with_ramps(), 4.5)
+    assert shared.with_overrides(min_brightness=5).brightness_pct == 10
+
+
+def test_curve_overrides_keep_the_scheduled_brightness_ramp() -> None:
+    events = make_events_with_ramps()
+    now = at_hour(6.25)
+    schedule = BrightnessRampOverrides(at_hour(6), at_hour(7), None, None)
+    shared = make_tracker(min_brightness=15, max_brightness=75).compute_from_position(
+        _pos(events, 6.25), 0.0, now=now, events=events, brightness_overrides=schedule
+    )
+    assert shared is not None
+    light = shared.with_overrides(min_brightness=5)
+    assert light.brightness_pct == 16
+    assert light.color_temp_kelvin == shared.color_temp_kelvin == 6500
 
 
 # ── DaylightWindow is authoritative for sun_position ─────────────────────────

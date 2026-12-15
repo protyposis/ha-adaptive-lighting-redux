@@ -1576,15 +1576,22 @@ async def test_invalid_stored_schedule_leaves_override_empty() -> None:
 async def test_reported_adaptive_values_apply_light_overrides() -> None:
     controller = Controller(make_hass(), make_entry())
     light = make_managed_light("light.kitchen")
-    light.overrides = LightOverrides(max_brightness=30, min_color_temp=3300)
+    light.overrides = LightOverrides(min_brightness=5, min_color_temp=2200)
     controller._lights[light.entity_id] = light
-    shared = AdaptiveValues(brightness_pct=70, color_temp_kelvin=2800, sun_position=0.5)
+    midnight = datetime(2024, 6, 21, tzinfo=UTC)
+    events = SolarEvents(
+        dawn=midnight.replace(hour=4),
+        sunrise=midnight.replace(hour=5),
+        noon=midnight.replace(hour=12),
+        sunset=midnight.replace(hour=20),
+        dusk=midnight.replace(hour=21),
+    )
+    shared = SunTracker(controller.get_curve_config()).compute_from_position(-1.0, 0.0, now=midnight, events=events)
+    assert shared is not None
 
     with patch.object(controller, "_async_get_shared_adaptive_values", new_callable=AsyncMock, return_value=shared):
         assert await controller.async_get_current_adaptive_values("light.unknown") == shared
-        assert await controller.async_get_current_adaptive_values(light.entity_id) == dc_replace(
-            shared, brightness_pct=30, color_temp_kelvin=3300
-        )
+        assert await controller.async_get_current_adaptive_values(light.entity_id) == AdaptiveValues(5, 2200, -1.0)
 
     with patch.object(controller, "_async_get_shared_adaptive_values", new_callable=AsyncMock, return_value=None):
         assert await controller.async_get_current_adaptive_values(light.entity_id) is None
