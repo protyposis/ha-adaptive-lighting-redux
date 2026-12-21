@@ -111,6 +111,8 @@
 </tbody>
 </table>
 <div class="sl-heading-wrapper level-h2"><h2 id="brightness-adaptation">Brightness adaptation</h2><a class="sl-anchor-link" href="#brightness-adaptation"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Brightness adaptation”</span></a></div>
+<p>Each override replaces the corresponding endpoint of this light’s daily curve. For example, with a controller minimum of 15 % and a light minimum of 5 %, the light targets 5 % at night and ramps from there. Leave an endpoint unset to inherit it from the controller. The same rules apply to the night and midday color temperatures.</p>
+<p>If an override crosses the inherited endpoint, the curve stays at the override value. If both endpoints are overridden and the minimum is higher than the maximum, the curve stays at the maximum.</p>
 <table>
 <thead>
 <tr>
