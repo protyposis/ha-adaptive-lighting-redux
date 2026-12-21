@@ -22,6 +22,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.adaptive_lighting_redux.config_flow import (
     CONTROLLER_SUBENTRY_TITLE,
+    AdaptiveLightingConfigFlow,
     LightSubentryFlow,
     _duration_selector_default,
     _flatten_sections,
@@ -310,6 +311,8 @@ async def test_import_flow_creates_single_simulated_entry(hass: HomeAssistant) -
 async def _create_entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=AdaptiveLightingConfigFlow.VERSION,
+        minor_version=AdaptiveLightingConfigFlow.MINOR_VERSION,
         title="Living Room",
         data={CONF_CONTROLLER_NAME: "Living Room"},
         options={
@@ -333,6 +336,8 @@ async def _create_entry(hass: HomeAssistant) -> MockConfigEntry:
 async def _create_entry_with_light_subentry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=AdaptiveLightingConfigFlow.VERSION,
+        minor_version=AdaptiveLightingConfigFlow.MINOR_VERSION,
         title="Living Room",
         data={CONF_CONTROLLER_NAME: "Living Room"},
         options={
@@ -884,6 +889,8 @@ async def test_light_subentry_auto_split_reports_owning_controller_when_all_atta
     other_entry = await _create_entry_with_light_subentry(hass)
     target_entry = MockConfigEntry(
         domain=DOMAIN,
+        version=AdaptiveLightingConfigFlow.VERSION,
+        minor_version=AdaptiveLightingConfigFlow.MINOR_VERSION,
         title="Bedroom",
         data={CONF_CONTROLLER_NAME: "Bedroom"},
         options={
@@ -929,6 +936,8 @@ async def test_light_subentry_auto_split_skipped_section_shows_other_controller_
     other_entry = await _create_entry_with_light_subentry(hass)
     target_entry = MockConfigEntry(
         domain=DOMAIN,
+        version=AdaptiveLightingConfigFlow.VERSION,
+        minor_version=AdaptiveLightingConfigFlow.MINOR_VERSION,
         title="Bedroom",
         data={CONF_CONTROLLER_NAME: "Bedroom"},
         options={
@@ -1069,6 +1078,8 @@ async def test_config_flow_recovers_from_invalid_durations(
 async def test_reconfigure_flow_old_minute_float_options_normalized_to_dict(hass: HomeAssistant) -> None:
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=AdaptiveLightingConfigFlow.VERSION,
+        minor_version=AdaptiveLightingConfigFlow.MINOR_VERSION,
         title="Living Room",
         data={CONF_CONTROLLER_NAME: "Living Room"},
         options={
