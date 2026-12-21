@@ -2,6 +2,18 @@
 
 <!-- version list -->
 
+## v2.1.1 (2026-12-21)
+
+### Bug Fixes
+
+- Honor per-light brightness and color range overrides ([#105](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/105), [`e636346`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/e6363468a8ca664ce9b7facf91bbcba18f1d76aa))
+
+### Other Changes
+
+- Apply Home Assistant dependency constraints in the test matrix ([#106](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/106), [`1a6f2e9`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/1a6f2e91221fd48fc078ee0ec6e9e70d4a386e77))
+- **config-flow**: Use the current config entry version ([#107](https://github.com/protyposis/ha-adaptive-lighting-redux/pull/107), [`984e37b`](https://github.com/protyposis/ha-adaptive-lighting-redux/commit/984e37be1b1f249eb92b7320eb35eb1f10b69c36))
+
+
 ## v2.1.0 (2026-12-13)
 
 Preview your home’s adaptive lighting for a specific date and time, or fast-forward through the day to see how it changes. Try it with the new `adaptive_lighting_redux.preview` action.
