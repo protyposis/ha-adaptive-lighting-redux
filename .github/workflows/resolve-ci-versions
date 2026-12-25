@@ -7,7 +7,9 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
+import urllib.error
 import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
@@ -30,8 +32,17 @@ def parse_args() -> argparse.Namespace:
 
 
 def fetch_text(url: str) -> str:
-    with urllib.request.urlopen(url, timeout=30) as response:
-        return response.read().decode().strip()
+    retries = 0
+    while True:
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                return response.read().decode().strip()
+        except urllib.error.HTTPError as err:
+            if err.code not in (502, 503, 504) or retries == 2:
+                raise
+            err.close()
+            retries += 1
+            time.sleep(retries)
 
 
 def fetch_mapping(url: str) -> Mapping[str, object]:
