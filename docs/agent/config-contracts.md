@@ -34,7 +34,7 @@ Reviewers must reject schema changes that touch only one of the three. Current p
 Picking a light group entity in `LightSubentryFlow.async_step_user` does not create one subentry pointing at the group. Instead the flow:
 
 1. Recursively expands the group to leaf light entity ids via `expand_light_groups`.
-2. Skips members already attached to any controller using `_get_all_attached_light_ids(hass)` with no exclude, so this is cross-controller.
+2. Skips members already attached to any controller using `async_get_attached_light_ids(hass)` with no exclude, so this is cross-controller.
 3. Routes to `confirm_split`, which renders members to add and members to skip.
 4. On submit, calls `hass.config_entries.async_add_subentry` once per new member and aborts with `auto_split_complete`.
 

@@ -105,7 +105,12 @@ from .const import (
     AdaptMode,
     WorkaroundType,
 )
-from .discovery import async_get_discoverable_light, async_get_discovery_controllers
+from .discovery import (
+    DISCOVERED_LIGHT_ID_PREFIX,
+    async_get_attached_light_ids,
+    async_get_discoverable_light,
+    async_get_discovery_controllers,
+)
 from .group_expansion import expand_light_groups, is_light_group
 from .sun_events import EVENING_EVENTS_CHRONOLOGICAL, MORNING_EVENTS_CHRONOLOGICAL
 
@@ -477,18 +482,6 @@ def _async_add_light_subentry(hass: HomeAssistant, entry: ConfigEntry, title: st
     )
 
 
-def _get_all_attached_light_ids(hass: HomeAssistant, exclude_subentry_id: str | None = None) -> set[str]:
-    """Return all light entity IDs already attached to any AL controller."""
-    attached: set[str] = set()
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        for subentry in entry.subentries.values():
-            if subentry.subentry_type == SUBENTRY_TYPE_LIGHT and subentry.subentry_id != exclude_subentry_id:
-                light_id = subentry.data.get(CONF_LIGHT_ENTITY_ID)
-                if light_id:
-                    attached.add(light_id)
-    return attached
-
-
 def _get_attached_light_owners(hass: HomeAssistant) -> dict[str, str]:
     owners: dict[str, str] = {}
     for entry in hass.config_entries.async_entries(DOMAIN):
@@ -530,7 +523,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
         if not isinstance(light_id, str):
             return self.async_abort(reason="discovered_light_unavailable")
         self._discovered_light_id = light_id
-        await self.async_set_unique_id(f"al_light_{light_id}")
+        await self.async_set_unique_id(f"{DISCOVERED_LIGHT_ID_PREFIX}{light_id}")
         self._abort_if_unique_id_configured()
         return await self.async_step_add_discovered_light()
 
@@ -538,7 +531,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
         light = async_get_discoverable_light(self.hass, self._discovered_light_id)
         if light is None:
             return self.async_abort(reason="discovered_light_unavailable")
-        if light.entity_id in _get_all_attached_light_ids(self.hass):
+        if light.entity_id in async_get_attached_light_ids(self.hass):
             return self.async_abort(reason="discovered_light_already_attached")
 
         controllers = async_get_discovery_controllers(self.hass)
@@ -809,7 +802,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             flat = _flatten_sections(user_input)
             entity_id = cast("str", flat.get(CONF_LIGHT_ENTITY_ID, ""))
-            attached = _get_all_attached_light_ids(self.hass, self._get_reconfigure_subentry().subentry_id)
+            attached = async_get_attached_light_ids(self.hass, self._get_reconfigure_subentry().subentry_id)
             if _is_group_entity(self.hass, entity_id):
                 errors[CONF_LIGHT_ENTITY_ID] = "light_is_group"
             elif entity_id in attached:
@@ -874,7 +867,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
 
     async def async_step_confirm(self, user_input: Mapping[str, object] | None = None) -> SubentryFlowResult:
         source_label = self._split_source_label
-        attached = _get_all_attached_light_ids(self.hass)
+        attached = async_get_attached_light_ids(self.hass)
         members_to_add = [member for member in self._split_members_to_add if member not in attached]
 
         if source_label is None or not members_to_add:

@@ -60,7 +60,7 @@ async def test_new_light_discovery_adds_to_selected_controller(hass: HomeAssista
     assert len(hass.config_entries.async_entries(DOMAIN)) == 2
 
 
-@pytest.mark.parametrize("change", ["remove", "attach", "ignore"])
+@pytest.mark.parametrize("change", ["remove", "attach", "attach_pending", "ignore"])
 async def test_new_light_discovery_rechecks_eligibility(hass: HomeAssistant, change: str) -> None:
     controller = MockConfigEntry(domain=DOMAIN, title="Controller")
     controller.add_to_hass(hass)
@@ -69,6 +69,11 @@ async def test_new_light_discovery_rechecks_eligibility(hass: HomeAssistant, cha
     light = registry.async_get_or_create("light", "test", "new")
     await hass.async_block_till_done()
     (flow,) = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    if change == "attach":
+        await hass.config_entries.flow.async_configure(flow["flow_id"])
+    elif change == "attach_pending":
+        registry.async_get_or_create("light", "test", "unattached", original_name="Unattached")
+        await hass.async_block_till_done()
 
     if change == "ignore":
         unique_id = flow.get("context", {}).get("unique_id")
@@ -97,6 +102,16 @@ async def test_new_light_discovery_rechecks_eligibility(hass: HomeAssistant, cha
             {"light": {CONF_LIGHT_ENTITY_ID: [light.entity_id]}, "control_mode": {}, "manual_adjust": {}},
         )
         assert manual_result.get("type") is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+        if change == "attach_pending":
+            (remaining,) = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+            assert remaining.get("context", {}).get("title_placeholders") == {"name": "Unattached"}
+            assert len(controller.subentries) == 1
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": SOURCE_INTEGRATION_DISCOVERY}, data={"entity_registry_id": light.id}
+            )
+            assert result.get("reason") == "discovered_light_already_attached"
+            return
         expected_reason = "discovered_light_already_attached"
 
     result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"controller": controller.entry_id})
