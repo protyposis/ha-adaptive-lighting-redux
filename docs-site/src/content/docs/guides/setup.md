@@ -28,11 +28,12 @@ The controller starts running immediately at the configured **Update interval** 
 
 ## Add lights
 
-When Home Assistant registers a new enabled light, Adaptive Lighting Redux offers it under
-**Settings → Devices & Services → Discovered**, provided you have an enabled controller
-created through the UI. Select **Add**, choose a controller, and confirm. The light uses the
-controller's defaults. Select **Ignore** if you don't want the suggestion.
-Pending suggestions disappear if you remove or disable the last eligible controller.
+When Home Assistant registers a new enabled light that isn't already attached, Adaptive Lighting
+Redux offers it under **Settings → Devices & Services → Discovered**, provided you have an enabled
+controller created through the UI. Select **Add**, choose a controller, and confirm. The light
+uses the controller's defaults. Select **Ignore** if you don't want the suggestion.
+A pending suggestion disappears if you attach that light from any controller's device page.
+Pending suggestions also disappear if you remove or disable the last eligible controller.
 
 Use the steps below for existing lights, lights that don't appear in discovery, or light groups:
 
