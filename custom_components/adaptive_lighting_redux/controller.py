@@ -754,6 +754,7 @@ class Controller:
 
     async def async_set_manual_control(self, entity_ids: list[str], manual_control: bool) -> None:
         """Set or clear manual control flags for target lights."""
+        released: list[str] = []
         for entity_id in expand_light_groups(self.hass, entity_ids):
             light = self._lights.get(entity_id)
             if light is None:
@@ -762,9 +763,15 @@ class Controller:
                 changed = light.mark_manual(brightness=True, color=True)
                 transition = ManualTransition.ACTIVATED if changed else ManualTransition.REFRESH
             else:
+                # The last adaptive command can predate a manual adjustment.
+                light.invalidate_applied(brightness=light.manual.brightness_manual, color=light.manual.color_manual)
                 changed = light.reset_manual()
+                if changed and light.is_on:
+                    released.append(entity_id)
                 transition = ManualTransition.RESET if changed else ManualTransition.REFRESH
             self.dispatcher.dispatch(ManualStateChanged(entity_id=entity_id, transition=transition))
+        if released:
+            await self.async_refresh(released, transition_override=0)
 
     async def async_set_schedule(
         self,

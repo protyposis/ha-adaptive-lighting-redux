@@ -108,8 +108,8 @@ data:
 ### Behavior
 
 - Setting `manual_control: true` flags both brightness and color as manually overridden. The light keeps whatever state it currently has; the integration just stops touching it.
-- Setting `manual_control: false` clears both flags and triggers an immediate refresh on lights that are currently on.
-- Manual flags also reset automatically when a light turns off (off → on transitions are always considered automatic until the user changes a value).
+- Setting `manual_control: false` clears both flags. Lights released from manual control immediately return to their current adaptive settings if they’re on and adaptation is enabled. Off lights stay off. Lights already under automatic control are left alone.
+- Manual flags reset when a light turns off. An explicit brightness or color in the next turn-on call can set a new flag.
 
 See the [manual control guide](/ha-adaptive-lighting-redux/guides/manual-control/) for how this interacts with the interceptor and the per-attribute (brightness vs. color) tracking.
 
