@@ -38,15 +38,17 @@ See the [sleep mode guide](/ha-adaptive-lighting-redux/guides/sleep-mode/) for t
 
 Each attached light has a **number** slider from 0% to 200%. Home Assistant restores its value after a restart. Adjusting it updates an enabled light immediately if it’s on. An off light stays off and uses the new value on its next adaptive turn-on.
 
-- **100%** (default) follows the normal curve, including this light’s overrides.
-- **0%** targets the effective minimum brightness and warmest color temperature. It keeps the light on.
-- **200%** targets the effective maximum brightness and coolest color temperature.
+Intensity changes only brightness. Color temperature keeps following its own schedule.
 
-Intermediate values move both targets by the same fraction of the distance to their respective limits. At **150%**, a 60% brightness target with an 80% ceiling becomes 70%. A 4000 K target with a 6000 K ceiling becomes 5000 K. Equal minimum and maximum values keep that attribute fixed.
+- **100%** (default) follows the normal brightness curve, including this light’s overrides.
+- **0%** holds the light at its minimum brightness. It keeps the light on.
+- **200%** holds the light at its maximum brightness.
+
+Intermediate values scale the whole brightness curve while preserving the timing of the morning and evening ramps. For a light with a 20–100% range, **50% intensity** compresses the range to 20–60%. A target of 60% becomes 40%. At **150% intensity**, the range becomes 60–100% and the same target becomes 80%. Equal brightness limits keep brightness fixed.
 
 Manual locks and sleep targets take priority. Room matching and hardware limits still apply.
 
-If you’re migrating from Adaptive Lighting, its profile dial stops at 100% and `intensity_floor` can select minimum or sleep values. Redux adds the upper half and always uses each attached light’s effective minimum as its floor. Sleep values apply only in sleep mode.
+If you’re migrating from Adaptive Lighting, its profile dial adjusts both brightness and color, stops at 100% and uses `intensity_floor` to select minimum or sleep values. Redux uses each attached light’s minimum brightness as its floor. Sleep values apply only in sleep mode.
 
 ### `switch.alx_<light>` — per-light enable
 

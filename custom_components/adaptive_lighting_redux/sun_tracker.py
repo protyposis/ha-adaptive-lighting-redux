@@ -107,7 +107,6 @@ class AdaptiveValues:
         color_temp = self.color_temp_kelvin
         cfg = curve.config
         brightness_bounds = _override_bounds(cfg.min_brightness, cfg.max_brightness, min_brightness, max_brightness)
-        color_bounds = _override_bounds(cfg.min_color_temp, cfg.max_color_temp, min_color_temp, max_color_temp)
         if min_brightness is not None or max_brightness is not None:
             brightness = SunTracker._compute_brightness(
                 cfg,
@@ -123,13 +122,12 @@ class AdaptiveValues:
                 curve.events,
                 cfg,
                 curve.daylight_window,
-                bounds=color_bounds,
+                bounds=_override_bounds(cfg.min_color_temp, cfg.max_color_temp, min_color_temp, max_color_temp),
             )
         if intensity != 100:
-            endpoint = 0 if intensity < 100 else 1
+            endpoint = brightness_bounds[0] if intensity < 100 else brightness_bounds[1]
             fraction = abs(intensity - 100) / 100
-            brightness = round(brightness + (brightness_bounds[endpoint] - brightness) * fraction)
-            color_temp = round(color_temp + (color_bounds[endpoint] - color_temp) * fraction)
+            brightness = round(brightness + (endpoint - brightness) * fraction)
         if brightness == self.brightness_pct and color_temp == self.color_temp_kelvin:
             return self
         return AdaptiveValues(

@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from astral import Observer
+from freezegun import freeze_time
 from homeassistant.components.demo.light import DemoLight
 from homeassistant.components.light.const import ColorMode
 from homeassistant.const import (
@@ -156,7 +157,10 @@ async def test_light_intensity(hass: HomeAssistant, entry_two_lights: MockConfig
     entry = entry_two_lights
     for light_id in (_LIGHT_1, _LIGHT_2):
         hass.states.async_set(light_id, STATE_OFF, _make_light_state(light_id, STATE_OFF).attributes)
-    with patch.object(LightAdapter, "async_apply", AsyncMock()) as apply:
+    with (
+        freeze_time("2026-03-20 12:00:00", real_asyncio=True),
+        patch.object(LightAdapter, "async_apply", AsyncMock()) as apply,
+    ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         sid = next(s for s, sub in entry.subentries.items() if sub.data.get(CONF_LIGHT_ENTITY_ID) == _LIGHT_1)
@@ -176,9 +180,12 @@ async def test_light_intensity(hass: HomeAssistant, entry_two_lights: MockConfig
         assert hass.states.is_state(number, "0")
         controller = entry.runtime_data
         assert controller.get_light(_LIGHT_2).intensity == 100
+        normal = await controller.async_compute_adaptive_patch(_LIGHT_2)
+        assert normal is not None
+        kelvin = normal["color_temp_kelvin"]
         assert await controller.async_compute_adaptive_patch(_LIGHT_1) == {
             "brightness": 38,
-            "color_temp_kelvin": DEFAULT_MIN_COLOR_TEMP,
+            "color_temp_kelvin": kelvin,
         }
         _set_light_state(hass, _LIGHT_1, STATE_ON, old_state_str=STATE_OFF)
         await hass.async_block_till_done()
@@ -188,13 +195,13 @@ async def test_light_intensity(hass: HomeAssistant, entry_two_lights: MockConfig
         assert controller.get_light(_LIGHT_1).intensity == 200
         assert await controller.async_compute_adaptive_patch(_LIGHT_1) == {
             "brightness": 255,
-            "color_temp_kelvin": DEFAULT_MAX_COLOR_TEMP,
+            "color_temp_kelvin": kelvin,
         }
         assert apply.await_args is not None
         decision = apply.await_args.args[0]
         assert decision.entity_id == _LIGHT_1
         assert decision.service_data["brightness"] == 255
-        assert decision.service_data["color_temp_kelvin"] == DEFAULT_MAX_COLOR_TEMP
+        assert decision.service_data["color_temp_kelvin"] == kelvin
         await controller.set_sleep_mode(_LIGHT_1, True)
         sleep = await controller.async_compute_adaptive_patch(_LIGHT_1)
         assert sleep is not None and sleep["brightness"] == 3
