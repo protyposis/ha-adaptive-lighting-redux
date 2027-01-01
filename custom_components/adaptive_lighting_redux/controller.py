@@ -114,6 +114,7 @@ from .dispatcher import (
     ControllerTick,
     Dispatcher,
     ExternalTurnOnDetected,
+    IntensityChanged,
     LightStateChanged,
     ManualStateChanged,
     ManualTransition,
@@ -644,7 +645,7 @@ class Controller:
         if self._preview_frame_for(entity_id) is not preview_frame:
             return
 
-        adaptive_values = light.overrides.apply_to(shared)
+        adaptive_values = light.adaptive_values(shared)
         light.record_compute_inputs(adaptive_values, self._kelvin_clamp_for(entity_id))
         decision = self._build_decision(
             entity_id=entity_id,
@@ -751,6 +752,22 @@ class Controller:
 
         self._invalidate_room_clamp_cache()
         self.dispatcher.dispatch(ConfigUpdated(entity_id=entity_id))
+
+    def set_light_intensity(self, light: ManagedLight, intensity: int) -> None:
+        light.intensity = intensity
+        self.dispatcher.dispatch(IntensityChanged(light.entity_id))
+
+    async def async_set_intensity(self, entity_ids: list[str], intensity: int) -> None:
+        changed = []
+        for entity_id in entity_ids:
+            light = self._lights.get(entity_id)
+            if light is None or light.intensity == intensity:
+                continue
+            self.set_light_intensity(light, intensity)
+            if light.is_on:
+                changed.append(entity_id)
+        if changed:
+            await self.async_refresh(changed, transition_override=0)
 
     async def async_set_manual_control(self, entity_ids: list[str], manual_control: bool) -> None:
         """Set or clear manual control flags for target lights."""
@@ -1212,7 +1229,7 @@ class Controller:
             return shared
         if shared is None:
             return None
-        return light.overrides.apply_to(shared)
+        return light.adaptive_values(shared)
 
     async def _async_get_visible_sun_events(
         self, day: date, location: tuple[float, float], horizon: HorizonProfile
@@ -1580,7 +1597,7 @@ class Controller:
         if shared_values is None or self._lights.get(entity_id) is not light or not self.is_enabled(entity_id):
             return None
         runtime = self._snapshot_runtime_options()
-        adaptive_values = light.overrides.apply_to(shared_values)
+        adaptive_values = light.adaptive_values(shared_values)
         kelvin_clamp = self._kelvin_clamp_for(entity_id)
         light.record_compute_inputs(adaptive_values, kelvin_clamp)
         adapt_mode = (

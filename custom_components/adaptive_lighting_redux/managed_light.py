@@ -87,14 +87,6 @@ class LightOverrides:
             turn_on_transition_override=bool(data.get(CONF_OVERRIDE_TURN_ON_TRANSITION_OVERRIDE, False)),
         )
 
-    def apply_to(self, values: AdaptiveValues) -> AdaptiveValues:
-        return values.with_overrides(
-            min_brightness=self.min_brightness,
-            max_brightness=self.max_brightness,
-            min_color_temp=self.min_color_temp,
-            max_color_temp=self.max_color_temp,
-        )
-
 
 @dataclass(frozen=True)
 class StateChangeResult:
@@ -131,6 +123,7 @@ class ManagedLight:
         self.is_on: bool = False
         self.is_available: bool = False
         self.sleep_mode: bool = False
+        self.intensity = 100
 
         self._capabilities: LightCapabilities | None = None
         self._manual: ManualState = ManualState()
@@ -142,6 +135,15 @@ class ManagedLight:
 
         # Unsubscribe handle for the HA state-change listener (set by controller)
         self.state_unsub: Callable[[], None] | None = None
+
+    def adaptive_values(self, shared: AdaptiveValues) -> AdaptiveValues:
+        return shared.with_overrides(
+            min_brightness=self.overrides.min_brightness,
+            max_brightness=self.overrides.max_brightness,
+            min_color_temp=self.overrides.min_color_temp,
+            max_color_temp=self.overrides.max_color_temp,
+            intensity=self.intensity,
+        )
 
     # ── Capability access ──────────────────────────────────────────────────────
 

@@ -1,3 +1,34 @@
+set_intensity:
+  name: Set intensity
+  description: Scale adaptive brightness for attached lights, controllers or areas.
+  fields:
+    entity_id:
+      name: Lights and controllers
+      description: Select attached lights or the main switches of Adaptive Lighting controllers.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: light
+            - domain: switch
+              integration: adaptive_lighting_redux
+    area_id:
+      name: Areas
+      description: Include all attached lights in the selected areas across controllers.
+      selector:
+        area:
+          multiple: true
+    intensity:
+      name: Intensity
+      description: Use 100% for normal brightness or 0% for each light’s minimum.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+
 set_schedule:
   name: Set schedule
   description: >-

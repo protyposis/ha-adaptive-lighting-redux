@@ -1,5 +1,5 @@
 ---
-title: Sensors & switches
+title: Sensors, switches & intensity
 description: Entities Adaptive Lighting Redux creates per controller and per light.
 ---
 
@@ -34,9 +34,26 @@ See the [sleep mode guide](/ha-adaptive-lighting-redux/guides/sleep-mode/) for t
 
 ## Per light
 
+### Adaptive lighting intensity
+
+Each attached light has a **number** slider from 0% to 100%. Home Assistant restores its value after a restart. Adjusting it updates an enabled light immediately if it’s on. An off light stays off and uses the new value on its next adaptive turn-on. Use [Set intensity](../services/#adaptive_lighting_reduxset_intensity) to adjust a whole room or controller at once.
+
+Intensity changes only brightness. Color temperature keeps following its own schedule.
+
+- **100%** (default) follows the normal brightness curve, including this light’s overrides.
+- **0%** holds the light at its minimum brightness. It keeps the light on.
+
+ALX applies intensity **after per-light overrides**. At **50% intensity**, a light with a 20–80% range follows a 20–50% curve. A target of 40% becomes 30%. The light still brightens and dims throughout both ramps. Equal brightness limits keep brightness fixed.
+
+Manual locks and sleep targets take priority. Room matching and hardware limits still apply.
+
+If you’re migrating from Adaptive Lighting, its profile dial adjusts both brightness and color, stops at 100% and uses `intensity_floor` to select minimum or sleep values. Redux uses each attached light’s minimum brightness as its floor. Sleep values apply only in sleep mode.
+
 ### `switch.alx_<light>` — per-light enable
 
 Disabling this switch pauses adaptation for that one light only. The controller's switch overrides this — both must be on for adaptation to run.
+
+The `intensity` attribute shows the light’s [intensity slider](#adaptive-lighting-intensity) value as a percentage from 0 to 100, even when the light is off. For example, `{{ state_attr('switch.alx_bedside', 'intensity') }}` reads the setting in a Home Assistant template.
 
 ### `sensor.alx_<light>` — adaptation status
 

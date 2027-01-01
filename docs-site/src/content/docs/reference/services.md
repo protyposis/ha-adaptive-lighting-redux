@@ -5,6 +5,30 @@ description: Service calls exposed by Adaptive Lighting Redux.
 
 Adaptive Lighting Redux exposes the following actions. Most workflows do not need them — the per-light and per-controller switches and automatic manual-control detection cover normal use.
 
+## `adaptive_lighting_redux.set_intensity`
+
+Set [brightness intensity](../sensors-switches/#adaptive-lighting-intensity) for one or more attached lights. Use `entity_id` for light entities, light groups or main controller switches, and `area_id` for Home Assistant areas. You can combine both fields. Each light is updated once.
+
+```yaml
+action: adaptive_lighting_redux.set_intensity
+data:
+  area_id: living_room
+  intensity: 50
+```
+
+This sets every attached light in the living room to 50% intensity, even across controllers. Each light keeps its own brightness limits and color schedule. Off lights stay off. The sliders retain their values after a restart.
+
+```yaml
+action: adaptive_lighting_redux.set_intensity
+data:
+  entity_id:
+    - light.bedside
+    - switch.alx_downstairs
+  intensity: 100
+```
+
+Use `100` to restore the normal curve or `0` to hold each light at its minimum brightness. The action sets the current lights’ sliders. Lights added to an area or controller later keep their own values.
+
 ## `adaptive_lighting_redux.set_schedule`
 
 Override today's wake and/or sleep time for the brightness ramp. Each field clears automatically when its time is reached. Pass `null` to revert to the configured default.

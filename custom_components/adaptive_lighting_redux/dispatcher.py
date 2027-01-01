@@ -47,6 +47,11 @@ class LightStateChanged:
 
 
 @dataclass(frozen=True)
+class IntensityChanged:
+    entity_id: str
+
+
+@dataclass(frozen=True)
 class SleepModeChanged:
     """Fired when sleep mode is toggled for a specific light."""
 
@@ -120,6 +125,7 @@ class AdaptiveValuesUpdated:
 DispatcherEvent = (
     ControllerTick
     | LightStateChanged
+    | IntensityChanged
     | SleepModeChanged
     | ConfigUpdated
     | ScheduleOverrideChanged
