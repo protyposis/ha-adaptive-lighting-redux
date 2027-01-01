@@ -53,6 +53,8 @@ If you’re migrating from Adaptive Lighting, its profile dial adjusts both brig
 
 Disabling this switch pauses adaptation for that one light only. The controller's switch overrides this — both must be on for adaptation to run.
 
+The `intensity` attribute shows the light’s [intensity slider](#adaptive-lighting-intensity) value as a percentage from 0 to 100, even when the light is off. For example, `{{ state_attr('switch.alx_bedside', 'intensity') }}` reads the setting in a Home Assistant template.
+
 ### `sensor.alx_<light>` — adaptation status
 
 Diagnostic sensor showing what the integration is currently doing for this light. Home Assistant exposes the following states as options for automations:

@@ -156,6 +156,12 @@ def _fire_light_turn_on(
     )
 
 
+def _assert_switch_intensity(hass: HomeAssistant, entity_id: str, expected: int) -> None:
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.attributes["intensity"] == expected
+
+
 async def test_light_intensity(hass: HomeAssistant, entry_two_lights: MockConfigEntry) -> None:
     entry = entry_two_lights
     for light_id in (_LIGHT_1, _LIGHT_2):
@@ -170,6 +176,9 @@ async def test_light_intensity(hass: HomeAssistant, entry_two_lights: MockConfig
         number = er.async_get(hass).async_get_entity_id("number", DOMAIN, f"{sid}_intensity")
         assert number is not None
         assert hass.states.is_state(number, "100")
+        switch = er.async_get(hass).async_get_entity_id("switch", DOMAIN, f"{sid}_light")
+        assert switch is not None
+        _assert_switch_intensity(hass, switch, 100)
 
         async def set_intensity(value: int) -> None:
             await hass.services.async_call(
@@ -177,10 +186,12 @@ async def test_light_intensity(hass: HomeAssistant, entry_two_lights: MockConfig
             )
 
         await set_intensity(0)
+        _assert_switch_intensity(hass, switch, 0)
         apply.assert_not_awaited()
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
         assert hass.states.is_state(number, "0")
+        _assert_switch_intensity(hass, switch, 0)
         controller = entry.runtime_data
         assert controller.get_light(_LIGHT_2).intensity == 100
         normal = await controller.async_compute_adaptive_patch(_LIGHT_2)
@@ -235,6 +246,11 @@ async def test_set_intensity_targets(hass: HomeAssistant, entry_two_lights: Mock
         await hass.services.async_call(DOMAIN, "set_intensity", {"intensity": value, **targets}, blocking=True)
 
     await set_intensity(40, area_id=area.id)
+    for sid, sub in entry.subentries.items():
+        light_switch = registry.async_get_entity_id("switch", DOMAIN, f"{sid}_light")
+        assert light_switch is not None
+        expected = 40 if sub.data[CONF_LIGHT_ENTITY_ID] == _LIGHT_1 else 100
+        _assert_switch_intensity(hass, light_switch, expected)
     assert hass.states.is_state(numbers[_LIGHT_1], "40")
     assert hass.states.is_state(numbers[_LIGHT_2], "100")
     await set_intensity(0, entity_id=_LIGHT_2)

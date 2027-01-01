@@ -12,7 +12,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import CONF_LIGHT_ENTITY_ID, DOMAIN, SUBENTRY_TYPE_CONTROLLER, SUBENTRY_TYPE_LIGHT
 from .device_helpers import bind_to_light_device, controller_device_info
-from .dispatcher import ControllerEnabledChanged, SleepModeChanged
+from .dispatcher import ControllerEnabledChanged, IntensityChanged, SleepModeChanged
 
 if TYPE_CHECKING:
     from . import AdaptiveLightingConfigEntry
@@ -171,8 +171,18 @@ class LightSwitch(RestoreEntity, SwitchEntity):
         enabled = last.state != "off" if last is not None else True
         lights = _enabled_states(self._hass, _LIGHT_ENABLED_KEY)
         lights[self._subentry_id] = enabled
+        self.async_on_remove(self._controller.dispatcher.subscribe(IntensityChanged, self._on_intensity_changed))
         self.async_write_ha_state()
         self.async_on_remove(bind_to_light_device(self._hass, self.entity_id, self._light_entity_id))
+
+    def _on_intensity_changed(self, event: IntensityChanged) -> None:
+        if event.entity_id == self._light_entity_id:
+            self.async_write_ha_state()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, int]:
+        light = self._controller.get_light(self._light_entity_id)
+        return {"intensity": light.intensity} if light is not None else {}
 
     @property
     def is_on(self) -> bool:
