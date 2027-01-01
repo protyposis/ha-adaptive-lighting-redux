@@ -325,7 +325,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AdaptiveLightingConfigEn
         await controller.async_setup()
         entry.async_on_unload(entry.add_update_listener(async_update_listener))
 
-        await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR, Platform.SWITCH])
+        await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR, Platform.SWITCH, Platform.NUMBER])
 
         await controller.async_setup_post_platforms()
 
@@ -354,7 +354,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: AdaptiveLightingConfigE
     if entry.data.get("entry_type") == ENTRY_TYPE_SIMULATED:
         return await hass.config_entries.async_unload_platforms(entry, [Platform.LIGHT])
 
-    if not await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH]):
+    if not await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR, Platform.SWITCH, Platform.NUMBER]):
         return False
 
     controller = entry.runtime_data

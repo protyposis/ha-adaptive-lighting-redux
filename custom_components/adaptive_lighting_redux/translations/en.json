@@ -434,6 +434,11 @@
     }
   },
   "entity": {
+    "number": {
+      "intensity": {
+        "name": "Adaptive lighting intensity"
+      }
+    },
     "sensor": {
       "status": {
         "name": "Adaptation status",

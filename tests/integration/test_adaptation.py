@@ -152,6 +152,59 @@ def _fire_light_turn_on(
     )
 
 
+async def test_light_intensity(hass: HomeAssistant, entry_two_lights: MockConfigEntry) -> None:
+    entry = entry_two_lights
+    for light_id in (_LIGHT_1, _LIGHT_2):
+        hass.states.async_set(light_id, STATE_OFF, _make_light_state(light_id, STATE_OFF).attributes)
+    with patch.object(LightAdapter, "async_apply", AsyncMock()) as apply:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        sid = next(s for s, sub in entry.subentries.items() if sub.data.get(CONF_LIGHT_ENTITY_ID) == _LIGHT_1)
+        number = er.async_get(hass).async_get_entity_id("number", DOMAIN, f"{sid}_intensity")
+        assert number is not None
+        assert hass.states.is_state(number, "100")
+
+        async def set_intensity(value: int) -> None:
+            await hass.services.async_call(
+                "number", "set_value", {ATTR_ENTITY_ID: number, "value": value}, blocking=True
+            )
+
+        await set_intensity(0)
+        apply.assert_not_awaited()
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert hass.states.is_state(number, "0")
+        controller = entry.runtime_data
+        assert controller.get_light(_LIGHT_2).intensity == 100
+        assert await controller.async_compute_adaptive_patch(_LIGHT_1) == {
+            "brightness": 38,
+            "color_temp_kelvin": DEFAULT_MIN_COLOR_TEMP,
+        }
+        _set_light_state(hass, _LIGHT_1, STATE_ON, old_state_str=STATE_OFF)
+        await hass.async_block_till_done()
+        await controller.async_set_manual_control([_LIGHT_1], False)
+        await set_intensity(200)
+        await hass.async_block_till_done()
+        assert controller.get_light(_LIGHT_1).intensity == 200
+        assert await controller.async_compute_adaptive_patch(_LIGHT_1) == {
+            "brightness": 255,
+            "color_temp_kelvin": DEFAULT_MAX_COLOR_TEMP,
+        }
+        assert apply.await_args is not None
+        decision = apply.await_args.args[0]
+        assert decision.entity_id == _LIGHT_1
+        assert decision.service_data["brightness"] == 255
+        assert decision.service_data["color_temp_kelvin"] == DEFAULT_MAX_COLOR_TEMP
+        await controller.set_sleep_mode(_LIGHT_1, True)
+        sleep = await controller.async_compute_adaptive_patch(_LIGHT_1)
+        assert sleep is not None and sleep["brightness"] == 3
+        await set_intensity(50)
+        assert await controller.async_compute_adaptive_patch(_LIGHT_1) == sleep
+        await controller.async_set_manual_control([_LIGHT_1], True)
+        await set_intensity(100)
+        assert await controller.async_compute_adaptive_patch(_LIGHT_1) is None
+
+
 async def test_sensor_updates_to_manual_after_brightness_change(
     hass: HomeAssistant,
     entry_two_lights: MockConfigEntry,

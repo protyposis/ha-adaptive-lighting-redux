@@ -652,6 +652,20 @@ def test_curve_overrides_handle_crossed_endpoints(overrides: CurveOverrides, bri
     assert shared.with_overrides(**overrides) == AdaptiveValues(brightness, kelvin, shared.sun_position)
 
 
+@pytest.mark.parametrize(
+    ("intensity", "brightness", "kelvin"),
+    [(0, 40, 2700), (50, 50, 3500), (100, 60, 4300), (150, 70, 5100), (200, 80, 5900)],
+)
+def test_intensity_uses_light_endpoints(intensity: int, brightness: int, kelvin: int) -> None:
+    shared = _val(make_tracker(), make_events_with_ramps(), 4.5)
+    adjusted = shared.with_overrides(min_brightness=40, max_brightness=80, max_color_temp=5900, intensity=intensity)
+    assert adjusted == AdaptiveValues(brightness, kelvin, shared.sun_position)
+    fixed = shared.with_overrides(
+        min_brightness=45, max_brightness=45, min_color_temp=3000, max_color_temp=3000, intensity=intensity
+    )
+    assert fixed == AdaptiveValues(45, 3000, shared.sun_position)
+
+
 def test_curve_overrides_work_with_flat_controller_brightness() -> None:
     shared = _val(make_tracker(min_brightness=15, max_brightness=15), make_events_with_ramps(), 4.5)
     assert shared.with_overrides(min_brightness=5).brightness_pct == 10

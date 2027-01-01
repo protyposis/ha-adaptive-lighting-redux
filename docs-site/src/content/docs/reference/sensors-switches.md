@@ -1,5 +1,5 @@
 ---
-title: Sensors & switches
+title: Sensors, switches & intensity
 description: Entities Adaptive Lighting Redux creates per controller and per light.
 ---
 
@@ -33,6 +33,20 @@ Both sensors become unavailable when the controller suspends adaptation because 
 See the [sleep mode guide](/ha-adaptive-lighting-redux/guides/sleep-mode/) for the values applied during sleep.
 
 ## Per light
+
+### Adaptive lighting intensity
+
+Each attached light has a **number** slider from 0% to 200%. Home Assistant restores its value after a restart. Adjusting it updates an enabled light immediately if it’s on. An off light stays off and uses the new value on its next adaptive turn-on.
+
+- **100%** (default) follows the normal curve, including this light’s overrides.
+- **0%** targets the effective minimum brightness and warmest color temperature. It keeps the light on.
+- **200%** targets the effective maximum brightness and coolest color temperature.
+
+Intermediate values move both targets by the same fraction of the distance to their respective limits. At **150%**, a 60% brightness target with an 80% ceiling becomes 70%. A 4000 K target with a 6000 K ceiling becomes 5000 K. Equal minimum and maximum values keep that attribute fixed.
+
+Manual locks and sleep targets take priority. Room matching and hardware limits still apply.
+
+If you’re migrating from Adaptive Lighting, its profile dial stops at 100% and `intensity_floor` can select minimum or sleep values. Redux adds the upper half and always uses each attached light’s effective minimum as its floor. Sleep values apply only in sleep mode.
 
 ### `switch.alx_<light>` — per-light enable
 
