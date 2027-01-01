@@ -53,6 +53,7 @@ from custom_components.adaptive_lighting_redux.const import (
     DEFAULT_TRANSITION,
     DOMAIN,
     SERVICE_PREVIEW,
+    SERVICE_SET_MANUAL_CONTROL,
     SUBENTRY_TYPE_LIGHT,
     AdaptMode,
     WorkaroundType,
@@ -562,10 +563,40 @@ async def test_manual_reset_restores_brightness_after_batched_adjustment(hass: H
             assert managed.is_transitioning(started)
             assert managed.last_applied_attrs == {ATTR_COLOR_TEMP_KELVIN: 3700}
 
-        await controller.async_set_manual_control(entity_ids, False)
-        await controller.async_refresh(entity_ids, transition_override=0)
+        await hass.services.async_call(
+            DOMAIN, SERVICE_SET_MANUAL_CONTROL, {"entity_id": entity_ids, "manual_control": False}, blocking=True
+        )
         await hass.async_block_till_done()
         assert [light.brightness for light in lights] == [153, 153]
+
+
+async def test_manual_release_restores_cached_target_only_for_on_lights(hass: HomeAssistant) -> None:
+    lamp = RecordingLight("light.reading", is_on=True)
+    off = RecordingLight("light.off")
+    await _setup_lights_and_groups(hass, [lamp, off], [])
+    entry = _controller_entry(
+        hass, title="Reading", options=dict(_BASE_CONTROLLER_OPTIONS), entity_ids=[lamp.entity_id, off.entity_id]
+    )
+    await _setup_entries(hass, [entry])
+    controller: Controller = entry.runtime_data
+    with patch.object(controller, "_async_get_shared_adaptive_values", return_value=AdaptiveValues(60, 3700, 0)):
+        await controller.async_refresh(transition_override=0)
+        await hass.async_block_till_done()
+        assert lamp.brightness == 153
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": lamp.entity_id, "brightness": 40}, blocking=True
+        )
+        await hass.async_block_till_done()
+        assert lamp.brightness == 40
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_SET_MANUAL_CONTROL,
+            {"controller_id": entry.entry_id, "manual_control": False},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        assert lamp.brightness == 153
+        assert not off.turn_on_calls
 
 
 @pytest.mark.parametrize(
