@@ -51,6 +51,12 @@ def _resolve_light_targets(
     if not entity_ids and not controller_ids:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="manual_control_target_required")
 
+    return _group_light_targets(hass, store, entity_ids, controller_ids)
+
+
+def _group_light_targets(
+    hass: HomeAssistant, store: dict[str, object], entity_ids: list[str], controller_ids: list[str]
+) -> list[tuple[Controller, list[str]]]:
     controllers = _get_controllers(store)
     grouped: dict[str, dict[str, None]] = {}
     owners = store.get("light_owners", {})

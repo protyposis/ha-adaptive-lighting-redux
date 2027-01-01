@@ -45,7 +45,7 @@ class IntensityNumber(RestoreNumber):
     _attr_translation_key = "intensity"
     _attr_should_poll = False
     _attr_native_min_value = 0
-    _attr_native_max_value = 200
+    _attr_native_max_value = 100
     _attr_native_step = 1
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_mode = NumberMode.SLIDER
@@ -62,16 +62,14 @@ class IntensityNumber(RestoreNumber):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_number_data()
-        if last is not None and last.native_value is not None and 0 <= last.native_value <= 200:
-            self._set_intensity(round(last.native_value))
+        if last is not None and last.native_value is not None and 0 <= last.native_value <= 100:
+            self._controller.set_light_intensity(self._light, round(last.native_value))
+        self.async_on_remove(self._controller.dispatcher.subscribe(IntensityChanged, self._on_intensity_changed))
         self.async_on_remove(bind_to_light_device(self.hass, self.entity_id, self._light.entity_id))
 
-    def _set_intensity(self, value: int) -> None:
-        self._light.intensity = value
-        self._controller.dispatcher.dispatch(IntensityChanged(self._light.entity_id))
+    def _on_intensity_changed(self, event: IntensityChanged) -> None:
+        if event.entity_id == self._light.entity_id:
+            self.async_write_ha_state()
 
     async def async_set_native_value(self, value: float) -> None:
-        self._set_intensity(round(value))
-        self.async_write_ha_state()
-        if self._light.is_on:
-            await self._controller.async_refresh([self._light.entity_id], transition_override=0)
+        await self._controller.async_set_intensity([self._light.entity_id], round(value))

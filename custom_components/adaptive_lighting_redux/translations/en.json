@@ -253,6 +253,24 @@
     }
   },
   "services": {
+    "set_intensity": {
+      "name": "Set intensity",
+      "description": "Scale adaptive brightness for attached lights, controllers or areas.",
+      "fields": {
+        "entity_id": {
+          "name": "Lights and controllers",
+          "description": "Select attached lights or the main switches of Adaptive Lighting controllers."
+        },
+        "area_id": {
+          "name": "Areas",
+          "description": "Include all attached lights in the selected areas across controllers."
+        },
+        "intensity": {
+          "name": "Intensity",
+          "description": "Use 100% for normal brightness or 0% for each light’s minimum."
+        }
+      }
+    },
     "set_schedule": {
       "name": "Set Schedule",
       "description": "Override today's wake and/or sleep time for the brightness ramp, and optionally enable automatic sleep mode.",

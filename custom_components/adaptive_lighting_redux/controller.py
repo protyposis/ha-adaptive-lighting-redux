@@ -114,6 +114,7 @@ from .dispatcher import (
     ControllerTick,
     Dispatcher,
     ExternalTurnOnDetected,
+    IntensityChanged,
     LightStateChanged,
     ManualStateChanged,
     ManualTransition,
@@ -751,6 +752,22 @@ class Controller:
 
         self._invalidate_room_clamp_cache()
         self.dispatcher.dispatch(ConfigUpdated(entity_id=entity_id))
+
+    def set_light_intensity(self, light: ManagedLight, intensity: int) -> None:
+        light.intensity = intensity
+        self.dispatcher.dispatch(IntensityChanged(light.entity_id))
+
+    async def async_set_intensity(self, entity_ids: list[str], intensity: int) -> None:
+        changed = []
+        for entity_id in entity_ids:
+            light = self._lights.get(entity_id)
+            if light is None or light.intensity == intensity:
+                continue
+            self.set_light_intensity(light, intensity)
+            if light.is_on:
+                changed.append(entity_id)
+        if changed:
+            await self.async_refresh(changed, transition_override=0)
 
     async def async_set_manual_control(self, entity_ids: list[str], manual_control: bool) -> None:
         """Set or clear manual control flags for target lights."""

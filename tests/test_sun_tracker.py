@@ -654,7 +654,7 @@ def test_curve_overrides_handle_crossed_endpoints(overrides: CurveOverrides, bri
 
 @pytest.mark.parametrize(
     ("intensity", "brightness"),
-    [(0, 40), (50, 50), (100, 60), (150, 70), (200, 80)],
+    [(0, 40), (25, 45), (50, 50), (75, 55), (100, 60)],
 )
 def test_intensity_scales_only_brightness(intensity: int, brightness: int) -> None:
     shared = _val(make_tracker(), make_events_with_ramps(), 4.5)

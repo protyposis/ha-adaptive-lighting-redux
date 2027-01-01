@@ -125,9 +125,8 @@ class AdaptiveValues:
                 bounds=_override_bounds(cfg.min_color_temp, cfg.max_color_temp, min_color_temp, max_color_temp),
             )
         if intensity != 100:
-            endpoint = brightness_bounds[0] if intensity < 100 else brightness_bounds[1]
-            fraction = abs(intensity - 100) / 100
-            brightness = round(brightness + (endpoint - brightness) * fraction)
+            minimum = brightness_bounds[0]
+            brightness = round(minimum + (brightness - minimum) * intensity / 100)
         if brightness == self.brightness_pct and color_temp == self.color_temp_kelvin:
             return self
         return AdaptiveValues(

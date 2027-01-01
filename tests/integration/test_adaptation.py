@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import probatio
 import pytest
 from astral import Observer
 from freezegun import freeze_time
@@ -19,6 +20,8 @@ from homeassistant.const import (
     STATE_ON,
 )
 from homeassistant.core import Context, Event, HomeAssistant, State, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import (
@@ -190,26 +193,63 @@ async def test_light_intensity(hass: HomeAssistant, entry_two_lights: MockConfig
         _set_light_state(hass, _LIGHT_1, STATE_ON, old_state_str=STATE_OFF)
         await hass.async_block_till_done()
         await controller.async_set_manual_control([_LIGHT_1], False)
-        await set_intensity(200)
+        await set_intensity(50)
         await hass.async_block_till_done()
-        assert controller.get_light(_LIGHT_1).intensity == 200
-        assert await controller.async_compute_adaptive_patch(_LIGHT_1) == {
-            "brightness": 255,
-            "color_temp_kelvin": kelvin,
-        }
+        assert controller.get_light(_LIGHT_1).intensity == 50
+        adjusted = await controller.async_compute_adaptive_patch(_LIGHT_1)
+        assert adjusted is not None and adjusted["color_temp_kelvin"] == kelvin
         assert apply.await_args is not None
         decision = apply.await_args.args[0]
         assert decision.entity_id == _LIGHT_1
-        assert decision.service_data["brightness"] == 255
+        assert decision.service_data["brightness"] == adjusted["brightness"]
         assert decision.service_data["color_temp_kelvin"] == kelvin
         await controller.set_sleep_mode(_LIGHT_1, True)
         sleep = await controller.async_compute_adaptive_patch(_LIGHT_1)
         assert sleep is not None and sleep["brightness"] == 3
-        await set_intensity(50)
+        await set_intensity(25)
         assert await controller.async_compute_adaptive_patch(_LIGHT_1) == sleep
         await controller.async_set_manual_control([_LIGHT_1], True)
         await set_intensity(100)
         assert await controller.async_compute_adaptive_patch(_LIGHT_1) is None
+
+
+async def test_set_intensity_targets(hass: HomeAssistant, entry_two_lights: MockConfigEntry) -> None:
+    entry = entry_two_lights
+    registry = er.async_get(hass)
+    area = ar.async_get(hass).async_create("Kitchen")
+    for light_id in (_LIGHT_1, _LIGHT_2):
+        registry.async_get_or_create("light", "test", light_id, suggested_object_id=light_id.split(".")[1])
+        hass.states.async_set(light_id, STATE_OFF, _make_light_state(light_id, STATE_OFF).attributes)
+    registry.async_update_entity(_LIGHT_1, area_id=area.id)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    switch = registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_controller")
+    assert switch is not None
+    numbers: dict[str, str] = {}
+    for sid, sub in entry.subentries.items():
+        number_id = registry.async_get_entity_id("number", DOMAIN, f"{sid}_intensity")
+        assert number_id is not None
+        numbers[sub.data[CONF_LIGHT_ENTITY_ID]] = number_id
+
+    async def set_intensity(value: int, **targets: str) -> None:
+        await hass.services.async_call(DOMAIN, "set_intensity", {"intensity": value, **targets}, blocking=True)
+
+    await set_intensity(40, area_id=area.id)
+    assert hass.states.is_state(numbers[_LIGHT_1], "40")
+    assert hass.states.is_state(numbers[_LIGHT_2], "100")
+    await set_intensity(0, entity_id=_LIGHT_2)
+    assert hass.states.is_state(numbers[_LIGHT_2], "0")
+    await set_intensity(70, entity_id=switch, area_id=area.id)
+    for light_id, number in numbers.items():
+        assert hass.states.is_state(number, "70")
+        state = hass.states.get(number)
+        assert state is not None and state.attributes["max"] == 100
+        assert hass.states.is_state(light_id, STATE_OFF)
+    with pytest.raises(ServiceValidationError):
+        await set_intensity(10, area_id="unknown")
+    for value in (-1, 101):
+        with pytest.raises(probatio.Invalid):
+            await set_intensity(value, entity_id=switch)
 
 
 async def test_sensor_updates_to_manual_after_brightness_change(
